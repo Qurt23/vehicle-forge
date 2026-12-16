@@ -132,3 +132,80 @@ class Profiles(unittest.TestCase):
                     refs.prepare(self.title,self.cat,self.xml,profile=row)
             self.assertEqual(res.cache_path().read_bytes(),first)
             self.assertEqual(len(list((res.home()/"References").iterdir())),1)
+
+    def test_provider_bundle_reassembles_verified_sections(self):
+        import provider_inputs
+        import zipfile
+        cat = self.cat.read_bytes()
+        xml = self.xml.read_bytes()
+        self.cat.unlink()
+        self.xml.unlink()
+        with zipfile.ZipFile(self.root/"provider.zip", "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("a", cat[:458752])
+            z.writestr("b", cat[458752:])
+            z.writestr("common/changesets/ccs_core_vehicle_nonrpf.meta", xml)
+            z.writestr("../never-written", b"untrusted")
+        with patch.object(provider_inputs, "PREFIX",hashlib.sha256(cat[:458752]).hexdigest()), \
+             patch.object(provider_inputs, "SUFFIX",hashlib.sha256(cat[458752:]).hexdigest()):
+            row, notes = res.discover(self.root)
+        for key, expected in (("catalog",cat), ("changeset",xml)):
+            p = Path(row[key])
+            self.assertEqual(p.parent, res.home()/"GameData"/"VerifiedInputs")
+            self.assertEqual(p.read_bytes(), expected)
+        self.assertIn("Reassembled both verified catalog sections.", notes)
+        self.assertFalse((self.root.parent/"never-written").exists())
+
+    def test_unverified_bundle_never_supplies_inputs(self):
+        import zipfile
+        self.cat.unlink()
+        self.xml.unlink()
+        with zipfile.ZipFile(self.root/"bad.zip","w") as z:
+            z.writestr("catalog.pso", b"x"*581576)
+            z.writestr("changeset.meta", b"x"*1594)
+        (self.root/"protected.rpf").write_bytes((self.root/"bad.zip").read_bytes())
+        row, notes = res.discover(self.root)
+        self.assertNotIn("catalog",row)
+        self.assertNotIn("changeset",row)
+        self.assertFalse(res.home().exists())
+
+    def test_partial_setup_never_authorizes_native_startup(self):
+        self.cat.unlink()
+        self.xml.unlink()
+        row, _ = res.discover(self.root)
+        for file in ("levels.rpf","packs.rpf"):
+            (self.root/file).touch()
+        with patch("resource_packer.ResourcePacker.extract_streams",return_value=(None,[b"x"]*4)), \
+                patch("resource_packer.ResourcePacker.stored_vehicle_fragment",return_value=b"fixture"), \
+                patch.object(refs,"generate",side_effect=lambda folder:dict(source=str(folder),records={},schema=1,build=res.BUILD)), \
+                patch.object(refs,"stock_index",return_value=[str(i) for i in range(327)]):
+            refs.prepare(row["title"],"","",profile=row,allow_partial=True)
+        res.save("Trial",row)
+        self.assertEqual(len(refs.stock_ids(res.home())),327)
+        with self.assertRaisesRegex(ValueError,"catalog PSO and ccs_core_vehicle_nonrpf.meta"):
+            refs.environment(res.home())
+
+    def test_folder_selection_prepares_without_manual_selection(self):
+        from PySide6.QtWidgets import QApplication
+        from PySide6.QtCore import QEventLoop,QTimer
+        from resource_dialog import Resources
+        with patch.dict(os.environ,QT_QPA_PLATFORM="offscreen"), \
+                patch("resource_dialog.QFileDialog.getExistingDirectory",return_value=str(self.root)), \
+                patch("resource_dialog.prepare") as prepare:
+            app = QApplication.instance() or QApplication([])
+            editor=Resources(None)
+            self.assertTrue(editor.advanced.isHidden())
+            loop=QEventLoop()
+            editor.browse("directory")
+            editor.task.finished.connect(loop.quit)
+            timer=QTimer()
+            timer.setSingleShot(True)
+            timer.timeout.connect(loop.quit)
+            timer.start(10000)
+            loop.exec()
+            timer.stop()
+            app.processEvents()
+            self.assertIsNone(editor.task)
+            prepare.assert_called_once()
+            self.assertEqual(prepare.call_args.args,tuple(map(str,(self.title,self.cat,self.xml))))
+            self.assertEqual(res.read()["active"],"Default")
+            editor.close()

@@ -144,6 +144,12 @@ def environment(home):
     folder = Path(obj["source"]).resolve(strict=True)
     if folder.parent != (home/"References").resolve(strict=True):
         raise ValueError("Invalid local reference location")
+    missing = [label for file, label in (("catalog.pso","original component catalog PSO"),
+                                         ("changeset.meta","ccs_core_vehicle_nonrpf.meta"))
+               if not (folder/file).is_file()]
+    if missing:
+        raise ValueError("Reference tiers prepared. Native setup still requires " +
+                         " and ".join(missing) + ". Rescan the authorized game data folder.")
     validated_input(folder/"catalog.pso", CATALOG_SHA, "component catalog")
     validated_input(folder/"changeset.meta", XML_SHA, "vehicle changeset")
     import sys
@@ -153,7 +159,7 @@ def environment(home):
     return dict(tools=str(tools),archive=str(Path(obj["title"]).parent/"packs.rpf"),
                 catalog=str(folder/"catalog.pso"),changeset=str(folder/"changeset.meta"))
 
-def prepare(title, catalog, changeset, *, profile=None):
+def prepare(title, catalog, changeset, *, profile=None, allow_partial=False):
     from vehicle_runtime.compatibility import TITLE
     title = Path(title).resolve(strict=True)
     with title.open("rb") as stream:
@@ -163,14 +169,16 @@ def prepare(title, catalog, changeset, *, profile=None):
     import shutil
     layout = json.loads(Path(__file__).with_name("streams.json").read_text())
     from game_resources import home, write_json, check_output
-    if profile is not None and any(Path(profile[k]).resolve() != Path(value).resolve()
+    if (not catalog or not changeset) and (not allow_partial or profile is None):
+        raise ValueError("Full preparation requires the component catalog and startup XML.")
+    if profile is not None and any(Path(profile.get(k,"")).resolve() != Path(value).resolve()
                                    for k,value in (("title",title),("catalog",catalog),("changeset",changeset))):
         raise ValueError("Profile paths changed. Reopen Game Data & Resources.")
     for name in ("packs.rpf", "levels.rpf"):
         if not (title.parent/name).is_file():
             raise ValueError(f"Missing {name} beside the selected title.")
-    catalog_bytes = validated_input(catalog, CATALOG_SHA, "component catalog")
-    xml_bytes = validated_input(changeset, XML_SHA, "vehicle changeset")
+    catalog_bytes = validated_input(catalog, CATALOG_SHA, "component catalog") if catalog else None
+    xml_bytes = validated_input(changeset, XML_SHA, "vehicle changeset") if changeset else None
     root = home()/"References"
     check_output(root)
     root.mkdir(exist_ok=True,parents=True)
@@ -186,11 +194,14 @@ def prepare(title, catalog, changeset, *, profile=None):
             else:
                 payload = b"".join(sections)
             (folder/name).write_bytes(payload)
-        (folder/"catalog.pso").write_bytes(catalog_bytes)
-        (folder/"changeset.meta").write_bytes(xml_bytes)
+        if catalog_bytes:
+            (folder/"catalog.pso").write_bytes(catalog_bytes)
+        if xml_bytes:
+            (folder/"changeset.meta").write_bytes(xml_bytes)
         result = generate(folder)
         result["stock"] = stock_index(title.parent/"packs.rpf")
         result["title"] = str(title)
+        result["startupInputsComplete"] = bool(catalog_bytes and xml_bytes)
         write_json(settings(row=profile), result)
     except BaseException:
         shutil.rmtree(folder)

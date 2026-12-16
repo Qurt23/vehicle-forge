@@ -1,0 +1,77 @@
+"""Read only recognized, already exposed provider data. No native container decoder."""
+import hashlib
+import os
+from pathlib import Path
+import tempfile
+import zipfile
+
+# Verified split of the baseline PSIN. The second boundary describes a suffix,
+# not a claim about a particular native archive layout.
+PREFIX = "1559ef868c5caaf406f3ad77e7f1ae658080b71c56e11e29614a0b2121d041de"
+SUFFIX = "ce1f47d75a1bc6232778f8d2a84ea3d2c9a3e7d8cbc38e49dc6ef0f4204f31fd"
+
+
+def materialize(data, digest, suffix):
+    from game_resources import check_output, home
+    if hashlib.sha256(data).hexdigest() != digest:
+        raise ValueError("The reconstructed input does not match the supported build.")
+    folder = home() / "GameData" / "VerifiedInputs"
+    check_output(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / (digest + suffix)
+    with tempfile.NamedTemporaryFile(dir=folder, delete=False) as tmp:
+        pending = Path(tmp.name)
+    try:
+        pending.write_bytes(data)
+        os.replace(pending, path)
+    finally:
+        pending.unlink(missing_ok=True)
+    return path
+
+
+class ExposedInputs:
+    def __init__(self):
+        from reference_data import CATALOG_SHA, XML_SHA
+        self.expected = {1594: XML_SHA, 581576: CATALOG_SHA, 458752: PREFIX, 122824: SUFFIX}
+        self.parts = {}
+
+    def inspect(self, size, stream):
+        key = self.expected[size]
+        if key in self.parts:
+            return
+        data = stream.read(size + 1)
+        if len(data) == size and hashlib.sha256(data).hexdigest() == key:
+            self.parts[key] = data
+
+    def bundle(self, path):
+        # Plain provider exports only. Never unpack names to disk, read protected
+        # members, follow entries as filesystem paths or recurse into archives.
+        if path.stat().st_size > 64 * 1024**2:
+            return
+        with zipfile.ZipFile(path) as archive:
+            if len(archive.filelist) > 4096:
+                return
+            budget = 32 * 1024**2
+            for item in archive.infolist():
+                if item.flag_bits & 1 or item.is_dir() or item.file_size not in self.expected:
+                    continue
+                if item.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+                    continue
+                budget -= item.file_size + item.compress_size
+                if budget < 0:
+                    break
+                with archive.open(item) as stream:
+                    self.inspect(item.file_size, stream)
+
+    def complete(self, matches, notes):
+        catalog, xml = self.expected[581576], self.expected[1594]
+        if not matches["catalog"] and catalog not in self.parts:
+            if PREFIX in self.parts and SUFFIX in self.parts:
+                self.parts[catalog] = self.parts[PREFIX] + self.parts[SUFFIX]
+                notes.append("Reassembled both verified catalog sections.")
+            elif PREFIX in self.parts or SUFFIX in self.parts:
+                notes.append("Incomplete component catalog. Supply the complete original PSO.")
+        for field, key, suffix in (("catalog", catalog, ".pso"), ("changeset", xml, ".meta")):
+            if not matches[field] and key in self.parts:
+                matches[field].append(materialize(self.parts[key], key, suffix))
+                notes.append("Verified and cached " + field + " from authorized local inputs.")

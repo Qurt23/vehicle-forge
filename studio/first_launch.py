@@ -29,23 +29,29 @@ def setup(window):
     first.addWidget(example)
     first.addStretch()
     native = page("Game Data & Resources",
-                  "Select an original build 1.0.2.1 title beside levels.rpf and packs.rpf, "
-                  "then supply the matching original component catalog and vehicle changeset. "
-                  "Reference data stays in your local library.")
+                  "Choose one authorized game data folder. Studio looks for a supported title, "
+                  "its archives and original provider data. If some inputs are unavailable, "
+                  "you can continue offline and finish setup later.")
     status = QLabel()
     status.setWordWrap(True)
     def refresh():
-        from game_resources import read, has_index
+        from game_resources import read, cache_path
         try:
             active = read()["active"]
-            state = "Cache present" if has_index(HOME) else "Offline editing available"
+            import json
+            index = cache_path(HOME)
+            state = "Offline editing available"
+            if index.is_file():
+                info = json.loads(index.read_text(encoding="utf8"))
+                state = ("Reference cache present" if info.get("startupInputsComplete", True)
+                         else "Reference tiers only. Original startup inputs required.")
             status.setText((active or "No named profile") + " · " + state)
         except (ValueError, OSError) as exc:
             status.setText(str(exc))
     def choose():
-        window.prepare_references()
+        window.prepare_references(choose_folder=True)
         refresh()
-    button = QPushButton("Configure game data and resources")
+    button = QPushButton("Choose game data folder…")
     button.clicked.connect(choose)
     native.addWidget(button)
     native.addWidget(status)

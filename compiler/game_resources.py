@@ -102,11 +102,16 @@ def digest(path):
 def discover(directory):
     from reference_data import CATALOG_SHA, XML_SHA
     from vehicle_runtime.compatibility import TITLE
+    import zipfile
+    import zlib
+    from provider_inputs import ExposedInputs
+    exposed = ExposedInputs()
     root = Path(directory).resolve(strict=True)
     if not root.is_dir():
         raise ValueError("Select a local game data directory.")
     matches = {k: [] for k in FIELDS[1:]}
     warnings = []
+    bundles = []
     for folder, dirs, names in root.walk(on_error=lambda e: warnings.append(str(e))):
         dirs[:] = [n for n in dirs if not (folder/n).is_symlink() and not (folder/n).is_junction()]
         for n in names:
@@ -119,18 +124,33 @@ def discover(directory):
                     matches["catalog"].append(path)
                 elif size == 1594 and digest(path) == XML_SHA:
                     matches["changeset"].append(path)
+                elif size in (458752, 122824):
+                    with path.open("rb") as stream:
+                        exposed.inspect(size, stream)
+                elif n.lower().endswith(".zip"):
+                    bundles.append(path)
                 elif n.lower().endswith(".exe") and digest(path) == TITLE:
                     matches["title"].append(path)
                 elif n == BUILD+".json" and (folder/("natives."+n)).is_file():
                     matches["vise"].append(folder)
             except OSError as exc:
                 warnings.append(str(exc))
+    if not matches["catalog"] or not matches["changeset"]:
+        for path in bundles:
+            try:
+                exposed.bundle(path)
+            except (OSError, EOFError, ValueError, RuntimeError, zipfile.BadZipFile, zlib.error):
+                warnings.append("Skipped unreadable provider ZIP: " + path.name)
+        exposed.complete(matches, warnings)
     row = {"directory": str(root)}
     for k, paths in matches.items():
         if len(paths) == 1:
             row[k] = str(paths[0])
         elif len(paths) > 1:
-            warnings.append(f"Multiple {k} matches. Select one manually.")
+            if k in ("catalog", "changeset"):
+                row[k] = str(sorted(paths)[0])  # all matches have the same digest
+            else:
+                warnings.append(f"Multiple {k} matches. Choose one under Advanced.")
     return row, warnings
 
 
@@ -162,7 +182,10 @@ def diagnostics(row):
                 check(Path(row["vise"])/Path(name).name, expected, name)
     else:
         messages.append("Vise Forge profiles optional for offline editing.")
-    messages.append("Prepare to validate archive contents and regenerate the reference cache.")
+    if not row.get("catalog") or not row.get("changeset"):
+        messages.append("Native startup needs the build 1.0.2.1 original component PSO and "
+                        "common:/changesets/ccs_core_vehicle_nonrpf.meta. Ask the authorized resource "
+                        "provider for the missing originals. Protected archives alone are insufficient.")
     return messages
 
 

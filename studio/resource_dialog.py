@@ -28,9 +28,8 @@ class Resources(QDialog):
         self.setWindowTitle("Game Data & Resources")
         self.resize(800, 570)
         layout = QVBoxLayout(self)
-        help_text = QLabel("Choose files you are authorized to use. Discovery stays inside the selected folder. "
-                           "The executable identifies the build and its adjacent archives. "
-                           "Save activates a profile. Prepare validates and rebuilds its local cache.")
+        help_text = QLabel("Choose your authorized game data folder. Studio detects the build and prepares "
+                           "verified resources locally. Use Advanced for separate resource locations.")
         help_text.setWordWrap(True)
         layout.addWidget(help_text)
         self.controls = QWidget()
@@ -48,16 +47,33 @@ class Resources(QDialog):
         button(bar, "Remove", self.remove)
         form.addRow("Resource profile", bar)
         self.fields = {}
+        self.advanced = QWidget()
+        advanced_form = QFormLayout(self.advanced)
+        advanced_form.setContentsMargins(0, 0, 0, 0)
+        self.advanced.hide()
         for key, label in zip(resources.FIELDS, resources.LABELS):
             row = QHBoxLayout()
             field = self.fields[key] = QLineEdit()
             row.addWidget(field)
             button(row, "Browse…", partial(self.browse, key))
-            form.addRow(label, row)
+            if key == "directory":
+                form.addRow(label, row)
+            else:
+                advanced_form.addRow(label, row)
+        self.toggle = QPushButton("Advanced · separate files and profiles")
+        self.toggle.setCheckable(True)
+        self.toggle.setAutoDefault(False)
+        self.toggle.toggled.connect(self.advanced.setVisible)
+        form.addRow(self.toggle)
+        form.addRow(self.advanced)
         actions = QHBoxLayout()
-        for text, op in (("Discover", "discover"), ("Check files", "check"),
-                         ("Save and activate", "save"), ("Prepare / regenerate", "prepare")):
+        for text, op in (("Scan and prepare", "discover"), ("Check files", "check"),
+                         ("Save and activate", "save")):
             button(actions, text, partial(self.start, op))
+        manual = QPushButton("Prepare from selected files")
+        manual.setAutoDefault(False)
+        manual.clicked.connect(partial(self.start, "prepare"))
+        advanced_form.addRow(manual)
         form.addRow(actions)
         self.progress = QProgressBar()
         self.progress.setRange(0, 0)
@@ -129,7 +145,26 @@ class Resources(QDialog):
                 if not fields["directory"]:
                     raise ValueError("Select a game data directory first.")
                 row, notes = resources.discover(fields["directory"])
-                return row, notes + resources.diagnostics(row)
+                notes.extend(resources.diagnostics(row))
+                if not row.get("title"):
+                    return row, notes + ["Profile unchanged. Offline editing remains available."]
+                if not row.get("vise") and fields.get("vise"):
+                    row["vise"] = fields["vise"]
+                try:
+                    prepare(row["title"], row.get("catalog",""), row.get("changeset",""),
+                            profile=row, allow_partial=True)
+                    notes.append("Prepared three reference tiers and the stock identity index.")
+                    if not row.get("catalog") or not row.get("changeset"):
+                        previous = resources.read()
+                        prior = previous["profiles"].get(name, {})
+                        if (prior.get("catalog") and prior.get("changeset")) or (
+                                not previous["active"] and resources.has_index(resources.home())):
+                            return row, notes + ["Existing profile preserved. Use New to save a partial profile."]
+                        notes.append("Partial setup only. Native compilation remains unavailable.")
+                    resources.save(name, row)
+                except (OSError, ValueError, KeyError) as exc:
+                    return row, notes + [str(exc), "Preparation failed. Profile unchanged."]
+                return row, notes + ["Active profile: " + name]
             if op == "check":
                 return None, resources.diagnostics(fields)
             if op == "prepare":
@@ -141,7 +176,7 @@ class Resources(QDialog):
                           "Three reference tiers regenerated." if op == "prepare" else "Saved. Prepare before native compilation."]
         self.controls.setEnabled(False)
         self.progress.show()
-        self.output.setPlainText("Working…")
+        self.output.setPlainText("Checking local inputs and preparing references…" if op == "discover" else "Working…")
         self.task = Work(self, run)
         self.task.finished.connect(self.finish_work)
         self.task.start()
@@ -158,11 +193,10 @@ class Resources(QDialog):
         if row is not None:
             for k, field in self.fields.items():
                 field.setText(row.get(k, ""))
-        else:
-            try:
-                self.data = resources.read()
-            except (OSError, ValueError) as exc:
-                notes.append(str(exc))
+        try:
+            self.data = resources.read()
+        except (OSError, ValueError) as exc:
+            notes.append(str(exc))
         self.output.setPlainText("\n".join(notes))
 
     def reject(self):
