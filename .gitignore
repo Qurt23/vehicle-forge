@@ -19,3 +19,4 @@ __pycache__/
 *.pso
 *.meta
 *.log
+/tests/procedural.glb

@@ -1,0 +1,118 @@
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+import project
+from vehicle_runtime import runners, library
+
+
+class RunnerProfiles(unittest.TestCase):
+    def setUp(self):
+        tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.home=Path(tmp.name)
+        for mod in (runners,library):
+            stub=patch.object(mod,"HOME",self.home)
+            stub.start()
+            self.addCleanup(stub.stop)
+        self.exe=self.home/"vodka.exe"
+        self.exe.write_bytes(b"synthetic executable")
+        self.key=runners.add(self.exe)
+        self.root=runners.directory(self.key)
+
+    def test_filename_does_not_authorize_execution(self):
+        self.assertEqual(self.key,runners.add(self.exe))
+        self.assertEqual(runners.inspect(self.key)["abi"],0)
+        with self.assertRaisesRegex(ValueError,"startup adapter"):
+            runners.require(self.key)
+
+    def test_profile_isolation(self):
+        self.assertEqual(runners.active(),"reference")
+        (self.home/"Installed").mkdir()
+        (self.home/"addons.tsv").write_text("unchanged")
+        library.refresh(self.root)
+        self.assertEqual((self.root/"addons.tsv").read_text(),"")
+        self.assertEqual((self.home/"addons.tsv").read_text(),"unchanged")
+        for key in ["../other","C:/tmp","", "a"*25]:
+            with self.assertRaises(ValueError):
+                runners.directory(key)
+
+    def test_known_host_requires_components_and_game(self):
+        with patch.dict(runners.HOSTS,{project.digest(self.exe):("fixture",1)}):
+            with self.assertRaisesRegex(ValueError,"components"):
+                runners.require(self.key)
+            with patch.object(runners,"COMPONENTS",{}), patch.object(runners,"environment",return_value={"archive":str(self.exe)}):
+                with self.assertRaisesRegex(ValueError,"game profile"):
+                    runners.require(self.key)
+                base=self.root.parent/"session"
+                base.mkdir()
+                pack=self.home/"packs.rpf"
+                pack.write_bytes(b"fixture")
+                project.save(self.home/"multi-host.json",dict(privateArchive=str(self.exe),provider=runners.PROVIDER))
+                project.save(self.root/"multi-host.json",dict(root=str(base),provider=runners.PROVIDER,
+                    privateArchive=str(pack),process=self.exe.name,arguments=["run",str(self.exe),"--execute","--","-skipToIIS"],
+                    environment=dict(VISE_NOTIFY_ONLY="1",LARP_DATA_DIR=str(base/"data"),LARP_CACHE_DIR=str(base/"cache"))))
+                with self.assertRaisesRegex(ValueError,"Unknown game"):
+                    runners.require(self.key)
+                with patch.object(runners,"TITLE",project.digest(self.exe)):
+                    self.assertEqual(runners.require(self.key),self.root)
+                    self.exe.write_bytes(b"updated version")
+                    with self.assertRaises(ValueError):runners.require(self.key)
+
+    def test_manifest_versions_and_capabilities(self):
+        from vehicle_runtime.compatibility import Manifest
+        from dataclasses import replace
+        m=Manifest("test",1,"synthetic")
+        m.validate(1)
+        self.assertIn("startup-v1",m.capabilities)
+        self.assertNotIn("startup-v1",replace(m,adapter=0).capabilities)
+        for field,value in (("adapter",2),("runtime","mismatch"),("vise","old"),
+                            ("game","unknown"),("packages",(2,)),("schema",2)):
+            with self.subTest(field=field),self.assertRaises(ValueError):
+                replace(m,**{field:value}).validate(1)
+
+    def test_retire_and_restore(self):
+        runners.rename(self.key,"Development")
+        marker=self.root/"Installed"/"keep"
+        marker.write_bytes(b"keep")
+        runners.retire(self.key)
+        self.assertNotIn(self.key,runners.profiles())
+        self.assertEqual(self.key,runners.add(self.exe))
+        self.assertEqual(runners.label(self.key),"Development")
+        self.assertEqual(marker.read_bytes(),b"keep")
+
+    def test_duplicate_identity(self):
+        for name in ("left","right"):
+            folder=self.root/"Installed"/name
+            folder.mkdir()
+            (folder/"package.json").touch()
+        def fake(folder):
+            return dict(modelId=folder.name,modelHash="0"*16)
+        with patch.object(library,"check_build",side_effect=fake),self.assertRaisesRegex(ValueError,"Duplicate"):
+            list(library.discover(self.root))
+
+    def test_repair_rollback_and_restore(self):
+        from vehicle_runtime import integration
+        source=self.home/"source"/"bin"
+        source.mkdir(parents=True)
+        (source/"reference.exe").touch()
+        project.save(self.home/"multi-host.json",dict(root=str(source.parent),process="reference.exe"))
+        files={}
+        for name in ("first.dll","second.dll"):
+            (source/name).write_bytes(b"new")
+            files[name]=project.digest(source/name)
+        old=self.home/"first.dll"
+        old.write_bytes(b"original")
+        real=integration._copy
+        def fail(src,dst,h):
+            if dst==self.home/"second.dll":raise OSError("disk failure")
+            real(src,dst,h)
+        with patch.dict(runners.HOSTS,{project.digest(self.exe):("fixture",1)}),patch.object(runners,"COMPONENTS",files),patch("vehicle_runtime.reference_host.idle"):
+            with patch.object(integration,"_copy",side_effect=fail),self.assertRaises(OSError):
+                integration.change(self.key)
+            self.assertEqual(old.read_bytes(),b"original")
+            integration.change(self.key)
+            self.assertEqual(old.read_bytes(),b"new")
+            integration.change(self.key,restore=True)
+            self.assertEqual(old.read_bytes(),b"original")
+            self.assertFalse((self.home/"second.dll").exists())

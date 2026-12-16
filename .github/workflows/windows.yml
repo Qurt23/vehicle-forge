@@ -13,7 +13,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install -r studio/requirements.txt
-      - run: python -m unittest discover -s studio
+      - run: python tools/regression.py
       - run: python examples/kestrel/generate.py
       - run: git diff --exit-code -- examples/kestrel/kestrel.glb
       - run: ./tools/Build.ps1

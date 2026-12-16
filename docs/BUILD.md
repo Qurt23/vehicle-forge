@@ -25,3 +25,7 @@ Check the CMake output for the vehicle_runtime target. Absence of the include di
 ## Local test pair
 
 The component digests in vehicle_runtime/compatibility.py describe one local Windows Release build of Vise Forge 70bb4ef and the companion runtime. They identify binaries for acceptance testing. They do not certify gameplay. A different build must be reviewed and paired as a complete set. Never disable digest checks. Keep runner binaries and native profile files outside Git.
+
+## Regression suite
+
+Run python tools/regression.py from the repository root with the documented dependencies. The command regenerates the rigid test mesh, runs the Studio security tests and the compiler and editor regressions in temporary application directories. On Windows the only optional case needs FORGE_TEST_DATA_ARCHIVE set to a locally authorized matching data.rpf. Without it the test reports a skip. Do not put that file in the checkout or CI. These tests do not start a game.
