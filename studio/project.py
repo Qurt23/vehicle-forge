@@ -313,7 +313,7 @@ def compile_project(p):
         else:
             raise ValueError("Wheel labels contradict assigned corners. Check vehicle orientation and wheel roots.")
     import import_reference_vehicle, startup_package
-    paths=environment(HOME)
+    paths=environment(HOME, compile_only=True)
     src=Path(p["source"]).resolve()
     model=p["model"]
     tmp=Path(tempfile.mkdtemp(prefix=model+"-",dir=BUILDS))
@@ -351,7 +351,7 @@ def effective_fit(p):
 
 def finish(p,raw,out):
     import startup_package
-    paths=environment(HOME)
+    paths=environment(HOME, compile_only=True)
     fit=effective_fit(p)
     fit["native_labels"]=bool(p["manufacturer"].strip())
     if "modelYear" in p:

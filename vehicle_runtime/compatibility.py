@@ -46,7 +46,7 @@ class Manifest:
         return ("profile", "package-v1", "startup-v1") if self.adapter else ("profile",)
 
 PROFILES = {
-    "Series-X reference": Manifest("1.2.5 local",1,"Reference host only"),
+    "Series-X reference": Manifest("1.2.5 local",1,"LARP City adapter only"),
     "Vodka 0.7.2 stock": Manifest("0.7.2",0,"No synchronous startup notification"),
     "Vodka 0.7.2 experimental": Manifest("0.7.2",1,"In-game validation pending"),
 }

@@ -160,7 +160,8 @@ class Resources(QDialog):
                         if (prior.get("catalog") and prior.get("changeset")) or (
                                 not previous["active"] and resources.has_index(resources.home())):
                             return row, notes + ["Existing profile preserved. Use New to save a partial profile."]
-                        notes.append("Partial setup only. Native compilation remains unavailable.")
+                        notes.append("Catalog prepared. Compile packages locally. Installation and startup require the original changeset."
+                                     if row.get("catalog") else "Partial setup only. Native compilation requires the original component catalog.")
                     resources.save(name, row)
                 except (OSError, ValueError, KeyError) as exc:
                     return row, notes + [str(exc), "Preparation failed. Profile unchanged."]

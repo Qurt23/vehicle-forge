@@ -497,7 +497,7 @@ class Workspace:
         if self.proc:
             raise ValueError("Wait for the current job before changing runners")
         d=QDialog(self)
-        d.setWindowTitle("Runner profiles")
+        d.setWindowTitle("Runner profiles — LARP City / Vodka 0.7.2")
         d.setMinimumWidth(580)
         box=QVBoxLayout(d)
         combo=QComboBox()
@@ -511,7 +511,8 @@ class Workspace:
             for k in runners.profiles():
                 try: name=runners.inspect(k)["name"]
                 except (OSError,KeyError,ValueError): name="Unavailable"
-                combo.addItem(name+" · "+runners.label(k),k)
+                label=runners.label(k)
+                combo.addItem(name if name==label else name+" · "+label,k)
             combo.setCurrentIndex(combo.findData(key))
             show()
         def show():

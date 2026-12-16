@@ -57,6 +57,8 @@ def run(work):
                 print("Warning: offline source check only. Stock collisions require Local setup before compilation.")
             print("Source and project checked. Compile to verify serialized dependencies. Gameplay remains unverified.")
         elif action in ("compile", "install"):
+            if action == "install":
+                project.environment(project.HOME)
             path = project.compile_project(data)
             stage("Package validation")
             row = library.check_build(path)

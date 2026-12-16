@@ -134,7 +134,7 @@ def find_inputs(directory):
     missing = [label for key,label in ((CATALOG_SHA,"component catalog"), (XML_SHA,"original vehicle changeset")) if key not in found]
     raise ValueError("Missing or incompatible for 1.0.2.1: " + ", ".join(missing) + ". Select a directory with authorized loose files. Packed archives cannot be used here.")
 
-def environment(home):
+def environment(home, *, compile_only=False):
     active = settings(home)
     if not active.is_file():
         raise ValueError("Run Vehicle Forge > Local setup before compiling.")
@@ -146,18 +146,19 @@ def environment(home):
         raise ValueError("Invalid local reference location")
     missing = [label for file, label in (("catalog.pso","original component catalog PSO"),
                                          ("changeset.meta","ccs_core_vehicle_nonrpf.meta"))
-               if not (folder/file).is_file()]
+               if not (compile_only and file=="changeset.meta") and not (folder/file).is_file()]
     if missing:
         raise ValueError("Reference tiers prepared. Native setup still requires " +
                          " and ".join(missing) + ". Rescan the authorized game data folder.")
     validated_input(folder/"catalog.pso", CATALOG_SHA, "component catalog")
-    validated_input(folder/"changeset.meta", XML_SHA, "vehicle changeset")
+    if not compile_only:
+        validated_input(folder/"changeset.meta", XML_SHA, "vehicle changeset")
     import sys
     tools = Path(getattr(sys,"_MEIPASS",Path(__file__).resolve().parents[1]))/"tools"
     if not (tools/"vehicle-texture-dictionary.exe").is_file():
         raise ValueError("Build the texture encoder in tools before compiling")
     return dict(tools=str(tools),archive=str(Path(obj["title"]).parent/"packs.rpf"),
-                catalog=str(folder/"catalog.pso"),changeset=str(folder/"changeset.meta"))
+                catalog=str(folder/"catalog.pso"),changeset=None if compile_only else str(folder/"changeset.meta"))
 
 def prepare(title, catalog, changeset, *, profile=None, allow_partial=False):
     from vehicle_runtime.compatibility import TITLE

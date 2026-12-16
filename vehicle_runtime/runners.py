@@ -46,7 +46,7 @@ def executable(key):
     return Path(load(root/"runner.json")["executable"])
 
 def label(key):
-    if key==REFERENCE:return "Reference"
+    if key==REFERENCE:return "LARP City"
     return load(directory(key)/"runner.json").get("label",key[:8])
 
 def rename(key,name):
@@ -143,7 +143,7 @@ def inspect(key):
                     error="Profile data and cache must be isolated"
         if not cfg["environment"].get("VISE_NOTIFY_ONLY"):
             error="Startup bridge disabled"
-    return dict(name=name,abi=abi,game=game,path=str(path),missing=missing,error=error,
+    return dict(name="LARP City" if name=="Series-X reference" else name,abi=abi,game=game,path=str(path),missing=missing,error=error,
         sha256=fingerprint,version=spec.version if spec else "unknown",
         capabilities=list(spec.capabilities) if spec else [],packages=list(spec.packages) if spec else [],
         limitations=spec.limitations if spec else "Unreviewed executable",

@@ -184,6 +184,43 @@ class Profiles(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"catalog PSO and ccs_core_vehicle_nonrpf.meta"):
             refs.environment(res.home())
 
+    def test_compile_gate_without_startup_xml(self):
+        import sys
+        base=res.home()
+        folder=base/"References"/"trial"
+        folder.mkdir(parents=True,exist_ok=True)
+        cache=refs.settings(base)
+        cache.parent.mkdir(parents=True,exist_ok=True)
+        import json
+        cache.write_text(json.dumps(dict(schema=1,build=res.BUILD,source=str(folder),title=str(self.title))))
+        tools=base/"tools"
+        tools.mkdir(exist_ok=True)
+        (tools/"vehicle-texture-dictionary.exe").touch()
+        with patch.object(sys,"_MEIPASS",str(base),create=True):
+            with self.assertRaisesRegex(ValueError,"catalog PSO"):
+                refs.environment(base,compile_only=True)
+            catalog=folder/"catalog.pso"
+            catalog.write_bytes(self.cat.read_bytes())
+            self.assertIsNone(refs.environment(base,compile_only=True)["changeset"])
+            with self.assertRaisesRegex(ValueError,"nonrpf"):
+                refs.environment(base)
+            (folder/"changeset.meta").write_bytes(b"wrong")
+            with self.assertRaises(ValueError):
+                refs.environment(base)
+            catalog.write_bytes(b"wrong")
+            with self.assertRaises(ValueError):
+                refs.environment(base,compile_only=True)
+
+    def test_runner_display_preserves_profile_identity(self):
+        from vehicle_runtime import runners
+        self.assertEqual(runners.REFERENCE,"reference")
+        self.assertEqual(runners.label("reference"),"LARP City")
+        for digest,(name,abi) in runners.HOSTS.items():
+            with patch.object(runners,"directory",return_value=self.root), patch.object(runners,"executable",return_value=self.title), patch.object(runners,"digest",return_value=digest):
+                result=runners.inspect("reference")
+            self.assertEqual(result["abi"],abi)
+            self.assertEqual(result["name"],"LARP City" if name=="Series-X reference" else name)
+
     def test_folder_selection_prepares_without_manual_selection(self):
         from PySide6.QtWidgets import QApplication
         from PySide6.QtCore import QEventLoop,QTimer

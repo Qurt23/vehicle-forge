@@ -41,3 +41,7 @@ See [security policy](SECURITY.md), [known limitations](ROADMAP.md) and [third-p
 ## Game Data & Resources
 
 Open **Settings → Game Data & Resources** or the first-launch assistant and choose your authorized game data folder. Studio prepares supported inputs automatically. If only native archives are available, the original catalog and changeset may still require provider access. Manual paths are under Advanced. The compiler reconstructs local references outside this checkout. GLB/glTF editing and source checks work without game data. Native builds require matching inputs. See [local setup and storage](docs/RESOURCES.md).
+
+## Runner compatibility
+
+LARP City and Vodka 0.7.2 are the two runner families. Private gameplay results and pending public build checks are listed in the [release notes](docs/RELEASE.md).
