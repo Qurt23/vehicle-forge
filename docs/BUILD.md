@@ -21,3 +21,7 @@ ctest --test-dir build/runtime -C Release --output-on-failure
 ~~~
 
 Check the CMake output for the vehicle_runtime target. Absence of the include directory disables that target. See [local setup](GETTING_STARTED.md).
+
+## Local test pair
+
+The component digests in vehicle_runtime/compatibility.py describe one local Windows Release build of Vise Forge 70bb4ef and the companion runtime. They identify binaries for acceptance testing. They do not certify gameplay. A different build must be reviewed and paired as a complete set. Never disable digest checks. Keep runner binaries and native profile files outside Git.

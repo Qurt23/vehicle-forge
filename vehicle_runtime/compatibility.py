@@ -14,11 +14,11 @@ HOSTS = {
 COMPONENTS = {
     "profiles/1.0.2.1.json":"c881e59533a9c485e1f3459d79f2eed6d903cb6b7ab73865c347aee8146101ca",
     "profiles/natives.1.0.2.1.json":"fd1de2d9742e298b86aff0492caf8dbc6498168b0c29307a128148e36fb4fcef",
-    "vise_core.dll":"76860b4514374c4a779faab7d29697c83376d8101aeef291cb463b4540837419",
-    "xinput1_4.dll":"a8afab6a8b546b4fb1b94a05036b9e624d8051060432ee12fa72ef387a085eb5",
-    "plugins/vise-menu.asi":"c40cd34d52b61f81fcfbc9204bdc0c71b119b3879cf24cfd2087866c2d7d46a3",
-    "plugins/vise-vfs.asi":"3b384acfabfe91dd6096c0fac5139d105c1a1b86248f6062beac7592b1fdbce0",
-    "plugins/vehicle_runtime.asi":"2b6c10b8c5608701952bacc03ff929d2cb29c983919b1bf9ffc0d9c1ac985594",
+    "vise_core.dll":"9397e752b1808c39361481203b04b1f105840e6a07cde5bd9d93d30eacfa8b66",
+    "xinput1_4.dll":"d5e6acccc196633fca84abe5745420c22f2fef16d52be068658704d4c2959e2e",
+    "plugins/vise-menu.asi":"6fbb69566f726863a828bcf7be787fc099f0cc16d2d8956312b64bc6deea0c69",
+    "plugins/vise-vfs.asi":"622181c334dcb398aa08657271cbb266ab8f07b6b7ca0d8af9b8714eb3bc9f90",
+    "plugins/vehicle_runtime.asi":"2085ddcfc22ff2bbccd0319e0acbc0c876dbbc753326d915faf41bf60a0dd4c1",
 }
 
 
