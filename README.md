@@ -29,3 +29,5 @@ Import a glTF vehicle, inspect its geometry and materials, and prepare a package
 The [Vise Forge companion](https://github.com/zexrox/vise-forge) supplies the in-game menu. Local output may contain data derived from licensed inputs. Share only source assets you have permission to redistribute.
 
 See [security policy](SECURITY.md), [known limitations](ROADMAP.md) and [third-party notices](THIRD_PARTY_NOTICES.md). An independent community project with no affiliation with Rockstar Games, Take-Two Interactive or upstream VISE maintainers.
+
+[Developer interfaces](docs/API.md)
