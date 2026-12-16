@@ -46,6 +46,12 @@ def setup(window):
     def choose():
         window.prepare_references()
         refresh()
+    def scan():
+        window.prepare_references(discover=True)
+        refresh()
+    locate = QPushButton("Find catalog and XML in an authorized loose resource folder")
+    locate.clicked.connect(scan)
+    native.addWidget(locate)
     button = QPushButton("Select local resources")
     button.clicked.connect(choose)
     native.addWidget(button)

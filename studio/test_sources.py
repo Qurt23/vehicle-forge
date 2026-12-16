@@ -68,3 +68,33 @@ class SourceTests(unittest.TestCase):
                 project.save(root/"multi-host.json",{"privateArchive":str(archive)})
                 self.assertTrue(runners.archive_in_use(archive,"new"))
                 self.assertFalse(runners.archive_in_use(archive,runners.REFERENCE))
+
+    def test_offline_validation_cannot_authorize_compilation(self):
+        import json
+        with tempfile.TemporaryDirectory() as work, patch.object(project, "HOME", Path(work)), patch.object(project, "LIB", Path(work)/"Installed"):
+            data = json.loads(MODEL.with_suffix(".vehicle").read_text())
+            data["source"] = str(MODEL)
+            project.validate_with_output(data, source_only=True)
+            with self.assertRaisesRegex(ValueError, "Local setup"):
+                project.validate_with_output(data)
+            stock = [project.model_hash(data["model"])] + [f"{i:016x}" for i in range(326)]
+            (Path(work)/"reference-v1.json").write_text(json.dumps({"stock": stock}))
+            with self.assertRaisesRegex(ValueError, "Collision"):
+                project.validate_with_output(data, source_only=True)
+
+    def test_reference_discovery_requires_both_exact_digests(self):
+        import reference_data as refs
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            cat = folder/"raw"
+            cat.write_bytes(bytes(581576))
+            xml = folder/"nested"/"resource"
+            xml.parent.mkdir()
+            xml.write_bytes(bytes(1594))
+            with self.assertRaisesRegex(ValueError, "component catalog"):
+                refs.find_inputs(folder)
+            with patch.object(refs,"CATALOG_SHA",hashlib.sha256(cat.read_bytes()).hexdigest()), patch.object(refs,"XML_SHA",hashlib.sha256(xml.read_bytes()).hexdigest()):
+                self.assertEqual(refs.find_inputs(folder),(cat.resolve(),xml.resolve()))
+                xml.write_bytes(b"x"*1594)
+                with self.assertRaisesRegex(ValueError,"vehicle changeset"):
+                    refs.find_inputs(folder)

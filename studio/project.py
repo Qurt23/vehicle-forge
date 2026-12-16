@@ -146,7 +146,7 @@ class WheelConfigurationError(ValueError):
     pass
 
 
-def preflight(p, *, retry=False):
+def preflight(p, *, retry=False, source_only=False):
     """One bounded repair pass on a copy. Manual projects never change implicitly."""
     import copy
     from fit_scene import auto_fit
@@ -163,7 +163,7 @@ def preflight(p, *, retry=False):
         notes.extend(apply_verified(candidate,*read_geometry_source(Path(p["source"]))))
     if not retry:
         try:
-            rows=validate(candidate)
+            rows=validate(candidate, source_only=source_only)
         except WheelConfigurationError as exc:
             notes.append(str(exc))
         else:
@@ -186,10 +186,10 @@ def preflight(p, *, retry=False):
     if cfg==p["config"] and notes and not retry:
         raise WheelConfigurationError(notes[0]+" No different safe fit was found.")
     notes.append("Recovered wheel positions using "+fit["recovery_method"])
-    return candidate,validate(candidate),notes
+    return candidate,validate(candidate, source_only=source_only),notes
 
 
-def validate(p):
+def validate(p, *, source_only=False):
     identity.valid_year(p.get("modelYear",""))
     if any(any(c in str(p.get(k,"")) for c in "\t\r\n\0") for k in ("name","manufacturer","modelName","variant")):
         raise ValueError("Vehicle names must be single-line text.")
@@ -204,11 +204,12 @@ def validate(p):
     import handling_catalog
     handling_catalog.validate(p["fit"].get("handling_overrides",{}),p["fit"].get("private_handling_info",False))
     h=model_hash(model)
-    from reference_data import stock_ids
-    stock={item.zfill(16) for item in stock_ids(HOME)}
-    if len(stock)!=327:
-        raise ValueError("Prepare verified local vehicle references first")
-    if h in stock:raise ValueError("Collision with stock model "+h)
+    if not source_only or (HOME/"reference-v1.json").exists():
+        from reference_data import stock_ids
+        stock={item.zfill(16) for item in stock_ids(HOME)}
+        if len(stock)!=327:
+            raise ValueError("Prepare verified local vehicle references first")
+        if h in stock:raise ValueError("Collision with stock model "+h)
     for m in LIB.glob("*/package.json"):
         q=load(m)
         if q["modelHash"]==h and q["modelId"]!=model:raise ValueError("Installed model hash collision")
@@ -290,8 +291,8 @@ def unpack(src):
             shutil.rmtree(root)
             raise
 
-def validate_with_output(p):
-    candidate,rows,notes=preflight(p)
+def validate_with_output(p, *, source_only=False):
+    candidate,rows,notes=preflight(p, source_only=source_only)
     for note in notes:print(note,flush=True)
     if build_events.on_stage:
         for row in rows:

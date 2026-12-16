@@ -51,7 +51,9 @@ def run(work):
         stage = build_events.stage
         if action == "validate":
             stage("Project validation")
-            project.validate_with_output(data)
+            project.validate_with_output(data, source_only=True)
+            if not (project.HOME/"reference-v1.json").exists():
+                print("Warning: offline source check only. Stock collisions require Local setup before compilation.")
             print("Source and project checked. Compile to verify serialized dependencies. Gameplay remains unverified.")
         elif action in ("compile", "install"):
             path = project.compile_project(data)

@@ -62,17 +62,28 @@ from identity_editor import IdentityEditor,migrate
 from build_console import BuildConsole
 
 class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
-    def prepare_references(self):
+    def prepare_references(self, *, discover=False):
         from reference_data import prepare
         title = QFileDialog.getOpenFileName(self, "Select authorized 1.0.2.1 title", "", "Executable (*.exe)")[0]
         if not title:
             return
-        catalog = QFileDialog.getOpenFileName(self, "Select authorized component catalog", "", "Component catalog (*.pso)")[0]
-        if not catalog:
-            return
-        xml = QFileDialog.getOpenFileName(self, "Select original vehicle changeset", "", "Vehicle changeset (*.meta *.xml)")[0]
-        if not xml:
-            return
+        if discover:
+            from reference_data import find_inputs
+            directory = QFileDialog.getExistingDirectory(self, "Select authorized loose resource folder")
+            if not directory:
+                return
+            try:
+                catalog, xml = find_inputs(directory)
+            except (OSError, ValueError) as error:
+                QMessageBox.warning(self, "Reference preparation", str(error))
+                return
+        else:
+            catalog = QFileDialog.getOpenFileName(self, "Select authorized component catalog", "", "Component catalog (*.pso)")[0]
+            if not catalog:
+                return
+            xml = QFileDialog.getOpenFileName(self, "Select original vehicle changeset", "", "Vehicle changeset (*.meta *.xml)")[0]
+            if not xml:
+                return
         try:
             prepare(title, catalog, xml)
         except Exception as error:

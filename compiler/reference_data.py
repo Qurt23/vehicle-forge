@@ -112,6 +112,29 @@ def validated_input(path, expected, label):
 CATALOG_SHA = "4966ff27765109cc5ad07fb5fae402c86c26dfe7683676e1b3b277b7791b628a"
 XML_SHA = "253d95d423ca04409c32dbcce99d3c261644f7c452341c07edbf5dc70dffb475"
 
+def find_inputs(directory):
+    """Match unmodified loose resources by bytes, never by file extension."""
+    root = Path(directory).resolve(strict=True)
+    if not root.is_dir():
+        raise ValueError("Select an authorized loose resource directory")
+    expected = {581576: CATALOG_SHA, 1594: XML_SHA}
+    found = {}
+    for folder, dirs, files in root.walk(follow_symlinks=False):
+        dirs[:] = [n for n in dirs if not (folder/n).is_junction() and not (folder/n).is_symlink()]
+        for name in files:
+            path = folder/name
+            if path.is_symlink() or not path.is_file():
+                continue
+            digest = expected.get(path.stat().st_size)
+            if digest and digest not in found:
+                with path.open("rb") as stream:
+                    if hashlib.file_digest(stream, "sha256").hexdigest() == digest:
+                        found[digest] = path
+            if len(found) == 2:
+                return found[CATALOG_SHA], found[XML_SHA]
+    missing = [label for key,label in ((CATALOG_SHA,"component catalog"), (XML_SHA,"original vehicle changeset")) if key not in found]
+    raise ValueError("Missing or incompatible for 1.0.2.1: " + ", ".join(missing) + ". Select a directory with authorized loose files. Packed archives cannot be used here.")
+
 def environment(home):
     if not (home/"reference-v1.json").is_file():
         raise ValueError("Run Vehicle Forge > Local setup before compiling.")
