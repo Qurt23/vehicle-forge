@@ -1,0 +1,71 @@
+{
+  "schema": 1,
+  "source": "kestrel.glb",
+  "name": "Kestrel",
+  "manufacturer": "Forge",
+  "model": "forge_kestrel",
+  "category": "Sports",
+  "author": "zexrox",
+  "license": "MIT",
+  "version": "1.0.0",
+  "description": "",
+  "template": "phoenix",
+  "config": {
+    "orientation": [
+      0,
+      0,
+      0,
+      1
+    ],
+    "wheels": {
+      "lf": {
+        "node": "WheelFrontLeft",
+        "point": [
+          0,
+          0,
+          0
+        ]
+      },
+      "lr": {
+        "node": "WheelRearLeft",
+        "point": [
+          0,
+          0,
+          0
+        ]
+      },
+      "rf": {
+        "node": "WheelFrontRight",
+        "point": [
+          0,
+          0,
+          0
+        ]
+      },
+      "rr": {
+        "node": "WheelRearRight",
+        "point": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    "wheel_source": "native",
+    "material_overrides": {}
+  },
+  "fit": {
+    "private_handling_info": true,
+    "handling_overrides": {
+      "fEngineInertia": 0.3
+    }
+  },
+  "identityOrigins": {
+    "modelName": "Inferred / filename",
+    "name": "Inferred / vehicle fields",
+    "model": "Inferred / display name"
+  },
+  "modelName": "Kestrel",
+  "modelYear": "",
+  "variant": ""
+}

@@ -1,0 +1,159 @@
+"""Interactive source-space anchor editor. Only seat yaw has a rotation contract."""
+import numpy as np
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QVector3D
+from viewport import View
+
+class TransformView(View):
+    def __init__(self):
+        super().__init__()
+        self.setFocusPolicy(Qt.StrongFocus)
+        self.targets={}
+        self.selected="left"
+        self.drag=None
+        self.axes=[]
+        self.planes=[]
+        self.pan=np.zeros(2)
+        self.mode="move"
+        self.axis=0
+        self.snap=.01
+        self.degrees=5
+        self.xray=self.wire=False
+        self.perspective=True
+
+    def project(self,v):
+        p=self.matrix.map(QVector3D(*v))
+        return np.array([(1+p.x())*self.width()/2,(1-p.y())*self.height()/2])
+
+    def paintGL(self):
+        super().paintGL()
+        self.axes=[]
+        self.planes=[]
+        if not self.targets or not hasattr(self,"matrix"):return
+        from OpenGL import GL as g
+        g.glMatrixMode(g.GL_PROJECTION)
+        g.glLoadIdentity()
+        g.glOrtho(0,self.width(),self.height(),0,-1,1)
+        g.glMatrixMode(g.GL_MODELVIEW)
+        g.glLoadIdentity()
+        g.glDisable(g.GL_DEPTH_TEST)
+        def ring(c,r):
+            g.glBegin(g.GL_LINE_LOOP)
+            for a in np.arange(48)*np.pi/24:
+                g.glVertex2f(*(c+r*np.array([np.sin(a),np.cos(a)])))
+            g.glEnd()
+        for name,v in self.targets.items():
+            g.glColor3f(*((1,.95,.6) if name==self.selected else (.3,1,.9)))
+            ring(self.project(v),7)
+        if self.selected in self.targets:
+            v=self.targets[self.selected]
+            center=self.project(v)
+            for i,color in enumerate(((1,.25,.24),(.22,1,.48),(.27,.57,1))):
+                delta=self.project(v+self.basis[i]*.05)-center
+                length=np.linalg.norm(delta)
+                if length<1:continue
+                step=delta*72/length
+                end=center+step
+                g.glColor3f(*color)
+                g.glBegin(g.GL_QUADS)
+                offset=np.array([-step[1],step[0]])*(.04 if i==self.axis else .025)
+                for pt in (center-offset,center+offset,end+offset,end-offset):g.glVertex2f(*pt)
+                g.glEnd()
+                ring(end,5)
+                self.axes.append((i,center,step,delta/.05))
+            for i,_,a,u in self.axes:
+                for j,_,b,w in self.axes:
+                    if j<=i or abs(np.linalg.det([a,b]))<1800:continue
+                    center2=center+(a+b)*.23
+                    self.planes.append((center2,(i,j),np.linalg.inv(np.array([u,w]).T)))
+                    g.glColor3f(.9,.85,.39)
+                    g.glBegin(g.GL_LINE_LOOP)
+                    for x,y in ((1,1),(1,-1),(-1,-1),(-1,1)):
+                        g.glVertex2f(*(center2+(x*a+y*b)*.072))
+                    g.glEnd()
+            if self.selected in ("left","right"):
+                g.glColor3f(.22,1,.48)
+                ring(center,49)
+        g.glEnable(g.GL_DEPTH_TEST)
+
+    def mousePressEvent(self,e):
+        self.setFocus()
+        self.prev=e.position()
+        if e.button()!=Qt.LeftButton:return
+        p=np.array(e.position().toTuple())
+        for name,v in self.targets.items():
+            if np.linalg.norm(p-self.project(v))<9:
+                self.pick(name)
+                return
+        for center,axes,inverse in self.planes:
+            if np.linalg.norm(p-center)<6:
+                self.drag=(p,inverse,self.read_value(),axes)
+                return
+        for i,c,step,unit in self.axes:
+            d=p-c
+            if 0.13<d@step/(step@step)<1.12 and np.linalg.norm(d-step*(d@step)/(step@step))<8:
+                self.axis=i
+                self.drag=(p,unit,self.read_value(),i)
+                return
+        if self.selected in ("left","right") and self.selected in self.targets:
+            c=self.project(self.targets[self.selected])
+            if abs(np.linalg.norm(p-c)-49)<6:self.drag=(p,c,self.read_value(),3)
+
+    def mouseMoveEvent(self,e):
+        if self.drag:
+            origin,unit,start,i=self.drag
+            p=np.array(e.position().toTuple())
+            if isinstance(i,tuple):amount=unit@(p-origin)
+            elif i==3:
+                a,b=origin-unit,p-unit
+                amount=np.degrees(np.arctan2(a[0]*b[1]-a[1]*b[0],a@b))
+            else:amount=(p-origin)@unit/(unit@unit)
+            if e.modifiers()&Qt.ShiftModifier:amount*=.1
+            if e.modifiers()&Qt.ControlModifier:
+                step=self.degrees if i==3 else self.snap
+                amount=np.round(amount/step)*step
+            value=start.copy()
+            value[list(i) if isinstance(i,tuple) else i]+=amount
+            self.write_value(value,False)
+        elif e.buttons() & (Qt.MiddleButton|Qt.RightButton):
+            delta=e.position()-self.prev
+            self.prev=e.position()
+            self.pan+=np.array([delta.x(),-delta.y()])*self.span*2/self.height()
+            self.update()
+        else:super().mouseMoveEvent(e)
+
+    def finish(self,cancel=False):
+        if self.drag:
+            old=self.drag[2]
+            self.drag=None
+            if cancel:self.write_value(old,False)
+            else:self.record(old)
+
+    def mouseReleaseEvent(self,e):self.finish()
+
+    def keyPressEvent(self,e):
+        key=e.key()
+        if key==Qt.Key_Escape:self.finish(True);return
+        if key in (Qt.Key_Return,Qt.Key_Enter):self.finish();return
+        if self.drag:return
+        if key==Qt.Key_Z and e.modifiers()&Qt.ControlModifier:
+            self.history(bool(e.modifiers()&Qt.ShiftModifier))
+            return
+        if self.selected not in self.targets:return super().keyPressEvent(e)
+        if key==Qt.Key_F:
+            pt=self.project(self.targets[self.selected])
+            self.pan+=np.array([self.width()/2-pt[0],pt[1]-self.height()/2])*2*self.span/self.height()
+            self.update()
+            return
+        if key in (Qt.Key_X,Qt.Key_Y,Qt.Key_Z):
+            self.axis=key-Qt.Key_X
+            self.mode="move"
+            self.update()
+            return
+        if key==Qt.Key_G:self.mode="move";return
+        if key==Qt.Key_R and self.selected in ("left","right"):self.mode="yaw";return
+        if key in (Qt.Key_Left,Qt.Key_Right,Qt.Key_Up,Qt.Key_Down,Qt.Key_PageUp,Qt.Key_PageDown):
+            i=3 if self.mode=="yaw" else 1 if key in (Qt.Key_PageUp,Qt.Key_PageDown) else self.axis
+            self.nudge(i,-1 if key in (Qt.Key_Left,Qt.Key_Down,Qt.Key_PageDown) else 1)
+            return
+        super().keyPressEvent(e)

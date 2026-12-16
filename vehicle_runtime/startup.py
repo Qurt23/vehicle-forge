@@ -1,0 +1,160 @@
+"""Build the startup inputs from installed packages, using only local reference data."""
+import struct,zlib,hashlib,shutil
+import xml.etree.ElementTree as ET
+from reference_data import stock_ids, environment
+from project import HOME,LIB,load,digest,model_hash,save
+from pathlib import Path
+from metadata_control import ENTRY,STORED,hash32
+from metadata_append import BASE_SHA,pad_deflate
+from startup_family import extend
+from component_catalog import link_info,extend_catalog
+from .library import discover
+
+def original(env):
+    with Path(env["archive"]).open("rb") as f:
+        f.seek(ENTRY)
+        data=f.read(STORED)
+    body=zlib.decompress(data)
+    if hashlib.sha256(body).hexdigest()!=BASE_SHA:raise ValueError("Unexpected local donor build")
+    return body,data
+
+def compile_set(out,profile=None):
+    profile=profile or HOME
+    env=environment(HOME)
+    stock,packed=original(env)
+    entries=sorted(discover(profile),key=lambda m:m["modelId"])
+    identities={s.zfill(16) for s in stock_ids(HOME)}
+    if len(identities)!=327:raise ValueError("Invalid local stock index")
+    filters={m["modelId"]:m.get("omitVisuals",[]) for m in entries}
+    layouts={m["modelId"]:m.get("occupantLayout") for m in entries}
+    classes={m["modelId"]:m.get("vehicleClass") for m in entries}
+    keys=set()
+    years={m["modelId"]:m["modelYear"] for m in entries if "modelYear" in m}
+    localized={}
+    words={}
+    from identity_text import labels
+    for m in entries:
+        if "labelVersion" not in m:continue
+        name=m["modelId"]
+        meta=m["identity"]
+        if m["labelVersion"]!=1:raise ValueError("Unsupported localization version")
+        texts=labels(name,meta)
+        if m["localization"]!={f"{k:08x}":v for k,v in texts.items()}:
+            raise ValueError("Identity text mismatch: "+name)
+        localized[name]=bool(meta["manufacturer"].strip())
+        for role in ("name","make"):
+            token="vsdk_"+role+"_"+name
+            key=hash32(token)
+            if key in words:raise ValueError("Duplicate vehicle text hash")
+            if texts[key]:words[key]=(token,texts[key])
+    (out/"vehicles.lang").write_bytes("".join(f"{token}\t{value}\n" for token,value in words.values()).encode())
+    handling=set()
+    overrides={}
+    packages=[]
+    resources=[]
+    catalog=Path(env["catalog"]).read_bytes()
+    target=out/"sdk_addons"
+    target.mkdir(parents=True)
+    for row in entries:
+        name=row["modelId"]
+        if row["build"]!="1.0.2.1" or row["version"]!=1 or row["donor"]!="phoenix" or row.get("componentCatalog",{}).get("binding")!="startup":
+            raise ValueError("Incompatible package: "+name)
+        source=profile/"Installed"/name
+        # Older installations may pass their original file hashes but still
+        # carry an undersized transform palette. Reject before staging.
+        from native_preflight import check_package
+        check_package(source,name)
+        info=name+"_vehicleinfostr"
+        suffixes=["","_hi","_mid","_vehicleinfostr"]
+        if row.get("privateHandlingInfo"):
+            from handling_info import clone
+            if (source/(name+"_handlinginfo.zmt")).read_bytes()!=clone(Path(env["archive"]),name):
+                raise ValueError("Incompatible private handling dependency: "+name)
+            handling.add(name)
+            overrides[name]=row.get("handlingOverrides",{})
+            suffixes.insert(3,"_handlinginfo")
+        for suffix in suffixes:
+            stem=name+suffix
+            meta=suffix.endswith("info") or stem==info
+            hashval=("%08x"%hash32(stem)) if meta else model_hash(stem)
+            if hashval in identities or not int(hashval,16) or stem in keys:
+                raise ValueError("Duplicate or reserved resource: "+stem)
+            identities.add(hashval)
+            keys.add(stem)
+            filename=stem+(".zmt" if meta else ".zft")
+            data=(source/filename).read_bytes()
+            if data[:5]!=(b"RSC8\x03" if meta else b"RSC8b") or len(data)!=16+sum(x&~15 for x in struct.unpack_from("<II",data,8)):
+                raise ValueError("Invalid resource: "+filename)
+            if not meta:
+                from fragment_names import name_fields,drawable_name_field
+                section=data[16:16+(struct.unpack_from("<I",data,8)[0]&~15)]
+                if any(fn(section)[0]!=stem for fn in (name_fields,drawable_name_field)):
+                    raise ValueError("Internal fragment name mismatch: "+stem)
+            elif stem==info and hashval!=row["infoKey"]:raise ValueError("Wrong linked info key")
+            (target/filename).write_bytes(data)
+            if digest(target/filename)!=row["files"][filename]:raise ValueError("Changed package during staging")
+            resources.append((filename,hashval))
+        linked=link_info(data,extend_catalog(catalog,name),name)
+        from native_materials import srgb
+        colors=[r["linear"][:3] for r in row.get("materials",[]) if r.get("nativePart")==36]
+        rgb=row.get("paintRGB",[srgb(c) for c in colors[0]] if colors else None)
+        single=extend(stock,name,localized=localized,years=years,handling=handling & {name},layouts=layouts,filters=filters,classes=classes,vehicle_info=info,own_body=True,early_info=linked,paint_rgb=rgb)
+        if hashlib.sha256(single).hexdigest()!=row["startupBody"]:
+            # Recognize the exact Studio 26 private build for local migration.
+            # Only the corrected set is ever passed to the native host.
+            if name not in handling or row.get("handlingOverrides") or row.get("handlingRevision"):
+                raise ValueError("Rebuilt metadata does not match package: "+name)
+            old=extend(stock,name,localized=localized,years=years,handling={name},layouts=layouts,
+                       filters=filters,classes=classes,vehicle_info=info,own_body=True,
+                       early_info=linked,paint_rgb=rgb,_legacy_handling=True)
+            if hashlib.sha256(old).hexdigest()!=row["startupBody"]:
+                raise ValueError("Unknown legacy handling metadata: "+name)
+        packages.append((name,info,linked,rgb))
+    body=stock if not packages else extend(stock,packages[0][0],localized=localized,years=years,handling=handling,layouts=layouts,filters=filters,own_body=True,early_info=packages[0][2],_packages=packages,classes=classes)
+    from handling_info import validate_binding,validate_presets
+    for name,*_ in packages:
+        validate_binding(body,name,name in handling)
+        if name in handling:validate_presets(body,name)
+    checksum=hashlib.sha256(body).hexdigest()
+    if packages:
+        cache=HOME/"Compression"
+        cache.mkdir(exist_ok=True)
+        dest=cache/(checksum+".deflate")
+        if not dest.exists():
+            import zopfli.zlib
+            for iterations in (2,5,12):
+                encoded=zopfli.zlib.compress(body,numiterations=iterations)
+                if len(encoded)<=STORED-25:break
+            dest.write_bytes(pad_deflate(encoded,STORED))
+        packed=dest.read_bytes()
+    decoder=zlib.decompressobj()
+    if len(packed)!=STORED or decoder.decompress(packed)!=body or not decoder.eof or decoder.unused_data:
+        raise ValueError("Startup compression readback failed")
+    (out/"startup.deflate").write_bytes(packed)
+    (out/"resources.tsv").write_text("".join(f"{n}\t{h}\n" for n,h in resources),encoding="ascii")
+    base=Path(env["changeset"]).read_bytes()
+    tree=ET.fromstring(base)
+    listing=tree.find("fileList")
+    if tree.findtext("id")!="core_vehicle_nonrpf" or len(listing)!=7 or base.count(b"</fileList>")!=1:
+        raise ValueError("Expected unmodified stock changeset")
+    if handling:
+        import handling_catalog
+        source=Path(env["archive"]).with_name("data.rpf")
+        catalog_data=handling_catalog.extend(handling_catalog.original(source),handling,overrides)
+        original_path=b"$(target)/data/vehiclehandling"
+        if base.count(original_path)!=1 or not any(
+            x.findtext("fileType")=="HANDLING_FILE" and
+            x.findtext("filename")==original_path.decode() for x in listing):
+            raise ValueError("Missing stock HANDLING_FILE declaration")
+        (target/"vehiclehandling.zmt").write_bytes(catalog_data)
+        base=base.replace(original_path,b"common:/sdk_addons/vehiclehandling")
+    declarations=[]
+    for n,h in resources:
+        if n.endswith(".zft"):
+            declarations.append(f"<Item><filename>common:/sdk_addons/{n}</filename><fileType>STREAMING_FILE</fileType></Item>".encode())
+    xml=base.replace(b"</fileList>",b"\n".join(declarations)+b"</fileList>")
+    if len(ET.fromstring(xml).find("fileList"))!=7+3*len(packages):raise ValueError("Wrong declaration count")
+    (out/"changesets").mkdir()
+    (out/"changesets/ccs_core_vehicle_nonrpf.meta").write_bytes(xml)
+    save(out/"index.json",dict(body=checksum,models=[r["modelId"] for r in entries],handlingRevision=2 if handling else None,handling=overrides,handlingDigest=hashlib.sha256(catalog_data).hexdigest() if handling else None))
+    return checksum

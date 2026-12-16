@@ -1,0 +1,106 @@
+{
+  "phoenix.zft": {
+    "archive": "levels.rpf",
+    "streams": [
+      {
+        "offset": 72778575888,
+        "stored": 195531,
+        "decoded": 524288,
+        "sha256": "d8618f3bfd72ea3a679da305acafa9c33c78a2b9244e1fdc4696e8a7850680fa"
+      },
+      {
+        "offset": 72778771424,
+        "stored": 17929,
+        "decoded": 57040,
+        "sha256": "5fbc8186ea47e9c49bd6e3a308c7948e5c7105303f28341247914a72edee5a95"
+      },
+      {
+        "offset": 72778789360,
+        "stored": 83479,
+        "decoded": 196608,
+        "sha256": "04fc751d64873df68e8f78b50c73d3f93ab0f32642fc334035ff8797e894d196"
+      },
+      {
+        "offset": 72778872848,
+        "stored": 4868,
+        "decoded": 9344,
+        "sha256": "ee859a01a6517cd4ead3d0662b99b6d9f96aae47f81e552ce8e8ecc045fe9804"
+      }
+    ]
+  },
+  "phoenix_hi.zft": {
+    "archive": "levels.rpf",
+    "streams": [
+      {
+        "offset": 72786300944,
+        "stored": 98600,
+        "decoded": 327680,
+        "sha256": "93174882de149221e0bcfbbba4f4ec63ced8ff2046efe06cdd05bca21c7db3ff"
+      },
+      {
+        "offset": 72786399552,
+        "stored": 8246,
+        "decoded": 41456,
+        "sha256": "31a656dafb99f910629927977df128bf6c6aa65ce42f7e06e7e07b444798a231"
+      },
+      {
+        "offset": 72786407808,
+        "stored": 3466445,
+        "decoded": 7208960,
+        "sha256": "786f2cbb06d7193e878ccaee842e453742890cc3386d2df3468ada73c7e1ea81"
+      },
+      {
+        "offset": 72789874256,
+        "stored": 20888,
+        "decoded": 39968,
+        "sha256": "5d0ef773b1e5b9e0f18f7c02da0e2184836edd602f5bd0e02722ec1e58a39ea5"
+      }
+    ]
+  },
+  "phoenix_mid.zft": {
+    "archive": "levels.rpf",
+    "streams": [
+      {
+        "offset": 72793378832,
+        "stored": 107476,
+        "decoded": 393216,
+        "sha256": "48ae0941a397b4ed8e867f0c8321bd00814f2a2a3a34c1a60934fafc7298435e"
+      },
+      {
+        "offset": 72793486320,
+        "stored": 6829,
+        "decoded": 31600,
+        "sha256": "ace579034fd9a9bb1d66a766a7f3e63fe9bb630284b0d5175514c35b616b83b0"
+      },
+      {
+        "offset": 72793493152,
+        "stored": 2968867,
+        "decoded": 5898240,
+        "sha256": "948d5d3eeafcc5c3ce1c3cd26083a7cdadd5c9c8b439cd57f051197b43166d1e"
+      },
+      {
+        "offset": 72796462032,
+        "stored": 6537,
+        "decoded": 13040,
+        "sha256": "4237b38730397a581cf7e52824a2e24a21d96b88250e6527b26e7d54b941ce17"
+      }
+    ]
+  },
+  "vehicle-info.bin": {
+    "archive": "packs.rpf",
+    "streams": [
+      {
+        "offset": 190386192,
+        "stored": 1676,
+        "decoded": 65536,
+        "sha256": "37d20e8f962ea100ddd8f411d00b4cb9112be74700bba298a8a4e1746902eddd"
+      },
+      {
+        "offset": 190387872,
+        "stored": 11939,
+        "decoded": 65008,
+        "sha256": "7878d51d93e6dfc17b1d4aa948a9060a5c3dd1070f3a7256b8cb6b5c99f9f57b"
+      }
+    ]
+  }
+}

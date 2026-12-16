@@ -1,0 +1,3 @@
+# Third-party review
+
+The adapted meshlet encoder retains the [OpenRage MIT notice](compiler/OpenRage-LICENSE.txt). The Rust encoder pins or-io in compiler/texture_dictionary/Cargo.toml. Review the complete lockfile and upstream third-party notices for bundled dependencies. The Python entry points depend on Qt for Python, Shiboken, PyOpenGL, NumPy, Pillow, imagecodecs, mmh3, zstandard, zopfli and PyInstaller. Preserve component terms. Before binary redistribution, audit each Qt module, supply applicable license texts and corresponding sources, ensure replacement of shared libraries, and review bundled codecs and the bootloader. Binary clearance is pending.

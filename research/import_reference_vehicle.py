@@ -1,0 +1,83 @@
+"""Compile independent native detail tiers from a local model."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("source",type=Path)
+    parser.add_argument("destination",type=Path,help="new private output directory")
+    parser.add_argument("--config", type=Path, help="vehicle import JSON")
+    parser.add_argument("--base-color-tools", type=Path,
+                        help="embed the source body base-color texture using the experimental reference shader binding")
+    parser.add_argument("--model-id", help="emit privately named fragments for independent registration")
+    args = parser.parse_args()
+    if not args.model_id or not args.base_color_tools:
+        parser.error("Provide the independent model identity and the texture tool directory")
+    config=json.loads(args.config.read_bytes()) if args.config else {}
+    source=args.source.resolve(strict=True)
+    dest=args.destination.resolve()
+    if dest.exists():
+        raise FileExistsError(dest)
+    manifest={"source":source.name,"sourceSHA256":hashlib.sha256(source.read_bytes()).hexdigest(),
+              "reference":"Phoenix","physics":"retained reference","tiers":{}}
+    manifest["configuration"]=config
+    with TemporaryDirectory(dir=dest.parent) as temp:
+        out=Path(temp)/"vehicle"
+        out.mkdir()
+        from material_sources import store_materials
+        manifest["sourceAppearance"]=store_materials(source,out)
+        materials=manifest["sourceAppearance"].get("materials",[])
+        complex_materials=args.base_color_tools and (args.model_id or len(materials)>1 or any(
+            "baseColorTexture" not in m.get("pbrMetallicRoughness",{}) for m in materials))
+        if args.model_id:
+            import re
+            if (not complex_materials or not re.fullmatch(r"[a-z0-9_]+", args.model_id)
+                    or args.model_id == "phoenix"):
+                raise ValueError("independent export requires a distinct model ID and the complex drawable writer")
+            manifest["modelId"] = args.model_id
+        binding=None
+        if complex_materials:
+            from reference_fragment import ReferenceFragment
+            from complex_drawable import DrawableWriter
+            from native_materials import MaterialCompiler
+            from glb_geometry import read_geometry_source
+            doc,binary=read_geometry_source(source)
+            from automotive import plan
+            rows=plan(doc,config.get("material_overrides"))
+            if config.get("import_mode","auto")!="manual":
+                from complex_drawable import compatible_samplers
+                for index,row in enumerate(rows):
+                    material,notes=compatible_samplers(doc["materials"][index],row)
+                    doc["materials"][index]=material
+                    manifest["sourceAppearance"]["materials"][index]=material
+                    for note in notes:
+                        row["notes"].append(note)
+                        print("Warning:",row["name"],note,flush=True)
+            manifest["sourceAppearance"]["automotive"]=rows
+            for name,grid in (("phoenix_hi.zft",0),("phoenix_mid.zft",.025),("phoenix.zft",.08)):
+                from reference_data import reference as load_reference
+                path,reference=load_reference(name)
+                fragment=ReferenceFragment(path)
+                compiler=MaterialCompiler(fragment,reference["drawable"],out/"textures",
+                    args.base_color_tools.resolve()/"vehicle-texture-dictionary.exe")
+                import build_events
+                tier = {"phoenix_hi.zft":"High", "phoenix_mid.zft":"Medium", "phoenix.zft":"Base"}[name]
+                build_events.stage(tier + " LOD · Materials and textures")
+                base=compiler.compile(manifest["sourceAppearance"],out)
+                build_events.stage(tier + " LOD · Geometry")
+                count=DrawableWriter(fragment,base).replace(doc,binary,config,reference,grid)
+                if args.model_id:
+                    original = Path(name).stem
+                    target = args.model_id + original.removeprefix("phoenix")
+                    fragment.rename_vehicle(original, target)
+                    name = target + ".zft"
+                payload=fragment.finish()
+                (out/name).write_bytes(payload)
+                manifest["tiers"][name]={"bytes":len(payload),"geometries":count,
+                    "materialSlotBase":base,"sha256":hashlib.sha256(payload).hexdigest()}
+            (out/"automotive.json").write_text(json.dumps(rows,indent=2))
+        (out/"import.json").write_text(json.dumps(manifest,indent=2))
+        out.rename(dest)

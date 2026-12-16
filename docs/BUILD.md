@@ -1,0 +1,23 @@
+# Windows build
+
+Use Python 3.12 x64, MSVC with the C++ workload, CMake, Git and Rust with Cargo. Start at the repository root in PowerShell.
+
+~~~powershell
+python -m venv .venv
+.venv/Scripts/python -m pip install -r studio/requirements.txt
+.venv/Scripts/python -m unittest discover -s studio
+.venv/Scripts/python studio/main.py
+./tools/Build.ps1 -Python .venv/Scripts/python.exe
+~~~
+
+Close the editor before rebuilding. The final command compiles the encoder with the Cargo lockfile, then creates dist/VehicleForge/VehicleForge.exe and its adjacent runtime files. Keep the directory together. Use -Offline only after provisioning the Cargo dependencies. Source builds require the encoder in tools. Dependency resolution may require network access.
+
+For the native runtime, place the companion repository in a sibling folder named vise-forge. Use a developer shell.
+
+~~~powershell
+cmake -S . -B build/runtime -A x64 -DVISE_INCLUDE_DIR=../vise-forge/sdk/include
+cmake --build build/runtime --config Release
+ctest --test-dir build/runtime -C Release --output-on-failure
+~~~
+
+Check the CMake output for the vehicle_runtime target. Absence of the include directory disables that target. See [local setup](GETTING_STARTED.md).

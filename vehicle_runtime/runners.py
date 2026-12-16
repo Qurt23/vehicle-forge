@@ -1,0 +1,187 @@
+"""Private, local runner profiles. No executable is launched during discovery."""
+import hashlib, os, json
+import re
+from pathlib import Path
+from reference_data import environment
+from project import HOME, load, save, digest
+
+REFERENCE = "reference"
+from .compatibility import BUILD, TITLE, HOSTS, COMPONENTS, PROFILES
+
+def directory(key):
+    if key == REFERENCE:
+        return HOME
+    if not re.fullmatch("[a-f0-9]{24}",key):
+        raise ValueError("Invalid runner profile")
+    path = HOME/"Runners"/key/"VehicleForge"
+    if path.resolve()!=path or (path/"Installed").resolve()!=path/"Installed":
+        raise ValueError("Linked runner profiles are unsupported")
+    return path
+
+def profiles():
+    return [REFERENCE]+sorted(p.parent.parent.name for p in (HOME/"Runners").glob("*/VehicleForge/runner.json"))
+
+def active():
+    p=HOME/"active-runner.json"
+    key=load(p)["profile"] if p.exists() else REFERENCE
+    if key not in profiles():
+        raise ValueError("Selected runner profile was removed")
+    return key
+
+def executable(key):
+    root=directory(key)
+    if key==REFERENCE:
+        cfg=load(root/"multi-host.json")
+        return Path(cfg["root"])/"bin"/cfg["process"]
+    return Path(load(root/"runner.json")["executable"])
+
+def label(key):
+    if key==REFERENCE:return "Reference"
+    return load(directory(key)/"runner.json").get("label",key[:8])
+
+def rename(key,name):
+    if key==REFERENCE or not name.strip():raise ValueError("Choose a non-empty custom profile name")
+    path=directory(key)/"runner.json"
+    save(path,dict(load(path),label=name.strip()))
+
+def retire(key):
+    if key in (REFERENCE,active()):raise ValueError("Select another active runner first")
+    root=directory(key)
+    (root/"runner.json").replace(root/"inactive.json")
+
+def add(path):
+    path=Path(path).resolve(strict=True)
+    if path.is_dir():
+        candidates=[f for f in path.glob("*.exe") if digest(f) in HOSTS]
+        if len(candidates)!=1:raise ValueError("Choose one recognized runner directory or select the executable directly")
+        path=candidates[0]
+    if path.suffix.lower()!=".exe" or not path.is_file():
+        raise ValueError("Select the runner executable")
+    for key in profiles():
+        if (directory(key)/"multi-host.json").exists() or key!=REFERENCE:
+            if executable(key).resolve()==path:
+                return key
+    key=hashlib.sha256(str(path).casefold().encode()).hexdigest()[:24]
+    root=directory(key)
+    (root/"Installed").mkdir(parents=True,exist_ok=True)
+    if (root/"inactive.json").exists():
+        (root/"inactive.json").replace(root/"runner.json")
+    else:
+        save(root/"runner.json",dict(version=1,executable=str(path)))
+    return key
+
+def detect():
+    candidates=[Path.home()/"Downloads/VODKA/vodka.exe", HOME/"Vodka072/bin/vodka.exe"]
+    if os.getenv("APPDATA"):
+        try:
+            cfg=load(Path(os.environ["APPDATA"])/"app.skuza.vodka/launcher-config.json")
+            configured=Path(cfg["paths"]["larpExe"])
+            if configured.is_absolute() and not str(configured).startswith(chr(92)*2):
+                candidates.append(configured)
+        except (OSError,ValueError,TypeError,KeyError):
+            pass
+    for path in candidates:
+        if path.is_file() and path.suffix.lower()==".exe":
+            key=hashlib.sha256(str(path.resolve()).casefold().encode()).hexdigest()[:24]
+            if not (directory(key)/"inactive.json").exists():
+                add(path)
+
+def inspect(key):
+    root=directory(key)
+    path=executable(key)
+    fingerprint=digest(path)
+    name,abi=HOSTS.get(fingerprint,("Unknown executable",0))
+    spec=PROFILES.get(name)
+    if spec:spec.validate(abi)
+    missing=[file for file,expected in COMPONENTS.items()
+             if not (path.parent/file).is_file() or digest(path.parent/file)!=expected]
+    config=root/"multi-host.json"
+    game="unconfigured"
+    error=""
+    if not abi:
+        error="No verified synchronous startup adapter for this executable"
+    elif missing:
+        error="Missing or incompatible components: "+", ".join(missing)
+    elif not config.exists():
+        error="No isolated native game profile"
+    if config.exists():
+        cfg=load(config)
+        base=Path(cfg["root"]).resolve(strict=True)
+        args=cfg["arguments"]
+        bin_dir = base/"bin" if key==REFERENCE else path.parent
+        if not (bin_dir/cfg["process"]).samefile(path) or cfg["process"]!=path.name:
+            raise ValueError("Profile executable mismatch")
+        if args[:1]!=["run"] or len(args)<2:
+            raise ValueError("Unsupported game invocation")
+        title=Path(args[1]).resolve(strict=True)
+        game=BUILD if digest(title)==TITLE else "unknown"
+        if game!=BUILD:
+            error="Unknown game executable. Startup disabled"
+        if title.parent!=Path(cfg["privateArchive"]).resolve().parent:
+            error="Title and private archive directories differ"
+        if key!=REFERENCE:
+            ref=load(HOME/"multi-host.json")
+            if base!=root.parent/"session" or Path(cfg["privateArchive"]).samefile(ref["privateArchive"]):
+                error="A separate private game copy and profile session are required"
+            if args!=["run",str(title),"--execute","--","-skipToIIS"]:
+                error="Unexpected title invocation"
+            if cfg["provider"]!=ref["provider"] or (base/cfg["provider"]).resolve()!=base/cfg["provider"]:
+                error="Unsafe provider directory"
+            for field,folder in (("LARP_DATA_DIR","data"),("LARP_CACHE_DIR","cache")):
+                if Path(cfg["environment"][field]).resolve()!=base/folder:
+                    error="Profile data and cache must be isolated"
+        if not cfg["environment"].get("VISE_NOTIFY_ONLY"):
+            error="Startup bridge disabled"
+    return dict(name=name,abi=abi,game=game,path=str(path),missing=missing,error=error,
+        sha256=fingerprint,version=spec.version if spec else "unknown",
+        capabilities=list(spec.capabilities) if spec else [],packages=list(spec.packages) if spec else [],
+        limitations=spec.limitations if spec else "Unreviewed executable",
+        runtime="missing or incompatible" if "plugins/vehicle_runtime.asi" in missing else COMPONENTS.get("plugins/vehicle_runtime.asi","")[:12],
+        vise="missing or incompatible" if any("vise" in f or "xinput" in f for f in missing) else COMPONENTS.get("vise_core.dll","")[:12])
+
+def diagnostics(key):
+    info=inspect(key)
+    return json.dumps(dict(info,profile=label(key),library=str(directory(key)/"Installed")),indent=2)
+
+def require(key):
+    status=inspect(key)
+    if status["error"]:
+        raise ValueError(status["error"])
+    return directory(key)
+
+def configure(key, title):
+    """Bind an isolated test copy. Only a later explicit stage can write to it."""
+    from .startup import original
+    from metadata_append import BASE_SHA
+    info=inspect(key)
+    if key==REFERENCE or not info["abi"] or info["missing"]:
+        raise ValueError("Select an experimental adapter with the verified VISE components")
+    home=directory(key)
+    config=home/"multi-host.json"
+    if config.exists():
+        raise ValueError("Profile already configured")
+    ref=load(HOME/"multi-host.json")
+    title=Path(title).resolve(strict=True)
+    pack=title.parent/"packs.rpf"
+    source=Path(environment(HOME)["archive"]).resolve(strict=True)
+    if (digest(title)!=TITLE or pack.resolve()!=pack or pack.stat().st_nlink!=1
+            or pack.parent.parent!=source.parent.parent or pack.samefile(source)
+            or pack.samefile(ref["privateArchive"]) or pack.stat().st_size!=source.stat().st_size):
+        raise ValueError("Choose a dedicated unlinked test copy beside the reference data")
+    for k in profiles():
+        p=directory(k)/"multi-host.json"
+        if p.exists() and pack.samefile(load(p)["privateArchive"]):
+            raise ValueError("Game copy already bound to another runner")
+    original({"archive":str(pack)})
+    base=home.parent/"session"
+    provider=ref["provider"]
+    if (base/provider).resolve()!=base/provider or not (base/provider).is_relative_to(base/"data"):
+        raise ValueError("Unsafe mount path")
+    for path in (base/"logs",base/"cache",(base/provider).parent):
+        path.mkdir(parents=True,exist_ok=True)
+    env={k:v for k,v in ref["environment"].items() if k.startswith("VISE_PRIVATE_") or k=="VISE_NOTIFY_ONLY"}
+    env.update(LARP_CACHE_DIR=str(base/"cache"),LARP_DATA_DIR=str(base/"data"))
+    cfg=dict(root=str(base),process=Path(info["path"]).name,privateArchive=str(pack),
+             arguments=["run",str(title),"--execute","--","-skipToIIS"],
+             provider=provider,lastBody=BASE_SHA,environment=env)
+    save(config,cfg)

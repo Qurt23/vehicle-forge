@@ -1,0 +1,148 @@
+"""Build private 1.0.2.1 startup inputs from a local game copy and named ZFTs."""
+from pathlib import Path
+import argparse,hashlib,json,struct,zlib,sys
+import mmh3
+from startup_family import extend
+from late_vehicle_package import directory,system,u,ENTRY,STORED,hash32
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"compiler"))
+from fragment_names import name_fields,drawable_name_field
+
+def identity(name):
+    return mmh3.hash64(name.encode("ascii"),signed=False)[0]
+
+def info_resource(body,model):
+    rows=[(system(ptr),size) for kind,size,ptr in directory(body) if kind==0xf14244fd]
+    if len(rows)!=1 or rows[0][1]!=192 or u("Q",body,rows[0][0]+8)!=identity("phoenix"):
+        raise ValueError("unrecognized vehicle info donor")
+    payload=bytearray(body)
+    struct.pack_into("<Q",payload,rows[0][0]+8,identity(model))
+    return struct.pack("<4s4BII",b"RSC8",3,31,0,0,len(payload),3)+payload
+
+def build(source,archive,model,info=None,catalog=None,*,fit=None):
+    if not model.isascii() or not model.isidentifier() or model.lower()!=model:
+        raise ValueError("invalid model id")
+    paint=(fit or {}).get("paint")
+    rows=(fit or {}).get("material_plan")
+    sidecar=source/"automotive.json"
+    if rows is None and sidecar.is_file():
+        rows=json.loads(sidecar.read_text())
+    if rows and catalog:
+        from automotive import graphite_profile
+        auto=graphite_profile(rows)
+        if auto:
+            paint=auto
+    rgb=None
+    if paint:
+        from native_materials import srgb
+        if not catalog or len(paint["linear_rgb"])!=3 or not all(0<=v<=1 for v in paint["linear_rgb"]):
+            raise ValueError("paint requires an independent profile and linear RGB")
+        from vehicle_paint import bind_vehicle_paint,paint_attributes,paint_info
+        rgb=[srgb(v) for v in paint["linear_rgb"]]
+        if paint["profile"]!="graphite_1_0_2_1" or max(abs(c-38) for c in rgb)>3:
+            raise ValueError("no validated paint palette match")
+        count=paint["material_count"]
+        slots=paint["material_indices"]
+        if not slots or len(set(slots))!=len(slots) or not 1<=count<=65535:
+            raise ValueError("invalid paint selection")
+    accents=[]
+    if rows and paint:
+        from automotive import relative_parts
+        if len(rows)!=count:raise ValueError("material count mismatch")
+        if any(rows[i]["role"] not in ("paint","metallic_paint","clearcoat") for i in slots):
+            raise ValueError("paint classification mismatch")
+        accents=[i for i,r in enumerate(rows) if r["role"]=="accent" and any(r["emission"])]
+        slots={**dict.fromkeys(slots,36),**relative_parts(rows)}
+    files={}
+    for suffix in ("","_hi","_mid"):
+        stem=model+suffix
+        data=(source/(stem+".zft")).read_bytes()
+        if data[:5]!=b"RSC8b":raise ValueError("unsupported fragment")
+        vs,gs=struct.unpack_from("<II",data,8)
+        end=16+(vs&~15)
+        if end+(gs&~15)!=len(data):raise ValueError("wrong fragment extents")
+        section=data[16:end]
+        if (name_fields(section)[0],drawable_name_field(section)[0])!=(stem,stem):
+            raise ValueError("mismatched fragment identity")
+        if fit or paint:
+            fit=fit or {}
+            from vehicle_fit import fit_brakes,exclude_sections
+            if "brake_scale" in fit:
+                section=fit_brakes(section,fit["brake_scale"])
+            if "exclude_box" in fit:
+                section=exclude_sections(section,fit["exclude_box"],fit["expected_sections"])
+            if fit.get("orient_right_wheels",False):
+                from vehicle_fit import orient_right_wheels
+                section=orient_right_wheels(section)
+            if fit.get("seat_group_offsets"):
+                from seat_group import translate
+                from reference_data import reference
+                section=translate(section,reference()[1]["drawable"]["skeleton"],
+                                  fit["seat_group_offsets"],not suffix)
+            graphics=data[end:]
+            if paint:
+                section=bind_vehicle_paint(section,count,slots,accents)
+                graphics=paint_attributes(section,graphics,count,slots)
+            data=data[:8]+struct.pack("<I",len(section)|(vs&15))+data[12:16]+section+graphics
+        files[stem+".zft"]=data
+    with archive.open("rb") as f:
+        f.seek(ENTRY)
+        stock=zlib.decompress(f.read(STORED))
+    key=None
+    if info is not None:
+        key=model+"_vehicleinfostr"
+        files[key+".zmt"]=info_resource(info.read_bytes(),model)
+    early_info=None
+    if catalog is not None:
+        if key is None:raise ValueError("component catalog requires vehicle info")
+        from component_catalog import extend_catalog,link_info
+        candidate=extend_catalog(catalog.read_bytes(),model)
+        early_info=link_info(files[key+".zmt"],candidate,model)
+    if paint:
+        files[key+".zmt"]=paint_info(files[key+".zmt"])
+    choice=(fit or {}).get("vehicle_class")
+    exclude=(fit or {}).get("omit_visuals",[])
+    layout=(fit or {}).get("occupant_layout")
+    independent=(fit or {}).get("private_handling_info",False)
+    if independent:
+        from handling_info import clone
+        files[model+"_handlinginfo.zmt"]=clone(archive,model)
+    years={model:fit["model_year"]} if fit and "model_year" in fit else {}
+    localized={model:fit["native_labels"]} if fit and "native_labels" in fit else {}
+    table=extend(stock,model,localized=localized,years=years,handling={model} if independent else set(),layouts={model:layout},filters={model:exclude},classes={model:choice},vehicle_info=key,own_body=catalog is not None,early_info=early_info,paint_rgb=rgb)
+    manifest=dict(version=1,build="1.0.2.1",modelId=model,modelHash=f"{identity(model):016x}",
+                  donor="phoenix",infoKey=f"{hash32(key or 'phoenix/vehicleinfostr'):08x}",
+                  files={k:hashlib.sha256(v).hexdigest() for k,v in files.items()},
+                  startupBody=hashlib.sha256(table).hexdigest())
+    if localized:manifest["labelVersion"]=1
+    if years:manifest["modelYear"]=years[model]
+    if independent:manifest.update(privateHandlingInfo=True,handlingRevision=2)
+    import handling_catalog
+    overrides=handling_catalog.validate((fit or {}).get("handling_overrides",{}),independent)
+    if overrides:manifest["handlingOverrides"]=overrides
+    if exclude:manifest["omitVisuals"]=exclude
+    if layout:manifest["occupantLayout"]=layout
+    if choice is not None:manifest["vehicleClass"]=choice
+    if rgb is not None:manifest["paintRGB"]=rgb
+    if rows:
+        manifest["materials"]=[dict(row,nativePart=slots.get(i) if paint else None)
+                               for i,row in enumerate(rows)]
+    if early_info:
+        manifest["componentCatalog"]={"binding":"startup","profile":"phoenix","variants":1}
+    return files,table,manifest
+
+if __name__=="__main__":
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("fragments",type=Path)
+    p.add_argument("archive",type=Path,help="local stock packs.rpf, opened read-only")
+    p.add_argument("model")
+    p.add_argument("output",type=Path)
+    p.add_argument("--info-body",type=Path,help="optional local decompressed Phoenix vehicle info")
+    p.add_argument("--component-catalog",type=Path,help="local 1.0.2.1 donor PSO with complete CHKS frame")
+    p.add_argument("--fit",type=Path,help="optional brake scale and local section exclusion box JSON")
+    a=p.parse_args()
+    files,table,manifest=build(a.fragments,a.archive,a.model,a.info_body,a.component_catalog,fit=json.loads(a.fit.read_text()) if a.fit else None)
+    a.output.mkdir(parents=True,exist_ok=False)
+    for filename,content in files.items():
+        (a.output/filename).write_bytes(content)
+    (a.output/"startup.body").write_bytes(table)
+    (a.output/"package.json").write_text(json.dumps(manifest,indent=2)+"\n")
