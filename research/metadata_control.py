@@ -6,7 +6,6 @@ import os
 from pathlib import Path
 import struct
 import zlib
-import imagecodecs
 
 ENTRY = 0xA934010
 STORED = 9105758

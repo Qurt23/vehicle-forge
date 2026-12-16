@@ -3,7 +3,6 @@ numpy==2.5.5
 pillow==13.0.0
 PyOpenGL==4.0.0
 PySide6-Essentials==6.12.1
-imagecodecs==2026.11.11
 mmh3==5.3.2
 zstandard==0.26.0
 zopfli==0.4.3
