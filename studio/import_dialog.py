@@ -103,7 +103,7 @@ def diagnostics(ui, fresh=False):
             candidate["config"]["import_mode"]="compatibility"
             candidate["config"]["wheel_source"]="native"
         try:
-            candidate,_,notes=preflight(candidate,retry=retry)
+            candidate,_,notes=preflight(candidate,retry=retry,source_only=True)
         except (ValueError,OSError) as exc:
             info.setText("Review required: "+str(exc))
             return

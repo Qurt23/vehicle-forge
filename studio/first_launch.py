@@ -28,31 +28,24 @@ def setup(window):
     example = QCheckBox("Open Kestrel when finished")
     first.addWidget(example)
     first.addStretch()
-    native = page("Prepare the compiler",
+    native = page("Game Data & Resources",
                   "Select an original build 1.0.2.1 title beside levels.rpf and packs.rpf, "
                   "then supply the matching original component catalog and vehicle changeset. "
                   "Reference data stays in your local library.")
     status = QLabel()
     status.setWordWrap(True)
     def refresh():
+        from game_resources import read, has_index
         try:
-            from reference_data import environment, reference
-            environment(HOME)
-            for suffix in ("", "_hi", "_mid"):
-                reference("phoenix"+suffix+".zft")
-            status.setText("Three tiers and the encoder are available.")
-        except (ValueError, KeyError, OSError) as exc:
-            status.setText("Local preparation required." if not (HOME/"reference-v1.json").exists() else str(exc))
+            active = read()["active"]
+            state = "Cache present" if has_index(HOME) else "Offline editing available"
+            status.setText((active or "No named profile") + " · " + state)
+        except (ValueError, OSError) as exc:
+            status.setText(str(exc))
     def choose():
         window.prepare_references()
         refresh()
-    def scan():
-        window.prepare_references(discover=True)
-        refresh()
-    locate = QPushButton("Find catalog and XML in an authorized loose resource folder")
-    locate.clicked.connect(scan)
-    native.addWidget(locate)
-    button = QPushButton("Select local resources")
+    button = QPushButton("Configure game data and resources")
     button.clicked.connect(choose)
     native.addWidget(button)
     native.addWidget(status)

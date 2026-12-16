@@ -1,0 +1,134 @@
+"""Local inputs only. No game resource is included or required."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import project
+import game_resources as res
+import reference_data as refs
+from vehicle_runtime import compatibility
+
+
+class Profiles(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        env = patch.dict(os.environ, LOCALAPPDATA=tmp.name)
+        env.start()
+        self.addCleanup(env.stop)
+        self.title = self.root/"test.exe"
+        self.title.write_bytes(b"synthetic build")
+        self.cat = self.root/"unlabelled"
+        self.cat.write_bytes(bytes(581576))
+        self.xml = self.root/"original"
+        self.xml.write_bytes(bytes(1594))
+        for module, key, file in [(compatibility,"TITLE",self.title),
+                                  (refs,"CATALOG_SHA",self.cat), (refs,"XML_SHA",self.xml)]:
+            p = patch.object(module, key, res.digest(file))
+            p.start()
+            self.addCleanup(p.stop)
+
+    def test_discover_and_ambiguity(self):
+        fields, warnings = res.discover(self.root)
+        self.assertFalse(warnings)
+        self.assertEqual(Path(fields["title"]), self.title)
+        self.assertEqual(Path(fields["catalog"]), self.cat)
+        self.assertEqual(Path(fields["changeset"]), self.xml)
+        self.assertIn("Missing packs.rpf", res.diagnostics(fields))
+        (self.root/"duplicate.exe").write_bytes(self.title.read_bytes())
+        row, notes = res.discover(self.root)
+        self.assertNotIn("title", row)
+        self.assertTrue(notes)
+
+    def test_cache_isolation_and_removal(self):
+        row, _ = res.discover(self.root)
+        res.save("Alpha", row)
+        first = res.cache_path()
+        res.write_json(first, {"stock": ["synthetic"]})
+        res.save("Beta", dict(row, title=str(self.root/"another.exe")))
+        self.assertFalse(res.has_index(res.home()))
+        res.save("Alpha", row)
+        self.assertEqual(refs.stock_ids(res.home()), ["synthetic"])
+        res.save("Alpha", {}, remove=True)
+        self.assertFalse(res.has_index(res.home()))
+        self.assertTrue(first.exists())
+        self.assertTrue(self.title.exists())
+
+    def test_failed_preparation_keeps_prior_cache(self):
+        row, _ = res.discover(self.root)
+        res.save("Stable", row)
+        dest = res.cache_path()
+        res.write_json(dest, {"stock": ["untouched"]})
+        for name in ("levels.rpf", "packs.rpf"):
+            (self.root/name).touch()
+        with patch("resource_packer.ResourcePacker.extract_streams",side_effect=ValueError("bad archive")):
+            with self.assertRaisesRegex(ValueError, "bad archive"):
+                refs.prepare(self.title, self.cat, self.xml, profile=row)
+        self.assertEqual(refs.stock_ids(res.home()), ["untouched"])
+        self.assertEqual(list((res.home()/"References").iterdir()), [])
+
+    def test_bad_version_and_nonabsolute_path(self):
+        with self.assertRaisesRegex(ValueError, "absolute"):
+            res.save("Bad", {"title":"../outside.exe"})
+        res.write_json(res.home()/"GameData"/"profiles-v1.json", {"schema":2})
+        with self.assertRaisesRegex(ValueError, "Invalid resource"):
+            res.read()
+        self.assertFalse(res.has_index(res.home()))
+
+    def test_never_generate_in_checkout(self):
+        (self.root/".git").mkdir()
+        with self.assertRaisesRegex(ValueError, "outside Git"):
+            res.save("Unsafe", {})
+
+    def test_offline_export(self):
+        example = Path(__file__).resolve().parents[1]/"examples/kestrel/kestrel.vehicle"
+        data = json.loads(example.read_text())
+        data["source"] = str(example.with_suffix(".glb"))
+        data["license"] = "synthetic fixture"
+        with patch.object(project,"HOME",res.home()), patch.object(project,"LIB",self.root/"Installed"):
+            project.export(data, self.root/"source.vadd")
+            self.assertTrue((self.root/"source.vadd").is_file())
+
+    def test_resource_dialog_can_close_after_async_discovery(self):
+        from PySide6.QtWidgets import QApplication
+        from PySide6.QtCore import QEventLoop, QTimer
+        from resource_dialog import Resources
+        with patch.dict(os.environ, QT_QPA_PLATFORM="offscreen"):
+            app = QApplication.instance() or QApplication([])
+            editor = Resources(None)
+            editor.fields["directory"].setText(str(self.root))
+            editor.start("discover")
+            loop = QEventLoop()
+            editor.task.finished.connect(loop.quit)
+            timer = QTimer()
+            timer.setSingleShot(True)
+            timer.timeout.connect(loop.quit)
+            timer.start(10000)
+            loop.exec()
+            timer.stop()
+            app.processEvents()
+            self.assertIsNone(editor.task)
+            self.assertEqual(editor.fields["title"].text(), str(self.title))
+            self.assertTrue(editor.close())
+
+    def test_regeneration_is_transactional(self):
+        row, _ = res.discover(self.root)
+        for file in ("levels.rpf", "packs.rpf"):
+            (self.root/file).touch()
+        res.save("Synthetic", row)
+        with patch("resource_packer.ResourcePacker.extract_streams", return_value=(None,[b"x"]*4)), \
+                patch("resource_packer.ResourcePacker.stored_vehicle_fragment",return_value=b"synthetic"), \
+                patch.object(refs,"generate",side_effect=lambda folder:dict(source=str(folder),records={},schema=1,build=res.BUILD)), \
+                patch.object(refs,"stock_index",return_value=[str(i) for i in range(327)]):
+            refs.prepare(self.title, self.cat, self.xml, profile=row)
+            first=res.cache_path().read_bytes()
+            with patch.object(res,"write_json",side_effect=OSError("disk full")):
+                with self.assertRaisesRegex(OSError,"disk full"):
+                    refs.prepare(self.title,self.cat,self.xml,profile=row)
+            self.assertEqual(res.cache_path().read_bytes(),first)
+            self.assertEqual(len(list((res.home()/"References").iterdir())),1)

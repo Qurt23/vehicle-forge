@@ -8,6 +8,7 @@ import mmh3
 ROOT=Path(__file__).resolve().parents[1]
 sys.path[:0]=[str(ROOT/p) for p in ("compiler","research")]
 from reference_data import environment
+from game_resources import has_index
 import build_events
 from automotive import plan
 import vehicle_identity as identity
@@ -204,7 +205,7 @@ def validate(p, *, source_only=False):
     import handling_catalog
     handling_catalog.validate(p["fit"].get("handling_overrides",{}),p["fit"].get("private_handling_info",False))
     h=model_hash(model)
-    if not source_only or (HOME/"reference-v1.json").exists():
+    if not source_only or has_index(HOME):
         from reference_data import stock_ids
         stock={item.zfill(16) for item in stock_ids(HOME)}
         if len(stock)!=327:
@@ -250,7 +251,7 @@ def validate(p, *, source_only=False):
     return rows
 
 def export(p,dest):
-    validate(p)
+    validate(p, source_only=True)
     if not p["license"].strip():raise ValueError("Specify redistribution rights before export")
     src=Path(p["source"]).resolve()
     files={f.relative_to(src.parent).as_posix():f for f in assets(src)}

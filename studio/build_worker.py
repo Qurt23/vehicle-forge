@@ -8,6 +8,7 @@ import traceback
 import build_events
 import project
 from reference_data import stock_ids
+from game_resources import has_index
 from vehicle_runtime import library, reference_host, runners
 
 
@@ -52,7 +53,7 @@ def run(work):
         if action == "validate":
             stage("Project validation")
             project.validate_with_output(data, source_only=True)
-            if not (project.HOME/"reference-v1.json").exists():
+            if not has_index(project.HOME):
                 print("Warning: offline source check only. Stock collisions require Local setup before compilation.")
             print("Source and project checked. Compile to verify serialized dependencies. Gameplay remains unverified.")
         elif action in ("compile", "install"):

@@ -20,3 +20,12 @@ __pycache__/
 *.meta
 *.log
 /tests/procedural.glb
+
+# Never check in local game data or profile caches
+GameData/
+References/
+profiles-v1.json
+reference-*.json
+multi-host.json
+1.0.2.1.json
+natives.1.0.2.1.json

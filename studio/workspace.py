@@ -621,6 +621,7 @@ class Workspace:
         layout.addRow("Autosave interval (s)",seconds)
         layout.addRow("Project folder",text(str(HOME/"Projects")))
         layout.addRow("Reference library",text(str(LIB)))
+        button(layout,"Game Data && Resources…",self.prepare_references)
         button(layout,"Runner profiles and compatibility…",self.runner_dialog)
         button(layout,"Restore panel layout",self.restore_layout)
         button(layout,"Save",d.accept,True)

@@ -82,8 +82,7 @@ import os
 import tempfile
 from pathlib import Path
 
-def settings():
-    return Path(os.environ["LOCALAPPDATA"])/"VehicleForge"/"reference-v1.json"
+from game_resources import cache_path as settings
 
 def generate(folder):
     source = Path(folder).resolve(strict=True)
@@ -136,9 +135,12 @@ def find_inputs(directory):
     raise ValueError("Missing or incompatible for 1.0.2.1: " + ", ".join(missing) + ". Select a directory with authorized loose files. Packed archives cannot be used here.")
 
 def environment(home):
-    if not (home/"reference-v1.json").is_file():
+    active = settings(home)
+    if not active.is_file():
         raise ValueError("Run Vehicle Forge > Local setup before compiling.")
-    obj = json.loads((home/"reference-v1.json").read_text(encoding="utf-8"))
+    obj = json.loads(active.read_text(encoding="utf-8"))
+    if obj.get("schema") != 1 or obj.get("build") != "1.0.2.1":
+        raise ValueError("Incompatible reference cache. Regenerate in Game Data & Resources.")
     folder = Path(obj["source"]).resolve(strict=True)
     if folder.parent != (home/"References").resolve(strict=True):
         raise ValueError("Invalid local reference location")
@@ -151,7 +153,7 @@ def environment(home):
     return dict(tools=str(tools),archive=str(Path(obj["title"]).parent/"packs.rpf"),
                 catalog=str(folder/"catalog.pso"),changeset=str(folder/"changeset.meta"))
 
-def prepare(title, catalog, changeset):
+def prepare(title, catalog, changeset, *, profile=None):
     from vehicle_runtime.compatibility import TITLE
     title = Path(title).resolve(strict=True)
     with title.open("rb") as stream:
@@ -160,7 +162,17 @@ def prepare(title, catalog, changeset):
     from resource_packer import ResourcePacker
     import shutil
     layout = json.loads(Path(__file__).with_name("streams.json").read_text())
-    root = settings().parent/"References"
+    from game_resources import home, write_json, check_output
+    if profile is not None and any(Path(profile[k]).resolve() != Path(value).resolve()
+                                   for k,value in (("title",title),("catalog",catalog),("changeset",changeset))):
+        raise ValueError("Profile paths changed. Reopen Game Data & Resources.")
+    for name in ("packs.rpf", "levels.rpf"):
+        if not (title.parent/name).is_file():
+            raise ValueError(f"Missing {name} beside the selected title.")
+    catalog_bytes = validated_input(catalog, CATALOG_SHA, "component catalog")
+    xml_bytes = validated_input(changeset, XML_SHA, "vehicle changeset")
+    root = home()/"References"
+    check_output(root)
     root.mkdir(exist_ok=True,parents=True)
     folder = Path(tempfile.mkdtemp(dir=root))
     try:
@@ -174,27 +186,19 @@ def prepare(title, catalog, changeset):
             else:
                 payload = b"".join(sections)
             (folder/name).write_bytes(payload)
-        (folder/"catalog.pso").write_bytes(validated_input(catalog, CATALOG_SHA, "component catalog"))
-        (folder/"changeset.meta").write_bytes(validated_input(changeset, XML_SHA, "vehicle changeset"))
+        (folder/"catalog.pso").write_bytes(catalog_bytes)
+        (folder/"changeset.meta").write_bytes(xml_bytes)
         result = generate(folder)
         result["stock"] = stock_index(title.parent/"packs.rpf")
+        result["title"] = str(title)
+        write_json(settings(row=profile), result)
     except BaseException:
         shutil.rmtree(folder)
         raise
-    result["title"] = str(title)
-    dest = settings()
-    dest.parent.mkdir(parents=True,exist_ok=True)
-    with tempfile.NamedTemporaryFile(dir=dest.parent,delete=False) as stream:
-        tmp = Path(stream.name)
-    try:
-        tmp.write_text(json.dumps(result,allow_nan=False),encoding="utf8")
-        tmp.replace(dest)
-    finally:
-        tmp.unlink(missing_ok=True)
 
 def reference(name="phoenix.zft"):
     if not settings().is_file():
-        raise ValueError("Open Vehicle Forge > Prepare references to select local fragments.")
+        raise ValueError("Open Vehicle Forge > Game Data & Resources to select local fragments.")
     obj = json.loads(settings().read_text(encoding="utf8"))
     if obj.get("schema")!=1 or obj.get("build")!="1.0.2.1" or name not in obj["records"]:
         raise ValueError("Unsupported reference schema. Prepare references again.")
@@ -225,8 +229,7 @@ def stock_index(archive):
         raise ValueError("Invalid vehicle identity count")
     return names
 def stock_ids(home):
-    config = home/"reference-v1.json"
+    config = settings(home)
     if config.exists():
         return json.loads(config.read_text(encoding="utf8"))["stock"]
     raise ValueError("Run Vehicle Forge > Local setup to prepare the stock identity list.")
-

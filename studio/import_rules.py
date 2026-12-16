@@ -238,7 +238,7 @@ def analyze(p,doc,blob):
         except (ValueError,TypeError,KeyError,IndexError,StopIteration,OSError) as exc:
             a.issue("Blocking",a.key,str(exc) or type(exc).__name__,"Review source and local profile dependencies.")
     try:
-        _,_,messages=preflight(p)
+        _,_,messages=preflight(p,source_only=True)
         if messages:a.issue("Info","Automatic recovery"," · ".join(messages),"Apply Auto Repair All to update the project.",page=5)
     except (ValueError,OSError) as exc:
         a.issue("Blocking","Project",str(exc),"Resolve before compilation.",page=9)

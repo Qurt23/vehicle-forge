@@ -62,41 +62,16 @@ from identity_editor import IdentityEditor,migrate
 from build_console import BuildConsole
 
 class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
-    def prepare_references(self, *, discover=False):
-        from reference_data import prepare
-        title = QFileDialog.getOpenFileName(self, "Select authorized 1.0.2.1 title", "", "Executable (*.exe)")[0]
-        if not title:
-            return
-        if discover:
-            from reference_data import find_inputs
-            directory = QFileDialog.getExistingDirectory(self, "Select authorized loose resource folder")
-            if not directory:
-                return
-            try:
-                catalog, xml = find_inputs(directory)
-            except (OSError, ValueError) as error:
-                QMessageBox.warning(self, "Reference preparation", str(error))
-                return
-        else:
-            catalog = QFileDialog.getOpenFileName(self, "Select authorized component catalog", "", "Component catalog (*.pso)")[0]
-            if not catalog:
-                return
-            xml = QFileDialog.getOpenFileName(self, "Select original vehicle changeset", "", "Vehicle changeset (*.meta *.xml)")[0]
-            if not xml:
-                return
-        try:
-            prepare(title, catalog, xml)
-        except Exception as error:
-            QMessageBox.warning(self, "Reference preparation failed", str(error))
-            return
-        QMessageBox.information(self, "Vehicle Forge", "Three reference tiers validated and saved locally.")
+    def prepare_references(self):
+        from resource_dialog import Resources
+        Resources(self).exec()
 
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Vehicle Forge")
         forge_menu = self.menuBar().addMenu("Vehicle Forge")
         forge_menu.addAction("Local setup...", lambda: setup(self))
-        forge_menu.addAction("Prepare references...", self.prepare_references)
+        forge_menu.addAction("Game Data && Resources...", self.prepare_references)
         self.resize(1500,930)
         self.p=self.path=self.proc=None
         runners.detect()
@@ -670,7 +645,7 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         self.say("Saved "+str(self.path))
     def check(self):
         self.sync()
-        checked,rows,notes=preflight(self.p)
+        checked,rows,notes=preflight(self.p,source_only=True)
         if notes:
             self.restore_setup((checked["config"],checked["fit"]))
             self.sync()
@@ -678,7 +653,7 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         self.clean_state=json.dumps(self.p,sort_keys=True)
         self.validation="Validated"
         self.update_status()
-        self.validation_log.setPlainText("Project inputs passed validation.")
+        self.validation_log.setPlainText("Project inputs passed validation. Native checks require prepared resources.")
         self.say("Validated identity, material inputs and wheel roots. "+str(sum(bool(r["notes"]) for r in rows))+" material notices.")
     def export_file(self):
         self.check()

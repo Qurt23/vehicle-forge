@@ -37,3 +37,7 @@ See [security policy](SECURITY.md), [known limitations](ROADMAP.md) and [third-p
 ![Workflow](assets/branding/flow.svg)
 
 [Developer guide](DEVELOPMENT.md) · [Decisions](docs/DECISIONS.md) · [Support](SUPPORT.md) · [Community](CODE_OF_CONDUCT.md)
+
+## Game Data & Resources
+
+Open **Settings → Game Data & Resources** or the first-launch assistant to select your own authorized build, loose component catalog and startup XML. The compiler reconstructs local references outside this checkout. GLB/glTF editing and source checks work without game data. Native builds require matching inputs. See [local setup and storage](docs/RESOURCES.md).

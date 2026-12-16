@@ -1,0 +1,173 @@
+"""Local, versioned resource profiles. No executable discovery outside a selected tree."""
+import hashlib
+import json
+import os
+import tempfile
+from pathlib import Path
+
+BUILD = "1.0.2.1"
+FIELDS = ("directory", "title", "catalog", "changeset", "vise")
+LABELS = ("Game data directory", "Title executable", "Component catalog", "Startup XML", "Vise Forge profiles")
+
+
+def home():
+    return Path(os.environ["LOCALAPPDATA"]) / "VehicleForge"
+
+
+def read(base=None):
+    path = (base or home()) / "GameData" / "profiles-v1.json"
+    if not path.exists():
+        return {"schema": 1, "active": "", "profiles": {}}
+    try:
+        if path.stat().st_size > 1024**2:
+            raise ValueError()
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if data["schema"] != 1 or not isinstance(data["profiles"], dict):
+            raise ValueError()
+        for name, row in data["profiles"].items():
+            if not name.strip() or row.get("build") != BUILD or any(
+                not isinstance(row.get(k, ""), str) for k in FIELDS
+            ):
+                raise ValueError()
+        if data["active"] != "" and data["active"] not in data["profiles"]:
+            raise ValueError()
+        return data
+    except (ValueError, KeyError, AttributeError, TypeError) as exc:
+        raise ValueError("Invalid resource profiles. Restore profiles-v1.json or move it aside and reopen settings.") from exc
+
+
+def check_output(directory):
+    for p in (directory, *directory.parents):
+        if p.is_symlink() or p.is_junction() or (p/".git").exists():
+            raise ValueError("Reference data must be outside Git and linked directories.")
+
+
+def write_json(path, data):
+    check_output(path.parent)
+    payload = json.dumps(data, ensure_ascii=False, allow_nan=False, indent=2).encode()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as handle:
+        tmp = Path(handle.name)
+    try:
+        tmp.write_bytes(payload)
+        tmp.replace(path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def save(name, fields, *, remove=False, activate=True):
+    name = name.strip()
+    if not name or len(name) > 80 or not name.isprintable():
+        raise ValueError("Enter a profile name with 1 to 80 printable characters.")
+    data = read()
+    rows = data["profiles"]
+    if remove:
+        del rows[name]
+        if data["active"] == name:
+            data["active"] = ""
+    else:
+        row = {k: fields.get(k, "").strip() for k in FIELDS}
+        for key in FIELDS:
+            if row[key] and not Path(row[key]).is_absolute():
+                raise ValueError("Choose an absolute path for " + key)
+        if any(other.casefold() == name.casefold() and other != name for other in rows):
+            raise ValueError("A profile with that name already exists.")
+        rows[name] = dict(row, build=BUILD)
+        if activate:
+            data["active"] = name
+    if len(json.dumps(data, ensure_ascii=False, indent=2).encode()) > 1024**2:
+        raise ValueError("Resource profile list is full.")
+    write_json(home()/"GameData"/"profiles-v1.json", data)
+
+
+def cache_path(base=None, row=None):
+    base = base or home()
+    if row is None:
+        data = read(base)
+        if not data["active"]:
+            if (base/"GameData"/"profiles-v1.json").exists():
+                return base/"GameData"/"offline.json"
+            return base/"reference-v1.json"
+        row = data["profiles"][data["active"]]
+    inputs = [BUILD, *(row.get(k, "") for k in ("title", "catalog", "changeset"))]
+    key = hashlib.sha256(json.dumps(inputs).encode()).hexdigest()
+    return base/"GameData"/("reference-"+key+".json")
+
+
+def digest(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def discover(directory):
+    from reference_data import CATALOG_SHA, XML_SHA
+    from vehicle_runtime.compatibility import TITLE
+    root = Path(directory).resolve(strict=True)
+    if not root.is_dir():
+        raise ValueError("Select a local game data directory.")
+    matches = {k: [] for k in FIELDS[1:]}
+    warnings = []
+    for folder, dirs, names in root.walk(on_error=lambda e: warnings.append(str(e))):
+        dirs[:] = [n for n in dirs if not (folder/n).is_symlink() and not (folder/n).is_junction()]
+        for n in names:
+            path = folder/n
+            try:
+                if path.is_symlink() or not path.is_file():
+                    continue
+                size = path.stat().st_size
+                if size == 581576 and digest(path) == CATALOG_SHA:
+                    matches["catalog"].append(path)
+                elif size == 1594 and digest(path) == XML_SHA:
+                    matches["changeset"].append(path)
+                elif n.lower().endswith(".exe") and digest(path) == TITLE:
+                    matches["title"].append(path)
+                elif n == BUILD+".json" and (folder/("natives."+n)).is_file():
+                    matches["vise"].append(folder)
+            except OSError as exc:
+                warnings.append(str(exc))
+    row = {"directory": str(root)}
+    for k, paths in matches.items():
+        if len(paths) == 1:
+            row[k] = str(paths[0])
+        elif len(paths) > 1:
+            warnings.append(f"Multiple {k} matches. Select one manually.")
+    return row, warnings
+
+
+def diagnostics(row):
+    from vehicle_runtime.compatibility import TITLE, COMPONENTS
+    from reference_data import CATALOG_SHA, XML_SHA
+    messages = []
+    def check(path, expected, label):
+        try:
+            if not path.is_file():
+                messages.append("Missing " + label)
+            elif expected and digest(path) != expected:
+                messages.append("Incompatible " + label)
+            else:
+                return True
+        except OSError as exc:
+            messages.append(f"{label}: {exc}")
+        return False
+    title = Path(row.get("title",""))
+    if check(title, TITLE, "title executable"):
+        messages.append("Detected build " + BUILD)
+        for name in ("levels.rpf", "packs.rpf", "data.rpf"):
+            check(title.parent/name, None, name + (" (independent handling)" if name=="data.rpf" else ""))
+    check(Path(row.get("catalog","")), CATALOG_SHA, "original component catalog")
+    check(Path(row.get("changeset","")), XML_SHA, "original startup XML")
+    if row.get("vise"):
+        for name, expected in COMPONENTS.items():
+            if name.startswith("profiles/"):
+                check(Path(row["vise"])/Path(name).name, expected, name)
+    else:
+        messages.append("Vise Forge profiles optional for offline editing.")
+    messages.append("Prepare to validate archive contents and regenerate the reference cache.")
+    return messages
+
+
+def has_index(base):
+    try:
+        return cache_path(base).is_file()
+    except (OSError, ValueError):
+        return False
