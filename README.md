@@ -31,3 +31,9 @@ The [Vise Forge companion](https://github.com/zexrox/vise-forge) supplies the in
 See [security policy](SECURITY.md), [known limitations](ROADMAP.md) and [third-party notices](THIRD_PARTY_NOTICES.md). An independent community project with no affiliation with Rockstar Games, Take-Two Interactive or upstream VISE maintainers.
 
 [Developer interfaces](docs/API.md)
+
+## Project workflow
+
+![Workflow](assets/branding/flow.svg)
+
+[Developer guide](DEVELOPMENT.md) · [Decisions](docs/DECISIONS.md) · [Support](SUPPORT.md) · [Community](CODE_OF_CONDUCT.md)
