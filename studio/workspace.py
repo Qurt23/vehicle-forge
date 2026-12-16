@@ -491,7 +491,7 @@ class Workspace:
             s=runners.inspect(self.runner_key)
             return s["name"]+"  ·  "+s["game"]+"\n"+(s["error"] or "Adapter ABI 1 · components verified")
         except (OSError,ValueError,KeyError) as exc:
-            return "Runner unavailable · "+str(exc)
+            return "Runner not configured" if isinstance(exc, FileNotFoundError) else "Runner unavailable · "+str(exc)
 
     def runner_dialog(self):
         if self.proc:
@@ -528,6 +528,8 @@ class Workspace:
                     s["limitations"],
                     s["error"] or "Local profile verified · gameplay requires a native test",
                     "Library · "+(packages or "empty")]))
+            except FileNotFoundError:
+                status.setText("No local runner configured. Add a compatible executable or continue offline.")
             except (OSError,KeyError,ValueError) as exc:status.setText(str(exc))
         def add():
             path=QFileDialog.getOpenFileName(d,"Select runner executable","","Windows programs (*.exe)")[0]

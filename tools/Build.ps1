@@ -28,6 +28,8 @@ try {
         & $Python -m PyInstaller --clean -y --windowed --onedir --name VehicleForge --icon assets/branding/app.ico --collect-all zopfli --add-binary "tools/vehicle-texture-dictionary.exe;tools" --add-data "compiler/streams.json;." --add-data "assets/branding/app.ico;assets/branding" --add-data "examples/kestrel/kestrel.glb;examples/kestrel" --add-data "examples/kestrel/kestrel.vehicle;examples/kestrel" --paths compiler --paths research --paths studio --paths . --hidden-import OpenGL.platform.win32 --collect-submodules OpenGL.arrays --exclude-module tkinter --exclude-module scipy --exclude-module matplotlib studio/main.py
         if ($LASTEXITCODE) {throw 'Application build failed'}
     } finally { $env:PATH = $buildPath }
+    & $Python tools/check_bundle.py
+    if ($LASTEXITCODE) {throw 'Unapproved binary provenance'}
     & $Python tools/check_paths.py dist/VehicleForge
     if ($LASTEXITCODE) {throw 'Distribution contains a local path'}
 } finally {

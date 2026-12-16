@@ -138,8 +138,9 @@ def diagnostics(ui, fresh=False):
         populate()
 
     def export():
-        path=QFileDialog.getSaveFileName(window,"Save diagnostics",str(HOME/(ui.p["model"]+".json")),"JSON (*.json)")[0]
-        if path:save(Path(path),report)
+        from support_report import preview
+        preview(ui, report.get("issues", []))
+
 
     def build(install=False):
         window.accept()

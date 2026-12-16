@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 235" role="img">
+<title>One offline session</title>
+<rect width="1120" height="235" rx="18" fill="#121920"/>
+<g font-family="Segoe UI, sans-serif" fill="#f3f7fc">
+<text x="32" y="41" font-weight="600" font-size="24">One offline session</text>
+<g transform="translate(32 68)">
+<path d="M0 0H235" stroke="#46dfc8" stroke-width="3"/>
+<text y="32" font-size="15" fill="#46dfc8" letter-spacing="2">01   PREPARE</text>
+<text y="79" font-weight="600" font-size="27">Stopped host</text>
+<text y="116" fill="#c6d3db" font-size="19">Check version pair</text>
+<path d="M235 62l8 8-8 8" stroke="#46dfc8" stroke-width="3" fill="none"/>
+</g>
+<g transform="translate(302 68)">
+<path d="M0 0H235" stroke="#46dfc8" stroke-width="3"/>
+<text y="32" font-size="15" fill="#46dfc8" letter-spacing="2">02   START</text>
+<text y="79" font-weight="600" font-size="27">Host barrier</text>
+<text y="116" fill="#c6d3db" font-size="19">Notify before reads</text>
+<path d="M235 62l8 8-8 8" stroke="#46dfc8" stroke-width="3" fill="none"/>
+</g>
+<g transform="translate(572 68)">
+<path d="M0 0H235" stroke="#46dfc8" stroke-width="3"/>
+<text y="32" font-size="15" fill="#46dfc8" letter-spacing="2">03   SESSION</text>
+<text y="79" font-weight="600" font-size="27">Native registry</text>
+<text y="116" fill="#c6d3db" font-size="19">Check before spawn</text>
+<path d="M235 62l8 8-8 8" stroke="#46dfc8" stroke-width="3" fill="none"/>
+</g>
+<g transform="translate(842 68)">
+<path d="M0 0H235" stroke="#46dfc8" stroke-width="3"/>
+<text y="32" font-size="15" fill="#46dfc8" letter-spacing="2">04   RETIRE</text>
+<text y="79" font-weight="600" font-size="27">Shutdown</text>
+<text y="116" fill="#c6d3db" font-size="19">Drain before release</text>
+</g>
+</g></svg>

@@ -36,7 +36,8 @@ def assets(src):
         uri=item.get("uri","")
         if not uri or uri.startswith("data:"):continue
         rel=Path(unquote(uri))
-        path=(src.parent/rel).resolve()
+        from glb_geometry import safe_asset
+        path=safe_asset(src.parent,rel)
         if (rel.anchor or ":" in str(rel) or not path.is_relative_to(src.parent)
                 or path.suffix.lower() not in (".png",".jpg",".jpeg",".bin")):
             raise ValueError("Unsupported external dependency "+uri)

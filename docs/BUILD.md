@@ -31,3 +31,21 @@ The component digests in vehicle_runtime/compatibility.py describe one local Win
 Run python tools/regression.py from the repository root with the documented dependencies. The command regenerates the rigid test mesh, runs the Studio security tests and the compiler and editor regressions in temporary application directories. On Windows the only optional case needs FORGE_TEST_DATA_ARCHIVE set to a locally authorized matching data.rpf. Without it the test reports a skip. Do not put that file in the checkout or CI. These tests do not start a game.
 
 See [Game Data & Resources](RESOURCES.md) for per-user storage and validated deployment. Keep all private inputs and generated profile files outside Git.
+
+## Reproduce the pinned Windows environment
+
+Use a new CPython 3.12 x64 environment. The platform-specific lock covers direct and transitive wheels. Keep any wheel cache outside the checkout.
+
+~~~powershell
+python -m venv .venv
+.venv/Scripts/python -m pip install --only-binary=:all: --require-hashes -r studio/windows-py312.lock
+.venv/Scripts/python -m pip check
+.venv/Scripts/python tools/regression.py
+./tools/Build.ps1 -Python .venv/Scripts/python.exe
+~~~
+
+Use a clean Cargo cache provisioned from the lockfile or add -Offline after the first dependency fetch. The encoder uses the pinned OpenRage revision. The build confines the packager's PATH and checks the collection manifest against the interpreter, its environment and the two local build products. A DLL copied from another application, a changed binary or an unexplained executable aborts packaging. Inspect the environment before retrying. Do not copy a missing DLL from an unrelated installation.
+
+Test dist/VehicleForge as one directory in a separate empty profile. Start VehicleForge.exe and validate Kestrel. Missing prerequisite diagnostics must block native setup only. Never distribute build directories, debug symbols or test caches. The release manifest must bind the exact resulting archives. A rebuild invalidates prior binary clearance.
+
+The manual paired-runtime workflow also builds the runtime against a pinned companion commit. It requires the public companion checkout to be available. Ordinary pull requests use only this repository. No workflow deploys a plugin or runs a game.

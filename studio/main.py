@@ -74,6 +74,8 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         self.setWindowTitle("Vehicle Forge")
         forge_menu = self.menuBar().addMenu("Vehicle Forge")
         forge_menu.addAction("Local setup...", lambda: setup(self))
+        from support_report import preview
+        forge_menu.addAction("Preview support report...", lambda: preview(self))
         forge_menu.addAction("Game Data && Resources...", self.prepare_references)
         self.resize(1500,930)
         self.p=self.path=self.proc=None

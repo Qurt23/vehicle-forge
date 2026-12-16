@@ -8,7 +8,27 @@
 
 Import a glTF vehicle, inspect its geometry and materials, and prepare a package for an isolated native session. The included Kestrel is an original four-wheel training model. Open it in the editor without installing a game.
 
-![Vehicle Forge welcome screen rendered by the desktop application](assets/branding/welcome.png)
+![Kestrel in the Vehicle Forge OpenGL editor](docs/screens/editor.png)
+
+A native add-on has its own identity, streamed resources and vehicle definition. It can coexist with the original template instead of taking its slot. Vehicle Forge separates the editable source package from the local native output. This keeps imported projects portable without embedding the title resources that supply compatible component and handling references.
+
+[Workspace tour](docs/WORKSPACE.md) · [First contributor change](docs/DEVELOPER.md) · [Resource preparation](docs/RESOURCES.md) · [Vise Forge](https://github.com/zexrox/vise-forge)
+
+## Try Kestrel
+
+Use Windows x64, Python 3.12 and an OpenGL-capable display. Follow the [build guide](docs/BUILD.md) for a clean environment. Start studio/main.py with the environment interpreter. Choose the sample in Local setup, orbit the model and run Validate project. No game, SDK profiles or developer exports are needed for this exercise.
+
+Auto Import reads supported GLB and glTF meshes. Inspect the inferred orientation, wheel labels, materials, component assignments and three detail tiers before accepting repairs. Source validation checks the project and reports issues. Native preflight examines the generated structures separately. The offline preview cannot certify reflected paint, collisions or occupant motion.
+
+![Material inspection](docs/screens/materials.png)
+
+## From a project to a package
+
+Use a distinct internal identifier and confirm redistribution rights before sharing source assets. Select LARP City or Vodka, choose an authorized game directory, then review the automatic preparation results. Manual selection stays under Advanced. Compile builds local resources. Compile and install also updates the selected library. Rebuild startup with the host stopped. Use the companion menu to check registration before spawning.
+
+Five handling values have bounded compiler mappings. The [workspace guide](docs/WORKSPACE.md) lists the exact limits and explains why a successful build cannot confirm driving behavior. Other parameters, arbitrary donor compatibility and complete entity retirement remain experimental or unverified.
+
+![Component assignments](docs/screens/components.png)
 
 ## Start with Kestrel
 
@@ -45,3 +65,24 @@ Open **Settings → Game Data & Resources** or the first-launch assistant and ch
 ## Runner compatibility
 
 LARP City and Vodka 0.7.2 are the two runner families. Private gameplay results and pending public build checks are listed in the [release notes](docs/RELEASE.md).
+
+## From source asset to native session
+
+![Import, configure, validate, compile, install, spawn and drive](assets/branding/workflow.svg)
+
+![Component boundaries](assets/branding/architecture.svg)
+
+![Startup lifecycle](assets/branding/lifecycle.svg)
+
+The editor and source exchange work offline. Native compilation needs the original component catalog and compatible title resources. Startup also requires the seven-entry original changeset. A runner installation alone does not establish that those inputs are readable. Use authorized local data only. See [exact inputs and advanced fallback](docs/RESOURCES.md).
+
+| Host family | Earlier private testing | This public candidate |
+| --- | --- | --- |
+| LARP City | Registration, driving, independent handling | Native acceptance pending |
+| Vodka 0.7.2 | Same scope plus five handling comparisons | Native acceptance pending |
+
+Use Windows x64 and a compatible build 1.0.2.1 for native work. Only a verified adapter with startup ABI 1 can supply the early notification. A recognized stock Vodka executable alone cannot do so.
+
+[Developer quick start](docs/DEVELOPER.md) · [Interfaces](docs/API.md) · [Windows build](docs/BUILD.md) · [Roadmap](ROADMAP.md) · [Security](SECURITY.md) · [Release notes](docs/RELEASE.md)
+
+![Contributors welcome](assets/branding/contributors.svg)
