@@ -5,7 +5,7 @@ Use Python 3.12 x64, MSVC with the C++ workload, CMake, Git and Rust with Cargo.
 ~~~powershell
 python -m venv .venv
 .venv/Scripts/python -m pip install -r studio/requirements.txt
-.venv/Scripts/python -m unittest discover -s studio
+.venv/Scripts/python tools/regression.py
 .venv/Scripts/python studio/main.py
 ./tools/Build.ps1 -Python .venv/Scripts/python.exe
 ~~~
@@ -24,7 +24,7 @@ Check the CMake output for the vehicle_runtime target. Absence of the include di
 
 ## Local test pair
 
-The component digests in vehicle_runtime/compatibility.py describe one local Windows Release build of Vise Forge 70bb4ef and the companion runtime. They identify binaries for acceptance testing. They do not certify gameplay. A different build must be reviewed and paired as a complete set. Never disable digest checks. Keep runner binaries and native profile files outside Git.
+The component digests in vehicle_runtime/compatibility.py describe one local Windows Release build of Vise Forge f1256d0 (production binaries built before the documentation-only change) and the companion runtime. They identify binaries for acceptance testing. They do not certify gameplay. A different build must be reviewed and paired as a complete set. Never disable digest checks. Keep runner binaries and native profile files outside Git.
 
 ## Regression suite
 
