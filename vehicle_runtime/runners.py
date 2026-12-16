@@ -6,6 +6,16 @@ from reference_data import environment
 from project import HOME, load, save, digest
 
 REFERENCE = "reference"
+# Verified title storage for the two ABI-1 adapters on build 1.0.2.1.
+PROVIDER = "data/7952987A/storage/settings/vise_addons"
+
+def archive_in_use(archive, current):
+    for key in profiles():
+        path = directory(key)/"multi-host.json"
+        if key != current and path.exists() and archive.samefile(load(path)["privateArchive"]):
+            return True
+    return False
+
 from .compatibility import BUILD, TITLE, HOSTS, COMPONENTS, PROFILES
 
 def directory(key):
@@ -120,12 +130,13 @@ def inspect(key):
         if title.parent!=Path(cfg["privateArchive"]).resolve().parent:
             error="Title and private archive directories differ"
         if key!=REFERENCE:
-            ref=load(HOME/"multi-host.json")
-            if base!=root.parent/"session" or Path(cfg["privateArchive"]).samefile(ref["privateArchive"]):
+            archive=Path(cfg["privateArchive"]).resolve(strict=True)
+            original=Path(environment(HOME)["archive"]).resolve(strict=True)
+            if base!=root.parent/"session" or archive.samefile(original) or archive_in_use(archive,key) or archive.stat().st_nlink!=1:
                 error="A separate private game copy and profile session are required"
             if args!=["run",str(title),"--execute","--","-skipToIIS"]:
                 error="Unexpected title invocation"
-            if cfg["provider"]!=ref["provider"] or (base/cfg["provider"]).resolve()!=base/cfg["provider"]:
+            if cfg["provider"]!=PROVIDER or (base/cfg["provider"]).resolve()!=base/cfg["provider"]:
                 error="Unsafe provider directory"
             for field,folder in (("LARP_DATA_DIR","data"),("LARP_CACHE_DIR","cache")):
                 if Path(cfg["environment"][field]).resolve()!=base/folder:
@@ -160,26 +171,23 @@ def configure(key, title):
     config=home/"multi-host.json"
     if config.exists():
         raise ValueError("Profile already configured")
-    ref=load(HOME/"multi-host.json")
     title=Path(title).resolve(strict=True)
     pack=title.parent/"packs.rpf"
     source=Path(environment(HOME)["archive"]).resolve(strict=True)
     if (digest(title)!=TITLE or pack.resolve()!=pack or pack.stat().st_nlink!=1
             or pack.parent.parent!=source.parent.parent or pack.samefile(source)
-            or pack.samefile(ref["privateArchive"]) or pack.stat().st_size!=source.stat().st_size):
+            or pack.stat().st_size!=source.stat().st_size):
         raise ValueError("Choose a dedicated unlinked test copy beside the reference data")
-    for k in profiles():
-        p=directory(k)/"multi-host.json"
-        if p.exists() and pack.samefile(load(p)["privateArchive"]):
-            raise ValueError("Game copy already bound to another runner")
+    if archive_in_use(pack,key):
+        raise ValueError("Game copy already bound to another runner")
     original({"archive":str(pack)})
     base=home.parent/"session"
-    provider=ref["provider"]
+    provider=PROVIDER
     if (base/provider).resolve()!=base/provider or not (base/provider).is_relative_to(base/"data"):
         raise ValueError("Unsafe mount path")
     for path in (base/"logs",base/"cache",(base/provider).parent):
         path.mkdir(parents=True,exist_ok=True)
-    env={k:v for k,v in ref["environment"].items() if k.startswith("VISE_PRIVATE_") or k=="VISE_NOTIFY_ONLY"}
+    env=dict(VISE_NOTIFY_ONLY="1",VISE_PRIVATE_EARLY_FRAGMENTS="1")
     env.update(LARP_CACHE_DIR=str(base/"cache"),LARP_DATA_DIR=str(base/"data"))
     cfg=dict(root=str(base),process=Path(info["path"]).name,privateArchive=str(pack),
              arguments=["run",str(title),"--execute","--","-skipToIIS"],

@@ -57,3 +57,14 @@ class SourceTests(unittest.TestCase):
                 validate_section_masks(data,joints,295,0x30)
         with self.assertRaises(ValueError):
             section_masks([295],295,0x30)
+    def test_isolated_archive_ownership(self):
+        from vehicle_runtime import runners
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            archive=root/"packs.rpf"
+            archive.write_bytes(b"synthetic")
+            with patch.object(runners,"HOME",root):
+                self.assertFalse(runners.archive_in_use(archive,"new"))
+                project.save(root/"multi-host.json",{"privateArchive":str(archive)})
+                self.assertTrue(runners.archive_in_use(archive,"new"))
+                self.assertFalse(runners.archive_in_use(archive,runners.REFERENCE))
