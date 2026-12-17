@@ -100,12 +100,13 @@ def digest(path):
 
 
 def discover(directory):
-    from reference_data import CATALOG_SHA, XML_SHA
+    from reference_data import CATALOG_SHA, changeset_checksums
     from vehicle_runtime.compatibility import TITLE
     import zipfile
     import zlib
     from provider_inputs import ExposedInputs
     exposed = ExposedInputs()
+    changesets = changeset_checksums()
     root = Path(directory).resolve(strict=True)
     if not root.is_dir():
         raise ValueError("Select a local game data directory.")
@@ -122,7 +123,7 @@ def discover(directory):
                 size = path.stat().st_size
                 if size == 581576 and digest(path) == CATALOG_SHA:
                     matches["catalog"].append(path)
-                elif size == 1594 and digest(path) == XML_SHA:
+                elif size in changesets and digest(path) == changesets[size]:
                     matches["changeset"].append(path)
                 elif size in (458752, 122824):
                     with path.open("rb") as stream:
@@ -148,7 +149,7 @@ def discover(directory):
             row[k] = str(paths[0])
         elif len(paths) > 1:
             if k in ("catalog", "changeset"):
-                row[k] = str(sorted(paths)[0])  # all matches have the same digest
+                row[k] = str(sorted(paths)[0])  # all candidates match supported fingerprints
             else:
                 warnings.append(f"Multiple {k} matches. Choose one under Advanced.")
     return row, warnings
@@ -156,7 +157,7 @@ def discover(directory):
 
 def reuse_selected_originals(row, previous):
     """Reuse a saved Advanced selection only for the same discovered title."""
-    from reference_data import CATALOG_SHA, XML_SHA, validated_input
+    from reference_data import CATALOG_SHA, changeset_checksums, validated_input
     notes = []
     if not row.get("title") or not previous.get("title"):
         return notes
@@ -168,7 +169,7 @@ def reuse_selected_originals(row, previous):
         return notes
     for field, checksum, label in (
         ("catalog", CATALOG_SHA, "component catalog PSO"),
-        ("changeset", XML_SHA, "ccs_core_vehicle_nonrpf.meta"),
+        ("changeset", changeset_checksums().values(), "ccs_core_vehicle_nonrpf.meta"),
     ):
         path = previous.get(field)
         if row.get(field) or not path or not Path(path).is_absolute():
@@ -185,13 +186,13 @@ def reuse_selected_originals(row, previous):
 
 def diagnostics(row):
     from vehicle_runtime.compatibility import TITLE, COMPONENTS
-    from reference_data import CATALOG_SHA, XML_SHA
+    from reference_data import CATALOG_SHA, changeset_checksums
     messages = []
     def check(path, expected, label):
         try:
             if not path.is_file():
                 messages.append("Missing " + label)
-            elif expected and digest(path) != expected:
+            elif expected and digest(path) not in expected:
                 messages.append("Incompatible " + label)
             else:
                 return True
@@ -199,12 +200,12 @@ def diagnostics(row):
             messages.append(f"{label}: {exc}")
         return False
     title = Path(row.get("title",""))
-    if check(title, TITLE, "title executable"):
+    if check(title, (TITLE,), "title executable"):
         messages.append("Detected build " + BUILD)
         for name in ("levels.rpf", "packs.rpf", "data.rpf"):
             check(title.parent/name, None, name + (" (independent handling)" if name=="data.rpf" else ""))
-    catalog_ready = check(Path(row.get("catalog","")), CATALOG_SHA, "original component catalog")
-    changeset_ready = check(Path(row.get("changeset","")), XML_SHA, "original startup XML")
+    catalog_ready = check(Path(row.get("catalog","")), (CATALOG_SHA,), "original component catalog")
+    changeset_ready = check(Path(row.get("changeset","")), changeset_checksums().values(), "original startup XML")
     if catalog_ready:
         messages.append("Verified the original component catalog PSO.")
     else:
@@ -213,12 +214,12 @@ def diagnostics(row):
     if changeset_ready:
         messages.append("Verified the original ccs_core_vehicle_nonrpf.meta.")
     else:
-        messages.append("For installation and native startup, supply the authorized 1,594-byte original "
+        messages.append("For installation and native startup, supply the authorized, fingerprint-matched "
                         "common:/changesets/ccs_core_vehicle_nonrpf.meta as a readable file or in a provider ZIP.")
     if row.get("vise"):
         for name, expected in COMPONENTS.items():
             if name.startswith("profiles/"):
-                check(Path(row["vise"])/Path(name).name, expected, name)
+                check(Path(row["vise"])/Path(name).name, (expected,), name)
     else:
         messages.append("Vise Forge profiles optional for offline editing.")
     if not catalog_ready or not changeset_ready:

@@ -45,6 +45,32 @@ class Profiles(unittest.TestCase):
         self.assertNotIn("title", row)
         self.assertTrue(notes)
 
+    def test_unmodified_archive_export_is_discovered_and_validated(self):
+        export = bytes(1590)
+        self.xml.write_bytes(export)
+        checksum = hashlib.sha256(export).hexdigest()
+        with patch.object(refs, "XML_EXPORT_SHA", checksum):
+            row, _ = res.discover(self.root)
+            self.assertEqual(Path(row["changeset"]), self.xml)
+            self.assertEqual(refs.find_inputs(self.root), (self.cat, self.xml))
+            self.assertEqual(refs.validated_input(self.xml, refs.changeset_checksums().values(),
+                                                  "changeset"), export)
+            self.xml.write_bytes(b"x" * len(export))
+            row, _ = res.discover(self.root)
+            self.assertNotIn("changeset", row)
+            with self.assertRaises(ValueError):
+                refs.validated_input(self.xml, refs.changeset_checksums().values(), "changeset")
+
+    def test_unmodified_archive_export_in_provider_zip(self):
+        import zipfile
+        export = bytes(1590)
+        self.xml.unlink()
+        with zipfile.ZipFile(self.root/"provider.zip", "w") as archive:
+            archive.writestr("common/000012290.xml", export)
+        with patch.object(refs, "XML_EXPORT_SHA", hashlib.sha256(export).hexdigest()):
+            row, _ = res.discover(self.root)
+        self.assertEqual(Path(row["changeset"]).read_bytes(), export)
+
     def test_cache_isolation_and_removal(self):
         row, _ = res.discover(self.root)
         res.save("Alpha", row)

@@ -31,8 +31,9 @@ def materialize(data, digest, suffix):
 
 class ExposedInputs:
     def __init__(self):
-        from reference_data import CATALOG_SHA, XML_SHA
-        self.expected = {1594: XML_SHA, 581576: CATALOG_SHA, 458752: PREFIX, 122824: SUFFIX}
+        from reference_data import CATALOG_SHA, changeset_checksums
+        self.changesets = changeset_checksums()
+        self.expected = {581576: CATALOG_SHA, 458752: PREFIX, 122824: SUFFIX, **self.changesets}
         self.parts = {}
 
     def inspect(self, size, stream):
@@ -64,7 +65,8 @@ class ExposedInputs:
                     self.inspect(item.file_size, stream)
 
     def complete(self, matches, notes):
-        catalog, xml = self.expected[581576], self.expected[1594]
+        catalog = self.expected[581576]
+        xml = next((key for key in self.changesets.values() if key in self.parts), None)
         if not matches["catalog"] and catalog not in self.parts:
             if PREFIX in self.parts and SUFFIX in self.parts:
                 self.parts[catalog] = self.parts[PREFIX] + self.parts[SUFFIX]

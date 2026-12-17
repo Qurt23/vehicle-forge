@@ -104,19 +104,28 @@ def validated_input(path, expected, label):
     if not path.is_file() or path.stat().st_size > 1024**2:
         raise ValueError(f"Invalid {label} input")
     content = path.read_bytes()
-    if hashlib.sha256(content).hexdigest() != expected:
+    if isinstance(expected, str):
+        expected = (expected,)
+    if hashlib.sha256(content).hexdigest() not in expected:
         raise ValueError(f"Expected original {label} for build 1.0.2.1")
     return content
 
 CATALOG_SHA = "4966ff27765109cc5ad07fb5fae402c86c26dfe7683676e1b3b277b7791b628a"
 XML_SHA = "253d95d423ca04409c32dbcce99d3c261644f7c452341c07edbf5dc70dffb475"
 
+XML_EXPORT_SHA = "419b78c9b4c1429e64c7a98a7303f0ea8d1565303641aa4dff642d84ec9738a3"
+
+def changeset_checksums():
+    # The stock export differs from the older SDK baseline only in whitespace.
+    return {1590: XML_EXPORT_SHA, 1594: XML_SHA}
+
 def find_inputs(directory):
     """Match unmodified loose resources by bytes, never by file extension."""
     root = Path(directory).resolve(strict=True)
     if not root.is_dir():
         raise ValueError("Select an authorized loose resource directory")
-    expected = {581576: CATALOG_SHA, 1594: XML_SHA}
+    changesets = changeset_checksums()
+    expected = {581576: CATALOG_SHA, **changesets}
     found = {}
     for folder, dirs, files in root.walk(follow_symlinks=False):
         dirs[:] = [n for n in dirs if not (folder/n).is_junction() and not (folder/n).is_symlink()]
@@ -129,9 +138,14 @@ def find_inputs(directory):
                 with path.open("rb") as stream:
                     if hashlib.file_digest(stream, "sha256").hexdigest() == digest:
                         found[digest] = path
-            if len(found) == 2:
-                return found[CATALOG_SHA], found[XML_SHA]
-    missing = [label for key,label in ((CATALOG_SHA,"component catalog"), (XML_SHA,"original vehicle changeset")) if key not in found]
+            xml = next((found[key] for key in changesets.values() if key in found), None)
+            if CATALOG_SHA in found and xml is not None:
+                return found[CATALOG_SHA], xml
+    missing = []
+    if CATALOG_SHA not in found:
+        missing.append("component catalog")
+    if not any(key in found for key in changesets.values()):
+        missing.append("original vehicle changeset")
     raise ValueError("Missing or incompatible for 1.0.2.1: " + ", ".join(missing) + ". Select a directory with authorized loose files. Packed archives cannot be used here.")
 
 def environment(home, *, compile_only=False):
@@ -152,7 +166,7 @@ def environment(home, *, compile_only=False):
                          " and ".join(missing) + ". Rescan the authorized game data folder.")
     validated_input(folder/"catalog.pso", CATALOG_SHA, "component catalog")
     if not compile_only:
-        validated_input(folder/"changeset.meta", XML_SHA, "vehicle changeset")
+        validated_input(folder/"changeset.meta", changeset_checksums().values(), "vehicle changeset")
     import sys
     tools = Path(getattr(sys,"_MEIPASS",Path(__file__).resolve().parents[1]))/"tools"
     if not (tools/"vehicle-texture-dictionary.exe").is_file():
@@ -179,7 +193,7 @@ def prepare(title, catalog, changeset, *, profile=None, allow_partial=False):
         if not (title.parent/name).is_file():
             raise ValueError(f"Missing {name} beside the selected title.")
     catalog_bytes = validated_input(catalog, CATALOG_SHA, "component catalog") if catalog else None
-    xml_bytes = validated_input(changeset, XML_SHA, "vehicle changeset") if changeset else None
+    xml_bytes = validated_input(changeset, changeset_checksums().values(), "vehicle changeset") if changeset else None
     root = home()/"References"
     check_output(root)
     root.mkdir(exist_ok=True,parents=True)
