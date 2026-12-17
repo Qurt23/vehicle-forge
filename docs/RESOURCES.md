@@ -23,7 +23,7 @@ Exposed files can be anywhere under the selected folder. Matching by exact size 
 
 **If you only have native archives:** Studio can prepare the catalog on the supported build. Installation and native startup require the original changeset declarations from an authorized export or a provider exposing the decoded entry. The stock stream in common.rpf is protected. The startup adapter can mount a prepared file before the game reads the changeset. It does not expose a supported stock archive read service, and direct fragment registration does not replace the original handling and other data declarations. The SDK includes no archive keys or original XML. See the fingerprints in [reference_data.py](../compiler/reference_data.py).
 
-### Optional SixNG output
+### SixNG as an external preparation tool
 
 [SixNG](https://github.com/holdmysocks/SixNG) is an independent GPL-3.0-only
 tool. Vehicle Forge ships none of its code or binaries. Its license grants
@@ -38,6 +38,22 @@ Studio detects sixng.exe in SIXNG_HOME, PATH or the default Cargo bin directory
 for setup guidance. Reading existing output works without the executable.
 Studio never starts an archive export. The inspected CLI processes protected
 entries across an archive and offers no single-entry selector for this operation.
+
+For the SixNG route, use Windows x64, the matching Xbox Series 1.0.2.1 title
+executable and its original `common.rpf`. The external export requires
+authorization to process the protected entries covered by the tool's
+archive-wide operation. When that access is available through an authorized
+setup, use SixNG's archive-scoped `toc-extract` workflow for `common` and
+keep the output in a local directory outside the source checkout. When access
+is limited to the required entry, obtain that entry from an authorized provider
+and use **Advanced** to select the loose XML.
+
+The expected indexed output includes
+`toc_files/common/000012290.xml`, row 173 at offset `0x12290`, and has
+1,590 bytes. The SDK accepted the retained SixNG output into an empty cache
+and verified its SHA-256. The locally inspected CLI reports version 0.44.1.
+Fresh export and end-to-end testing with that fresh output remain unverified.
+See the read-only export section below for the expected SHA-256.
 
 ### Optional local stock provider
 
