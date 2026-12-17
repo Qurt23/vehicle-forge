@@ -3,14 +3,14 @@
 | Runner | Historical private gameplay | Developer Preview status | Current source build evidence |
 | --- | --- | --- | --- |
 | LARP City | PASS | Experimental | Current pairing not tested in gameplay |
-| Vodka 0.7.2 | PASS | Validated reference for the workflow below | Fresh ABI-1 pairing spawned and seated the driver in Kestrel. Driving was confirmed in the isolated game session. All 327 stock models and Kestrel were valid after restart and again after spawning. |
+| Vodka 0.7.2 | PASS | Validated reference | The integrated SixNG reader prepared the original startup XML from local GameData. Forge Kestrel compiled, installed and registered. The maintainer confirmed successful spawning and driving. All 327 stock models were valid alongside Kestrel. |
 | Vodka 0.7.7 development | Not tested | Experimental | Patch applicability checked on commit `6a4f304` |
 
 The historical console reference profile identifies LARP City. Existing profile keys and user labels stay valid. A family name alone does not grant startup capabilities. Check the exact host fingerprint, adapter ABI 1, title build 1.0.2.1 and component fingerprints. The recognized stock Vodka executable lacks synchronous notification. Its adapter-enabled variant is part of the same family.
 
 ## Local preparation
 
-Select an authorized local title build 1.0.2.1 with the matching `levels.rpf` and `packs.rpf`. Independent handling also requires the matching `data.rpf`. The compiler prepares the verified component catalog prefix. Compile + Install and startup assembly also require the original startup XML from an authorized export. SixNG is optional. Its indexed output can be selected with `VEHICLE_FORGE_SIXNG_OUTPUT`. A verified loose XML can be selected under **Advanced**. Prepare the external VISE headers and profiles for the local native build and use a separate game copy for runner testing. See [resource preparation](RESOURCES.md).
+Select an authorized local title build 1.0.2.1 with matching `common.rpf`, `levels.rpf` and `packs.rpf`. Independent handling also requires the matching `data.rpf`. Build the local helper and confirm authorized processing in **Scan and prepare**. The integrated SixNG code reads and verifies the startup XML directly. The compiler prepares the verified component catalog prefix. Existing authorized XML and indexed exports remain supported. Prepare the external VISE headers and profiles for the native build and use an isolated runner setup. See [resource preparation](RESOURCES.md).
 
 ## Contributor checks
 
@@ -18,7 +18,7 @@ Use a fresh checkout and an empty local configuration. Record the commit, tool v
 
 This Developer Preview is source only. The initial reference target is Vodka 0.7.2 with startup ABI 1 on title build 1.0.2.1. Vodka 0.7.7 and LARP City remain experimental and are outside the initial gameplay acceptance scope.
 
-The fresh local build used the Vehicle Forge workflow at `a0ac8ff` and Vise Forge at `171772a`. Kestrel's independent handling key `285556f0` was verified in the staged catalog and startup binding. The native startup log confirmed registration of the add-on handling resource. The serialized engine-inertia value was 0.30 for Kestrel and remained 0.165 for Phoenix. This validates the independent-handling package and its use in the driving session. Live numeric parameter readback and comparative driving measurements remain outside this acceptance.
+The integrated reader acceptance used Vehicle Forge `f9f1fdb`. It reproduced the original 1,590-byte XML from the protected stock archive with an empty resource cache and without a separate SixNG installation or manual XML export. The native registry accepted all 328 identities. The maintainer confirmed that Kestrel spawned and was fully drivable in this setup. The earlier fresh-pair test verified restart persistence and Kestrel's private handling key `285556f0`, including a serialized engine-inertia value of 0.30 alongside Phoenix's unchanged 0.165. Live numeric handling readback and comparative driving measurements were outside the final acceptance.
 
 ## Installation, verification and recovery
 

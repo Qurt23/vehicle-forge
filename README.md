@@ -81,7 +81,7 @@ Open **Settings → Game Data & Resources** or the first-launch assistant and ch
 
 ## Runner compatibility
 
-LARP City and Vodka 0.7.2 are the two runner families. Private gameplay results and pending public build checks are listed in the [release notes](docs/RELEASE.md).
+The reference configuration is an ABI-1 build of Vodka 0.7.2 with title build 1.0.2.1. See the [release notes](docs/RELEASE.md) for verified scope and experimental runners.
 
 ## From source asset to native session
 
@@ -93,10 +93,10 @@ LARP City and Vodka 0.7.2 are the two runner families. Private gameplay results 
 
 The editor and source exchange work offline. Native compilation needs the original component catalog and compatible title resources. Startup also requires the seven-entry original changeset. A runner installation alone does not establish that those inputs are readable. Use authorized local data only. See [exact inputs and advanced fallback](docs/RESOURCES.md).
 
-| Host family | Earlier private testing | This public candidate |
-| --- | --- | --- |
-| LARP City | Registration, driving, independent handling | Native acceptance pending |
-| Vodka 0.7.2 | Same scope plus five handling comparisons | Native acceptance pending |
+| Host | Developer Preview status |
+| --- | --- |
+| Vodka 0.7.2 with Startup ABI 1 | Validated with integrated SixNG preparation, native registration, spawning and driving |
+| LARP City and newer Vodka builds | Experimental |
 
 Use Windows x64 and a compatible build 1.0.2.1 for native work. Only a verified adapter with startup ABI 1 can supply the early notification. A recognized stock Vodka executable alone cannot do so.
 
