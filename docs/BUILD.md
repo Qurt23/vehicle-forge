@@ -48,7 +48,7 @@ Use a clean Cargo cache provisioned from the lockfile or add -Offline after the 
 
 Test dist/VehicleForge as one directory in a separate empty profile. Start VehicleForge.exe and validate Kestrel. Missing prerequisite diagnostics must block native setup only. Never distribute build directories, debug symbols or test caches. The release manifest must bind the exact resulting archives. A rebuild invalidates prior binary clearance.
 
-The manual paired-runtime workflow also builds the runtime against a pinned companion commit. It requires the public companion checkout to be available. Ordinary pull requests use only this repository. No workflow deploys a plugin or runs a game.
+The paired runtime build is local. Prepare the external native headers in the Vise Forge source checkout first, then point VISE_INCLUDE_DIR at that checkout. Ordinary pull requests use only this repository. No workflow deploys a plugin or runs a game.
 
 ## Portable graphical smoke check
 

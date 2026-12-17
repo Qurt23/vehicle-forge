@@ -1,5 +1,5 @@
 name: Windows checks
-on: [push, pull_request, workflow_dispatch]
+on: [push, pull_request]
 permissions:
   contents: read
 jobs:
@@ -29,19 +29,3 @@ jobs:
       - run: cmake --build build/runtime --config Release
       - run: ctest --test-dir build/runtime -C Release --output-on-failure --no-tests=error
       - run: Compress-Archive dist/VehicleForge VehicleForge-local-review.zip
-  paired-runtime:
-    if: github.event_name == 'workflow_dispatch'
-    runs-on: windows-2025
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          persist-credentials: false
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          repository: zexrox/vise-forge
-          ref: e243dfca3cfe75b0ba8d2c0aec920793dac60ec5
-          path: companion
-          persist-credentials: false
-      - run: cmake -S . -B build/runtime -A x64 -DVISE_INCLUDE_DIR=companion/sdk/include
-      - run: cmake --build build/runtime --config Release --target vehicle_runtime vehicle-probe vehicle-lifecycle-test
-      - run: ctest --test-dir build/runtime -C Release --output-on-failure --no-tests=error
