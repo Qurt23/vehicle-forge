@@ -145,6 +145,9 @@ class Resources(QDialog):
                 if not fields["directory"]:
                     raise ValueError("Select a game data directory first.")
                 row, notes = resources.discover(fields["directory"])
+                previous = resources.read()
+                prior = previous["profiles"].get(name, {})
+                notes.extend(resources.reuse_selected_originals(row, prior))
                 notes.extend(resources.diagnostics(row))
                 if not row.get("title"):
                     return row, notes + ["Profile unchanged. Offline editing remains available."]
@@ -155,8 +158,6 @@ class Resources(QDialog):
                             profile=row, allow_partial=True)
                     notes.append("Prepared three reference tiers and the stock identity index.")
                     if not row.get("catalog") or not row.get("changeset"):
-                        previous = resources.read()
-                        prior = previous["profiles"].get(name, {})
                         if (prior.get("catalog") and prior.get("changeset")) or (
                                 not previous["active"] and resources.has_index(resources.home())):
                             return row, notes + ["Existing profile preserved. Use New to save a partial profile."]
@@ -169,12 +170,18 @@ class Resources(QDialog):
             if op == "check":
                 return None, resources.diagnostics(fields)
             if op == "prepare":
-                if not all(Path(fields[k]).is_absolute() for k in ("title", "catalog", "changeset")):
-                    raise ValueError("Select the title, component catalog and startup XML first.")
-                prepare(fields["title"], fields["catalog"], fields["changeset"], profile=fields)
+                if not Path(fields["title"]).is_absolute():
+                    raise ValueError("Select the matching title executable first.")
+                if any(fields[k] and not Path(fields[k]).is_absolute() for k in ("catalog", "changeset")):
+                    raise ValueError("Select an absolute path for each original resource you provide.")
+                prepare(fields["title"], fields["catalog"], fields["changeset"], profile=fields,
+                        allow_partial=True)
+                notes = ["Prepared three reference tiers and the stock identity index."]
+                notes.extend(resources.diagnostics(fields))
+            else:
+                notes = ["Saved. Prepare before native compilation."]
             resources.save(name, fields)
-            return None, ["Active profile: " + name,
-                          "Three reference tiers regenerated." if op == "prepare" else "Saved. Prepare before native compilation."]
+            return None, ["Active profile: " + name, *notes]
         self.controls.setEnabled(False)
         self.progress.show()
         self.output.setPlainText("Checking local inputs and preparing references…" if op == "discover" else "Working…")

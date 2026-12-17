@@ -155,6 +155,44 @@ class Profiles(unittest.TestCase):
         self.assertIn("Reassembled both verified catalog sections.", notes)
         self.assertFalse((self.root.parent/"never-written").exists())
 
+    def test_provider_export_populates_native_gates_with_synthetic_streams(self):
+        import sys
+        import zipfile
+        import zlib
+        original_cat = self.cat.read_bytes()
+        original_xml = self.xml.read_bytes()
+        self.cat.unlink()
+        self.xml.unlink()
+        with zipfile.ZipFile(self.root/"provider.zip", "w", zipfile.ZIP_DEFLATED) as export:
+            export.writestr("provider/catalog", original_cat)
+            export.writestr("common/changesets/ccs_core_vehicle_nonrpf.meta", original_xml)
+        payload = b"synthetic stream framing"
+        stored = zlib.compress(payload)
+        (self.root/"levels.rpf").write_bytes(stored)
+        (self.root/"packs.rpf").write_bytes(stored)
+        layout = {"vehicle-info.bin": {"archive": "packs.rpf", "streams": [{
+            "offset": 0, "stored": len(stored), "decoded": len(payload),
+            "sha256": hashlib.sha256(payload).hexdigest(),
+        }]}}
+        (self.root/"streams.json").write_text(json.dumps(layout))
+        row, notes = res.discover(self.root)
+        self.assertIn("Verified and cached catalog from authorized local inputs.", notes)
+        self.assertIn("Verified and cached changeset from authorized local inputs.", notes)
+        with patch.object(refs, "__file__", str(self.root/"reference_data.py")), \
+                patch.object(refs, "generate", side_effect=lambda folder: dict(
+                    source=str(folder), records={}, schema=1, build=res.BUILD)), \
+                patch.object(refs, "stock_index", return_value=[str(i) for i in range(327)]):
+            refs.prepare(row["title"], row["catalog"], row["changeset"], profile=row)
+        res.save("Provider", row)
+        tools = res.home()/"tools"
+        tools.mkdir()
+        (tools/"vehicle-texture-dictionary.exe").touch()
+        with patch.object(sys, "_MEIPASS", str(res.home()), create=True):
+            result = refs.environment(res.home())
+        self.assertEqual(Path(result["catalog"]).read_bytes(), original_cat)
+        self.assertEqual(Path(result["changeset"]).read_bytes(), original_xml)
+        self.assertEqual(Path(result["catalog"]).with_name("vehicle-info.bin").read_bytes(), payload)
+
     def test_unverified_bundle_never_supplies_inputs(self):
         import zipfile
         self.cat.unlink()
@@ -220,6 +258,74 @@ class Profiles(unittest.TestCase):
                 result=runners.inspect("reference")
             self.assertEqual(result["abi"],abi)
             self.assertEqual(result["name"],"LARP City" if name=="Series-X reference" else name)
+
+    def test_rescan_reuses_only_verified_originals_for_same_title(self):
+        existing, _ = res.discover(self.root)
+        export = self.root/"GameData"
+        export.mkdir()
+        title = export/self.title.name
+        self.title.rename(title)
+        existing["title"] = str(title)
+        res.save("Same title", existing)
+        row, notes = res.discover(export)
+        self.assertNotIn("catalog", row)
+        self.assertNotIn("changeset", row)
+        previous = res.read()["profiles"]["Same title"]
+        self.assertEqual(len(res.reuse_selected_originals(row, previous)), 2)
+        self.assertEqual(row["catalog"], str(self.cat))
+        self.assertEqual(row["changeset"], str(self.xml))
+
+        self.xml.write_bytes(b"modified")
+        row, _ = res.discover(export)
+        self.assertIn("has changed", " ".join(res.reuse_selected_originals(row, previous)))
+        self.assertNotIn("changeset", row)
+
+        other = self.root/"Other"
+        other.mkdir()
+        (other/title.name).write_bytes(title.read_bytes())
+        row, _ = res.discover(other)
+        self.assertEqual(res.reuse_selected_originals(row, previous), [])
+        self.assertNotIn("catalog", row)
+
+    def test_advanced_catalog_without_xml_prepares_compile_cache(self):
+        import sys
+        from PySide6.QtWidgets import QApplication
+        from PySide6.QtCore import QEventLoop, QTimer
+        from resource_dialog import Resources
+        for file in ("levels.rpf", "packs.rpf"):
+            (self.root/file).touch()
+        with patch.dict(os.environ, QT_QPA_PLATFORM="offscreen"), \
+                patch("resource_packer.ResourcePacker.extract_streams", return_value=(None, [b"x"]*4)), \
+                patch("resource_packer.ResourcePacker.stored_vehicle_fragment", return_value=b"fixture"), \
+                patch.object(refs, "generate", side_effect=lambda folder: dict(
+                    source=str(folder), records={}, schema=1, build=res.BUILD)), \
+                patch.object(refs, "stock_index", return_value=[str(i) for i in range(327)]):
+            app = QApplication.instance() or QApplication([])
+            editor = Resources(None)
+            self.addCleanup(editor.close)
+            editor.fields["title"].setText(str(self.title))
+            editor.fields["catalog"].setText(str(self.cat))
+            editor.start("prepare")
+            loop = QEventLoop()
+            timer = QTimer()
+            timer.setSingleShot(True)
+            timer.timeout.connect(loop.quit)
+            editor.task.finished.connect(loop.quit)
+            timer.start(10000)
+            loop.exec()
+            timer.stop()
+            app.processEvents()
+            self.assertIsNone(editor.task)
+            self.assertIn("for installation and native startup", editor.output.toPlainText().lower())
+
+        tools = res.home()/"tools"
+        tools.mkdir()
+        (tools/"vehicle-texture-dictionary.exe").touch()
+        with patch.object(sys, "_MEIPASS", str(res.home()), create=True):
+            result = refs.environment(res.home(), compile_only=True)
+            self.assertEqual(Path(result["catalog"]).read_bytes(), self.cat.read_bytes())
+            with self.assertRaisesRegex(ValueError, "ccs_core_vehicle_nonrpf"):
+                refs.environment(res.home())
 
     def test_folder_selection_prepares_without_manual_selection(self):
         from PySide6.QtWidgets import QApplication

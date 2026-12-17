@@ -154,6 +154,35 @@ def discover(directory):
     return row, warnings
 
 
+def reuse_selected_originals(row, previous):
+    """Reuse a saved Advanced selection only for the same discovered title."""
+    from reference_data import CATALOG_SHA, XML_SHA, validated_input
+    notes = []
+    if not row.get("title") or not previous.get("title"):
+        return notes
+    try:
+        same_title = Path(row["title"]).resolve() == Path(previous["title"]).resolve()
+    except OSError:
+        return notes
+    if not same_title:
+        return notes
+    for field, checksum, label in (
+        ("catalog", CATALOG_SHA, "component catalog PSO"),
+        ("changeset", XML_SHA, "ccs_core_vehicle_nonrpf.meta"),
+    ):
+        path = previous.get(field)
+        if row.get(field) or not path or not Path(path).is_absolute():
+            continue
+        try:
+            validated_input(path, checksum, label)
+        except (OSError, ValueError):
+            notes.append(f"Saved {label} is unavailable or has changed. Check the original under Advanced.")
+        else:
+            row[field] = path
+            notes.append(f"Verified the saved {label} for this title.")
+    return notes
+
+
 def diagnostics(row):
     from vehicle_runtime.compatibility import TITLE, COMPONENTS
     from reference_data import CATALOG_SHA, XML_SHA
@@ -174,18 +203,27 @@ def diagnostics(row):
         messages.append("Detected build " + BUILD)
         for name in ("levels.rpf", "packs.rpf", "data.rpf"):
             check(title.parent/name, None, name + (" (independent handling)" if name=="data.rpf" else ""))
-    check(Path(row.get("catalog","")), CATALOG_SHA, "original component catalog")
-    check(Path(row.get("changeset","")), XML_SHA, "original startup XML")
+    catalog_ready = check(Path(row.get("catalog","")), CATALOG_SHA, "original component catalog")
+    changeset_ready = check(Path(row.get("changeset","")), XML_SHA, "original startup XML")
+    if catalog_ready:
+        messages.append("Verified the original component catalog PSO.")
+    else:
+        messages.append("For native compilation, supply the authorized 581,576-byte build 1.0.2.1 baseline PSO "
+                        "(or both verified sections) as readable files or in an unencrypted provider ZIP.")
+    if changeset_ready:
+        messages.append("Verified the original ccs_core_vehicle_nonrpf.meta.")
+    else:
+        messages.append("For installation and native startup, supply the authorized 1,594-byte original "
+                        "common:/changesets/ccs_core_vehicle_nonrpf.meta as a readable file or in a provider ZIP.")
     if row.get("vise"):
         for name, expected in COMPONENTS.items():
             if name.startswith("profiles/"):
                 check(Path(row["vise"])/Path(name).name, expected, name)
     else:
         messages.append("Vise Forge profiles optional for offline editing.")
-    if not row.get("catalog") or not row.get("changeset"):
-        messages.append("Native startup needs the build 1.0.2.1 original component PSO and "
-                        "common:/changesets/ccs_core_vehicle_nonrpf.meta. Ask the authorized resource "
-                        "provider for the missing originals. Protected archives alone are insufficient.")
+    if not catalog_ready or not changeset_ready:
+        messages.append("Ask your authorized resource provider for the missing originals and rescan GameData. "
+                        "Advanced can select original files outside the scanned folder.")
     return messages
 
 
