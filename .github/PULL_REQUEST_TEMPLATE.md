@@ -1,8 +1,12 @@
 ## Change and rationale
 
-## Reproduction and tests
+Link the tracking issue and any companion PR. Explain the problem, the scope and the expected behavior.
 
-- [ ] Reviewed source and asset rights
-- [ ] Checked for private paths, generated data and secrets
-- [ ] Documented any ABI or package changes
-- [ ] Listed pending validation separately
+## Validation
+
+List the exact commands and results, including skipped or untested cases. Separate offline evidence from authorized native validation.
+
+- [ ] Reviewed and can explain the changes, including any AI-assisted changes.
+- [ ] Tested the affected behavior and checked for regressions.
+- [ ] Kept private paths, credentials, generated binaries and proprietary resources out of the diff and attachments.
+- [ ] Documented any ABI, format or compatibility changes, with rollback steps where applicable.

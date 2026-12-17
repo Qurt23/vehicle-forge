@@ -1,13 +1,20 @@
 ---
-name: Feature
-about: Proposed improvement
+name: Feature request
+about: Propose a focused improvement
+labels: enhancement
 ---
-## Version and environment
+## Problem and audience
 
-## Steps with synthetic input
+What workflow is difficult today, and who encounters it?
 
-## Expected and observed behavior
+## Proposed behavior
 
-## Validation and proposed change
+Describe the smallest change that would solve the problem, including the desired result for the user.
 
-Exclude private material. See SECURITY.md for sensitive issues.
+## Scope and dependencies
+
+Link the related roadmap section, existing issues and companion changes where applicable.
+
+## Acceptance criteria
+
+List observable outcomes and how they could be checked with synthetic inputs or an authorized isolated native session.

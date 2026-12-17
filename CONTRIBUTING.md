@@ -1,13 +1,23 @@
 # Contributing to Vehicle Forge
 
-Start with [the local build](docs/BUILD.md) and [the architecture](docs/ARCHITECTURE.md). Choose one compiler, import or desktop change per branch. Include a small reproduction, before/after results and a test for the affected behavior. Document compatibility changes in compatibility.json. Separate offline results from authorized gameplay observations.
+Documentation, translations, synthetic fixtures, usability reports and testing are welcome alongside code changes. You can start without programming or reverse-engineering experience.
 
-Use original synthetic fixtures. Cite any source you adapt, preserve its license and include only material you can submit under the applicable project terms. Keep generated binaries and game content outside Git. Report security issues through [private disclosure](SECURITY.md).
+## Find and coordinate work
 
-Explain the problem and expected behavior in a pull request. List the exact tests run and any unverified paths. Use respectful language and focus discussion on the implementation.
+1. Read the [roadmap](ROADMAP.md) and check [open issues](https://github.com/zexrox/vehicle-forge/issues), [P0 issues](https://github.com/zexrox/vehicle-forge/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22priority%3A%20P0%22) and [good first issues](https://github.com/zexrox/vehicle-forge/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22). P0 is the immediate focus.
+2. Before starting, check for an existing assignee, claim comment or linked PR. Comment on the issue with the part you want to take and your approach. Assignment is optional and requires your agreement.
+3. Discuss larger changes on their tracking issue before implementation. Use Discord's **#💻・dev-discussion** channel for coordination and summarize decisions on GitHub Issues, where priorities and task status are tracked. Cross-link work in the [companion repository](https://github.com/zexrox/vise-forge/issues).
 
-## First pull request
+## Set up and test
 
-Start from an up-to-date main branch. Create a focused branch such as docs/offline-check. Reproduce the issue with a synthetic fixture before editing. Follow the [developer exercise](docs/DEVELOPER.md), then review git status --short and git diff --check. Stage files by name. Check git diff --cached for local paths, private configuration, binaries and extracted data.
+Install Python 3.12 x64, Git, Rust, CMake and the Visual Studio C++ Build Tools as needed for your change. Start with the [Windows build guide](docs/BUILD.md) and [developer exercise](docs/DEVELOPER.md). The source launcher and original Kestrel fixture cover offline editing and import work. Native work also needs [authorized local resources](docs/RESOURCES.md). Run `python tools/regression.py` from the prepared environment, plus any focused tests for the code you changed.
 
-Use the pull request template. Give the failing behavior, smallest change, expected result and exact commands with passed, skipped and failed counts. Include a rollback note for a format or ABI change. Keep screenshots synthetic and remove identifying paths. Wait for review and the Windows checks job. Never supply a game installation, local runner or private credentials to a pull request workflow.
+Use original synthetic fixtures for portable checks. For compatibility reports, include the exact versions, runner fingerprint or pairing status where relevant, Startup ABI, title build, repro steps and sanitized logs. Separate offline checks from native results. Report sensitive defects through [private disclosure](SECURITY.md).
+
+## Submit a pull request
+
+Branch from the current `main` branch. Keep the change focused, use existing code where practical and cover the affected behavior with a regression check. Link the issue, describe user-visible behavior and list exact test commands, results and gaps. Share a rollback plan for format or ABI changes. Review your staged diff before submitting and address Windows CI results or review feedback.
+
+AI-assisted contributions are welcome. Review and understand the entire change, verify any generated claims, and test the behavior before submitting. Be ready to explain your implementation and its trade-offs.
+
+Contribute only code and assets you have rights to submit under this repository's [GPL-3.0-only license](LICENSE). Preserve upstream notices and attribute adapted code. Keep proprietary game resources, extracted data, private paths, credentials and generated binaries out of commits, screenshots and logs.
