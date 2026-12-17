@@ -50,6 +50,39 @@ python -m venv .venv
 
 The encoder uses the pinned OpenRage revision. The paired runtime build requires the external native headers in the Vise Forge source checkout. Set VISE_INCLUDE_DIR to the actual local sdk/include directory. Ordinary pull requests use only this repository. No workflow deploys a plugin or runs a game.
 
+## Build a local ABI-1 reference runner
+
+Use Python 3.12, Git, Rust with the `x86_64-pc-windows-msvc` target, and
+Visual Studio C++ Build Tools with the Windows SDK. Check out the exact
+upstream commit and prepare the local Vise Forge and Vehicle Forge Runtime
+components using the build steps above.
+
+| Script selector | Upstream | Commit |
+|---|---|---|
+| `larp-city` | [LARP City](https://github.com/larpcity/larp) | `cb5d7f63daea6511946979887c7ffceb70fa6669` |
+| `vodka-072` | [Vodka](https://git.gtahub.st/skuza/vodka) | `eeb86aeed707beb080e1be68b2aec411ac8d9cbd` |
+
+From the Vehicle Forge checkout, run this with paths to your local checkouts,
+component folder, and a new build directory outside those trees.
+
+```powershell
+python tools/build_runner.py vodka-072 --upstream C:\Forge\vodka-src --vise C:\Forge\vise-forge --components C:\Forge\local-components --output C:\Forge\vodka-abi1-build
+```
+
+The script uses a separate clone at the verified commit, checks and applies
+the matching patch, and runs a locked Cargo Release build. The patch sources
+under `tools/runner-patches/` are separate GPL-3.0-or-later runner patches.
+The bundled startup dispatcher remains in Vise Forge.
+
+The component folder uses the deployment layout above. After building, the
+script writes `pairing-report.json` with the full observed SHA-256 values.
+Only a match against the existing host-specific pins produces `verified-pair`.
+A different compiler or build path can change binary fingerprints. Keep such
+a build local and submit the exact host and component hashes for review with
+the corresponding build and native test evidence. The report is diagnostic
+data and cannot authorize a build. The staged files still require an isolated
+runner setup with authorized title inputs and the normal runtime checks.
+
 ## Developer Preview source launcher
 
 Install [official CPython 3.12 x64](https://www.python.org/downloads/windows/). If python resolves to a different version, pass its full path with -Python. Use the [official Microsoft x64 runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) if Windows lacks the runtime DLLs. You can use the offline editor with Python and the runtime wheels.

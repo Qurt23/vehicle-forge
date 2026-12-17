@@ -1,0 +1,147 @@
+diff --git a/Cargo.lock b/Cargo.lock
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -279,6 +279,7 @@
+ version = "0.1.0"
+ dependencies = [
+  "blake3",
++ "cc",
+  "larp-core",
+  "larp-formats",
+  "larp-game",
+diff --git a/crates/larp-hle/Cargo.toml b/crates/larp-hle/Cargo.toml
+--- a/crates/larp-hle/Cargo.toml
++++ b/crates/larp-hle/Cargo.toml
+@@ -64,3 +64,6 @@
+ 
+ [lints]
+ workspace = true
++
++[build-dependencies]
++cc = "1"
+diff --git a/crates/larp-hle/build.rs b/crates/larp-hle/build.rs
+new file mode 100644
+--- /dev/null
++++ b/crates/larp-hle/build.rs
+@@ -0,0 +1,12 @@
++fn main() {
++    println!("cargo:rerun-if-env-changed=VISE_STARTUP_SOURCE");
++    println!("cargo:rustc-check-cfg=cfg(vise_startup_probe)");
++    if let Some(root) = std::env::var_os("VISE_STARTUP_SOURCE") {
++        let root = std::path::PathBuf::from(root);
++        println!("cargo:rerun-if-changed=src/startup_probe.cpp");
++        println!("cargo:rerun-if-changed={}",root.join("adapters/startup/dispatcher.hpp").display());
++        cc::Build::new().cpp(true).std("c++20").include(&root).include(root.join("sdk/include"))
++            .file("src/startup_probe.cpp").compile("vise_notify");
++        println!("cargo:rustc-cfg=vise_startup_probe");
++    }
++}
+diff --git a/crates/larp-hle/src/startup_probe.cpp b/crates/larp-hle/src/startup_probe.cpp
+new file mode 100644
+--- /dev/null
++++ b/crates/larp-hle/src/startup_probe.cpp
+@@ -0,0 +1,51 @@
++// Opt-in Series-X notification experiment. Only observe title timing service
++// calls issued by the synchronous coordinator. No mount, no resolver writes.
++#include "adapters/startup/dispatcher.hpp"
++#include <cstdio>
++#include <optional>
++namespace {
++thread_local std::optional<vise::startup::Dispatcher> owner;
++thread_local uintptr_t image = 0;
++}
++extern "C" void vise_title_begin(uintptr_t base) {
++    owner.emplace();
++    image = base;
++    std::fprintf(stderr, "VISE_BRIDGE owner=%lu\n", GetCurrentThreadId());
++}
++extern "C" BOOL WINAPI vise_clock(LARGE_INTEGER* out) {
++    const BOOL ok = QueryPerformanceCounter(out);
++    if (!ok || !image) return ok;
++    const auto error = GetLastError();
++    void* frames[14]{};
++    const auto n = CaptureStackBackTrace(0, 14, frames, nullptr);
++    // Require a contiguous call chain, never just a thread name or state sample.
++    constexpr uintptr_t chain[] = {0x4e4bae4,0x4e4baa9,0x4e4ba89,0x53ec0da,
++                                   0x53ebff6,0x53ebf3a,0x661f0,0x1d109c9};
++    for (unsigned i=0; i+8<=n; ++i) {
++        unsigned j=0;
++        while (j<8) {
++            const uintptr_t rva = reinterpret_cast<uintptr_t>(frames[i+j])-image;
++            if (rva != chain[j] && !(j==5 && rva==0x53ebf66)) break;
++            ++j;
++        }
++        if (j!=8) continue;
++        short state[3]{};
++        SIZE_T bytes=0;
++        if (!ReadProcessMemory(GetCurrentProcess(),reinterpret_cast<void*>(image+0x71273b0),
++                state,sizeof state,&bytes) || bytes!=sizeof state) break;
++        std::fprintf(stderr,"VISE_STATE %d %d %d\n",state[0],state[1],state[2]);
++        if (state[0]!=2 || state[1]!=2 || state[2]!=-1) break;
++        std::fprintf(stderr,"VISE_COORDINATOR caller=%llx\n",reinterpret_cast<uintptr_t>(frames[i+5])-image);
++        image=0;
++        HMODULE core=nullptr;
++        if (GetModuleHandleExW(0,L"vise_core.dll",&core)) {
++            const auto result=owner->before_changeset_jobs(core);
++            std::fprintf(stderr,"VISE_BRIDGE thread=%lu state=2 status=%d\n",
++                         GetCurrentThreadId(),static_cast<int>(result));
++            FreeLibrary(core);
++        } else std::fputs("VISE_BRIDGE core unavailable\n",stderr);
++        break;
++    }
++    SetLastError(error);
++    return ok;
++}
+diff --git a/crates/larp-hle/src/modules/mod.rs b/crates/larp-hle/src/modules/mod.rs
+--- a/crates/larp-hle/src/modules/mod.rs
++++ b/crates/larp-hle/src/modules/mod.rs
+@@ -70,6 +70,17 @@
+     if title_memory {
+         all.push(xmem::release_module());
+     }
++    #[cfg(vise_startup_probe)]
++    if std::env::var_os("VISE_NOTIFY_ONLY").is_some() {
++        all.push(HleModule {
++            name: "startup-notification",
++            dlls: &["api-ms-win-core-profile-l1-1-0.dll"],
++            exports: vec![crate::registry::HleExport {
++                name: "QueryPerformanceCounter",
++                address: vise_clock as *const () as usize,
++            }],
++        });
++    }
+     all
+ }
+ 
+@@ -106,3 +117,19 @@
+     }
+     assert!(!trainer_said(None));
+ }
++
++#[cfg(vise_startup_probe)]
++unsafe extern "system" {
++    fn vise_clock(out: *mut i64) -> i32;
++    fn vise_title_begin(image: usize);
++}
++pub fn title_begin() {
++    placement::title_thread();
++    #[cfg(vise_startup_probe)]
++    if std::env::var_os("VISE_NOTIFY_ONLY").is_some() {
++        if let Some(base) = crate::runtime::main_image() {
++            // SAFETY: this is the mapped title's owner thread before entry.
++            unsafe { vise_title_begin(base) };
++        }
++    }
++}
+diff --git a/apps/larp/src/run.rs b/apps/larp/src/run.rs
+--- a/apps/larp/src/run.rs
++++ b/apps/larp/src/run.rs
+@@ -287,7 +287,7 @@
+     let _title_watchdog = quiet_title_watchdog(image.base(), &original_hash);
+     // SAFETY: imports are bound; from here on we run title code.
+     let main =
+-        unsafe { image.clone().spawn_main(dlls, larp_hle::modules::placement::title_thread)? };
++        unsafe { image.clone().spawn_main(dlls, if hash.as_str() == "b99f876b74d4a77f03af5f878223b27bd647b5c35a79d5decd9f716504239e93" { larp_hle::modules::title_begin } else { larp_hle::modules::placement::title_thread })? };
+     let code = main
+         .join()
+         .map_err(|_| anyhow::anyhow!("title main thread panicked"))??;
