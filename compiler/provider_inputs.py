@@ -51,12 +51,14 @@ def sixng_stock_export(directory):
     raise ValueError("Missing supported SixNG stock entry")
 
 
-def fetch_stock_changeset(port):
+def fetch_stock_changeset(port, *, authorized_provider_port=None):
     """Request only the stock logical resource from an opted-in local host."""
     from http.client import HTTPConnection
     from reference_data import CHANGESET_LIMIT, changeset_from_bytes
 
-    if not port.isascii() or not port.isdecimal() or not 1 <= int(port) <= 65535:
+    if authorized_provider_port != port:
+        raise ValueError("Confirm authorization before contacting the local stock provider")
+    if not port.isascii() or not port.isdecimal() or len(port) > 5 or not 1 <= int(port) <= 65535:
         raise ValueError("Invalid local stock provider port")
     connection = HTTPConnection("127.0.0.1", int(port), timeout=5)
     try:

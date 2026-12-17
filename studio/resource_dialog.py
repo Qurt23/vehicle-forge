@@ -1,5 +1,6 @@
 """Manage local resource profiles without running game executables."""
 from functools import partial
+import os
 from pathlib import Path
 from PySide6.QtCore import QThread
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QLabel,
@@ -29,7 +30,9 @@ class Resources(QDialog):
         self.resize(800, 570)
         layout = QVBoxLayout(self)
         help_text = QLabel("Choose your authorized game data folder. Studio detects the build and prepares "
-                           "verified resources locally. Use Advanced for separate resource locations.")
+                           "verified resources locally. Processing protected game resources may require authorization. "
+                           "You are responsible for ensuring you have the necessary rights. "
+                           "Use Advanced for separate resource locations.")
         help_text.setWordWrap(True)
         layout.addWidget(help_text)
         self.controls = QWidget()
@@ -140,11 +143,26 @@ class Resources(QDialog):
     def start(self, op):
         fields = {k: v.text().strip() for k,v in self.fields.items()}
         name = self.names.currentText()
+        authorized_provider_port = None
+        if op == "discover" and fields["directory"]:
+            port = os.environ.get("VEHICLE_FORGE_STOCK_PORT")
+            if port and port.isascii() and port.isdecimal() and len(port) <= 5 and 1 <= int(port) <= 65535:
+                answer = QMessageBox.question(
+                    self, "Authorize local stock provider",
+                    f"Allow this scan to request the stock startup XML from the local provider on port {port}?\n\n"
+                    "The provider may process protected game resources. Confirm only if you have the rights "
+                    "to process the selected game's resources and the provider has authorized access to them.\n\n"
+                    "Choosing No still allows preparation from clear files and existing authorized exports.",
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No,
+                )
+                if answer == QMessageBox.StandardButton.Yes:
+                    authorized_provider_port = port
         def run():
             if op == "discover":
                 if not fields["directory"]:
                     raise ValueError("Select a game data directory first.")
-                row, notes = resources.discover(fields["directory"])
+                row, notes = resources.discover(
+                    fields["directory"], authorized_provider_port=authorized_provider_port)
                 previous = resources.read()
                 prior = previous["profiles"].get(name, {})
                 notes.extend(resources.reuse_selected_originals(row, prior))

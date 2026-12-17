@@ -99,7 +99,7 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def discover(directory):
+def discover(directory, *, authorized_provider_port=None):
     from reference_data import CATALOG_SHA, CHANGESET_NAMES, changeset_checksums, validated_changeset
     from vehicle_runtime.compatibility import TITLE
     import zipfile
@@ -152,15 +152,20 @@ def discover(directory):
         exposed.complete(matches, warnings)
     port = os.environ.get("VEHICLE_FORGE_STOCK_PORT")
     if port and not matches["changeset"] and len(matches["title"]) == 1:
-        from http.client import HTTPException
-        from provider_inputs import fetch_stock_changeset
-        try:
-            matches["changeset"].append(fetch_stock_changeset(port))
-        except (HTTPException, OSError, ValueError) as exc:
-            warnings.append(f"Local stock provider failed ({type(exc).__name__}). "
-                            "Check VEHICLE_FORGE_STOCK_PORT and stock access or use Advanced.")
+        if authorized_provider_port != port:
+            warnings.append("Local stock provider was not contacted. Confirm authorization in "
+                            "Scan and prepare, or select an authorized export under Advanced.")
         else:
-            warnings.append("Verified the original startup changeset from the local provider.")
+            from http.client import HTTPException
+            from provider_inputs import fetch_stock_changeset
+            try:
+                matches["changeset"].append(fetch_stock_changeset(
+                    port, authorized_provider_port=authorized_provider_port))
+            except (HTTPException, OSError, ValueError) as exc:
+                warnings.append(f"Local stock provider failed ({type(exc).__name__}). "
+                                "Check VEHICLE_FORGE_STOCK_PORT and stock access or use Advanced.")
+            else:
+                warnings.append("Verified the original startup changeset from the local provider.")
     if not matches["changeset"] and len(matches["title"]) == 1:
         from provider_inputs import sixng_installation, sixng_stock_export
         output = os.environ.get("VEHICLE_FORGE_SIXNG_OUTPUT")

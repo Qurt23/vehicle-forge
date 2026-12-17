@@ -71,6 +71,11 @@ ships this endpoint. Setting a port alone cannot make an archive readable.
 Start the provider against the intended stock installation before launching
 Studio. Set `$env:VEHICLE_FORGE_STOCK_PORT = '8765'` in the same PowerShell
 session, substituting the provider's port. Run **Scan and prepare**.
+Confirm the authorization prompt only if the selected game resources and the
+provider's access are authorized. Confirmation is valid for this scan and
+configured port only. Declining still allows preparation from clear local
+inputs and existing verified exports. Programmatic callers must explicitly
+pass the approved port as `authorized_provider_port` to `discover`.
 With one verified title and no exposed changeset, Studio requests
 `GET /v1/stock/1.0.2.1/common/changesets/ccs_core_vehicle_nonrpf.meta`
 from IPv4 loopback only. No local paths, credentials or package data are sent.

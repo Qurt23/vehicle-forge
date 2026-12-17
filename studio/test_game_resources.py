@@ -55,8 +55,18 @@ class Profiles(unittest.TestCase):
             thread = Thread(target=server.serve_forever, args=(0.02,))
             thread.start()
             try:
+                from provider_inputs import fetch_stock_changeset
+
+                port = str(server.server_port)
+                with self.assertRaisesRegex(ValueError, "Confirm authorization"):
+                    fetch_stock_changeset(port)
+                for options in ({}, {"authorized_provider_port": str(server.server_port + 1)}):
+                    row, notes = res.discover(self.root, **options)
+                    self.assertNotIn("changeset", row)
+                    self.assertTrue(any("provider was not contacted" in n for n in notes))
+                self.assertEqual(requests, [])
                 for status, body in [(302, payload), (200, b"x"*1594), (200, payload)]:
-                    row, notes = res.discover(self.root)
+                    row, notes = res.discover(self.root, authorized_provider_port=port)
                     if status == 200 and body == payload:
                         self.assertEqual(Path(row["changeset"]).read_bytes(), payload)
                     else:
