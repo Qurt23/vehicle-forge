@@ -18,8 +18,9 @@ class Profiles(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
-        env = patch.dict(os.environ, LOCALAPPDATA=tmp.name)
+        # Discovery resolves Windows 8.3 aliases before returning resource paths.
+        self.root = Path(tmp.name).resolve(strict=True)
+        env = patch.dict(os.environ, LOCALAPPDATA=str(self.root))
         env.start()
         self.addCleanup(env.stop)
         self.title = self.root/"test.exe"
