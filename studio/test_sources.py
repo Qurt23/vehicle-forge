@@ -48,7 +48,9 @@ class SourceTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "Encoded texture exceeds"):
                     material_sources.store_materials(mesh, output)
 
-            for uri in ("a/../../outside.png", "%2e%2e/outside.png", "https://example.invalid/x.png",
+            for uri in ("a/../../outside.png", "%2e%2e/outside.png",
+                        "source/.%2E/textures/paint%20layer.png", "source%2f../textures/paint%20layer.png",
+                        "https://example.invalid/x.png",
                         "/x.png", "x%5cpaint.png", "paint.png%3astream", "aux.png", "file.png?x"):
                 with self.subTest(uri=uri), self.assertRaises(ValueError):
                     local_asset(folder, uri)

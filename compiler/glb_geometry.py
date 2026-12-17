@@ -125,17 +125,19 @@ def local_asset(root, uri):
     if any(ord(character) < 32 for character in uri):
         raise ValueError("Invalid control character in external asset URI")
     parts = urlsplit(uri)
-    relative = unquote(parts.path, errors="strict")
     if (parts.scheme or parts.netloc or "?" in uri or "#" in uri
-            or not relative or relative.startswith("/") or "\\" in relative):
+            or not parts.path or parts.path.startswith("/")):
         raise ValueError("Expected a relative local asset URI")
     segments = []
-    for segment in relative.split("/"):
+    for encoded in parts.path.split("/"):
+        segment = unquote(encoded, errors="strict")
+        if "/" in segment or (segment == ".." and encoded != ".."):
+            raise ValueError("Unsafe encoded path segment in external asset URI")
         if segment == ".":
             continue
         if segment == "..":
             if not segments:
-                raise ValueError("External asset URI leaves the model directory")
+                raise ValueError("Unsafe external asset path: URI leaves the model directory")
             segments.pop()
         else:
             if not safe_member_segment(segment):
