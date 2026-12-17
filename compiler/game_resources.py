@@ -100,7 +100,7 @@ def digest(path):
 
 
 def discover(directory):
-    from reference_data import CATALOG_SHA, changeset_checksums
+    from reference_data import CATALOG_SHA, CHANGESET_NAME, changeset_checksums, validated_changeset
     from vehicle_runtime.compatibility import TITLE
     import zipfile
     import zlib
@@ -125,6 +125,13 @@ def discover(directory):
                     matches["catalog"].append(path)
                 elif size in changesets and digest(path) == changesets[size]:
                     matches["changeset"].append(path)
+                elif n.casefold() == CHANGESET_NAME:
+                    try:
+                        validated_changeset(path)
+                    except (OSError,ValueError) as exc:
+                        warnings.append(f"{n}: {exc}")
+                    else:
+                        matches["changeset"].append(path)
                 elif size in (458752, 122824):
                     with path.open("rb") as stream:
                         exposed.inspect(size, stream)
@@ -167,7 +174,7 @@ def discover(directory):
 
 def reuse_selected_originals(row, previous):
     """Reuse a saved Advanced selection only for the same discovered title."""
-    from reference_data import catalog_checksums, changeset_checksums, validated_input
+    from reference_data import catalog_checksums, validated_changeset, validated_input
     notes = []
     if not row.get("title") or not previous.get("title"):
         return notes
@@ -177,15 +184,16 @@ def reuse_selected_originals(row, previous):
         return notes
     if not same_title:
         return notes
-    for field, checksum, label in (
-        ("catalog", catalog_checksums().values(), "component catalog PSO"),
-        ("changeset", changeset_checksums().values(), "ccs_core_vehicle_nonrpf.meta"),
+    for field, validate, label in (
+        ("catalog", lambda path: validated_input(path,catalog_checksums().values(),"component catalog PSO"),
+         "component catalog PSO"),
+        ("changeset", validated_changeset, "ccs_core_vehicle_nonrpf.meta"),
     ):
         path = previous.get(field)
         if row.get(field) or not path or not Path(path).is_absolute():
             continue
         try:
-            validated_input(path, checksum, label)
+            validate(path)
         except (OSError, ValueError):
             notes.append(f"Saved {label} is unavailable or has changed. Check the original under Advanced.")
         else:
@@ -196,7 +204,7 @@ def reuse_selected_originals(row, previous):
 
 def diagnostics(row):
     from vehicle_runtime.compatibility import TITLE, COMPONENTS
-    from reference_data import catalog_checksums, changeset_checksums
+    from reference_data import catalog_checksums, validated_changeset
     messages = []
     def check(path, expected, label):
         try:
@@ -215,7 +223,17 @@ def diagnostics(row):
         for name in ("levels.rpf", "packs.rpf", "data.rpf"):
             check(title.parent/name, None, name + (" (independent handling)" if name=="data.rpf" else ""))
     catalog_ready = check(Path(row.get("catalog","")), catalog_checksums().values(), "original component catalog")
-    changeset_ready = check(Path(row.get("changeset","")), changeset_checksums().values(), "original startup XML")
+    changeset_path=Path(row.get("changeset",""))
+    changeset_ready=False
+    if changeset_path.is_file():
+        try:
+            validated_changeset(changeset_path)
+        except (OSError,ValueError) as exc:
+            messages.append(f"Startup XML: {exc}")
+        else:
+            changeset_ready=True
+    else:
+        messages.append("Missing original startup XML")
     if catalog_ready:
         messages.append("Verified the component catalog input.")
     else:
@@ -226,7 +244,7 @@ def diagnostics(row):
     else:
         messages.append("For installation and native startup, supply the authorized 1,590-byte export of "
                         "common:/changesets/ccs_core_vehicle_nonrpf.meta from common.rpf as a readable file or in a provider ZIP. "
-                        "The verified 1,594-byte form is also accepted.")
+                        "The verified 1,594-byte form and formatting-only exports of the same stock document are also accepted.")
     if row.get("vise"):
         for name, expected in COMPONENTS.items():
             if name.startswith("profiles/"):

@@ -45,6 +45,7 @@ class ExposedInputs:
         self.changesets = changeset_checksums()
         self.expected = {581576: CATALOG_SHA, 458752: PREFIX, 122824: SUFFIX, **self.changesets}
         self.parts = {}
+        self.compatible_xml = None
 
     def inspect(self, size, stream):
         key = self.expected[size]
@@ -59,12 +60,16 @@ class ExposedInputs:
         # members, follow entries as filesystem paths or recurse into archives.
         if path.stat().st_size > 64 * 1024**2:
             return
+        from reference_data import CHANGESET_NAME, CHANGESET_LIMIT, changeset_from_bytes
+
         with zipfile.ZipFile(path) as archive:
             if len(archive.filelist) > 4096:
                 return
             budget = 32 * 1024**2
             for item in archive.infolist():
-                if item.flag_bits & 1 or item.is_dir() or item.file_size not in self.expected:
+                named_xml = (item.filename.rsplit("/", 1)[-1].casefold() == CHANGESET_NAME
+                             and 0 < item.file_size <= CHANGESET_LIMIT)
+                if item.flag_bits & 1 or item.is_dir() or (item.file_size not in self.expected and not named_xml):
                     continue
                 if item.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
                     continue
@@ -72,7 +77,13 @@ class ExposedInputs:
                 if budget < 0:
                     break
                 with archive.open(item) as stream:
-                    self.inspect(item.file_size, stream)
+                    if named_xml:
+                        try:
+                            self.compatible_xml = changeset_from_bytes(stream.read(CHANGESET_LIMIT+1))
+                        except ValueError:
+                            pass
+                    else:
+                        self.inspect(item.file_size, stream)
 
     def complete(self, matches, notes):
         catalog = self.expected[581576]
@@ -86,6 +97,9 @@ class ExposedInputs:
                 notes.append("The verified 458,752-byte catalog prefix supplies all linker data.")
             elif SUFFIX in self.parts:
                 notes.append("The catalog suffix alone has no linker data. Supply the verified prefix or complete PSO.")
+        if xml is None and self.compatible_xml is not None:
+            xml = hashlib.sha256(self.compatible_xml).hexdigest()
+            self.parts[xml] = self.compatible_xml
         catalog_extension = ".psin" if catalog == PREFIX else ".pso"
         for field, key, suffix in (("catalog", catalog, catalog_extension), ("changeset", xml, ".meta")):
             if not matches[field] and key in self.parts:

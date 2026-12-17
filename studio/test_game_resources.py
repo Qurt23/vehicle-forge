@@ -71,6 +71,36 @@ class Profiles(unittest.TestCase):
             row, _ = res.discover(self.root)
         self.assertEqual(Path(row["changeset"]).read_bytes(), export)
 
+    def test_compatible_changeset_preserves_checked_document(self):
+        import zipfile
+        from hashlib import sha256
+
+        canonical = (b"<?xml version='1.0' encoding='utf-8'?>\n"
+                     b'<root><fileList><Item kind="test"><filename>common:/fixture</filename>'
+                     b'</Item></fileList></root>')
+        alternate = (b'\xef\xbb\xbf<root>\r\n  <fileList>\r\n  <Item kind=\'test\'>'
+                     b'<filename>common:/fixture</filename></Item>\r\n  </fileList>\r\n</root>')
+        named = self.root/refs.CHANGESET_NAME
+        self.xml.unlink()
+        named.write_bytes(alternate)
+        with patch.object(refs, "CHANGESET_CANONICAL_SHA", sha256(canonical).hexdigest()):
+            row, _ = res.discover(self.root)
+            self.assertEqual(Path(row["changeset"]), named)
+            self.assertEqual(refs.find_inputs(self.root), (self.cat, named))
+            self.assertEqual(refs.validated_changeset(named), canonical)
+            self.assertIn("Verified the original ccs_core_vehicle_nonrpf.meta.", res.diagnostics(row))
+            for invalid in (alternate.replace(b"common:/fixture", b"common:/tampered"),
+                            alternate.replace(b"kind='test'", b"kind='other'"),
+                            alternate.replace(b'<root>', b'<!DOCTYPE root><root>'),
+                            b' '*(refs.CHANGESET_LIMIT+1)):
+                with self.subTest(invalid=invalid[:80]), self.assertRaises(ValueError):
+                    refs.changeset_from_bytes(invalid)
+            named.unlink()
+            with zipfile.ZipFile(self.root/"provider.zip", "w") as archive:
+                archive.writestr("changesets/"+refs.CHANGESET_NAME, alternate)
+            bundled, _ = res.discover(self.root)
+            self.assertEqual(Path(bundled["changeset"]).read_bytes(), canonical)
+
     def test_cache_isolation_and_removal(self):
         row, _ = res.discover(self.root)
         res.save("Alpha", row)

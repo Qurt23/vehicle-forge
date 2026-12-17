@@ -124,6 +124,54 @@ def changeset_checksums():
     # The stock export differs from the older SDK baseline only in whitespace.
     return {1590: XML_EXPORT_SHA, 1594: XML_SHA}
 
+CHANGESET_NAME = "ccs_core_vehicle_nonrpf.meta"
+CHANGESET_LIMIT = 16384
+# Same parsed stock document from the 1590- and 1594-byte originals.
+CHANGESET_CANONICAL_SHA = "261fb38cebc45c67f65cd5539e98b71be58b68b9fb60e618b3c480d6f070cad6"
+
+
+def changeset_from_bytes(content):
+    """Return original bytes or a canonical rendering of the same stock document."""
+    from xml.etree import ElementTree as ET
+
+    if not content or len(content)>CHANGESET_LIMIT:
+        raise ValueError("Invalid vehicle changeset size")
+    if hashlib.sha256(content).hexdigest() in changeset_checksums().values():
+        return content
+
+    try:
+        text=content.decode("utf-8-sig")
+        body=text.lstrip()
+        if body.startswith("<?xml "):
+            _, separator, body=body.partition("?>")
+            if not separator:
+                raise ValueError("Incomplete XML declaration")
+        if "<!" in body or "<?" in body:
+            raise ValueError("XML declarations, extensions and entities are not supported")
+        root=ET.fromstring(text)
+    except (UnicodeError, ET.ParseError) as exc:
+        raise ValueError("Expected a UTF-8 stock vehicle changeset") from exc
+
+    for element in root.iter():
+        element.attrib=dict(sorted(element.attrib.items()))
+        if element.text is not None and not element.text.strip():
+            element.text=None
+        if element.tail is not None and not element.tail.strip():
+            element.tail=None
+    canonical=ET.tostring(root, encoding="utf-8", xml_declaration=True, short_empty_elements=False)
+    if hashlib.sha256(canonical).hexdigest()!=CHANGESET_CANONICAL_SHA:
+        raise ValueError("Vehicle changeset declarations do not match stock build 1.0.2.1")
+    return canonical
+
+
+def validated_changeset(path):
+    path=Path(path).resolve(strict=True)
+    if not path.is_file():
+        raise ValueError("Invalid vehicle changeset input")
+    with path.open("rb") as stream:
+        return changeset_from_bytes(stream.read(CHANGESET_LIMIT+1))
+
+
 def find_inputs(directory):
     """Match unmodified loose resources by bytes, never by file extension."""
     root = Path(directory).resolve(strict=True)
@@ -133,6 +181,7 @@ def find_inputs(directory):
     catalogs = catalog_checksums()
     expected = {**catalogs, **changesets}
     found = {}
+    compatible_xml = None
     for folder, dirs, files in root.walk(follow_symlinks=False):
         dirs[:] = [n for n in dirs if not (folder/n).is_junction() and not (folder/n).is_symlink()]
         for name in files:
@@ -144,14 +193,21 @@ def find_inputs(directory):
                 with path.open("rb") as stream:
                     if hashlib.file_digest(stream, "sha256").hexdigest() == digest:
                         found[digest] = path
-            xml = next((found[key] for key in changesets.values() if key in found), None)
+            if compatible_xml is None and name.casefold() == CHANGESET_NAME:
+                try:
+                    validated_changeset(path)
+                except (OSError,ValueError):
+                    pass
+                else:
+                    compatible_xml=path
+            xml = next((found[key] for key in changesets.values() if key in found), compatible_xml)
             catalog = next((found[key] for key in catalogs.values() if key in found), None)
             if catalog is not None and xml is not None:
                 return catalog, xml
     missing = []
     if not any(key in found for key in catalogs.values()):
         missing.append("component catalog")
-    if not any(key in found for key in changesets.values()):
+    if compatible_xml is None and not any(key in found for key in changesets.values()):
         missing.append("original vehicle changeset")
     raise ValueError("Missing or incompatible for 1.0.2.1: " + ", ".join(missing) + ". Select a directory with authorized loose files. Packed archives cannot be used here.")
 
@@ -173,7 +229,7 @@ def environment(home, *, compile_only=False):
                          " and ".join(missing) + ". Rescan the authorized game data folder.")
     validated_input(folder/"catalog.pso", catalog_checksums().values(), "component catalog")
     if not compile_only:
-        validated_input(folder/"changeset.meta", changeset_checksums().values(), "vehicle changeset")
+        validated_changeset(folder/"changeset.meta")
     import sys
     tools = Path(getattr(sys,"_MEIPASS",Path(__file__).resolve().parents[1]))/"tools"
     if not (tools/"vehicle-texture-dictionary.exe").is_file():
@@ -200,7 +256,7 @@ def prepare(title, catalog, changeset, *, profile=None, allow_partial=False):
         if not (title.parent/name).is_file():
             raise ValueError(f"Missing {name} beside the selected title.")
     catalog_bytes = validated_input(catalog, catalog_checksums().values(), "component catalog") if catalog else None
-    xml_bytes = validated_input(changeset, changeset_checksums().values(), "vehicle changeset") if changeset else None
+    xml_bytes = validated_changeset(changeset) if changeset else None
     root = home()/"References"
     check_output(root)
     root.mkdir(exist_ok=True,parents=True)

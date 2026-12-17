@@ -1,7 +1,7 @@
 """Build the startup inputs from installed packages, using only local reference data."""
 import struct,zlib,hashlib,shutil
 import xml.etree.ElementTree as ET
-from reference_data import stock_ids, environment
+from reference_data import stock_ids, environment, validated_changeset
 from project import HOME,LIB,load,digest,model_hash,save
 from pathlib import Path
 from metadata_control import ENTRY,STORED,hash32
@@ -132,7 +132,7 @@ def compile_set(out,profile=None):
         raise ValueError("Startup compression readback failed")
     (out/"startup.deflate").write_bytes(packed)
     (out/"resources.tsv").write_text("".join(f"{n}\t{h}\n" for n,h in resources),encoding="ascii")
-    base=Path(env["changeset"]).read_bytes()
+    base=validated_changeset(env["changeset"])
     tree=ET.fromstring(base)
     listing=tree.find("fileList")
     if tree.findtext("id")!="core_vehicle_nonrpf" or len(listing)!=7 or base.count(b"</fileList>")!=1:
