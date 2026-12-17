@@ -185,13 +185,18 @@ class Profiles(unittest.TestCase):
         import sys
         import zipfile
         import zlib
+
+        import provider_inputs
         original_cat = self.cat.read_bytes()
-        original_xml = self.xml.read_bytes()
+        original_xml = bytes(1590)
         self.cat.unlink()
         self.xml.unlink()
-        with zipfile.ZipFile(self.root/"provider.zip", "w", zipfile.ZIP_DEFLATED) as export:
-            export.writestr("provider/catalog", original_cat)
-            export.writestr("common/changesets/ccs_core_vehicle_nonrpf.meta", original_xml)
+        exports = self.root/"exports"
+        exports.mkdir()
+        (exports/"000012290.xml").write_bytes(original_xml)
+        with zipfile.ZipFile(exports/"provider.zip", "w", zipfile.ZIP_DEFLATED) as export:
+            export.writestr("provider/catalog-prefix", original_cat[:458752])
+            export.writestr("provider/catalog-suffix", original_cat[458752:])
         payload = b"synthetic stream framing"
         stored = zlib.compress(payload)
         (self.root/"levels.rpf").write_bytes(stored)
@@ -201,9 +206,12 @@ class Profiles(unittest.TestCase):
             "sha256": hashlib.sha256(payload).hexdigest(),
         }]}}
         (self.root/"streams.json").write_text(json.dumps(layout))
+        self.enterContext(patch.object(provider_inputs, "PREFIX", hashlib.sha256(original_cat[:458752]).hexdigest()))
+        self.enterContext(patch.object(provider_inputs, "SUFFIX", hashlib.sha256(original_cat[458752:]).hexdigest()))
+        self.enterContext(patch.object(refs, "XML_EXPORT_SHA", hashlib.sha256(original_xml).hexdigest()))
         row, notes = res.discover(self.root)
-        self.assertIn("Verified and cached catalog from authorized local inputs.", notes)
-        self.assertIn("Verified and cached changeset from authorized local inputs.", notes)
+        self.assertIn("Reassembled both verified catalog sections.", notes)
+
         with patch.object(refs, "__file__", str(self.root/"reference_data.py")), \
                 patch.object(refs, "generate", side_effect=lambda folder: dict(
                     source=str(folder), records={}, schema=1, build=res.BUILD)), \
