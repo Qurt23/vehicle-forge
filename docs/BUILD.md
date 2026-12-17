@@ -60,3 +60,17 @@ $check.ExitCode
 ~~~
 
 Zero means the editor and framebuffer check succeeded. Any other exit code requires investigation. This is separate from native integration and a clean-machine test.
+
+
+## Developer Preview source launcher
+
+Install [official CPython 3.12 x64](https://www.python.org/downloads/windows/). If python resolves to a different version, pass its full path with -Python. Use the [official Microsoft x64 runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) if Windows lacks the runtime DLLs. You can use the offline editor with Python and the runtime wheels.
+
+~~~powershell
+./tools/Start-Studio.ps1 -VerifyOffline
+./tools/Start-Studio.ps1
+~~~
+
+The locked wheels, including [PySide6 Essentials](https://pypi.org/project/PySide6-Essentials/6.12.1/) and [Shiboken6](https://pypi.org/project/shiboken6/6.12.1/), are installed directly from PyPI. For a disconnected machine use -WheelDirectory with wheels previously downloaded using the runtime lock. Keep the venv and wheel cache out of source archives. See the [Qt binding license information](https://doc.qt.io/qtforpython-6/licenses.html) for the separately installed packages. A standalone DLL bundle is a separate build output.
+
+For native resource compilation, install [Rust](https://rustup.rs/) and the [Visual Studio C++ Build Tools](https://visualstudio.microsoft.com/downloads/), then run ./tools/Start-Studio.ps1 -BuildEncoder once. It builds the existing locked encoder locally. Use Game Data & Resources afterward for the authorized original resources. The launcher starts Studio.

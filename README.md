@@ -14,6 +14,19 @@ A native add-on has its own identity, streamed resources and vehicle definition.
 
 [Workspace tour](docs/WORKSPACE.md) · [First contributor change](docs/DEVELOPER.md) · [Resource preparation](docs/RESOURCES.md) · [Vise Forge](https://github.com/zexrox/vise-forge)
 
+
+## Launch the source preview on Windows
+
+Install [Python 3.12 x64](https://www.python.org/downloads/windows/) and, if needed, the
+[official Microsoft Visual C++ x64 Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist).
+Extract the Vehicle Forge source ZIP into a writable folder and run from PowerShell in that folder.
+
+~~~powershell
+./tools/Start-Studio.ps1
+~~~
+
+The launcher installs the hash-pinned runtime wheels from PyPI into the local .venv and starts the editor. The ZIP contains the source, launcher and synthetic Kestrel project. Qt, Python, the Microsoft runtime and wheels come from their own distributors. Native package compilation and game launch also require the local prerequisites in the [build guide](docs/BUILD.md).
+
 ## Try Kestrel
 
 Use Windows x64, Python 3.12 and an OpenGL-capable display. Follow the [build guide](docs/BUILD.md) for a clean environment. Start studio/main.py with the environment interpreter. Choose the sample in Local setup, orbit the model and run Validate project. No game, SDK profiles or developer exports are needed for this exercise.
