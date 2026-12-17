@@ -20,6 +20,16 @@ This Developer Preview is source only. The initial reference target is Vodka 0.7
 
 The integrated reader acceptance used Vehicle Forge `f9f1fdb`. It reproduced the original 1,590-byte XML from the protected stock archive with an empty resource cache and without a separate SixNG installation or manual XML export. The native registry accepted all 328 identities. The maintainer confirmed that Kestrel spawned and was fully drivable in this setup. The earlier fresh-pair test verified restart persistence and Kestrel's private handling key `285556f0`, including a serialized engine-inertia value of 0.30 alongside Phoenix's unchanged 0.165. Live numeric handling readback and comparative driving measurements were outside the final acceptance.
 
+## Independent public-source acceptance
+
+On 17 December 2026, fresh clones of the public default branches were used to build Vehicle Forge (`c0bd59c8320c6d9bf5e4a1e9ffb8a2f7782c1317`), Vise Forge (`ea910d9f232b958f7583a5838d5f65d89fa5f384`) and Vodka 0.7.2 (upstream `eeb86aeed707beb080e1be68b2aec411ac8d9cbd` with the published ABI-1 patch). The fresh binaries used the documented local evaluation procedure and retained fingerprint checks.
+
+- **Resource preparation and installation.** Studio's **Scan and prepare** generated the component catalog input and verified the original 1,590-byte startup XML from authorized title build 1.0.2.1 GameData with an empty resource cache. **Compile and install** built the public Kestrel example and installed it in the new runner profile. No prior Forge binaries, resource exports, caches, runner installation or add-on packages were reused.
+- **Native registration and entry.** All **328** unique model hashes passed both native model-validity and vehicle-type queries. This included all **327** stock vehicles and Forge Kestrel (`0xb9b296cd940e3afe`). Vise Forge logged `Spawned & entered Forge Kestrel`, and the maintainer confirmed driving it.
+- **Independent handling.** The generated startup catalog contained a separate Kestrel handling record (`0x285556f0`) with `fEngineInertia = 0.30`. The Phoenix record retained `0.165`. This was a serialized catalog check. Live numeric handling readback and comparative driving measurements were outside this test.
+
+The test used a separate game copy and fresh local settings under the existing Windows account. It did not use an OS-isolated account. The maintainer supplied a local save to reach the playable world and performed the driving test manually. Restart persistence after gameplay, other runner versions and other add-on models were outside this run.
+
 ## Installation, verification and recovery
 
 Start with the [Windows build](BUILD.md) and [first steps](GETTING_STARTED.md). Keep a separate clean checkout and install directory for each candidate. There is no approved installer. Back up local projects, settings, package library and runner configuration separately before upgrading. Keep prior binaries and their manifests together. Never merge DLL directories across versions.

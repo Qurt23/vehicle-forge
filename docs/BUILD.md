@@ -12,6 +12,17 @@ python -m venv .venv
 
 Close the editor before rebuilding. The final command compiles the encoder with the Cargo lockfile, copies it to tools and opens Studio. Dependency resolution may require network access. The Developer Preview is source only. Keep the local build output on your machine.
 
+### Windows path-length workaround
+
+If Cargo cannot check out a Git dependency because a path is too long, set a short, writable `CARGO_HOME` in the same PowerShell session before retrying the encoder build. For example, on a writable E: drive:
+
+~~~powershell
+$env:CARGO_HOME = 'E:\ForgeCargo'
+./tools/Start-Studio.ps1 -BuildEncoder -Python .venv/Scripts/python.exe
+~~~
+
+Cargo fetches the locked dependencies into the new location. Use an equivalent short path on a drive you can write to.
+
 For the native runtime, place the companion repository in a sibling folder named vise-forge. Use a developer shell.
 
 ~~~powershell
