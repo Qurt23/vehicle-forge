@@ -227,6 +227,42 @@ class Profiles(unittest.TestCase):
         self.assertEqual(Path(result["changeset"]).read_bytes(), original_xml)
         self.assertEqual(Path(result["catalog"]).with_name("vehicle-info.bin").read_bytes(), payload)
 
+    def test_catalog_prefix_is_prepared_from_verified_clear_streams(self):
+        import provider_inputs
+        import zlib
+
+        self.cat.unlink()
+        section = bytes(65536)
+        stored = zlib.compress(section)
+        levels = self.root/"levels.rpf"
+        archive = bytearray()
+        streams = []
+        for _ in range(7):
+            streams.append(dict(offset=len(archive), stored=len(stored), decoded=len(section),
+                                sha256=hashlib.sha256(section).hexdigest()))
+            archive.extend(stored)
+            archive.extend(bytes(-len(archive) % 16))
+        levels.write_bytes(archive)
+        prefix = section * len(streams)
+        (self.root/"catalog-prefix.json").write_text(json.dumps({"streams": streams}))
+        with patch.object(provider_inputs, "__file__", str(self.root/"provider_inputs.py")), \
+                patch.object(provider_inputs, "PREFIX", hashlib.sha256(prefix).hexdigest()):
+            row, notes = res.discover(self.root)
+            self.assertEqual(Path(row["catalog"]).read_bytes(), prefix)
+            self.assertIn("Prepared the verified component catalog prefix from levels.rpf.", notes)
+            self.assertIn("Verified the component catalog input.", res.diagnostics(row))
+            Path(row["catalog"]).unlink()
+            levels.write_bytes(archive[:-16])
+            row, notes = res.discover(self.root)
+        self.assertNotIn("catalog", row)
+        self.assertTrue(any("does not expose the verified catalog" in note for note in notes))
+
+    def test_donor_link_rejects_unverified_catalog_prefix(self):
+        from component_catalog import link_donor_info
+
+        with self.assertRaisesRegex(ValueError, "Unexpected component catalog prefix"):
+            link_donor_info(b"", bytes(458752), "fixture")
+
     def test_unverified_bundle_never_supplies_inputs(self):
         import zipfile
         self.cat.unlink()

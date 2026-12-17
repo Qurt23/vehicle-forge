@@ -115,6 +115,11 @@ XML_SHA = "253d95d423ca04409c32dbcce99d3c261644f7c452341c07edbf5dc70dffb475"
 
 XML_EXPORT_SHA = "419b78c9b4c1429e64c7a98a7303f0ea8d1565303641aa4dff642d84ec9738a3"
 
+def catalog_checksums():
+    from provider_inputs import PREFIX
+    return {581576: CATALOG_SHA, 458752: PREFIX}
+
+
 def changeset_checksums():
     # The stock export differs from the older SDK baseline only in whitespace.
     return {1590: XML_EXPORT_SHA, 1594: XML_SHA}
@@ -125,7 +130,8 @@ def find_inputs(directory):
     if not root.is_dir():
         raise ValueError("Select an authorized loose resource directory")
     changesets = changeset_checksums()
-    expected = {581576: CATALOG_SHA, **changesets}
+    catalogs = catalog_checksums()
+    expected = {**catalogs, **changesets}
     found = {}
     for folder, dirs, files in root.walk(follow_symlinks=False):
         dirs[:] = [n for n in dirs if not (folder/n).is_junction() and not (folder/n).is_symlink()]
@@ -139,10 +145,11 @@ def find_inputs(directory):
                     if hashlib.file_digest(stream, "sha256").hexdigest() == digest:
                         found[digest] = path
             xml = next((found[key] for key in changesets.values() if key in found), None)
-            if CATALOG_SHA in found and xml is not None:
-                return found[CATALOG_SHA], xml
+            catalog = next((found[key] for key in catalogs.values() if key in found), None)
+            if catalog is not None and xml is not None:
+                return catalog, xml
     missing = []
-    if CATALOG_SHA not in found:
+    if not any(key in found for key in catalogs.values()):
         missing.append("component catalog")
     if not any(key in found for key in changesets.values()):
         missing.append("original vehicle changeset")
@@ -164,7 +171,7 @@ def environment(home, *, compile_only=False):
     if missing:
         raise ValueError("Reference tiers prepared. Native setup still requires " +
                          " and ".join(missing) + ". Rescan the authorized game data folder.")
-    validated_input(folder/"catalog.pso", CATALOG_SHA, "component catalog")
+    validated_input(folder/"catalog.pso", catalog_checksums().values(), "component catalog")
     if not compile_only:
         validated_input(folder/"changeset.meta", changeset_checksums().values(), "vehicle changeset")
     import sys
@@ -192,7 +199,7 @@ def prepare(title, catalog, changeset, *, profile=None, allow_partial=False):
     for name in ("packs.rpf", "levels.rpf"):
         if not (title.parent/name).is_file():
             raise ValueError(f"Missing {name} beside the selected title.")
-    catalog_bytes = validated_input(catalog, CATALOG_SHA, "component catalog") if catalog else None
+    catalog_bytes = validated_input(catalog, catalog_checksums().values(), "component catalog") if catalog else None
     xml_bytes = validated_input(changeset, changeset_checksums().values(), "vehicle changeset") if changeset else None
     root = home()/"References"
     check_output(root)

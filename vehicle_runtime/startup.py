@@ -7,7 +7,7 @@ from pathlib import Path
 from metadata_control import ENTRY,STORED,hash32
 from metadata_append import BASE_SHA,pad_deflate
 from startup_family import extend
-from component_catalog import link_info,extend_catalog
+from component_catalog import link_donor_info
 from .library import discover
 
 def original(env):
@@ -94,7 +94,7 @@ def compile_set(out,profile=None):
             (target/filename).write_bytes(data)
             if digest(target/filename)!=row["files"][filename]:raise ValueError("Changed package during staging")
             resources.append((filename,hashval))
-        linked=link_info(data,extend_catalog(catalog,name),name)
+        linked=link_donor_info(data,catalog,name)
         from native_materials import srgb
         colors=[r["linear"][:3] for r in row.get("materials",[]) if r.get("nativePart")==36]
         rgb=row.get("paintRGB",[srgb(c) for c in colors[0]] if colors else None)

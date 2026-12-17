@@ -1,5 +1,6 @@
 """Read only recognized, already exposed provider data. No native container decoder."""
 import hashlib
+import json
 import os
 from pathlib import Path
 import tempfile
@@ -9,6 +10,15 @@ import zipfile
 # not a claim about a particular native archive layout.
 PREFIX = "1559ef868c5caaf406f3ad77e7f1ae658080b71c56e11e29614a0b2121d041de"
 SUFFIX = "ce1f47d75a1bc6232778f8d2a84ea3d2c9a3e7d8cbc38e49dc6ef0f4204f31fd"
+
+
+def catalog_from_levels(archive):
+    """Read the fixed, unencrypted catalog streams for the supported title build."""
+    from resource_packer import ResourcePacker
+
+    layout = json.loads(Path(__file__).with_name("catalog-prefix.json").read_text(encoding="utf-8"))
+    _, sections = ResourcePacker.extract_streams(archive, layout)
+    return materialize(b"".join(sections), PREFIX, ".psin")
 
 
 def materialize(data, digest, suffix):
@@ -71,9 +81,13 @@ class ExposedInputs:
             if PREFIX in self.parts and SUFFIX in self.parts:
                 self.parts[catalog] = self.parts[PREFIX] + self.parts[SUFFIX]
                 notes.append("Reassembled both verified catalog sections.")
-            elif PREFIX in self.parts or SUFFIX in self.parts:
-                notes.append("Incomplete component catalog. Supply the complete original PSO.")
-        for field, key, suffix in (("catalog", catalog, ".pso"), ("changeset", xml, ".meta")):
+            elif PREFIX in self.parts:
+                catalog = PREFIX
+                notes.append("The verified 458,752-byte catalog prefix supplies all linker data.")
+            elif SUFFIX in self.parts:
+                notes.append("The catalog suffix alone has no linker data. Supply the verified prefix or complete PSO.")
+        catalog_extension = ".psin" if catalog == PREFIX else ".pso"
+        for field, key, suffix in (("catalog", catalog, catalog_extension), ("changeset", xml, ".meta")):
             if not matches[field] and key in self.parts:
                 matches[field].append(materialize(self.parts[key], key, suffix))
                 notes.append("Verified and cached " + field + " from authorized local inputs.")

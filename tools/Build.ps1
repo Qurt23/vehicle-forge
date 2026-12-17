@@ -25,7 +25,7 @@ try {
     $buildPath = $env:PATH
     try {
         $env:PATH = "$(Split-Path $Python);$env:SystemRoot\System32;$env:SystemRoot"
-        & $Python -m PyInstaller --clean -y --windowed --onedir --version-file tools/windows_version.txt --name VehicleForge --icon assets/branding/app.ico --collect-all zopfli --add-binary "tools/vehicle-texture-dictionary.exe;tools" --add-data "compiler/streams.json;." --add-data "assets/branding/app.ico;assets/branding" --add-data "examples/kestrel/kestrel.glb;examples/kestrel" --add-data "examples/kestrel/kestrel.vehicle;examples/kestrel" --paths compiler --paths research --paths studio --paths . --hidden-import OpenGL.platform.win32 --collect-submodules OpenGL.arrays --exclude-module tkinter --exclude-module scipy --exclude-module matplotlib studio/main.py
+        & $Python -m PyInstaller --clean -y --windowed --onedir --version-file tools/windows_version.txt --name VehicleForge --icon assets/branding/app.ico --collect-all zopfli --add-binary "tools/vehicle-texture-dictionary.exe;tools" --add-data "compiler/streams.json;." --add-data "compiler/catalog-prefix.json;." --add-data "assets/branding/app.ico;assets/branding" --add-data "examples/kestrel/kestrel.glb;examples/kestrel" --add-data "examples/kestrel/kestrel.vehicle;examples/kestrel" --paths compiler --paths research --paths studio --paths . --hidden-import OpenGL.platform.win32 --collect-submodules OpenGL.arrays --exclude-module tkinter --exclude-module scipy --exclude-module matplotlib studio/main.py
         if ($LASTEXITCODE) {throw 'Application build failed'}
     } finally { $env:PATH = $buildPath }
     & $Python tools/check_bundle.py

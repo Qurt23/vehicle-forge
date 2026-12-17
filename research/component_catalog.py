@@ -9,9 +9,16 @@ def identity(s):
 def split(data):
     if data[:4]!=b"PSIN" or framed(bytearray(data))!=data:
         raise ValueError("invalid catalog checksum or magic")
+    return _linker_pools(data)
+
+
+def _linker_pools(data):
     end,=struct.unpack_from(">I",data,4)
-    if data[end:end+4]!=b"LSCH":
+    if end<240 or data[end:end+4]!=b"LSCH":
         raise ValueError("missing catalog schema")
+    schema_size=struct.unpack_from(">I",data,end+4)[0]
+    if schema_size<8 or end+schema_size>len(data):
+        raise ValueError("truncated catalog schema")
     blocks={}
     pos=240
     for i in range(1,15):
@@ -23,10 +30,10 @@ def split(data):
     if pos!=end:raise ValueError("unexpected PSIN extent")
     return blocks,end
 
-def extend_catalog(data, model, donor="phoenix"):
+def _add_model(data, pools, model, donor):
     if not model.isascii() or not model.isidentifier() or model.lower()!=model:
         raise ValueError("invalid model")
-    b,end=split(data)
+    b=pools
     for i,t in {1:0x06b510a2,3:0xa73568b2,4:0x35113883,7:0x70a06c31,8:7,11:0x4f}.items():
         if struct.unpack_from("<I",data,8+16*(i-1))[0]!=t:raise ValueError("schema mismatch")
     count,cap,vec=struct.unpack_from("<IIQ",b[7],40)
@@ -60,6 +67,12 @@ def extend_catalog(data, model, donor="phoenix"):
     struct.pack_into("<Q",body,24,add(3,entry))
     add(8,struct.pack("<QQ",add(1,header),add(4,body)))
     struct.pack_into("<II",b[7],40,count+2,count+2)
+    return b
+
+
+def extend_catalog(data, model, donor="phoenix"):
+    pools,end=split(data)
+    b=_add_model(data,pools,model,donor)
     result=bytearray(data[:240])
     for i,pool in b.items():
         struct.pack_into("<I",result,12+(i-1)*16,len(pool))
@@ -70,8 +83,24 @@ def extend_catalog(data, model, donor="phoenix"):
     return bytes(framed(result))
 
 def link_info(resource, catalog, model):
-    from late_vehicle_package import directory,system,u
     pools,_=split(catalog)
+    return _link_info(resource,catalog,pools,model)
+
+
+def link_donor_info(resource, catalog, model, donor="phoenix"):
+    from hashlib import sha256
+    from provider_inputs import PREFIX
+    if len(catalog)==458752:
+        if sha256(catalog).hexdigest()!=PREFIX:
+            raise ValueError("Unexpected component catalog prefix for build 1.0.2.1")
+        pools,_=_linker_pools(catalog)
+    else:
+        pools,_=split(catalog)
+    return _link_info(resource,catalog,_add_model(catalog,pools,model,donor),model)
+
+
+def _link_info(resource, catalog, pools, model):
+    from late_vehicle_package import directory,system,u
     data=bytearray(resource[16:])
     table=directory(data)
     if len(table)!=15 or table[4][:2]!=(7,272) or table[8][0]!=0xd25ffb01:

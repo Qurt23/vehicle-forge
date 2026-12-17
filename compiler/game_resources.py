@@ -104,7 +104,7 @@ def discover(directory):
     from vehicle_runtime.compatibility import TITLE
     import zipfile
     import zlib
-    from provider_inputs import ExposedInputs
+    from provider_inputs import ExposedInputs, catalog_from_levels
     exposed = ExposedInputs()
     changesets = changeset_checksums()
     root = Path(directory).resolve(strict=True)
@@ -143,6 +143,16 @@ def discover(directory):
             except (OSError, EOFError, ValueError, RuntimeError, zipfile.BadZipFile, zlib.error):
                 warnings.append("Skipped unreadable provider ZIP: " + path.name)
         exposed.complete(matches, warnings)
+    if not matches["catalog"] and len(matches["title"]) == 1:
+        levels = matches["title"][0].with_name("levels.rpf")
+        if levels.is_file() and not levels.is_symlink():
+            try:
+                matches["catalog"].append(catalog_from_levels(levels))
+            except (OSError, ValueError, zlib.error):
+                warnings.append("levels.rpf does not expose the verified catalog streams for build 1.0.2.1. "
+                                "Supply an authorized catalog export under Advanced.")
+            else:
+                warnings.append("Prepared the verified component catalog prefix from levels.rpf.")
     row = {"directory": str(root)}
     for k, paths in matches.items():
         if len(paths) == 1:
@@ -157,7 +167,7 @@ def discover(directory):
 
 def reuse_selected_originals(row, previous):
     """Reuse a saved Advanced selection only for the same discovered title."""
-    from reference_data import CATALOG_SHA, changeset_checksums, validated_input
+    from reference_data import catalog_checksums, changeset_checksums, validated_input
     notes = []
     if not row.get("title") or not previous.get("title"):
         return notes
@@ -168,7 +178,7 @@ def reuse_selected_originals(row, previous):
     if not same_title:
         return notes
     for field, checksum, label in (
-        ("catalog", CATALOG_SHA, "component catalog PSO"),
+        ("catalog", catalog_checksums().values(), "component catalog PSO"),
         ("changeset", changeset_checksums().values(), "ccs_core_vehicle_nonrpf.meta"),
     ):
         path = previous.get(field)
@@ -186,7 +196,7 @@ def reuse_selected_originals(row, previous):
 
 def diagnostics(row):
     from vehicle_runtime.compatibility import TITLE, COMPONENTS
-    from reference_data import CATALOG_SHA, changeset_checksums
+    from reference_data import catalog_checksums, changeset_checksums
     messages = []
     def check(path, expected, label):
         try:
@@ -204,13 +214,13 @@ def diagnostics(row):
         messages.append("Detected build " + BUILD)
         for name in ("levels.rpf", "packs.rpf", "data.rpf"):
             check(title.parent/name, None, name + (" (independent handling)" if name=="data.rpf" else ""))
-    catalog_ready = check(Path(row.get("catalog","")), (CATALOG_SHA,), "original component catalog")
+    catalog_ready = check(Path(row.get("catalog","")), catalog_checksums().values(), "original component catalog")
     changeset_ready = check(Path(row.get("changeset","")), changeset_checksums().values(), "original startup XML")
     if catalog_ready:
-        messages.append("Verified the original component catalog PSO.")
+        messages.append("Verified the component catalog input.")
     else:
-        messages.append("For native compilation, supply the authorized 581,576-byte build 1.0.2.1 baseline PSO from levels.rpf "
-                        "or its 458,752-byte and 122,824-byte sections as readable files or in an unencrypted provider ZIP.")
+        messages.append("For native compilation, supply the authorized 458,752-byte catalog prefix from levels.rpf "
+                        "or the complete 581,576-byte baseline PSO as a readable file or in an unencrypted provider ZIP.")
     if changeset_ready:
         messages.append("Verified the original ccs_core_vehicle_nonrpf.meta.")
     else:

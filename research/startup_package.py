@@ -94,9 +94,8 @@ def build(source,archive,model,info=None,catalog=None,*,fit=None):
     early_info=None
     if catalog is not None:
         if key is None:raise ValueError("component catalog requires vehicle info")
-        from component_catalog import extend_catalog,link_info
-        candidate=extend_catalog(catalog.read_bytes(),model)
-        early_info=link_info(files[key+".zmt"],candidate,model)
+        from component_catalog import link_donor_info
+        early_info=link_donor_info(files[key+".zmt"],catalog.read_bytes(),model)
     if paint:
         files[key+".zmt"]=paint_info(files[key+".zmt"])
     choice=(fit or {}).get("vehicle_class")
@@ -137,7 +136,7 @@ if __name__=="__main__":
     p.add_argument("model")
     p.add_argument("output",type=Path)
     p.add_argument("--info-body",type=Path,help="optional local decompressed Phoenix vehicle info")
-    p.add_argument("--component-catalog",type=Path,help="local 1.0.2.1 donor PSO with complete CHKS frame")
+    p.add_argument("--component-catalog",type=Path,help="local 1.0.2.1 donor PSO or verified 458752-byte prefix")
     p.add_argument("--fit",type=Path,help="optional brake scale and local section exclusion box JSON")
     a=p.parse_args()
     files,table,manifest=build(a.fragments,a.archive,a.model,a.info_body,a.component_catalog,fit=json.loads(a.fit.read_text()) if a.fit else None)

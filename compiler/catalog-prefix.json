@@ -1,0 +1,46 @@
+{
+  "streams": [
+    {
+      "offset": 72927080448,
+      "stored": 10643,
+      "decoded": 65536,
+      "sha256": "dbfb00da63151e75e7128bdbc7167a753474b928146504e3f9f0f2dbad7cecf9"
+    },
+    {
+      "offset": 72927091104,
+      "stored": 15119,
+      "decoded": 65536,
+      "sha256": "594a85a505b5b2e0d8811c2922351ce5c3a6848e5e2447bfbb251a5c872a179e"
+    },
+    {
+      "offset": 72927106224,
+      "stored": 14593,
+      "decoded": 65536,
+      "sha256": "ac636197974fb565658f15795a7499d657674dfe1577e3937aae1a248096d447"
+    },
+    {
+      "offset": 72927120832,
+      "stored": 12292,
+      "decoded": 65536,
+      "sha256": "d59b4e18cd59e600a68d88d8ea467553a02da67d3b2faabc68d3344381b75494"
+    },
+    {
+      "offset": 72927133136,
+      "stored": 26858,
+      "decoded": 65536,
+      "sha256": "91a9f0e1990534d34eac57ae784eab80526bc40dc34d8f201a2e641e72a5cba4"
+    },
+    {
+      "offset": 72927160000,
+      "stored": 30603,
+      "decoded": 65536,
+      "sha256": "bb7967d5d8a1a544b3d162a94d07cabd12a5eab196138d02af94d1b579778296"
+    },
+    {
+      "offset": 72927190608,
+      "stored": 17577,
+      "decoded": 65536,
+      "sha256": "a70bd2d9eac34cdda0a2aaac3a656e341c7460eae8c3d4aff55362a299f5b1d9"
+    }
+  ]
+}
