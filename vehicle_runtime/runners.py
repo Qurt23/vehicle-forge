@@ -9,11 +9,30 @@ REFERENCE = "reference"
 # Verified title storage for the two ABI-1 adapters on build 1.0.2.1.
 PROVIDER = "data/7952987A/storage/settings/vise_addons"
 
+def isolated_archive(archive, source):
+    """Check that the startup target is a separate, ordinary archive file."""
+    from .library import ordinary_path
+
+    archive=Path(archive).absolute()
+    source=Path(source).resolve(strict=True)
+    ordinary_path(archive)
+    if (archive.name!="packs.rpf" or archive.parent==source.parent
+            or not archive.is_file() or archive.samefile(source)
+            or archive.stat().st_nlink!=1 or archive.stat().st_size!=source.stat().st_size):
+        raise ValueError("Choose a dedicated unlinked test copy of packs.rpf")
+    return archive
+
+
 def archive_in_use(archive, current):
     for key in profiles():
         path = directory(key)/"multi-host.json"
-        if key != current and path.exists() and archive.samefile(load(path)["privateArchive"]):
-            return True
+        if key == current or not path.exists():
+            continue
+        try:
+            if archive.samefile(load(path)["privateArchive"]):
+                return True
+        except FileNotFoundError:
+            continue
     return False
 
 from .compatibility import BUILD, TITLE, HOSTS, COMPONENTS, PROFILES
@@ -130,9 +149,8 @@ def inspect(key):
         if title.parent!=Path(cfg["privateArchive"]).resolve().parent:
             error="Title and private archive directories differ"
         if key!=REFERENCE:
-            archive=Path(cfg["privateArchive"]).resolve(strict=True)
-            original=Path(environment(HOME)["archive"]).resolve(strict=True)
-            if base!=root.parent/"session" or archive.samefile(original) or archive_in_use(archive,key) or archive.stat().st_nlink!=1:
+            archive=isolated_archive(cfg["privateArchive"],environment(HOME)["archive"])
+            if base!=root.parent/"session" or archive_in_use(archive,key):
                 error="A separate private game copy and profile session are required"
             if args!=["run",str(title),"--execute","--","-skipToIIS"]:
                 error="Unexpected title invocation"
@@ -172,12 +190,9 @@ def configure(key, title):
     if config.exists():
         raise ValueError("Profile already configured")
     title=Path(title).resolve(strict=True)
-    pack=title.parent/"packs.rpf"
-    source=Path(environment(HOME)["archive"]).resolve(strict=True)
-    if (digest(title)!=TITLE or pack.resolve()!=pack or pack.stat().st_nlink!=1
-            or pack.parent.parent!=source.parent.parent or pack.samefile(source)
-            or pack.stat().st_size!=source.stat().st_size):
-        raise ValueError("Choose a dedicated unlinked test copy beside the reference data")
+    if digest(title)!=TITLE:
+        raise ValueError("Choose the supported title executable in the isolated copy")
+    pack=isolated_archive(title.parent/"packs.rpf",environment(HOME)["archive"])
     if archive_in_use(pack,key):
         raise ValueError("Game copy already bound to another runner")
     original({"archive":str(pack)})

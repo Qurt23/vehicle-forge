@@ -41,7 +41,10 @@ class RunnerProfiles(unittest.TestCase):
         with patch.dict(runners.HOSTS,{project.digest(self.exe):("fixture",1)}):
             with self.assertRaisesRegex(ValueError,"components"):
                 runners.require(self.key)
-            with patch.object(runners,"COMPONENTS",{}), patch.object(runners,"environment",return_value={"archive":str(self.exe)}):
+            source=self.home/"source"/"packs.rpf"
+            source.parent.mkdir()
+            source.write_bytes(b"fixture")
+            with patch.object(runners,"COMPONENTS",{}), patch.object(runners,"environment",return_value={"archive":str(source)}):
                 with self.assertRaisesRegex(ValueError,"game profile"):
                     runners.require(self.key)
                 base=self.root.parent/"session"
@@ -58,6 +61,20 @@ class RunnerProfiles(unittest.TestCase):
                     self.assertEqual(runners.require(self.key),self.root)
                     self.exe.write_bytes(b"updated version")
                     with self.assertRaises(ValueError):runners.require(self.key)
+
+    def test_isolated_archive_can_live_in_a_separate_tree(self):
+        source=self.home/"reference"/"packs.rpf"
+        candidate=self.home/"another"/"session"/"packs.rpf"
+        for path in (source,candidate):
+            path.parent.mkdir(parents=True)
+            path.write_bytes(b"same bytes")
+        self.assertEqual(runners.isolated_archive(candidate,source),candidate)
+        with self.assertRaisesRegex(ValueError,"dedicated unlinked"):
+            runners.isolated_archive(source,source)
+        candidate.unlink()
+        candidate.hardlink_to(source)
+        with self.assertRaisesRegex(ValueError,"dedicated unlinked"):
+            runners.isolated_archive(candidate,source)
 
     def test_manifest_versions_and_capabilities(self):
         from vehicle_runtime.compatibility import Manifest

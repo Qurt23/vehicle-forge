@@ -19,12 +19,9 @@ def stage(key=runners.REFERENCE):
     cfg=load(path)
     root=Path(cfg["root"]).resolve(strict=True)
     target=(root/cfg["provider"]).resolve()
-    src=Path(environment(HOME)["archive"]).resolve(strict=True)
-    archive=Path(cfg["privateArchive"]).resolve(strict=True)
-    if (archive.samefile(src) or archive.stat().st_nlink!=1 or archive.parent.parent!=src.parent.parent
-        or archive.name!="packs.rpf" or archive.parent==src.parent or archive.stat().st_size!=src.stat().st_size
-        or not target.is_relative_to(root/"data") or target.name!="vise_addons"):
-        raise ValueError("Requires a separate, unlinked experimental copy")
+    archive=runners.isolated_archive(cfg["privateArchive"],environment(HOME)["archive"])
+    if not target.is_relative_to(root/"data") or target.name!="vise_addons":
+        raise ValueError("Unsafe startup resource provider path")
     with locked():
         idle(cfg)
         refresh(base)
