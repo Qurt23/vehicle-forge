@@ -1,7 +1,7 @@
 """Validate the full Windows package namespace before creating output files."""
-import re
 import stat
 from zipfile import ZIP_DEFLATED, ZIP_STORED
+from asset_paths import safe_member_segment
 
 def check_members(archive):
     members = archive.infolist()
@@ -17,9 +17,7 @@ def check_members(archive):
                 or entry.external_attr & 0x400 or len(parts) > 32):
             raise ValueError("Unsupported archive member")
         for part in parts:
-            if (not part or part.endswith((" ", ".")) or len(part) > 255
-                    or re.search(r'[\\:*?"<>|\x00-\x1f]', part)
-                    or re.fullmatch(r'(?i:con|prn|aux|nul|(?:com|lpt)[0-9¹²³])', part.split(".")[0].rstrip())):
+            if not safe_member_segment(part):
                 raise ValueError("Unsafe member path")
         if key == "vehicle.json":
             if entry.file_size > 4 * 1024**2:

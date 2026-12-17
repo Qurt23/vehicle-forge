@@ -1,11 +1,12 @@
 """Import review integrated with the Vehicle Forge preview and existing undo stack."""
+import json
 from pathlib import Path
 from copy import deepcopy
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QDialog,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,QTreeWidget,
     QTreeWidgetItem,QFileDialog,QMessageBox,QHeaderView)
-from project import HOME,save,preflight
+from project import HOME,preflight
 from import_rules import analyze,apply_verified
 
 
@@ -137,10 +138,27 @@ def diagnostics(ui, fresh=False):
         info.setText("Restored settings from before the correction.")
         populate()
 
-    def export():
+    def export_support():
         from support_report import preview
         preview(ui, report.get("issues", []))
 
+    def export_details():
+        path, _ = QFileDialog.getSaveFileName(
+            window, "Save detailed diagnostics locally",
+            str(HOME / (ui.p["model"] + "-diagnostics.json")), "JSON (*.json)",
+            options=QFileDialog.Option.DontConfirmOverwrite)
+        if not path:
+            return
+        try:
+            target = Path(path)
+            if target.suffix.lower() != ".json":
+                raise ValueError("Choose a new .json filename.")
+            detail = json.dumps(report, indent=2, ensure_ascii=False)
+            with target.open("x", encoding="utf-8") as file:
+                file.write(detail + "\n")
+            info.setText("Detailed diagnostics saved locally. Review before sharing.")
+        except (OSError, ValueError, TypeError) as exc:
+            QMessageBox.warning(window, "Could not save detailed diagnostics", str(exc))
 
     def build(install=False):
         window.accept()
@@ -154,7 +172,9 @@ def diagnostics(ui, fresh=False):
     undo.setEnabled(False)
     button("Review manually",review)
     ignore=button("Hide warning",lambda:tree.currentItem().setHidden(True))
-    button("Export report",export)
+    button("Sanitized support report…", export_support)
+    detailed = button("Save detailed diagnostics locally…", export_details)
+    detailed.setToolTip("May contain project paths, model and material names. Review before sharing.")
     actions.addStretch()
     actions=QHBoxLayout()
     layout.addLayout(actions)

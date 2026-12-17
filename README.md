@@ -45,7 +45,7 @@ Auto Import reads supported GLB and glTF meshes. Inspect the inferred orientatio
 
 Use a distinct internal identifier and confirm redistribution rights before sharing source assets. After [preparing GameData](#game-data--resources), select the compatible runner. **Compile** builds local resources. **Compile and install** also updates the selected library. Rebuild startup with the host stopped. Check registration in the companion menu before spawning.
 
-Five handling values have bounded compiler mappings. The [workspace guide](docs/WORKSPACE.md) lists the exact limits and explains why a successful build cannot confirm driving behavior. Other parameters, arbitrary donor compatibility and complete entity retirement remain experimental or unverified.
+The Phoenix-based compiler supports independent profiles with five editable handling values. Earlier Studio 27 trials compared all five on Vodka. The independent public-source test verified Kestrel's separate handling record, native spawn, entry and driving. It did not repeat the five comparative driving measurements. Other handling fields inherit the donor, the supported compiler does not select arbitrary donors, and entity deletion still depends on native script ownership and confirmation. See the [handling controls](docs/WORKSPACE.md#identity-and-handling) and [public acceptance evidence](docs/RELEASE.md#independent-public-source-acceptance).
 
 ![Component assignments](docs/screens/components.png)
 
@@ -62,7 +62,7 @@ The [Vise Forge companion](https://github.com/zexrox/vise-forge) supplies the in
 
 See [security policy](SECURITY.md), [known limitations](ROADMAP.md) and [third-party notices](THIRD_PARTY_NOTICES.md). An independent community project with no affiliation with Rockstar Games, Take-Two Interactive or upstream VISE maintainers.
 
-[Developer interfaces](docs/API.md)
+[Developer interfaces](docs/API.md) · [Experimental research tools](research/README.md)
 
 ## Project workflow
 

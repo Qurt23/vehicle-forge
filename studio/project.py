@@ -2,7 +2,6 @@
 import math
 import hashlib, json, os, re, sys, tempfile, zipfile, shutil
 from pathlib import Path
-from urllib.parse import unquote
 import mmh3
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -35,11 +34,9 @@ def assets(src):
     for item in doc.get("images",[])+doc.get("buffers",[]):
         uri=item.get("uri","")
         if not uri or uri.startswith("data:"):continue
-        rel=Path(unquote(uri))
-        from glb_geometry import safe_asset
-        path=safe_asset(src.parent,rel)
-        if (rel.anchor or ":" in str(rel) or not path.is_relative_to(src.parent)
-                or path.suffix.lower() not in (".png",".jpg",".jpeg",".bin")):
+        from glb_geometry import local_asset
+        path = local_asset(src.parent, uri)
+        if path.suffix.lower() not in (".png",".jpg",".jpeg",".bin"):
             raise ValueError("Unsupported external dependency "+uri)
         yield path
 

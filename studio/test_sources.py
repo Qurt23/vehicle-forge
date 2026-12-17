@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 import project
-from glb_geometry import safe_asset
+from glb_geometry import local_asset, safe_asset
 from reference_data import validated_input
 from native_preflight import verify_pose
 import numpy as np
@@ -22,6 +22,36 @@ class SourceTests(unittest.TestCase):
     def test_untrusted_path(self):
         with self.assertRaises(ValueError):
             safe_asset(MODEL.parent, "../other.bin")
+
+    def test_local_asset_uris(self):
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            mesh = folder / "test.gltf"
+            texture_dir = folder / "textures"
+            texture_dir.mkdir()
+            texture = texture_dir / "paint layer.png"
+            from native_materials import solid_png
+            texture.write_bytes(solid_png((128, 128, 128, 255)))
+            model_buffer = folder / "mesh.bin"
+            model_buffer.write_bytes(b"fixture")
+            mesh.write_text(
+                '{"asset":{"version":"2.0"},"buffers":[{"uri":"./mesh.bin","byteLength":7}],'
+                '"meshes":[],"materials":[{}],"images":[{"uri":"source/../textures/paint%20layer.png"}]}',
+                encoding="utf-8")
+            self.assertEqual(list(project.assets(mesh)), [mesh, texture.resolve(), model_buffer.resolve()])
+            import material_sources
+            output = folder / "build"
+            output.mkdir()
+            images = material_sources.store_materials(mesh, output)["images"]
+            self.assertEqual((output / images[0]["path"]).read_bytes(), texture.read_bytes())
+            with patch.object(material_sources, "MAX_TEXTURE_BYTES", 8):
+                with self.assertRaisesRegex(ValueError, "Encoded texture exceeds"):
+                    material_sources.store_materials(mesh, output)
+
+            for uri in ("a/../../outside.png", "%2e%2e/outside.png", "https://example.invalid/x.png",
+                        "/x.png", "x%5cpaint.png", "paint.png%3astream", "aux.png", "file.png?x"):
+                with self.subTest(uri=uri), self.assertRaises(ValueError):
+                    local_asset(folder, uri)
 
     def test_digest(self):
         digest=hashlib.sha256(MODEL.read_bytes()).hexdigest()

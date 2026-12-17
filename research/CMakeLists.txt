@@ -1,0 +1,11 @@
+cmake_minimum_required(VERSION 3.20)
+project(ForgeResearch LANGUAGES CXX)
+
+set(VISE_INCLUDE_DIR "" CACHE PATH "Vise Forge SDK headers prepared using its public build instructions")
+if(NOT WIN32 OR NOT EXISTS "${VISE_INCLUDE_DIR}/vise_game.hpp" OR NOT EXISTS "${VISE_INCLUDE_DIR}/vise_natives.hpp")
+  message(FATAL_ERROR "Use the prepared Windows Vise Forge SDK include directory")
+endif()
+add_library(handling_observer MODULE handling_observer.cpp)
+target_include_directories(handling_observer PRIVATE "${VISE_INCLUDE_DIR}")
+target_compile_features(handling_observer PRIVATE cxx_std_20)
+set_target_properties(handling_observer PROPERTIES PREFIX "" SUFFIX ".asi")

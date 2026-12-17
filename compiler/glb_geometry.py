@@ -5,6 +5,7 @@ shader descriptors and fragment ownership remain with that writer.
 """
 import argparse
 import json
+import os
 from pathlib import Path
 import struct
 from urllib.parse import unquote, urlsplit
@@ -17,8 +18,22 @@ from position_buffer import encode_positions
 from vertex_attributes import encode_shading_streams
 
 
+MAX_GEOMETRY_BYTES = 1 << 30
+
+
+def read_limited(path, limit, label):
+    with path.open("rb") as stream:
+        size = os.fstat(stream.fileno()).st_size
+        if size > limit:
+            raise ValueError(f"{label} exceeds {limit >> 20} MiB")
+        data = stream.read(size + 1)
+    if len(data) != size:
+        raise ValueError(f"{label} changed while reading. Save it before retrying.")
+    return data
+
+
 def read_glb(path):
-    blob = path.read_bytes()
+    blob = read_limited(path, MAX_GEOMETRY_BYTES, "GLB")
     if len(blob) < 28 or struct.unpack_from("<4sII", blob) != (b"glTF", 2, len(blob)):
         raise ValueError("invalid GLB 2.0 header")
     size, tag = struct.unpack_from("<I4s", blob, 12)
@@ -39,11 +54,9 @@ def read_glb(path):
 
 
 def read_geometry_source(path):
-    if path.stat().st_size > 1024**3:
-        raise ValueError("Source exceeds 1 GiB")
     doc, data = _read_source(path)
     if len(doc.get("nodes", [])) > 100000 or len(doc.get("accessors", [])) > 200000:
-        raise ValueError("Source contains too many nodes or accessors")
+        raise ValueError("Source exceeds 100,000 nodes or 200,000 accessors. Simplify the model before import.")
     validate_links(doc)
     # Provide repeatable project references without editing the source asset.
     reserved = {node.get("name") for node in doc.get("nodes", [])}
@@ -100,27 +113,48 @@ def safe_asset(root, relative):
         path = path / part
         if getattr(path.lstat(), "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT or path.is_symlink():
             raise ValueError("Linked asset paths are unsupported")
-    if not path.is_file() or path.stat().st_size > 1024**3:
-        raise ValueError("Missing or oversized asset")
+    if not path.is_file() or not path.resolve(strict=True).is_relative_to(root.resolve()):
+        raise ValueError("Expected a regular asset inside the model directory")
     return path
+
+
+def local_asset(root, uri):
+    """Resolve glTF URI dot segments without ever opening a discarded path."""
+    from asset_paths import safe_member_segment
+
+    if any(ord(character) < 32 for character in uri):
+        raise ValueError("Invalid control character in external asset URI")
+    parts = urlsplit(uri)
+    relative = unquote(parts.path, errors="strict")
+    if (parts.scheme or parts.netloc or "?" in uri or "#" in uri
+            or not relative or relative.startswith("/") or "\\" in relative):
+        raise ValueError("Expected a relative local asset URI")
+    segments = []
+    for segment in relative.split("/"):
+        if segment == ".":
+            continue
+        if segment == "..":
+            if not segments:
+                raise ValueError("External asset URI leaves the model directory")
+            segments.pop()
+        else:
+            if not safe_member_segment(segment):
+                raise ValueError("Unsafe external asset URI")
+            segments.append(segment)
+    if not segments:
+        raise ValueError("External asset URI must name a file")
+    return safe_asset(root, Path(*segments))
+
 
 def _read_source(path):
     if path.suffix.lower() != ".gltf":
         return read_glb(path)
-    doc = json.loads(path.read_bytes())
+    doc = json.loads(read_limited(path, MAX_GEOMETRY_BYTES, "glTF"))
     if doc.get("asset", {}).get("version") != "2.0":
         raise ValueError("expected glTF 2.0")
     buffer, = doc["buffers"]
-    uri = urlsplit(buffer["uri"])
-    relative = Path(unquote(uri.path))
-    if (uri.scheme or uri.netloc or uri.query or uri.fragment or relative.anchor
-            or ":" in str(relative)):
-        raise ValueError("expected a relative local buffer URI")
-    root = path.parent.resolve()
-    target = safe_asset(root, relative)
-    if not target.is_relative_to(root):
-        raise ValueError("buffer lies outside the model directory")
-    data = target.read_bytes()
+    target = local_asset(path.parent, buffer["uri"])
+    data = read_limited(target, MAX_GEOMETRY_BYTES, "External geometry buffer")
     if len(data) != buffer["byteLength"]:
         raise ValueError("external buffer length mismatch")
     return doc, memoryview(data)
@@ -143,7 +177,9 @@ def rows(doc, data, index, shape, types):
     count, start = a["count"], view.get("byteOffset", 0)
     offset, size = a.get("byteOffset", 0), view["byteLength"]
     stride = view.get("byteStride", element.size)
-    if (any(type(n) is not int for n in (count,start,offset,size,stride)) or count > 10000000
+    if type(count) is int and count > 10_000_000:
+        raise ValueError("Accessor exceeds 10 million rows. Split the mesh before import.")
+    if (any(type(n) is not int for n in (count,start,offset,size,stride))
             or view["buffer"] != 0 or count < 1 or start < 0 or offset < 0 or stride < element.size
             or stride % struct.calcsize(fmt) or (start + offset) % struct.calcsize(fmt)
             or offset + (count-1)*stride + element.size > size or start+size > len(data)):

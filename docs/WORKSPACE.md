@@ -4,11 +4,17 @@ The screenshots come from the synthetic example running in the editor. They depi
 
 ## Open, import and inspect
 
-Open examples/kestrel/kestrel.vehicle or select the sample during Local setup. To author a new vehicle, start with Auto Import Vehicle. Use glTF 2.0 surfaces with valid position accessors. For external glTF keep the single buffer and supported textures beneath the project root. Export uncompressed triangles when the source depends on unavailable extensions. Retain the source separately before repair.
+Open examples/kestrel/kestrel.vehicle or select the sample during Local setup. To author a new vehicle, start with Auto Import Vehicle. Use glTF 2.0 surfaces with valid position accessors. For external glTF keep the single buffer and supported textures beneath the model file's directory. Local relative URIs can use spaces encoded as %20 and dot segments that stay inside that directory. Move or re-export dependencies into the model directory if they are outside it or reachable only via a symlink or junction. Export uncompressed triangles when the source depends on unavailable extensions. Retain the source separately before repair.
 
 Drag in the viewport to orbit, scroll to zoom and use Reset view to recover framing. Use the hierarchy to isolate body parts. Check forward direction using wheel labels and the measured axles. An automatic correction requires sufficient evidence. If labels disagree, assign corners and review the result. Inspect the dimensions in source units before interpreting physical size.
 
 ![Kestrel editor](screens/editor.png)
+
+### Source input and texture budgets
+
+Studio reads geometry into memory and assembles three native LODs. A GLB, glTF document or external geometry buffer can be up to 1 GiB per file. The loader also caps a scene at 100,000 nodes, 200,000 accessors and 10 million rows per accessor because accessors expand into in-memory values. Simplify the geometry or split unusually large accessors in your modeling tool if you reach these bounds.
+
+An encoded texture can be up to 272 MiB. This allows near-uncompressed 8K RGBA textures with container overhead. The decoded budget stays at 64 Mi pixels per image with neither dimension above 16,384. Resize larger textures or use separate maps for distinct surfaces. The source-exchange package keeps its separate 1 GiB total and 4,096-file limits. These are input safeguards. Native LOD and resource validation still applies independently.
 
 ## Inspect import diagnostics and geometry
 
@@ -52,7 +58,9 @@ In Runner profiles choose the matching executable and isolated copy. The unconfi
 
 ![Unconfigured Runner Manager](screens/runner.png)
 
-## Share a minimal report
+## Save diagnostics and choose what to share
+
+**Import diagnostics → Save detailed diagnostics locally** writes the full import report to a new JSON file. It may contain local paths, model or material names, and detailed findings. Review it before sharing. **Sanitized support report** previews a separate summary for issue reports. Studio does not send either report.
 
 Use Vehicle Forge → Preview support report. Review the JSON before saving a new file. Only known host labels, adapter state, issue levels and fixed event categories can appear. Custom names, raw messages, paths, credentials and model data are omitted. Classification by keyword can be approximate. Add the precise synthetic reproduction steps by hand. Raw build logs remain private.
 

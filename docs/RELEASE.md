@@ -30,6 +30,10 @@ On 17 December 2026, fresh clones of the public default branches were used to bu
 
 The test used a separate game copy and fresh local settings under the existing Windows account. It did not use an OS-isolated account. The maintainer supplied a local save to reach the playable world and performed the driving test manually. Restart persistence after gameplay, other runner versions and other add-on models were outside this run.
 
+### Earlier Studio 27 validation
+
+Studio 27 used the same five compiler mappings and bounds. Private Vodka comparisons measured changes to mass, brake force, steering lock, suspension raise and engine inertia on independent profiles. Earlier private runner sessions also verified driving and re-entry. Those results are separate from the public Kestrel run above. The supported compiler still uses the Phoenix donor on build 1.0.2.1, and the menu can only confirm deletion when the tracked, unoccupied entity is owned by the active script and the native existence check clears.
+
 ## Installation, verification and recovery
 
 Start with the [Windows build](BUILD.md) and [first steps](GETTING_STARTED.md). Keep a separate clean checkout and install directory for each candidate. There is no approved installer. Back up local projects, settings, package library and runner configuration separately before upgrading. Keep prior binaries and their manifests together. Never merge DLL directories across versions.
