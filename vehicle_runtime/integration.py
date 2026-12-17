@@ -29,7 +29,7 @@ def _paths(folder):
         yield name,path
 
 
-def change(key, *, restore=False):
+def change(key, *, restore=False, component_source=None):
     from .reference_host import idle
     if key==runners.REFERENCE:
         raise ValueError("Reference integration is protected")
@@ -38,8 +38,11 @@ def change(key, *, restore=False):
         fingerprint=digest(exe)
         if fingerprint not in runners.HOSTS:
             raise ValueError("Unknown executable")
-        reference=runners.executable(runners.REFERENCE).resolve(strict=True)
-        if exe.parent==reference.parent:
+        try:
+            reference=runners.executable(runners.REFERENCE).resolve()
+        except FileNotFoundError:
+            reference=None
+        if reference is not None and exe.parent==reference.parent:
             raise ValueError("Reference folder is protected")
         idle({"process":exe.name})
         root=runners.directory(key)/"Backups"
@@ -53,12 +56,19 @@ def change(key, *, restore=False):
             if meta["host"]!=fingerprint:raise ValueError("Runner has changed since backup")
             desired=meta["files"]
         else:
-            source=reference.parent
+            if component_source is not None:
+                source=Path(component_source).absolute()
+            elif reference is not None:
+                source=reference.parent
+            else:
+                raise ValueError("Select a folder containing the verified component set")
             desired=runners.COMPONENTS
+        if not source.is_dir() or source.resolve()!=source:
+            raise ValueError("Select a regular local component directory")
         files=dict(_paths(exe.parent))
         before={k:digest(f) if f.exists() else None for k,f in files.items()}
-        for name in files:
-            if desired[name] is not None and digest(source/name)!=desired[name]:
+        for name,path in _paths(source):
+            if desired[name] is not None and (not path.is_file() or digest(path)!=desired[name]):
                 raise ValueError("Missing or incompatible source component "+name)
         if desired==before:return "Already verified"
         backup=Path(tempfile.mkdtemp(dir=root,prefix="integration-"))

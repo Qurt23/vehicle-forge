@@ -91,6 +91,27 @@ class RunnerProfiles(unittest.TestCase):
         with patch.object(library,"check_build",side_effect=fake),self.assertRaisesRegex(ValueError,"Duplicate"):
             list(library.discover(self.root))
 
+    def test_verified_local_component_set_without_reference_host(self):
+        from vehicle_runtime import integration
+
+        source=self.home/"pair"
+        source.mkdir()
+        component=source/"component.dll"
+        component.write_bytes(b"verified fixture")
+        installed=self.home/"component.dll"
+        components={component.name:project.digest(component)}
+        with patch.dict(runners.HOSTS,{project.digest(self.exe):("fixture",1)}), \
+                patch.object(runners,"COMPONENTS",components), patch("vehicle_runtime.reference_host.idle"):
+            component.write_bytes(b"unverified fixture")
+            with self.assertRaisesRegex(ValueError,"incompatible source component"):
+                integration.change(self.key,component_source=source)
+            self.assertFalse(installed.exists())
+            component.write_bytes(b"verified fixture")
+            integration.change(self.key,component_source=source)
+            self.assertEqual(installed.read_bytes(),component.read_bytes())
+            integration.change(self.key,restore=True)
+            self.assertFalse(installed.exists())
+
     def test_repair_rollback_and_restore(self):
         from vehicle_runtime import integration
         source=self.home/"source"/"bin"

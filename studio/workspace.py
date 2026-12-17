@@ -571,9 +571,14 @@ class Workspace:
                 else:
                     from vehicle_runtime.integration import change
                     folder=runners.executable(key).parent
+                    component_source=None
+                    if action=="repair":
+                        component_source=QFileDialog.getExistingDirectory(d,"Select the verified component set")
+                        if not component_source:
+                            return
                     prompt="Restore the previous components" if action=="restore" else "Install or replace VISE components and runtime"
                     if QMessageBox.question(d,"Confirm integration change",f"{prompt} in {folder}? Existing files will be backed up. This does not add a startup adapter to a stock runner.",QMessageBox.Yes|QMessageBox.No,QMessageBox.No)==QMessageBox.Yes:
-                        result=change(key,restore=action=="restore")
+                        result=change(key,restore=action=="restore",component_source=component_source)
                         show()
                         QMessageBox.information(d,"Integration",result)
             except (OSError,ValueError,KeyError) as exc:
