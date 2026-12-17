@@ -13,7 +13,7 @@ class RunnerProfiles(unittest.TestCase):
     def setUp(self):
         tmp=tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.home=Path(tmp.name)
+        self.home=Path(tmp.name).resolve(strict=True)
         for mod in (runners,library):
             stub=patch.object(mod,"HOME",self.home)
             stub.start()

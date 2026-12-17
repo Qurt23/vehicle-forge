@@ -274,6 +274,7 @@ def unpack(src):
         check_members(z)
         root=Path(tempfile.mkdtemp(dir=HOME/"Projects"))
         try:
+            root=root.resolve(strict=True)
             for key in z.namelist():
                 dst=(root/key).resolve()
                 if key!="vehicle.json" and (not dst.is_relative_to(root/"assets") or dst.suffix.lower() not in {".glb",".gltf",".bin",".png",".jpg",".jpeg"}):
