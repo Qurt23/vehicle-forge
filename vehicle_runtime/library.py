@@ -2,9 +2,28 @@
 from project import *
 from contextlib import contextmanager
 import msvcrt
+import stat
+
+def ordinary_path(path, *, missing=False):
+    """Reject Windows reparse points along a local package path."""
+    path = path.absolute()
+    for part in reversed((path, *path.parents)):
+        try:
+            info = part.lstat()
+        except FileNotFoundError:
+            if missing and part == path:
+                return
+            raise
+        if stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+            raise ValueError("Linked vehicle package path")
+
 
 def check_build(path):
-    item=load(path/"package.json")
+    manifest = path/"package.json"
+    ordinary_path(manifest)
+    if not manifest.is_file() or manifest.stat().st_size > 4 * 1024**2:
+        raise ValueError("Invalid resource manifest")
+    item=load(manifest)
     import handling_catalog
     handling_catalog.validate(item.get("handlingOverrides",{}),item.get("privateHandlingInfo",False))
     model=item["modelId"]
@@ -19,7 +38,11 @@ def check_build(path):
     if item.get("privateHandlingInfo"):expected.add(model+"_handlinginfo.zmt")
     if set(item["files"])!=expected:raise ValueError("Missing or unexpected native resources")
     for name,value in {**item["files"],"startup.body":item["startupBody"]}.items():
-        if digest(path/name)!=value:raise ValueError("Invalid resource: "+name)
+        resource = path/name
+        ordinary_path(resource)
+        if not resource.is_file() or resource.stat().st_size > 1024**3:
+            raise ValueError("Invalid resource size or type: "+name)
+        if digest(resource)!=value:raise ValueError("Invalid resource: "+name)
     return item
 
 def discover(base=None):
@@ -35,7 +58,9 @@ def discover(base=None):
 
 @contextmanager
 def locked():
-    with (HOME/"library.lock").open("a+b") as f:
+    lock = HOME/"library.lock"
+    ordinary_path(lock, missing=True)
+    with lock.open("a+b") as f:
         f.seek(0)
         msvcrt.locking(f.fileno(),msvcrt.LK_NBLCK,1)
         try:yield
@@ -50,7 +75,8 @@ def publish(model,source=None,base=None):
     with locked():
         target=folder/model
         backup=folder/(".previous-"+model)
-        if target.is_symlink() or target.resolve()!=target.absolute():raise ValueError("Linked vehicle package")
+        ordinary_path(target, missing=True)
+        ordinary_path(backup, missing=True)
         if backup.exists():raise ValueError("Recover previous installation first: "+str(backup))
         with tempfile.TemporaryDirectory(dir=folder,prefix=".incoming-") as work:
             pending=Path(work)/model
@@ -76,14 +102,34 @@ def publish(model,source=None,base=None):
 def refresh(base=None):
     base=base or HOME
     rows=list(discover(base))
-    save(base/"catalog.json",[dict(model=row["modelId"],hash=row["modelHash"],
-        name=row["identity"]["name"],version=row["identity"]["version"]) for row in rows])
+    catalog = [dict(model=row["modelId"],hash=row["modelHash"],
+                    name=row["identity"]["name"],version=row["identity"]["version"])
+               for row in rows]
     records=[]
     for row in rows:
         meta=row["identity"]
         name=display_name(meta)
         records.append(row["modelId"]+"\t"+row["modelHash"]+"\t"+name[:100]+"\n")
-    temp=base/"addons.tmp"
-    temp.write_text("".join(records),encoding="utf8")
-    temp.replace(base/"addons.tsv")
+    catalog_path = base/"catalog.json"
+    index_path = base/"addons.tsv"
+    ordinary_path(catalog_path, missing=True)
+    ordinary_path(index_path, missing=True)
+    with tempfile.TemporaryDirectory(dir=base, prefix=".index-") as work:
+        pending = Path(work)
+        staged_catalog = pending/"catalog.json"
+        staged_index = pending/"addons.tsv"
+        save(staged_catalog, catalog)
+        staged_index.write_text("".join(records),encoding="utf8")
+        prior = pending/"prior.json"
+        if catalog_path.exists():
+            shutil.copyfile(catalog_path, prior)
+        staged_catalog.replace(catalog_path)
+        try:
+            staged_index.replace(index_path)
+        except OSError:
+            if prior.exists():
+                prior.replace(catalog_path)
+            else:
+                catalog_path.unlink()
+            raise
     return rows

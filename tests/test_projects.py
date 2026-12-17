@@ -37,6 +37,36 @@ class LocalPackages(unittest.TestCase):
         self.assertTrue(Path(recovered["source"]).exists())
         self.assertEqual(recovered["model"],"example")
 
+    def test_index_replace_failure_restores_both_files(self):
+        index = self.home/"addons.tsv"
+        catalog = self.home/"catalog.json"
+        index.write_text("old index")
+        catalog.write_text("old catalog")
+        replace = Path.replace
+
+        def fail_index(source, target):
+            if target == index:
+                raise PermissionError("locked index")
+            return replace(source, target)
+
+        with patch.object(Path, "replace", fail_index):
+            with self.assertRaises(PermissionError):
+                library.refresh()
+        self.assertEqual(index.read_text(), "old index")
+        self.assertEqual(catalog.read_text(), "old catalog")
+
+    def test_reparse_profile_is_rejected(self):
+        import subprocess
+        target = self.home/"Installed"
+        link = self.home/"linked"
+        subprocess.run(["cmd.exe", "/d", "/c", "mklink", "/J", str(link), str(target)],
+                       check=True, capture_output=True)
+        try:
+            with self.assertRaisesRegex(ValueError, "Linked vehicle package"):
+                library.ordinary_path(link/"absent.json", missing=True)
+        finally:
+            link.rmdir()
+
     @patch("native_preflight.check_package")
     def test_library(self, verify):
         root=self.home/"build"
