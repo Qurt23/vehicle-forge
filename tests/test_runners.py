@@ -1,3 +1,4 @@
+import hashlib
 import tempfile
 import unittest
 from pathlib import Path
@@ -107,6 +108,22 @@ class RunnerProfiles(unittest.TestCase):
             return dict(modelId=folder.name,modelHash="0"*16)
         with patch.object(library,"check_build",side_effect=fake),self.assertRaisesRegex(ValueError,"Duplicate"):
             list(library.discover(self.root))
+
+    def test_second_reviewed_pair_is_atomic_and_host_specific(self):
+        old={name:hashlib.sha256(("previous "+name).encode()).hexdigest()
+             for name in ("core.dll","runtime.asi")}
+        newer={}
+        paths={}
+        for name in old:
+            paths[name]=self.home/name
+            paths[name].write_bytes(name.encode())
+            newer[name]=project.digest(paths[name])
+        with patch.object(runners,"COMPONENTS",old), patch.object(runners,"VODKA_NATIVE_PAIR",newer), \
+                patch.object(runners,"VODKA_NATIVE_HOST","vodka"):
+            self.assertEqual(runners.component_pair("vodka",paths),(newer,[]))
+            self.assertTrue(runners.component_pair("larp",paths)[1])
+            paths["runtime.asi"].write_bytes(b"previous runtime.asi")
+            self.assertTrue(runners.component_pair("vodka",paths)[1])
 
     def test_verified_local_component_set_without_reference_host(self):
         from vehicle_runtime import integration

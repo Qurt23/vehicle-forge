@@ -3,7 +3,7 @@
 | Runner | Private registration, spawn, drive and independent handling | Private extended handling comparisons | Sanitized native builds |
 | --- | --- | --- | --- |
 | LARP City | PASS | NOT TESTED | NOT TESTED |
-| Vodka 0.7.2 | PASS | Five comparisons performed | NOT TESTED |
+| Vodka 0.7.2 | PASS | Five comparisons performed | ABI-1 candidate drove Kestrel; 328 native identities verified again after restart |
 
 The historical console reference profile identifies LARP City. Existing profile keys and user labels stay valid. A family name alone does not grant startup capabilities. Check the exact host fingerprint, adapter ABI 1, title build 1.0.2.1 and component fingerprints. The recognized stock Vodka executable lacks synchronous notification. Its adapter-enabled variant is part of the same family.
 
@@ -15,7 +15,7 @@ The compiler uses the original component catalog to link native components. Pack
 
 Use a fresh checkout and an empty local configuration. Record the commit, tool versions, passed and skipped tests and the exact offline or native scope. Test missing inputs and an incompatible executable before reporting startup support. Keep generated caches, full logs with local paths, private packages and game inputs out of contributions.
 
-This Developer Preview is source only. The public candidate has not completed native gameplay validation. Keep builds local.
+This Developer Preview is source only. The current Vodka pairing has a native Kestrel run. The current LARP City pairing remains untested. Keep builds local.
 
 ## Installation, verification and recovery
 

@@ -22,6 +22,19 @@ COMPONENTS = {
 }
 
 
+# Full Release x64 set verified together on the authorized Vodka ABI-1 host.
+VODKA_NATIVE_HOST = "95bc96d7202220825bb21edc76c84002be176e8dc1d459b9d21a3e0f700b8b0a"
+VODKA_NATIVE_PAIR = {
+    "vise_core.dll": "b024f7e564b289f529e4fca433b9c5845edee03ff202bdd0dbe428a36a01cdf4",
+    "xinput1_4.dll": "4b4ae6ff8d6b224c52bffdfcb4ab7b1b1fca79363134d32e96500c1bf02f4083",
+    "plugins/vise-menu.asi": "5b90cf5506c0d617e442d6fb7a169ea326292cae0f6912504e051c1e48c0da86",
+    "plugins/vise-vfs.asi": "3b4d3364d08e80aef054761d24e4dda0416db3997b28c286867e496369224cb4",
+    "plugins/vehicle_runtime.asi": "cb09b6fec560128e3e6c6ffcafef81573ea779f58cd105621facc9f9b3fe00d4",
+    "profiles/1.0.2.1.json": "c881e59533a9c485e1f3459d79f2eed6d903cb6b7ab73865c347aee8146101ca",
+    "profiles/natives.1.0.2.1.json": "fd1de2d9742e298b86aff0492caf8dbc6498168b0c29307a128148e36fb4fcef",
+}
+
+
 @dataclass(frozen=True)
 class Manifest:
     version: str

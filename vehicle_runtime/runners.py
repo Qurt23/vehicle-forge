@@ -35,7 +35,21 @@ def archive_in_use(archive, current):
             continue
     return False
 
-from .compatibility import BUILD, TITLE, HOSTS, COMPONENTS, PROFILES
+from .compatibility import (
+    BUILD, TITLE, HOSTS, COMPONENTS, PROFILES, VODKA_NATIVE_HOST, VODKA_NATIVE_PAIR,
+)
+
+
+def component_pair(fingerprint, files):
+    """Match one full reviewed set. Never mix components from different sets."""
+    approved = (COMPONENTS, VODKA_NATIVE_PAIR) if fingerprint == VODKA_NATIVE_HOST else (COMPONENTS,)
+    actual = {name: digest(path) if path.is_file() else None for name,path in files.items()}
+
+    def differences(expected):
+        return [name for name,checksum in expected.items() if actual.get(name)!=checksum]
+
+    pair = min(approved, key=lambda expected: len(differences(expected)))
+    return pair, differences(pair)
 
 def directory(key):
     if key == REFERENCE:
@@ -122,8 +136,7 @@ def inspect(key):
     name,abi=HOSTS.get(fingerprint,("Unknown executable",0))
     spec=PROFILES.get(name)
     if spec:spec.validate(abi)
-    missing=[file for file,expected in COMPONENTS.items()
-             if not (path.parent/file).is_file() or digest(path.parent/file)!=expected]
+    pair,missing=component_pair(fingerprint,{name:path.parent/name for name in COMPONENTS})
     config=root/"multi-host.json"
     game="unconfigured"
     error=""
@@ -165,8 +178,8 @@ def inspect(key):
         sha256=fingerprint,version=spec.version if spec else "unknown",
         capabilities=list(spec.capabilities) if spec else [],packages=list(spec.packages) if spec else [],
         limitations=spec.limitations if spec else "Unreviewed executable",
-        runtime="missing or incompatible" if "plugins/vehicle_runtime.asi" in missing else COMPONENTS.get("plugins/vehicle_runtime.asi","")[:12],
-        vise="missing or incompatible" if any("vise" in f or "xinput" in f for f in missing) else COMPONENTS.get("vise_core.dll","")[:12])
+        runtime="missing or incompatible" if "plugins/vehicle_runtime.asi" in missing else pair.get("plugins/vehicle_runtime.asi","")[:12],
+        vise="missing or incompatible" if any("vise" in f or "xinput" in f for f in missing) else pair.get("vise_core.dll","")[:12])
 
 def diagnostics(key):
     info=inspect(key)

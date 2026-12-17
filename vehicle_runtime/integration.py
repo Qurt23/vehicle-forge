@@ -62,14 +62,18 @@ def change(key, *, restore=False, component_source=None):
                 source=reference.parent
             else:
                 raise ValueError("Select a folder containing the verified component set")
-            desired=runners.COMPONENTS
         if not source.is_dir() or source.resolve()!=source:
             raise ValueError("Select a regular local component directory")
         files=dict(_paths(exe.parent))
         before={k:digest(f) if f.exists() else None for k,f in files.items()}
-        for name,path in _paths(source):
-            if desired[name] is not None and (not path.is_file() or digest(path)!=desired[name]):
-                raise ValueError("Missing or incompatible source component "+name)
+        supplied=dict(_paths(source))
+        if restore:
+            missing=[name for name,path in supplied.items() if desired[name] is not None
+                     and (not path.is_file() or digest(path)!=desired[name])]
+        else:
+            desired,missing=runners.component_pair(fingerprint,supplied)
+        if missing:
+            raise ValueError("Missing or incompatible source components: "+", ".join(missing))
         if desired==before:return "Already verified"
         backup=Path(tempfile.mkdtemp(dir=root,prefix="integration-"))
         for name,path in files.items():
