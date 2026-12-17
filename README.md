@@ -33,7 +33,7 @@ The launcher installs the hash-pinned runtime wheels from PyPI into the local .v
 
 ## Try Kestrel
 
-Use Windows x64, Python 3.12 and an OpenGL-capable display. Follow the [build guide](docs/BUILD.md) for a clean environment. Start studio/main.py with the environment interpreter. Choose the sample in Local setup, orbit the model and run Validate project. No game, SDK profiles or developer exports are needed for this exercise.
+Once Studio opens, choose **Open Kestrel when finished** in **Local setup** or open [kestrel.vehicle](examples/kestrel/kestrel.vehicle) directly. Orbit the model and run **Validate project**. Save a copy before making changes. No game data is needed for offline editing and source validation.
 
 Auto Import reads supported GLB and glTF meshes. Inspect the inferred orientation, wheel labels, materials, component assignments and three detail tiers before accepting repairs. Source validation checks the project and reports issues. Native preflight examines the generated structures separately. The offline preview cannot certify reflected paint, collisions or occupant motion.
 
@@ -41,18 +41,11 @@ Auto Import reads supported GLB and glTF meshes. Inspect the inferred orientatio
 
 ## From a project to a package
 
-Use a distinct internal identifier and confirm redistribution rights before sharing source assets. Select LARP City or Vodka, choose an authorized game directory, then review the automatic preparation results. Manual selection stays under Advanced. Compile builds local resources. Compile and install also updates the selected library. Rebuild startup with the host stopped. Use the companion menu to check registration before spawning.
+Use a distinct internal identifier and confirm redistribution rights before sharing source assets. After [preparing GameData](#game-data--resources), select the compatible runner. **Compile** builds local resources. **Compile and install** also updates the selected library. Rebuild startup with the host stopped. Check registration in the companion menu before spawning.
 
 Five handling values have bounded compiler mappings. The [workspace guide](docs/WORKSPACE.md) lists the exact limits and explains why a successful build cannot confirm driving behavior. Other parameters, arbitrary donor compatibility and complete entity retirement remain experimental or unverified.
 
 ![Component assignments](docs/screens/components.png)
-
-## Start with Kestrel
-
-1. Build the Windows application using the [build instructions](docs/BUILD.md).
-2. Open **Vehicle Forge → Local setup** and select **Open Kestrel when finished**. You can also open [kestrel.vehicle](examples/kestrel/kestrel.vehicle) directly.
-3. Inspect the wheel roots, material classes and private handling settings. Save a copy before changing the example.
-4. For native compilation, prepare authorized inputs as described in [Local setup](docs/GETTING_STARTED.md).
 
 ## Current scope
 
@@ -60,7 +53,7 @@ Five handling values have bounded compiler mappings. The [workspace guide](docs/
 | --- | --- |
 | Source import, project editing and offline inspection | Available |
 | Native compiler and local installation | Requires matching local reference inputs |
-| Host startup and entity management | Experimental, awaiting release-pair acceptance |
+| Native startup, registration, spawning and driving | Passed on the [validated reference configuration](#runner-compatibility) |
 | Distribution | Source only. Build native components locally. |
 
 The [Vise Forge companion](https://github.com/zexrox/vise-forge) supplies the in-game menu. Local output may contain data derived from licensed inputs. Share only source assets you have permission to redistribute.
@@ -77,11 +70,18 @@ See [security policy](SECURITY.md), [known limitations](ROADMAP.md) and [third-p
 
 ## Game Data & Resources
 
-Open **Settings → Game Data & Resources** or the first-launch assistant and choose your authorized game data folder. Studio prepares supported inputs automatically. If only native archives are available, the original catalog and changeset may still require provider access. Manual paths are under Advanced. The compiler reconstructs local references outside this checkout. GLB/glTF editing and source checks work without game data. Native builds require matching inputs. See [local setup and storage](docs/RESOURCES.md).
+Build the [local native helper](docs/BUILD.md), then open **Settings → Game Data & Resources** or the first-launch assistant and choose your authorized GameData folder. Select **Scan and prepare** and confirm authorized processing. For the verified Windows x64 title build 1.0.2.1, the integrated SixNG reader reads the original startup XML from the matching `common.rpf` and title executable. Studio verifies the XML, caches it locally, and prepares the matching compiler references from the supported archives.
+
+The direct path uses the helper you build with Vehicle Forge. A separate SixNG installation and manual XML export are unnecessary for the supported inputs. **Advanced** accepts authorized exports when needed. See [required files, hardware and fallback setup](docs/RESOURCES.md).
 
 ## Runner compatibility
 
-The reference configuration is an ABI-1 build of Vodka 0.7.2 with title build 1.0.2.1. See the [release notes](docs/RELEASE.md) for verified scope and experimental runners.
+| Host | Developer Preview status |
+| --- | --- |
+| Vodka 0.7.2 with Startup ABI 1 and title build 1.0.2.1 | Validated with integrated SixNG preparation, native registration, spawning and driving |
+| LARP City and newer Vodka builds | Experimental |
+
+Native startup requires a verified ABI-1 adapter. The stock Vodka executable does not provide the early startup notification. See the [release notes](docs/RELEASE.md) for the acceptance scope.
 
 ## From source asset to native session
 
@@ -90,15 +90,6 @@ The reference configuration is an ABI-1 build of Vodka 0.7.2 with title build 1.
 ![Component boundaries](assets/branding/architecture.svg)
 
 ![Startup lifecycle](assets/branding/lifecycle.svg)
-
-The editor and source exchange work offline. Native compilation needs the original component catalog and compatible title resources. Startup also requires the seven-entry original changeset. A runner installation alone does not establish that those inputs are readable. Use authorized local data only. See [exact inputs and advanced fallback](docs/RESOURCES.md).
-
-| Host | Developer Preview status |
-| --- | --- |
-| Vodka 0.7.2 with Startup ABI 1 | Validated with integrated SixNG preparation, native registration, spawning and driving |
-| LARP City and newer Vodka builds | Experimental |
-
-Use Windows x64 and a compatible build 1.0.2.1 for native work. Only a verified adapter with startup ABI 1 can supply the early notification. A recognized stock Vodka executable alone cannot do so.
 
 [Developer quick start](docs/DEVELOPER.md) · [Interfaces](docs/API.md) · [Windows build](docs/BUILD.md) · [Roadmap](ROADMAP.md) · [Security](SECURITY.md) · [Release notes](docs/RELEASE.md)
 
