@@ -2,7 +2,11 @@
 
 ![Vehicle Forge — Import. Build. Drive.](assets/branding/banner.svg)
 
-**Developer Preview · v0.1.0-dev.1 · Windows x64 · MIT for original code**
+**Developer Preview · v0.1.0-dev.1 · Windows x64 · GPL-3.0-only for original code**
+
+Copyright © 2026 zexrox. See the [GNU GPL version 3](LICENSE) and
+[third-party notices](THIRD_PARTY_NOTICES.md) for separately licensed components.
+Vise Forge is a separate MIT-licensed project.
 
 [First project](docs/GETTING_STARTED.md) · [Build](docs/BUILD.md) · [Architecture](docs/ARCHITECTURE.md) · [Contribute](CONTRIBUTING.md)
 

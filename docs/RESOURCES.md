@@ -36,8 +36,13 @@ Run **Scan and prepare**. If the stock XML is still needed, Studio checks
 XML using the normal stock checks before caching it. Advanced remains available.
 Studio detects sixng.exe in SIXNG_HOME, PATH or the default Cargo bin directory
 for setup guidance. Reading existing output works without the executable.
-Studio never starts an archive export. The inspected CLI processes protected
-entries across an archive and offers no single-entry selector for this operation.
+Studio consumes authorized decoded output. SixNG's archive-scoped TOC
+export uses a cipher interface opened against the title executable and processes
+protected entries across the selected archive. Its CLI offers no single-entry
+selector for this operation. An embedded setup path would require an authorized
+interface that supplies the decoded stock changeset while preserving the
+title's access controls. The verified loose XML and indexed-output inputs
+remain available in the meantime.
 
 For the SixNG route, use Windows x64, the matching Xbox Series 1.0.2.1 title
 executable and its original `common.rpf`. The external export requires
