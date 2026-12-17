@@ -7,10 +7,10 @@ python -m venv .venv
 .venv/Scripts/python -m pip install -r studio/requirements.txt
 .venv/Scripts/python tools/regression.py
 .venv/Scripts/python studio/main.py
-./tools/Build.ps1 -Python .venv/Scripts/python.exe
+./tools/Start-Studio.ps1 -BuildEncoder -Python .venv/Scripts/python.exe
 ~~~
 
-Close the editor before rebuilding. The final command compiles the encoder with the Cargo lockfile, then creates dist/VehicleForge/VehicleForge.exe and its adjacent runtime files. Keep the directory together. Use -Offline only after provisioning the Cargo dependencies. Source builds require the encoder in tools. Dependency resolution may require network access.
+Close the editor before rebuilding. The final command compiles the encoder with the Cargo lockfile, copies it to tools and opens Studio. Dependency resolution may require network access. The Developer Preview is source only. Keep the local build output on your machine.
 
 For the native runtime, place the companion repository in a sibling folder named vise-forge. Use a developer shell.
 
@@ -41,26 +41,10 @@ python -m venv .venv
 .venv/Scripts/python -m pip install --only-binary=:all: --require-hashes -r studio/windows-py312.lock
 .venv/Scripts/python -m pip check
 .venv/Scripts/python tools/regression.py
-./tools/Build.ps1 -Python .venv/Scripts/python.exe
+./tools/Start-Studio.ps1 -BuildEncoder -Python .venv/Scripts/python.exe
 ~~~
 
-Use a clean Cargo cache provisioned from the lockfile or add -Offline after the first dependency fetch. The encoder uses the pinned OpenRage revision. The build confines the packager's PATH and checks the collection manifest against the interpreter, its environment and the two local build products. A DLL copied from another application, a changed binary or an unexplained executable aborts packaging. Inspect the environment before retrying. Do not copy a missing DLL from an unrelated installation.
-
-Test dist/VehicleForge as one directory in a separate empty profile. Start VehicleForge.exe and validate Kestrel. Missing prerequisite diagnostics must block native setup only. Never distribute build directories, debug symbols or test caches. The release manifest must bind the exact resulting archives. A rebuild invalidates prior binary clearance.
-
-The paired runtime build is local. Prepare the external native headers in the Vise Forge source checkout first, then point VISE_INCLUDE_DIR at that checkout. Ordinary pull requests use only this repository. No workflow deploys a plugin or runs a game.
-
-## Portable graphical smoke check
-
-On Windows with a working OpenGL display run the command below in PowerShell from the extracted directory. The process opens the bundled synthetic project on a hidden Qt surface, validates its source, visits the editor workspaces and requests a rendered framebuffer. It uses temporary preferences and skips automatic runner detection. It does not launch a runner.
-
-~~~powershell
-$check = Start-Process -FilePath .\VehicleForge.exe -ArgumentList '--verify-offline' -Wait -PassThru -WindowStyle Hidden
-$check.ExitCode
-~~~
-
-Zero means the editor and framebuffer check succeeded. Any other exit code requires investigation. This is separate from native integration and a clean-machine test.
-
+The encoder uses the pinned OpenRage revision. The paired runtime build requires the external native headers in the Vise Forge source checkout. Set VISE_INCLUDE_DIR to the actual local sdk/include directory. Ordinary pull requests use only this repository. No workflow deploys a plugin or runs a game.
 
 ## Developer Preview source launcher
 

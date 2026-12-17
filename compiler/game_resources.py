@@ -209,13 +209,14 @@ def diagnostics(row):
     if catalog_ready:
         messages.append("Verified the original component catalog PSO.")
     else:
-        messages.append("For native compilation, supply the authorized 581,576-byte build 1.0.2.1 baseline PSO "
-                        "(or both verified sections) as readable files or in an unencrypted provider ZIP.")
+        messages.append("For native compilation, supply the authorized 581,576-byte build 1.0.2.1 baseline PSO from levels.rpf "
+                        "or its 458,752-byte and 122,824-byte sections as readable files or in an unencrypted provider ZIP.")
     if changeset_ready:
         messages.append("Verified the original ccs_core_vehicle_nonrpf.meta.")
     else:
-        messages.append("For installation and native startup, supply the authorized, fingerprint-matched "
-                        "common:/changesets/ccs_core_vehicle_nonrpf.meta as a readable file or in a provider ZIP.")
+        messages.append("For installation and native startup, supply the authorized 1,590-byte export of "
+                        "common:/changesets/ccs_core_vehicle_nonrpf.meta from common.rpf as a readable file or in a provider ZIP. "
+                        "The verified 1,594-byte form is also accepted.")
     if row.get("vise"):
         for name, expected in COMPONENTS.items():
             if name.startswith("profiles/"):

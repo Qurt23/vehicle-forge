@@ -16,7 +16,7 @@ jobs:
       - run: python tools/regression.py
       - run: python examples/kestrel/generate.py
       - run: git diff --exit-code -- examples/kestrel/kestrel.glb
-      - run: ./tools/Build.ps1
+      - run: cargo build --locked --release --manifest-path compiler/texture_dictionary/Cargo.toml --bin vehicle-texture-dictionary
       - name: Check patch whitespace and tracked inputs
         shell: pwsh
         run: |
@@ -28,4 +28,3 @@ jobs:
       - run: cmake -S . -B build/runtime -A x64
       - run: cmake --build build/runtime --config Release
       - run: ctest --test-dir build/runtime -C Release --output-on-failure --no-tests=error
-      - run: Compress-Archive dist/VehicleForge VehicleForge-local-review.zip

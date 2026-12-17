@@ -6,7 +6,7 @@ Choose **Local setup → Game Data & Resources → Choose game data folder**. Se
 
 Open Build & Install and choose Compile or Compile & install. Check the three geometry tiers, local package validation and the separate startup stage. A compatible isolated host profile and validated companion binaries are required for native launch. If a fingerprint differs, report the version and component. Keep the original game installation untouched. Only export authorized source packages. Do not share generated native output.
 
-If only stock references are available, source validation can use the stock index. Native compilation still requires the complete original input set. See the [resource guide](RESOURCES.md) for precise prerequisites and supported inputs.
+If only stock references are available, source validation can use the stock index. Native compilation still requires the component catalog. Compile & install also requires the verified startup changeset. See the [resource guide](RESOURCES.md) for precise prerequisites and supported inputs.
 
 For local Vise Forge profile reproduction see the companion repository's docs/BUILD.md. Build-specific native plugin fingerprints are checked as a complete set. Never authorize unknown binaries by importing their hashes.
 
