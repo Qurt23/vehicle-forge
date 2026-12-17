@@ -100,7 +100,7 @@ def digest(path):
 
 
 def discover(directory):
-    from reference_data import CATALOG_SHA, CHANGESET_NAME, changeset_checksums, validated_changeset
+    from reference_data import CATALOG_SHA, CHANGESET_NAMES, changeset_checksums, validated_changeset
     from vehicle_runtime.compatibility import TITLE
     import zipfile
     import zlib
@@ -125,7 +125,7 @@ def discover(directory):
                     matches["catalog"].append(path)
                 elif size in changesets and digest(path) == changesets[size]:
                     matches["changeset"].append(path)
-                elif n.casefold() == CHANGESET_NAME:
+                elif n.casefold() in CHANGESET_NAMES:
                     try:
                         validated_changeset(path)
                     except (OSError,ValueError) as exc:

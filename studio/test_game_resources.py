@@ -80,7 +80,7 @@ class Profiles(unittest.TestCase):
                      b'</Item></fileList></root>')
         alternate = (b'\xef\xbb\xbf<root>\r\n  <fileList>\r\n  <Item kind=\'test\'>'
                      b'<filename>common:/fixture</filename></Item>\r\n  </fileList>\r\n</root>')
-        named = self.root/refs.CHANGESET_NAME
+        named = self.root/"ccs_core_vehicle_nonrpf.xml"
         self.xml.unlink()
         named.write_bytes(alternate)
         with patch.object(refs, "CHANGESET_CANONICAL_SHA", sha256(canonical).hexdigest()):
@@ -97,7 +97,7 @@ class Profiles(unittest.TestCase):
                     refs.changeset_from_bytes(invalid)
             named.unlink()
             with zipfile.ZipFile(self.root/"provider.zip", "w") as archive:
-                archive.writestr("changesets/"+refs.CHANGESET_NAME, alternate)
+                archive.writestr("changesets/ccs_core_vehicle_nonrpf.meta", alternate)
             bundled, _ = res.discover(self.root)
             self.assertEqual(Path(bundled["changeset"]).read_bytes(), canonical)
 

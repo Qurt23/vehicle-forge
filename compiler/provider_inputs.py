@@ -60,14 +60,14 @@ class ExposedInputs:
         # members, follow entries as filesystem paths or recurse into archives.
         if path.stat().st_size > 64 * 1024**2:
             return
-        from reference_data import CHANGESET_NAME, CHANGESET_LIMIT, changeset_from_bytes
+        from reference_data import CHANGESET_NAMES, CHANGESET_LIMIT, changeset_from_bytes
 
         with zipfile.ZipFile(path) as archive:
             if len(archive.filelist) > 4096:
                 return
             budget = 32 * 1024**2
             for item in archive.infolist():
-                named_xml = (item.filename.rsplit("/", 1)[-1].casefold() == CHANGESET_NAME
+                named_xml = (item.filename.rsplit("/", 1)[-1].casefold() in CHANGESET_NAMES
                              and 0 < item.file_size <= CHANGESET_LIMIT)
                 if item.flag_bits & 1 or item.is_dir() or (item.file_size not in self.expected and not named_xml):
                     continue

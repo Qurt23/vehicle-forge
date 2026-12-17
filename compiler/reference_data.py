@@ -124,7 +124,7 @@ def changeset_checksums():
     # The stock export differs from the older SDK baseline only in whitespace.
     return {1590: XML_EXPORT_SHA, 1594: XML_SHA}
 
-CHANGESET_NAME = "ccs_core_vehicle_nonrpf.meta"
+CHANGESET_NAMES = {"ccs_core_vehicle_nonrpf.meta", "ccs_core_vehicle_nonrpf.xml"}
 CHANGESET_LIMIT = 16384
 # Same parsed stock document from the 1590- and 1594-byte originals.
 CHANGESET_CANONICAL_SHA = "261fb38cebc45c67f65cd5539e98b71be58b68b9fb60e618b3c480d6f070cad6"
@@ -193,7 +193,7 @@ def find_inputs(directory):
                 with path.open("rb") as stream:
                     if hashlib.file_digest(stream, "sha256").hexdigest() == digest:
                         found[digest] = path
-            if compatible_xml is None and name.casefold() == CHANGESET_NAME:
+            if compatible_xml is None and name.casefold() in CHANGESET_NAMES:
                 try:
                     validated_changeset(path)
                 except (OSError,ValueError):
