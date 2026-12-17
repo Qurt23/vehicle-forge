@@ -33,6 +33,41 @@ class Profiles(unittest.TestCase):
             p.start()
             self.addCleanup(p.stop)
 
+    def test_local_provider_requires_verified_stock_before_caching(self):
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+        from threading import Thread
+
+        self.xml.unlink()
+        requests = []
+        payload = bytes(1594)
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                requests.append(self.path)
+                self.send_response(status)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        with HTTPServer(("127.0.0.1", 0), Handler) as server, patch.dict(
+                os.environ, VEHICLE_FORGE_STOCK_PORT=str(server.server_port)):
+            thread = Thread(target=server.serve_forever, args=(0.02,))
+            thread.start()
+            try:
+                for status, body in [(302, payload), (200, b"x"*1594), (200, payload)]:
+                    row, notes = res.discover(self.root)
+                    if status == 200 and body == payload:
+                        self.assertEqual(Path(row["changeset"]).read_bytes(), payload)
+                    else:
+                        self.assertNotIn("changeset", row)
+                        self.assertFalse((res.home()/"GameData"/"VerifiedInputs").exists())
+                        self.assertTrue(any("provider failed" in n for n in notes))
+                res.discover(self.root)
+                self.assertEqual(requests, ["/v1/stock/1.0.2.1/common/changesets/ccs_core_vehicle_nonrpf.meta"]*3)
+            finally:
+                server.shutdown()
+                thread.join()
+
     def test_discover_and_ambiguity(self):
         fields, warnings = res.discover(self.root)
         self.assertFalse(warnings)

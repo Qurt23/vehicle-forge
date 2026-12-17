@@ -23,6 +23,30 @@ Exposed files can be anywhere under the selected folder. Matching by exact size 
 
 **If you only have native archives:** Studio can prepare the catalog on the supported build. Installation and native startup require the original changeset declarations from an authorized export or a provider exposing the decoded entry. The stock stream in common.rpf is protected. The startup adapter can mount a prepared file before the game reads the changeset. It does not expose a supported stock archive read service, and direct fragment registration does not replace the original handling and other data declarations. The SDK includes no archive keys or original XML. See the fingerprints in [reference_data.py](../compiler/reference_data.py).
 
+### Optional local stock provider
+
+Vehicle Forge implements the client side of a read-only provider contract.
+This requires a separate authorized provider with access to the unmodified
+logical resource for the selected installation. Neither runner currently
+ships this endpoint. Setting a port alone cannot make an archive readable.
+
+Start the provider against the intended stock installation before launching
+Studio. Set `$env:VEHICLE_FORGE_STOCK_PORT = '8765'` in the same PowerShell
+session, substituting the provider's port. Run **Scan and prepare**.
+With one verified title and no exposed changeset, Studio requests
+`GET /v1/stock/1.0.2.1/common/changesets/ccs_core_vehicle_nonrpf.meta`
+from IPv4 loopback only. No local paths, credentials or package data are sent.
+Remove the setting with `Remove-Item Env:VEHICLE_FORGE_STOCK_PORT`.
+
+Provider implementers must bind locally, enforce authorization independently,
+and serve the original resource before any add-on overrides. Return HTTP 200
+with Content-Length and 1–16384 uncompressed bytes, or a failure status when
+access or stock identity cannot be established. Redirects and transfer
+encodings are rejected. Only bytes passing the existing stock checks enter
+VerifiedInputs. A failed request leaves Advanced selection available.
+The integration test uses a synthetic loopback service. Live stock access
+through this endpoint remains unverified.
+
 ### Read-only provider exports
 
 [OpenRage documents read-only RPF9 entry extraction](https://github.com/ragetools/openrage/blob/main/docs/guides/GTA_VI_Modding.md). With an archive provider that grants export access, open the authorized common.rpf and select the stock changeset entry. The recorded entry in the tested 1.0.2.1 common.rpf is TOC index **173** (file offset **0x12290**, inflated length **1590**). OpenRage accepts decimal entry indexes. Confirm those entry details in the provider before exporting. Use **Extract** for the raw document, or save the same stock document as UTF-8 XML. The raw export's SHA-256 is 419b78c9b4c1429e64c7a98a7303f0ea8d1565303641aa4dff642d84ec9738a3. If authorized decoded entry access is unavailable, ask the provider for the export of that entry. This study confirmed the entry metadata and that the archive extent is not a clear XML or zlib stream. It did not perform a protected export.

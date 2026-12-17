@@ -150,6 +150,17 @@ def discover(directory):
             except (OSError, EOFError, ValueError, RuntimeError, zipfile.BadZipFile, zlib.error):
                 warnings.append("Skipped unreadable provider ZIP: " + path.name)
         exposed.complete(matches, warnings)
+    port = os.environ.get("VEHICLE_FORGE_STOCK_PORT")
+    if port and not matches["changeset"] and len(matches["title"]) == 1:
+        from http.client import HTTPException
+        from provider_inputs import fetch_stock_changeset
+        try:
+            matches["changeset"].append(fetch_stock_changeset(port))
+        except (HTTPException, OSError, ValueError) as exc:
+            warnings.append(f"Local stock provider failed ({type(exc).__name__}). "
+                            "Check VEHICLE_FORGE_STOCK_PORT and stock access or use Advanced.")
+        else:
+            warnings.append("Verified the original startup changeset from the local provider.")
     if not matches["catalog"] and len(matches["title"]) == 1:
         levels = matches["title"][0].with_name("levels.rpf")
         if levels.is_file() and not levels.is_symlink():

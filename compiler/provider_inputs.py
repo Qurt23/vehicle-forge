@@ -12,6 +12,35 @@ PREFIX = "1559ef868c5caaf406f3ad77e7f1ae658080b71c56e11e29614a0b2121d041de"
 SUFFIX = "ce1f47d75a1bc6232778f8d2a84ea3d2c9a3e7d8cbc38e49dc6ef0f4204f31fd"
 
 
+def fetch_stock_changeset(port):
+    """Request only the stock logical resource from an opted-in local host."""
+    from http.client import HTTPConnection
+    from reference_data import CHANGESET_LIMIT, changeset_from_bytes
+
+    if not port.isascii() or not port.isdecimal() or not 1 <= int(port) <= 65535:
+        raise ValueError("Invalid local stock provider port")
+    connection = HTTPConnection("127.0.0.1", int(port), timeout=5)
+    try:
+        connection.request("GET", "/v1/stock/1.0.2.1/common/changesets/ccs_core_vehicle_nonrpf.meta",
+                           headers={"Accept": "application/xml", "Connection": "close"})
+        with connection.getresponse() as response:
+            if response.status != 200:
+                raise ValueError(f"Local stock provider returned HTTP {response.status}")
+            length = response.getheader("Content-Length", "")
+            if (response.getheader("Transfer-Encoding") is not None
+                    or response.getheader("Content-Encoding", "identity") != "identity"
+                    or not length.isascii() or not length.isdecimal()
+                    or not 1 <= int(length) <= CHANGESET_LIMIT):
+                raise ValueError("Expected bounded uncompressed XML with Content-Length")
+            data = response.read(int(length))
+            if len(data) != int(length):
+                raise ValueError("Incomplete stock provider response")
+    finally:
+        connection.close()
+    changeset_from_bytes(data)
+    return materialize(data, hashlib.sha256(data).hexdigest(), ".meta")
+
+
 def catalog_from_levels(archive):
     """Read the fixed, unencrypted catalog streams for the supported title build."""
     from resource_packer import ResourcePacker
