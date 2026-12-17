@@ -1,0 +1,80 @@
+diff --git a/plugins/vise-menu/src/menu_ui.hpp b/plugins/vise-menu/src/menu_ui.hpp
+index be5b734..931fef4 100644
+--- a/plugins/vise-menu/src/menu_ui.hpp
++++ b/plugins/vise-menu/src/menu_ui.hpp
+@@ -249,6 +249,22 @@ public:
+     void nav_left();
+     void nav_right();
+     void nav_select();
++    void test_enter_installed(const std::string& id) {
++        if (id.empty() || is_open()) return;
++        set_open(true);
++        enter_submenu("veh_spawner");
++        ensure_page_loaded(true);
++        for (size_t i=0;i<filtered_indices_.size();++i) {
++            const auto& row=active_page_.rows[filtered_indices_[i]];
++            if (row.description==id && row.label.ends_with(" / Spawn and enter") && row.on_activate) {
++                selected_index_=static_cast<int>(i);
++                nav_select();
++                break;
++            }
++        }
++        reset_to_root();
++        set_open(false);
++    }
+     void nav_back();
+     void nav_secondary();
+     void mark_page_dirty() noexcept { page_dirty_.store(true, std::memory_order_release); }
+diff --git a/plugins/vise-menu/src/overlay_d3d11.cpp b/plugins/vise-menu/src/overlay_d3d11.cpp
+index 45d3d22..5aae3e1 100644
+--- a/plugins/vise-menu/src/overlay_d3d11.cpp
++++ b/plugins/vise-menu/src/overlay_d3d11.cpp
+@@ -1875,6 +1875,19 @@ void OverlayD3D11::thread_main() {
+         HudState hud{};
+         (void)run_guarded_phase("frame.input", [&]() {
+             input.tick(ui_, xinput, current_now_ms);
++            static bool tested=false;
++            static auto next_check=current_now_ms;
++            if (!tested && current_now_ms>=next_check) {
++                next_check=current_now_ms+250;
++                wchar_t path[1024]{};
++                char id[50]{};
++                auto n=GetEnvironmentVariableW(L"FORGE_TEST_GATE",path,1024);
++                auto m=GetEnvironmentVariableA("FORGE_TEST_MODEL",id,50);
++                if(n && n<1024 && m && m<50 && GetFileAttributesW(path)!=INVALID_FILE_ATTRIBUTES) {
++                    tested=true;
++                    ui_->test_enter_installed(id);
++                }
++            }
+         });
+         const bool menu_open_now = ui_->is_open();
+         host_key_guard.update(menu_open_now, menu_open_now && ui_->is_filter_active());
+diff --git a/plugins/vise-menu/src/trainer.cpp b/plugins/vise-menu/src/trainer.cpp
+index df58a8f..e4662fd 100644
+--- a/plugins/vise-menu/src/trainer.cpp
++++ b/plugins/vise-menu/src/trainer.cpp
+@@ -1105,6 +1105,24 @@ void Trainer::on_script_tick(double dt_seconds) {
+     }
+ 
+     const auto ped = get_player_ped();
++    if (addon_handle_.valid() && ped.valid() && GetEnvironmentVariableW(L"FORGE_TEST_GATE",nullptr,0)) {
++        static double next_report=0;
++        if (uptime_seconds_>=next_report) {
++            next_report=uptime_seconds_+0.25;
++            const auto v=addon_handle_;
++            if (inv_.call<bool>(natives::hash::DOES_ENTITY_EXIST,v) && inv_.call<uint64_t>(natives::hash::GET_ENTITY_MODEL,v)==addon_hash_) {
++                const auto a=inv_.call<vise::Vec3>(natives::hash::GET_ENTITY_COORDS,v,true);
++                const auto b=inv_.call<vise::Vec3>(natives::hash::GET_ENTITY_COORDS,ped,true);
++                const float speed=inv_.call<float>(natives::hash::GET_ENTITY_SPEED,v);
++                const float heading=inv_.call<float>(natives::hash::GET_ENTITY_HEADING,v);
++                char line[240];
++                std::snprintf(line,sizeof(line),"drive t=%.2f seated=%d car=%.3f,%.3f,%.3f ped=%.3f,%.3f,%.3f speed=%.3f heading=%.4f",uptime_seconds_,int(handles_equal(get_player_vehicle(ped),v)),a.x,a.y,a.z,b.x,b.y,b.z,speed,heading);
++                log(VISE_LOG_INFO,line);
++            } else {
++                log(VISE_LOG_WARN,"drive: addon vehicle missing or changed");
++            }
++        }
++    }
+     advance_outfit_strip(ped, dt);
+     if (!ped.valid()) {
+         const double safe_dt = (std::isfinite(dt) && dt > 0.0) ? dt : 0.0;

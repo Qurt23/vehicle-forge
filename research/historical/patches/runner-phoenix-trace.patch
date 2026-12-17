@@ -1,0 +1,85 @@
+diff --git a/crates/larp-hle/src/modules/dstorage.rs b/crates/larp-hle/src/modules/dstorage.rs
+index 584ca00..22789ac 100644
+--- a/crates/larp-hle/src/modules/dstorage.rs
++++ b/crates/larp-hle/src/modules/dstorage.rs
+@@ -1076,6 +1076,21 @@ fn fail(request: &Request, hr: HRESULT, why: &str) -> HRESULT {
+ /// Reads, inflates and/or unpacks, and writes one request; how it was
+ /// served.
+ fn execute(request: &Request, into: Option<&Destination>) -> Result<Served, HRESULT> {
++    let result = execute_inner(request, into);
++    if result.is_ok() && !request.source.is_null() && request.options & MEMORY_SOURCE == 0 &&
++        std::env::var_os("VEHICLE_SDK_PHOENIX_READ_TRACE").is_some() {
++        if let Some(id) = file_id(request) {
++            let path = id.trace_path();
++            if std::path::Path::new(path).file_name().and_then(|n| n.to_str()) == Some("phoenix.zft") {
++                tracing::warn!(path, offset=request.offset, input=request.source_size,
++                    output=request.destination_size, "vehicle-sdk: loose Phoenix transfer completed");
++            }
++        }
++    }
++    result
++}
++
++fn execute_inner(request: &Request, into: Option<&Destination>) -> Result<Served, HRESULT> {
+     let _zone = larp_tracy::zone!("dstorage: request", "{} B", request.destination_size);
+     let options = request.options;
+     let fail = |hr: HRESULT, why: &str| fail(request, hr, why);
+@@ -1098,6 +1113,20 @@ fn execute(request: &Request, into: Option<&Destination>) -> Result<Served, HRES
+     if request.source.is_null() || request.destination.is_null() {
+         return Err(fail(E_INVALIDARG, "no source or destination"));
+     }
++    // Opt-in observation at the runner request boundary, before cache lookup.
++    static OBSERVE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    if *OBSERVE.get_or_init(|| std::env::var_os("VEHICLE_SDK_ARCHIVE_TRACE").is_some()) {
++        if let Some(id) = file_id(request) {
++            let path = id.trace_path();
++            if std::path::Path::new(path).file_name().and_then(|n| n.to_str()) == Some("packs.rpf") {
++                let end = request.offset.saturating_add(u64::from(request.source_size));
++                if request.offset <= 0x0a934010 && end > 0x0a934010 {
++                    tracing::info!(offset=request.offset, compressed=request.source_size,
++                        output=request.destination_size, options, "vehicle-sdk: merged table archive range requested");
++                }
++            }
++        }
++    }
+     let bc = ((options & BCPACK) >> 1) as u8;
+     let size = request.destination_size as usize;
+     if options & (ZLIB | BCPACK) == 0 {
+diff --git a/crates/larp-hle/src/modules/dstorage/store.rs b/crates/larp-hle/src/modules/dstorage/store.rs
+index 53a5cc3..e54dd77 100644
+--- a/crates/larp-hle/src/modules/dstorage/store.rs
++++ b/crates/larp-hle/src/modules/dstorage/store.rs
+@@ -491,6 +491,7 @@ pub(crate) struct FileId {
+ }
+ 
+ impl FileId {
++    pub(super) fn trace_path(&self) -> &str { &self.path }
+     pub(crate) fn of(path: &str, file: &std::fs::File) -> Option<FileId> {
+         let meta = file.metadata().ok()?;
+         let path: Box<str> = path.to_lowercase().into();
+diff --git a/crates/larp-hle/src/modules/files.rs b/crates/larp-hle/src/modules/files.rs
+index a764450..7b21910 100644
+--- a/crates/larp-hle/src/modules/files.rs
++++ b/crates/larp-hle/src/modules/files.rs
+@@ -599,6 +599,21 @@ pub extern "system" fn ReadFile(
+         }
+     }
+     larp_gpu::kernel_wrote(buffer as usize, len as usize);
++    static TRACE_PHOENIX: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    if done != 0 && !read.is_null() && *TRACE_PHOENIX.get_or_init(||
++        std::env::var_os("VEHICLE_SDK_PHOENIX_READ_TRACE").is_some()) {
++        let mut path = [0u16; 1024];
++        let count = host!("kernel32.dll", "GetFinalPathNameByHandleW": extern "system" fn(*mut c_void, *mut u16, u32, u32) -> u32)(
++            file, path.as_mut_ptr(), 1024, 0);
++        if count > 0 && count < 1024 {
++            let path = String::from_utf16_lossy(&path[..count as usize]);
++            if path.to_lowercase().ends_with(r"\mods\stream\phoenix.zft") {
++                // read is the caller's byte count written by a completed host read.
++                let bytes = unsafe { std::ptr::read_unaligned(read) };
++                tracing::warn!(path, requested=len, completed=bytes, "vehicle-sdk: loose Phoenix ReadFile completed");
++            }
++        }
++    }
+     // The title reads the read's own error, not one of the telling's.
+     // SAFETY: plain call.
+     unsafe { SetLastError(error) };

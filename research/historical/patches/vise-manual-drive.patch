@@ -1,0 +1,35 @@
+--- a/plugins/vise-menu/src/trainer.cpp
++++ b/plugins/vise-menu/src/trainer.cpp
+@@ -1083,12 +1083,26 @@
+                     daylight = true;
+                 }
+                 const auto veh = last_spawned_veh_;
+-                static bool positioned_for_texture = false;
+-                if (!positioned_for_texture && std::getenv("VEHICLE_SDK_TEXTURE_INSPECTION")) {
+-                    const vise::Vec3 inspection_pos{-2407.98f,-5681.675f,5.0f};
+-                    inv_.call<void>(natives::hash::SET_ENTITY_COORDS_NO_OFFSET,veh,inspection_pos,false,false,false,0.0f);
+-                    inv_.call<void>(natives::hash::FREEZE_ENTITY_POSITION,veh,true);
+-                    positioned_for_texture=true;
++                static bool positioned_for_inspection = false;
++                const bool stationary = std::getenv("VEHICLE_SDK_TEXTURE_INSPECTION") != nullptr;
++                if (!positioned_for_inspection && (stationary || std::getenv("VEHICLE_SDK_MANUAL_DRIVE"))) {
++                    const vise::Vec3 parking_lot{-2407.98f,-5681.675f,3.8f};
++                    inv_.call<void>(natives::hash::SET_ENTITY_COORDS_NO_OFFSET,veh,parking_lot,false,false,false,0.0f);
++                    if (stationary) inv_.call<void>(natives::hash::FREEZE_ENTITY_POSITION,veh,true);
++                    positioned_for_inspection=true;
++                }
++                if (const char* ids = std::getenv("VEHICLE_SDK_DRIVE_WHEELS")) {
++                    int bones[4];
++                    if (std::sscanf(ids,"%d,%d,%d,%d",&bones[0],&bones[1],&bones[2],&bones[3]) == 4) {
++                        float z[4];
++                        for (unsigned i=0;i<4;++i) {
++                            const auto world=inv_.call<vise::Vec3>(0xCB97E35A7D305AF1ULL,veh,bones[i]);
++                            z[i]=inv_.call<vise::Vec3>(0xD3651963B68394E5ULL,veh,world).z;
++                        }
++                        char row[128];
++                        std::snprintf(row,sizeof(row),"SDK_AXLES t=%.3f z=%.4f,%.4f,%.4f,%.4f",uptime_seconds_,z[0],z[1],z[2],z[3]);
++                        log(VISE_LOG_INFO,row);
++                    }
+                 }
+                 const auto pos = inv_.call<vise::Vec3>(natives::hash::GET_ENTITY_COORDS, veh, true);
+                 const auto cam = inv_.call<vise::Vec3>(natives::hash::GET_GAMEPLAY_CAM_COORD);

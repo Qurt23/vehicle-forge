@@ -1,0 +1,21 @@
+--- a/crates/larp-hle/src/modules/dstorage.rs
++++ b/crates/larp-hle/src/modules/dstorage.rs
+@@ -1101,6 +1101,18 @@
+             }
+         }
+     }
++    if result.is_ok() && request.options & MEMORY_SOURCE == 0 && !request.source.is_null()
++        && std::env::var_os("VEHICLE_SDK_STORE_CONTROL").is_some() {
++        if let Some(id) = file_id(request) {
++            let path=id.trace_path();
++            if path.to_ascii_lowercase().ends_with("ttdb_vehicles.ttpf") {
++                let end=request.offset.saturating_add(u64::from(request.source_size));
++                if request.offset < 156467243 && end > 156467200 {
++                    tracing::warn!(path, start=request.offset,end,output=request.destination_size,"SDK_STORE_PAGE_READ");
++                }
++            }
++        }
++    }
+     result
+ }
+ 

@@ -1,0 +1,28 @@
+--- a/crates/larp-hle/src/modules/dstorage.rs
++++ b/crates/larp-hle/src/modules/dstorage.rs
+@@ -1141,6 +1141,25 @@
+             }
+         }
+     }
++    if let Some(id) = file_id(request) {
++        static WATCH: std::sync::OnceLock<Vec<(u64,u64,String)>> = std::sync::OnceLock::new();
++        let ranges = WATCH.get_or_init(|| {
++            let Some(path) = std::env::var_os("VEHICLE_SDK_DRAW_RANGES") else { return Vec::new() };
++            let mut rows: Vec<_> = std::fs::read_to_string(path).unwrap_or_default().lines().filter_map(|line| {
++                let mut fields = line.splitn(3,'\t');
++                Some((fields.next()?.parse().ok()?,fields.next()?.parse().ok()?,fields.next()?.to_owned()))
++            }).collect();
++            rows.sort_by_key(|r| r.0);
++            rows
++        });
++        if !ranges.is_empty() && std::path::Path::new(id.trace_path()).file_name().and_then(|n| n.to_str()) == Some("levels.rpf") {
++            let start=request.offset;
++            let end=start.saturating_add(u64::from(request.source_size));
++            for (lo,_,name) in ranges.iter().skip(ranges.partition_point(|r| r.1 <= start)).take_while(|r| r.0 < end) {
++                tracing::warn!(name,lo,start,end,"SDK_DRAW_RESOURCE");
++            }
++        }
++    }
+     let bc = ((options & BCPACK) >> 1) as u8;
+     let size = request.destination_size as usize;
+     if options & (ZLIB | BCPACK) == 0 {

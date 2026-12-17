@@ -1,0 +1,25 @@
+diff --git a/plugins/vise-vfs/src/stream_hook.cpp b/plugins/vise-vfs/src/stream_hook.cpp
+index 7596803..ded5416 100644
+--- a/plugins/vise-vfs/src/stream_hook.cpp
++++ b/plugins/vise-vfs/src/stream_hook.cpp
+@@ -576,6 +576,20 @@ std::size_t bind_pending_entries_live(StreamIndex* index,
+                 continue;
+             }
+ 
++            // Reject before publishing the entry to the bound-index maps.
++            if (entry.ext == "zft" && (!meta.is_resource || meta.file_type_id != 3u ||
++                    GetEnvironmentVariableW(L"VEHICLE_SDK_STRICT_PREFLIGHT", nullptr, 0) != 0)) {
++                index->mark_entry_state_if_generation(gen, i, StreamEntryState::Failed);
++                index->record_bind_failure();
++                ++fail_count;
++                const char* reason = !meta.is_resource ? "vehicle fragment: RawStreamer IsResource=false" :
++                    meta.file_type_id != 3u ? "vehicle fragment: unexpected streaming type" :
++                    "vehicle fragment: no verified archive descriptor and version comparison";
++                emit_stream_log(log_fn, log_user, StreamEventKind::BindFailed,
++                                entry.local_utf8_path.c_str(), reason);
++                continue;
++            }
++
+             if (index->bind_entry_if_generation(
+                     gen, i, raw_idx, meta.file_type_id, meta.hash32, meta.hash64, meta.is_resource)) {
+                 ++bound_count;

@@ -1,0 +1,13 @@
+--- a/crates/larp-hle/src/modules/gameinput/script.rs
++++ b/crates/larp-hle/src/modules/gameinput/script.rs
+@@ -226,6 +226,10 @@
+             std::mem::take(&mut self.pending).into_iter().partition(due);
+         self.pending = left;
+         for step in due {
++            if std::env::var_os("VEHICLE_SDK_BRAKE_TRIAL").is_some() {
++                let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis() as u64;
++                tracing::warn!(ms, "SDK_PAD {}", step.what);
++            }
+             tracing::debug!(
+                 "input script: frame {frame}, {:.1} s: {}",
+                 elapsed.as_secs_f64(),

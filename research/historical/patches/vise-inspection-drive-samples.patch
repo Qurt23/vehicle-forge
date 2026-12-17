@@ -1,0 +1,82 @@
+--- a/plugins/vise-menu/src/trainer.cpp
++++ b/plugins/vise-menu/src/trainer.cpp
+@@ -1070,6 +1070,79 @@
+                                         std::nullopt, false);
+         }
+     }
++    if (requested && std::getenv("VEHICLE_SDK_DRIVE_SAMPLES") && last_spawned_veh_.valid()) {
++        static auto next_sample = std::chrono::steady_clock::time_point{};
++        static bool daylight = false;
++        const auto now = std::chrono::steady_clock::now();
++        if (now >= next_sample) {
++            next_sample = now + std::chrono::milliseconds(400);
++            const auto ped = get_player_ped();
++            if (ped.valid() && handles_equal(get_player_vehicle(ped), last_spawned_veh_)) {
++                if (!daylight) {
++                    inv_.call<void>(natives::hash::SET_CLOCK_TIME, 12, 0, 0, true);
++                    daylight = true;
++                }
++                const auto veh = last_spawned_veh_;
++                static bool positioned_for_texture = false;
++                if (!positioned_for_texture && std::getenv("VEHICLE_SDK_TEXTURE_INSPECTION")) {
++                    const vise::Vec3 inspection_pos{-2407.98f,-5681.675f,5.0f};
++                    inv_.call<void>(natives::hash::SET_ENTITY_COORDS_NO_OFFSET,veh,inspection_pos,false,false,false,0.0f);
++                    inv_.call<void>(natives::hash::FREEZE_ENTITY_POSITION,veh,true);
++                    positioned_for_texture=true;
++                }
++                const auto pos = inv_.call<vise::Vec3>(natives::hash::GET_ENTITY_COORDS, veh, true);
++                const auto cam = inv_.call<vise::Vec3>(natives::hash::GET_GAMEPLAY_CAM_COORD);
++                if (const char* wheel = std::getenv("VEHICLE_SDK_INSPECTION_WHEEL")) {
++                    const auto world = inv_.call<vise::Vec3>(0xCB97E35A7D305AF1ULL, veh, std::atoi(wheel));
++                    const auto local = inv_.call<vise::Vec3>(0xD3651963B68394E5ULL, veh, world);
++                    char sample[160];
++                    std::snprintf(sample,sizeof(sample),"SDK_WHEEL t=%.3f local=%.4f,%.4f,%.4f",
++                                  uptime_seconds_,local.x,local.y,local.z);
++                    log(VISE_LOG_INFO,sample);
++                    static const auto started = now;
++                    static int camera = -1;
++                    const float elapsed = std::chrono::duration<float>(now-started).count();
++                    const int phase = static_cast<int>(elapsed/5.0f)%8;
++                    constexpr float offsets[8][3]={{1,6,2},{6,0,2},{1,-6,2},{0,-0.5f,9},
++                        {9,-9,4},{24,-24,8},{55,-55,16},{2,5,1.3f}};
++                    const auto fwd=inv_.call<vise::Vec3>(natives::hash::GET_ENTITY_FORWARD_VECTOR,veh);
++                    const auto& d=offsets[phase];
++                    vise::Vec3 eye{pos.x+fwd.y*d[0]+fwd.x*d[1],pos.y-fwd.x*d[0]+fwd.y*d[1],pos.z+d[2]};
++                    const float dx=pos.x-eye.x,dy=pos.y-eye.y,dz=pos.z+0.45f-eye.z;
++                    vise::Vec3 rot{std::atan2(dz,std::hypot(dx,dy)),0.0f,std::atan2(-dx,dy)};
++                    if(camera<0){
++                        camera=inv_.call<int32_t>(natives::hash::CREATE_CAMERA_WITH_PARAMS,kDefaultScriptedCameraHash,eye,rot,55.0f,true,2);
++                        if(camera<0 || !inv_.call<bool>(natives::hash::DOES_CAM_EXIST,camera)){
++                            camera=inv_.call<int32_t>(natives::hash::CREATE_CAMERA,kDefaultAnimatedCameraHash,true);
++                        }
++                        if(camera>=0 && inv_.call<bool>(natives::hash::DOES_CAM_EXIST,camera)){
++                            inv_.call<void>(natives::hash::SET_CAM_ACTIVE,camera,true);
++                            inv_.call<void>(natives::hash::RENDER_SCRIPT_CAMS,true,false,0,true,false,0);
++                        }else{camera=-1;}
++                    }else{
++                        inv_.call<void>(natives::hash::SET_CAM_COORD,camera,eye,false);
++                        inv_.call<void>(natives::hash::SET_CAM_ROT,camera,rot,2,false);
++                        const auto rendered=inv_.call<vise::Vec3>(0x13D4BE90ACAD1FDAULL);
++                        char shot[140];
++                        std::snprintf(shot,sizeof(shot),"SDK_VIEW phase=%d offset=%.2f,%.2f,%.2f",phase,rendered.x-pos.x,rendered.y-pos.y,rendered.z-pos.z);
++                        log(VISE_LOG_INFO,shot);
++                    }
++                }
++                const float speed = inv_.call<float>(natives::hash::GET_ENTITY_SPEED, veh);
++                const float heading = inv_.call<float>(natives::hash::GET_ENTITY_HEADING, veh);
++                const float steering = inv_.call<float>(0x44C7D18B3358FD04ULL, veh);
++                const bool collision = inv_.call<bool>(0x38B06F0020E78AE1ULL, veh);
++                char row[320];
++                std::snprintf(row, sizeof(row), "SDK_DRIVE t=%.3f xyz=%.3f,%.3f,%.3f cam=%.3f,%.3f,%.3f speed=%.3f heading=%.3f steering=%.3f hit=%d",
++                    uptime_seconds_, pos.x,pos.y,pos.z,cam.x,cam.y,cam.z,speed,heading,steering,collision);
++                if (std::getenv("VEHICLE_SDK_BRAKE_TRIAL")) {
++                    const auto ms=std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
++                    const auto velocity=inv_.call<vise::Vec3>(natives::hash::GET_ENTITY_SPEED_VECTOR,veh,true);
++                    log(VISE_LOG_INFO,std::string(row)+" wallMs="+std::to_string(ms)+" forward="+std::to_string(velocity.y));
++                }else{log(VISE_LOG_INFO,row);}
++            }
++        }
++    }
+     const double dt = std::clamp(dt_seconds, 0.0, 0.25);
+     uptime_seconds_ += dt;
+     if (crash_guard_active_ && uptime_seconds_ >= 60.0) {

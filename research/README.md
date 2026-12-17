@@ -31,16 +31,8 @@ cmake --build build/handling-observer --config Release
 
 To opt in, place only the generated `handling_observer.asi` in the plugins folder of an authorized isolated Vise Forge session before launch. Stop the runner before adding or removing it. It makes no input, model request, seat change or entity modification. It does not replace any paired component. The log can identify models and in-game positions, so review it before sharing. This experimental target is outside the public gameplay acceptance.
 
-## Historical tools still kept private
+## Restored historical experiments
 
-The following historical workflows are outside the public source tree. Their prerequisites are listed to explain what the experiments depended on and what a new implementation would need to replace.
+The Series X 1.0.2.1 experiments and their supporting source are in [historical/](historical/README.md). These are separate tools with their own local inputs, optional research builds and runner requirements. The table in that guide maps each restored workflow to its prerequisites and the relevant public issues.
 
-| Historical tools | Inputs and dependencies that kept the workflow private |
-| --- | --- |
-| Reference replacement and playable-world harness (`stock_playable_world.py`, `run_fragment_name_trials.py`, `visual_geometry_marker.py`, `reference_surface.py`) | Stored donor ZFTs, matching decoded SixNG `model.json` exports, the trial runner with locally built Vise preflight plugins, and recorded player-selection inputs. The geometry fitting step is available separately in `reference_body.py`. |
-| Batch damage-panel and attachment writer (`attachment_geometry_trial.py`) | A matching `levels.rpf` and decoded `levels.json` index with each attachment's name and ordered stream offsets, compressed sizes and decoded lengths. The public inspector works on an already exported loose resource and does not provide batch generation or native damage-panel validation. |
-| Reference texture injection (`reference_texture_trial.py` and `embed-color.rs`) | A compatible stored donor fragment, its decoded drawable layout, a generated texture dictionary and the measured target shader slot. The production material compiler remains the path for independent add-ons. |
-| Reference reassembly and metadata verification (`pack_reference_set.py`, `verify_reference_sections.py`, `verify_extended_package.py`) | Matching original archive streams, measured descriptors or a stream manifest, and independently decoded SixNG exports (system sections, buffer dumps or metadata records). The extended-package trial also depended on a private single-record donor fixture, a matching `packs.json` index and an external SixNG executable. |
-| Paired registry and texture-capture analysis (`compare_native_pairs.py`, `compare_vehicle_tables.py`, `draw_texture_picks.py`) | Trial-specific before/after slot scans and native-call samples, decoded metadata and a matching Vise vehicle catalog, or native draw captures and shader reflection data, respectively. The public snapshot comparator reads complete snapshots and does not require the private capture harness. |
-
-The supported SDK still compiles independent add-ons. Start new research with synthetic fixtures or authorized local inputs that you can provision independently.
+See the [historical transformation-mask findings](historical/native_compatibility_1021.md) for the failure analysis that informed the current preflight. Use the supported Studio pipeline for independent add-ons.

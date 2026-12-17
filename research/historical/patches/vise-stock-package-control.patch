@@ -1,0 +1,18 @@
+--- a/plugins/vise-vfs/src/stream_hook.cpp
++++ b/plugins/vise-vfs/src/stream_hook.cpp
+@@ -575,6 +575,15 @@
+                 emit_stream_log(log_fn, log_user, StreamEventKind::BindFailed,
+                                 entry.local_utf8_path.c_str(), reason);
+                 continue;
++            }
++
++            // Isolated stock metadata control. Bind the logical package name
++            // independently of the loose file's basename.
++            if (entry.ext == "zmt" && entry.stem == "vehicleinfostr" &&
++                (entry.file_size == 130560 || entry.file_size == 147056) && meta.file_type_id == 11u && meta.is_resource &&
++                GetEnvironmentVariableW(L"VEHICLE_SDK_STOCK_PACKAGE_CONTROL", nullptr, 0)) {
++                meta.hash32 = 0xd68c48a3u;
++                meta.hash64 = 0xcfaa4cd9f6106974ull;
+             }
+ 
+             bool archive_verified = false;

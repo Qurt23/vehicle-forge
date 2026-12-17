@@ -1,0 +1,43 @@
+--- a/crates/larp-hle/src/modules/dstorage.rs
++++ b/crates/larp-hle/src/modules/dstorage.rs
+@@ -1077,6 +1077,20 @@
+ /// served.
+ fn execute(request: &Request, into: Option<&Destination>) -> Result<Served, HRESULT> {
+     let result = execute_inner(request, into);
++    if std::env::var_os("VEHICLE_SDK_STOCK_PACKAGE_CONTROL").is_some()
++        && !request.source.is_null() && request.options & MEMORY_SOURCE == 0 {
++        if let Some(id) = file_id(request) {
++            let path = id.trace_path();
++            let name = std::path::Path::new(path).file_name().and_then(|n| n.to_str());
++            let end = request.offset.saturating_add(u64::from(request.source_size));
++            if name == Some("vehicleinfostr.zmt") || (name == Some("packs.rpf") &&
++                request.offset < 190399811 && end > 190386192) {
++                tracing::warn!(path, offset=request.offset, input=request.source_size,
++                    output=request.destination_size, success=result.is_ok(), "vehicle-sdk: metadata transfer");
++            }
++        }
++    }
++
+     if result.is_ok() && !request.source.is_null() && request.options & MEMORY_SOURCE == 0 &&
+         std::env::var_os("VEHICLE_SDK_PHOENIX_READ_TRACE").is_some() {
+         if let Some(id) = file_id(request) {
+--- a/crates/larp-hle/src/modules/files.rs
++++ b/crates/larp-hle/src/modules/files.rs
+@@ -601,12 +601,16 @@
+     larp_gpu::kernel_wrote(buffer as usize, len as usize);
+     static TRACE_PHOENIX: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+     if done != 0 && !read.is_null() && *TRACE_PHOENIX.get_or_init(||
+-        std::env::var_os("VEHICLE_SDK_PHOENIX_READ_TRACE").is_some()) {
++        std::env::var_os("VEHICLE_SDK_PHOENIX_READ_TRACE").is_some() || std::env::var_os("VEHICLE_SDK_STOCK_PACKAGE_CONTROL").is_some()) {
+         let mut path = [0u16; 1024];
+         let count = host!("kernel32.dll", "GetFinalPathNameByHandleW": extern "system" fn(*mut c_void, *mut u16, u32, u32) -> u32)(
+             file, path.as_mut_ptr(), 1024, 0);
+         if count > 0 && count < 1024 {
+             let path = String::from_utf16_lossy(&path[..count as usize]);
++            if path.to_lowercase().ends_with(r"\mods\stream\phoenix\vehicleinfostr.zmt") {
++                let bytes = unsafe { std::ptr::read_unaligned(read) };
++                tracing::warn!(path, requested=len, completed=bytes, "vehicle-sdk: metadata transfer");
++            }
+             if path.to_lowercase().ends_with(r"\mods\stream\phoenix.zft") {
+                 // read is the caller's byte count written by a completed host read.
+                 let bytes = unsafe { std::ptr::read_unaligned(read) };

@@ -1,0 +1,107 @@
+diff --git a/plugins/vise-menu/src/trainer.cpp b/plugins/vise-menu/src/trainer.cpp
+index 46a8b1f..6a5a4fe 100644
+--- a/plugins/vise-menu/src/trainer.cpp
++++ b/plugins/vise-menu/src/trainer.cpp
+@@ -1,3 +1,5 @@
++#include <cstdlib>
++#include <fstream>
+ #include "trainer.hpp"
+ 
+ #include "carry_spawner_logic.hpp"
+@@ -1051,6 +1053,21 @@ void Trainer::on_script_tick(double dt_seconds) {
+     if (shutting_down_.load(std::memory_order_acquire)) {
+         return;
+     }
++    static bool moved = false, requested = false;
++    static auto ready_at = std::chrono::steady_clock::time_point{};
++    const char* gate = std::getenv("VEHICLE_SDK_INSPECTION_GATE");
++    if (!requested && gate && inv_.ready() && std::ifstream(gate).good() && get_player_ped().valid()) {
++        const auto now = std::chrono::steady_clock::now();
++        if (!moved) {
++            moved = true;
++            // Keep the verified player-relative placement used by the trainer.
++            ready_at = now + std::chrono::seconds(6);
++        } else if (now >= ready_at) {
++            requested = true;
++            begin_vehicle_spawn_by_hash(natives::model_hash64("phoenix"), "phoenix", "SDK inspection Phoenix",
++                                        std::nullopt, false);
++        }
++    }
+     const double dt = std::clamp(dt_seconds, 0.0, 0.25);
+     uptime_seconds_ += dt;
+     if (crash_guard_active_ && uptime_seconds_ >= 60.0) {
+@@ -3842,6 +3859,13 @@ void Trainer::advance_vehicle_spawn(vise::NativeHandle ped, double dt) {
+             return;
+         }
+ 
++        const bool inspect = pending_spawn_.display_name == "SDK inspection Phoenix";
++        if (inspect) {
++            const auto prior = inv_.call<vise::NativeHandle>(0xC9BAE7E4AD0BA2FCULL,
++                pending_spawn_.spawn_pos, 30.f, pending_spawn_.model_hash, 70);
++            inspection_area_clear_ = !prior.valid();
++            notify("SDK before submit: nearby handle valid=" + std::to_string(prior.valid()));
++        }
+         uint32_t req_id = 0xFFFFFFFFu;
+         int status = -1;
+         const bool accepted = scarlett::submit_vehicle_create(
+@@ -3861,6 +3885,9 @@ void Trainer::advance_vehicle_spawn(vise::NativeHandle ped, double dt) {
+             return;
+         }
+ 
++        if (inspect) {
++            notify("SDK create status=" + std::to_string(status) + " request=" + std::to_string(req_id));
++        }
+         pending_spawn_.request_id = req_id;
+         pending_spawn_.phase = SpawnPhase::WaitingPoolResult;
+         notify("Spawning " + pending_spawn_.display_name + "...");
+@@ -3869,10 +3896,28 @@ void Trainer::advance_vehicle_spawn(vise::NativeHandle ped, double dt) {
+ 
+     if (pending_spawn_.phase == SpawnPhase::WaitingPoolResult) {
+         vise::NativeHandle found{};
+-        const int match = scarlett::find_spawned_vehicle(
++        int match = scarlett::find_spawned_vehicle(
+             inv_, pending_spawn_.pool_before,
+             pending_spawn_.model_hash, pending_spawn_.spawn_pos, found);
+ 
++        if (pending_spawn_.display_name == "SDK inspection Phoenix") {
++            const auto nearby = inv_.call<vise::NativeHandle>(0xC9BAE7E4AD0BA2FCULL,
++                pending_spawn_.spawn_pos, 30.f, pending_spawn_.model_hash, 70);
++            const bool exact = nearby.valid() &&
++                inv_.call<uint64_t>(natives::hash::GET_ENTITY_MODEL, nearby) == pending_spawn_.model_hash;
++            static int previous = -999;
++            const int observation = match * 2 + int(exact);
++            if (observation != previous) {
++                notify("SDK independent nearby model match=" + std::to_string(exact) +
++                       " pool matches=" + std::to_string(match));
++                previous = observation;
++            }
++            if (match == 0 && exact && inspection_area_clear_ &&
++                inv_.call<bool>(natives::hash::DOES_ENTITY_EXIST, nearby)) {
++                found = nearby;
++                match = 1;
++            }
++        }
+         if (match < 0) {
+             abort_spawn("Vehicle pool changed during spawn");
+             return;
+@@ -3893,7 +3938,7 @@ void Trainer::advance_vehicle_spawn(vise::NativeHandle ped, double dt) {
+         bool tag_blip = false;
+         {
+             std::lock_guard<std::mutex> lk(state_mutex_);
+-            spawn_inside = vehicle_.spawn_inside;
++            spawn_inside = vehicle_.spawn_inside || pending_spawn_.display_name == "SDK inspection Phoenix";
+             unlock_spawn = vehicle_.unlock_on_spawn;
+             delete_prev = vehicle_.delete_previous_spawn;
+             spawn_upgraded = vehicle_.spawn_upgraded;
+diff --git a/plugins/vise-menu/src/trainer.hpp b/plugins/vise-menu/src/trainer.hpp
+index 59a4cab..38f0140 100644
+--- a/plugins/vise-menu/src/trainer.hpp
++++ b/plugins/vise-menu/src/trainer.hpp
+@@ -1437,6 +1437,7 @@ private:
+     std::size_t bodyguard_model_cursor_ = 0u;
+     std::atomic<std::size_t> bodyguard_count_cached_{0u};
+ 
++    bool inspection_area_clear_ = false;
+     AsyncVehicleSpawn pending_spawn_{};
+     AsyncWeaponAcquire pending_weapon_{};
+     std::deque<QueuedWeaponAcquire> pending_weapon_kit_queue_;

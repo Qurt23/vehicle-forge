@@ -1,0 +1,114 @@
+diff --git a/plugins/vise-vfs/src/plugin_entry.cpp b/plugins/vise-vfs/src/plugin_entry.cpp
+index 0651f1c..4825ecb 100644
+--- a/plugins/vise-vfs/src/plugin_entry.cpp
++++ b/plugins/vise-vfs/src/plugin_entry.cpp
+@@ -1,3 +1,4 @@
++#include <cstdlib>
+ #include "fidevice_hook.hpp"
+ #include "stream_hook.hpp"
+ #include "stream_index.hpp"
+@@ -687,7 +688,7 @@ void VISE_CALL on_tick(void* user, double /*dt_seconds*/) {
+ 
+     // Retry deferred Layer 2 stream hook attachment only when mods/stream/ assets exist
+     if (!rt->stream_hook.installed() && !rt->stream_hook_permanently_failed &&
+-        rt->stream_index.size() > 0u &&
++        (rt->stream_index.size() > 0u || std::getenv("VEHICLE_SDK_OBSERVE_ARCHIVE")) &&
+         tick <= 1800u && (tick % 30u) == 0u) {
+         try_install_stream_hook(*rt, false);
+     }
+@@ -791,7 +792,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info) {
+             log_msg(rt->host, VISE_LOG_INFO,
+                     "[vise-vfs] standby: 0 loose overrides (fiDevice hook stays unpatched for zero I/O overhead until Rescan)");
+         }
+-        if (stream_stats.file_count > 0u) {
++        if (stream_stats.file_count > 0u || std::getenv("VEHICLE_SDK_OBSERVE_ARCHIVE")) {
+             try_install_stream_hook(*rt, true);
+         } else {
+             log_msg(rt->host, VISE_LOG_INFO,
+diff --git a/plugins/vise-vfs/src/stream_hook.cpp b/plugins/vise-vfs/src/stream_hook.cpp
+index 7596803..cc3b1ba 100644
+--- a/plugins/vise-vfs/src/stream_hook.cpp
++++ b/plugins/vise-vfs/src/stream_hook.cpp
+@@ -1,3 +1,4 @@
++#include <cstdlib>
+ #include "stream_hook.hpp"
+ 
+ #if defined(_WIN32) && (defined(_M_X64) || defined(__x86_64__))
+@@ -576,6 +577,33 @@ std::size_t bind_pending_entries_live(StreamIndex* index,
+                 continue;
+             }
+ 
++            bool archive_verified = false;
++            if (entry.ext == "zft" && entry.stem == "phoenix" && meta.is_resource &&
++                meta.file_type_id == 3 && entry.file_size == 787296 &&
++                GetEnvironmentVariableW(L"VEHICLE_SDK_PHOENIX_TRIAL",nullptr,0)) {
++                using Info = void (*)(void*,uint32_t*,uint32_t);
++                auto info = vtable_slot_fn<Info>(raw_vtable,0x318);
++                if (reinterpret_cast<uintptr_t>(info) == game_base + 0x02a89a40) {
++                    uint32_t words[2]{};
++                    info(raw_streamer,words,raw_idx);
++                    archive_verified = words[0] == 581334 && words[1] == 205954;
++                }
++            }
++
++            // Reject before publishing the entry to the bound-index maps.
++            if (entry.ext == "zft" && (!meta.is_resource || meta.file_type_id != 3u ||
++                    (GetEnvironmentVariableW(L"VEHICLE_SDK_STRICT_PREFLIGHT", nullptr, 0) != 0 && !archive_verified))) {
++                index->mark_entry_state_if_generation(gen, i, StreamEntryState::Failed);
++                index->record_bind_failure();
++                ++fail_count;
++                const char* reason = !meta.is_resource ? "vehicle fragment: RawStreamer IsResource=false" :
++                    meta.file_type_id != 3u ? "vehicle fragment: unexpected streaming type" :
++                    "vehicle fragment: no verified archive descriptor and version comparison";
++                emit_stream_log(log_fn, log_user, StreamEventKind::BindFailed,
++                                entry.local_utf8_path.c_str(), reason);
++                continue;
++            }
++
+             if (index->bind_entry_if_generation(
+                     gen, i, raw_idx, meta.file_type_id, meta.hash32, meta.hash64, meta.is_resource)) {
+                 ++bound_count;
+@@ -660,6 +688,43 @@ uint32_t* register_streaming_file_detour(uint32_t* out_str_index, uint32_t handl
+ 
+     uint32_t* result = g_stream_hook.original_register(out_str_index, effective_handle);
+ 
++    static const bool observe = std::getenv("VEHICLE_SDK_OBSERVE_ARCHIVE") != nullptr;
++    if (observe && !intercepted && handle >> 16 && out_str_index) {
++        const auto assigned = *out_str_index;
++        static std::atomic_uint seen{};
++        if (seen.fetch_add(1) == 0)
++            emit_stream_log(g_stream_hook.log_fn, g_stream_hook.log_user, StreamEventKind::Bound,
++                            "archive observer", "first unchanged archive registration");
++        if (assigned == 273997 || assigned == 272879 || assigned == 273465) {
++            StreamAssetMeta meta{};
++            const auto registry_at = g_stream_hook.game_base + kRvaFiCollectionRegistryPtr;
++            if (seh_query_collection_asset(g_stream_hook.fn_get_collection, registry_at, handle, &meta)
++                    && meta.file_type_id == 3 && meta.hash64 == (assigned == 273997 ?
++                        0x7d409a35dad5745bULL : assigned == 272879 ?
++                        0x2a3179109bd206c7ULL : 0x55db811b0d945602ULL)) {
++                uintptr_t registry{}, table{};
++                if (safe_read_ptr(registry_at, registry)) {
++                    void* collection = g_stream_hook.fn_get_collection(reinterpret_cast<void*>(registry), handle);
++                    if (collection && safe_read_ptr(reinterpret_cast<uintptr_t>(collection), table)) {
++                        auto resource = vtable_slot_fn<IsResourceFn>(table, kVtableOffIsResource);
++                        using Info = void (*)(void*, uint32_t*, uint32_t);
++                        auto info = vtable_slot_fn<Info>(table, 0x318);
++                        if (resource && info && resource(collection,handle)) {
++                            uint32_t descriptors[2]{};
++                            info(collection, descriptors, handle);
++                            char detail[220]{};
++                            std::snprintf(detail,sizeof(detail),
++                                "strIdx=%u handle=%08x type=3 hash32=%08x hash64=%016llx virtual=%08x physical=%08x",
++                                assigned,handle,meta.hash32,static_cast<unsigned long long>(meta.hash64),descriptors[0],descriptors[1]);
++                            emit_stream_log(g_stream_hook.log_fn,g_stream_hook.log_user,StreamEventKind::Bound,
++                                            "original archive fragment", detail);
++                        }
++                    }
++                }
++            }
++        }
++    }
++
+     if (intercepted && g_stream_hook.index != nullptr) {
+         try {
+             const uint32_t* idx_ptr = (out_str_index != nullptr) ? out_str_index : result;

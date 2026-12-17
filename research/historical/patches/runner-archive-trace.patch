@@ -1,0 +1,37 @@
+diff --git a/crates/larp-hle/src/modules/dstorage.rs b/crates/larp-hle/src/modules/dstorage.rs
+index 584ca00..9dd74a8 100644
+--- a/crates/larp-hle/src/modules/dstorage.rs
++++ b/crates/larp-hle/src/modules/dstorage.rs
+@@ -1098,6 +1098,20 @@ fn execute(request: &Request, into: Option<&Destination>) -> Result<Served, HRES
+     if request.source.is_null() || request.destination.is_null() {
+         return Err(fail(E_INVALIDARG, "no source or destination"));
+     }
++    // Opt-in observation at the runner request boundary, before cache lookup.
++    static OBSERVE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    if *OBSERVE.get_or_init(|| std::env::var_os("VEHICLE_SDK_ARCHIVE_TRACE").is_some()) {
++        if let Some(id) = file_id(request) {
++            let path = id.trace_path();
++            if std::path::Path::new(path).file_name().and_then(|n| n.to_str()) == Some("packs.rpf") {
++                let end = request.offset.saturating_add(u64::from(request.source_size));
++                if request.offset <= 0x0a934010 && end > 0x0a934010 {
++                    tracing::info!(offset=request.offset, compressed=request.source_size,
++                        output=request.destination_size, options, "vehicle-sdk: merged table archive range requested");
++                }
++            }
++        }
++    }
+     let bc = ((options & BCPACK) >> 1) as u8;
+     let size = request.destination_size as usize;
+     if options & (ZLIB | BCPACK) == 0 {
+diff --git a/crates/larp-hle/src/modules/dstorage/store.rs b/crates/larp-hle/src/modules/dstorage/store.rs
+index 53a5cc3..e54dd77 100644
+--- a/crates/larp-hle/src/modules/dstorage/store.rs
++++ b/crates/larp-hle/src/modules/dstorage/store.rs
+@@ -491,6 +491,7 @@ pub(crate) struct FileId {
+ }
+ 
+ impl FileId {
++    pub(super) fn trace_path(&self) -> &str { &self.path }
+     pub(crate) fn of(path: &str, file: &std::fs::File) -> Option<FileId> {
+         let meta = file.metadata().ok()?;
+         let path: Box<str> = path.to_lowercase().into();
