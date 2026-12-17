@@ -6,8 +6,20 @@ use or_io::gta6::headerless::{
 use std::{env, error::Error, fs, path::Path};
 use texpresso::{Format, Params};
 
+mod gamecipher;
+mod gameexe;
+mod rpf9toc;
+mod stock_changeset;
+
 fn main() -> Result<(), Box<dyn Error>> {
     let args: Vec<_> = env::args().skip(1).collect();
+    if let [command, title] = args.as_slice() {
+        if command == "--read-stock-changeset" {
+            use std::io::Write;
+            std::io::stdout().lock().write_all(&stock_changeset::read(Path::new(title))?)?;
+            return Ok(());
+        }
+    }
     let (files, linear, two_channels) = match args.split_last() {
         Some((flag, rest)) if flag == "--linear" => (rest, true, false),
         Some((flag, rest)) if flag == "--linear-rg" => (rest, true, true),

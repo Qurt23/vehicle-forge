@@ -99,7 +99,7 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def discover(directory, *, authorized_provider_port=None):
+def discover(directory, *, authorized_provider_port=None, authorized_protected_read=False):
     from reference_data import CATALOG_SHA, CHANGESET_NAMES, changeset_checksums, validated_changeset
     from vehicle_runtime.compatibility import TITLE
     import zipfile
@@ -188,8 +188,18 @@ def discover(directory, *, authorized_provider_port=None):
                     data = stock_entry(stream)
                 matches["changeset"].append(materialize(data, hashlib.sha256(data).hexdigest(), ".meta"))
             except ProtectedArchive:
-                warnings.append("common.rpf requires authorized decoded access for the stock startup XML. "
-                                "Select an authorized export under Advanced or configure the local provider.")
+                if authorized_protected_read is not True:
+                    warnings.append("Confirm authorized resource processing to read the protected stock startup XML "
+                                    "or select an authorized export under Advanced.")
+                else:
+                    from native_changeset import prepare_protected_changeset
+                    try:
+                        matches["changeset"].append(prepare_protected_changeset(Path(matches["title"][0])))
+                    except (OSError, ValueError) as exc:
+                        warnings.append(f"Could not prepare the protected stock startup XML: {exc} "
+                                        "Select an authorized export under Advanced if needed.")
+                    else:
+                        warnings.append("Prepared and verified the stock startup XML with the integrated SixNG reader.")
             except (OSError, ValueError, zlib.error):
                 warnings.append("common.rpf did not contain a verified clear stock changeset for build 1.0.2.1. "
                                 "Select an authorized export under Advanced.")

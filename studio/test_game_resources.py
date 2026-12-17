@@ -147,7 +147,22 @@ class Profiles(unittest.TestCase):
                         self.assertNotIn("changeset", row)
                         self.assertFalse(cache.exists())
                         if variant.startswith("protected"):
-                            self.assertTrue(any("authorized decoded access" in note for note in notes))
+                            self.assertTrue(any("Confirm authorized resource processing" in note for note in notes))
+
+    def test_protected_rpf9_reader_requires_this_scan_confirmation(self):
+        self.xml.unlink()
+        header = bytearray(0x40)
+        header[:4] = b"9FPR"
+        header[0x2E] = 1
+        self.title.with_name("common.rpf").write_bytes(header)
+        with patch("native_changeset.prepare_protected_changeset", return_value=self.xml) as reader:
+            row, _ = res.discover(self.root)
+            self.assertNotIn("changeset", row)
+            reader.assert_not_called()
+            row, notes = res.discover(self.root, authorized_protected_read=True)
+            self.assertEqual(Path(row["changeset"]), self.xml)
+            self.assertTrue(any("integrated SixNG" in note for note in notes))
+            reader.assert_called_once_with(self.title)
 
     def test_unmodified_archive_export_in_provider_zip(self):
         import zipfile
@@ -239,10 +254,11 @@ class Profiles(unittest.TestCase):
             self.assertTrue((self.root/"source.vadd").is_file())
 
     def test_resource_dialog_can_close_after_async_discovery(self):
-        from PySide6.QtWidgets import QApplication
+        from PySide6.QtWidgets import QApplication, QMessageBox
         from PySide6.QtCore import QEventLoop, QTimer
         from resource_dialog import Resources
-        with patch.dict(os.environ, QT_QPA_PLATFORM="offscreen"):
+        with patch.dict(os.environ, QT_QPA_PLATFORM="offscreen"), \
+                patch("resource_dialog.QMessageBox.question", return_value=QMessageBox.StandardButton.No):
             app = QApplication.instance() or QApplication([])
             editor = Resources(None)
             editor.fields["directory"].setText(str(self.root))
@@ -516,10 +532,11 @@ class Profiles(unittest.TestCase):
                 refs.environment(res.home())
 
     def test_folder_selection_prepares_without_manual_selection(self):
-        from PySide6.QtWidgets import QApplication
+        from PySide6.QtWidgets import QApplication, QMessageBox
         from PySide6.QtCore import QEventLoop,QTimer
         from resource_dialog import Resources
         with patch.dict(os.environ,QT_QPA_PLATFORM="offscreen"), \
+                patch("resource_dialog.QMessageBox.question", return_value=QMessageBox.StandardButton.Yes), \
                 patch("resource_dialog.QFileDialog.getExistingDirectory",return_value=str(self.root)), \
                 patch("resource_dialog.prepare") as prepare:
             app = QApplication.instance() or QApplication([])

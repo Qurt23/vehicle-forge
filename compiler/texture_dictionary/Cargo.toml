@@ -10,4 +10,8 @@ publish = false
 or-io = { git = "https://github.com/ragetools/openrage", rev = "5f5c0d5dd4e38c6938434a289377b9694ededafc", default-features = false, features = ["gta6","gta5"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 texpresso = "2"
+anyhow = "1"
+flate2 = "1"
+serde = { version = "1", features = ["derive"] }
+sha2 = "0.10"
 

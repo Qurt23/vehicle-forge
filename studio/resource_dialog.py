@@ -144,25 +144,30 @@ class Resources(QDialog):
         fields = {k: v.text().strip() for k,v in self.fields.items()}
         name = self.names.currentText()
         authorized_provider_port = None
+        authorized_protected_read = False
         if op == "discover" and fields["directory"]:
             port = os.environ.get("VEHICLE_FORGE_STOCK_PORT")
-            if port and port.isascii() and port.isdecimal() and len(port) <= 5 and 1 <= int(port) <= 65535:
-                answer = QMessageBox.question(
-                    self, "Authorize local stock provider",
-                    f"Allow this scan to request the stock startup XML from the local provider on port {port}?\n\n"
-                    "The provider may process protected game resources. Confirm only if you have the rights "
-                    "to process the selected game's resources and the provider has authorized access to them.\n\n"
-                    "Choosing No still allows preparation from clear files and existing authorized exports.",
-                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No,
-                )
-                if answer == QMessageBox.StandardButton.Yes:
+            provider_ready = port and port.isascii() and port.isdecimal() and len(port) <= 5 and 1 <= int(port) <= 65535
+            provider_notice = f" This also permits contacting the configured local provider on port {port}." if provider_ready else ""
+            answer = QMessageBox.question(
+                self, "Authorize local game resource processing",
+                "Allow this scan to process the selected game's protected resources?"
+                + provider_notice + "\n\n"
+                "Confirm only if you have the necessary rights to process these resources.\n\n"
+                "Choosing No still allows preparation from clear files and existing authorized exports.",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No,
+            )
+            if answer == QMessageBox.StandardButton.Yes:
+                authorized_protected_read = True
+                if provider_ready:
                     authorized_provider_port = port
         def run():
             if op == "discover":
                 if not fields["directory"]:
                     raise ValueError("Select a game data directory first.")
                 row, notes = resources.discover(
-                    fields["directory"], authorized_provider_port=authorized_provider_port)
+                    fields["directory"], authorized_provider_port=authorized_provider_port,
+                    authorized_protected_read=authorized_protected_read)
                 previous = resources.read()
                 prior = previous["profiles"].get(name, {})
                 notes.extend(resources.reuse_selected_originals(row, prior))

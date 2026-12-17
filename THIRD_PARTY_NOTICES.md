@@ -5,14 +5,15 @@ GPL-3.0-only. Earlier revisions retain their MIT license in Git history.
 Vise Forge is independently MIT-licensed.
 The runner patches retain their GPL-3.0-or-later terms and accompanying license.
 
-Vehicle Forge adapts the clear table-of-contents reader and single-chunk
-decoding from the SixNG contributors' GPL-3.0-only
-`crates/sixng-core/src/rpf9toc.rs` at revision
-`7010e8840e202ca7aef1c199a819ac41ac6d9cef`. The adaptation in
-`compiler/sixng_clear_changeset.py` reads only the known stock row and rejects
-protected tables and entries. It excludes SixNG's cipher implementation and
-other modules. SixNG executables are external. The root LICENSE includes the
-GNU GPL version 3 text. See the [SixNG source and license](https://github.com/holdmysocks/SixNG/tree/7010e8840e202ca7aef1c199a819ac41ac6d9cef).
+Vehicle Forge adapts the SixNG contributors' GPL-3.0-only
+`crates/sixng-core/src/{gamecipher,gameexe,rpf9toc}.rs` at revision
+`7010e8840e202ca7aef1c199a819ac41ac6d9cef`. The adapted code in
+`compiler/texture_dictionary/src/` uses the locally supplied, fingerprinted
+title executable and archive to read the single stock startup XML row.
+`compiler/sixng_clear_changeset.py` retains the separate clear-entry path.
+SixNG binaries, title executables, game data and key material are external.
+The root LICENSE includes the GNU GPL version 3 text. See the
+[SixNG source and license](https://github.com/holdmysocks/SixNG/tree/7010e8840e202ca7aef1c199a819ac41ac6d9cef).
 
 For source-only use, the locked Python dependencies are installed separately.
 PySide6 Essentials and Shiboken6 6.12.1 offer a GPL-3.0-only option alongside

@@ -21,14 +21,24 @@ Use **Local setup → Game Data & Resources** or **Settings → Game Data & Reso
 
 Exposed files can be anywhere under the selected folder. Matching by exact size and SHA-256 works with arbitrary provider filenames. For a formatting-only export, use **ccs_core_vehicle_nonrpf.meta** or **ccs_core_vehicle_nonrpf.xml**, including inside a provider ZIP, or select it under **Advanced**. Studio caps these XML reads at 16 KiB, rejects DTDs and XML extensions and compares the complete parsed document to the pinned canonical SHA-256. Provider ZIPs must be ordinary unencrypted exports. Studio never extracts archive paths and never opens encrypted members. Limits are 64 MiB per ZIP, 4096 entries and a 32 MiB read budget for candidate entries per ZIP. Nested archives are unsupported. Verified inputs are cached in GameData/VerifiedInputs outside the checkout.
 
-**If you only have native archives:** Studio can prepare the catalog on the supported build. When a provider supplies a readable `common.rpf` with the original build 1.0.2.1 changeset at row 173 and a clear table of contents, **Scan and prepare** can read that row directly. The embedded reader adapts SixNG's clear TOC and single-chunk processing and checks the same XML fingerprint before caching. The stock archive checked in the isolated Vodka environment has a protected table. For this case use an authorized export under **Advanced**, an authorized indexed SixNG output tree, or the local stock provider below. See the fingerprints in [reference_data.py](../compiler/reference_data.py).
+**Prepare directly from GameData.** On Windows x64 with AVX2, build the local
+Vehicle Forge helper using [the Windows build guide](BUILD.md). Keep the
+verified 1.0.2.1 title executable and matching original `common.rpf` in the
+selected GameData tree alongside the other required archives. Confirm
+authorized processing when running **Scan and prepare**. The integrated
+SixNG reader verifies the full title and common archive fingerprints before
+processing row 173, then verifies the decoded XML fingerprint before caching.
+It uses the archive cipher routines from the locally supplied title in the
+helper process. The title is never launched by Scan and prepare. Clear archive
+inputs remain supported. An authorized loose or indexed export remains
+available when the direct path cannot be used.
 
 ### SixNG as an external preparation tool
 
 [SixNG](https://github.com/holdmysocks/SixNG) is independently available under
-GPL-3.0-only. Vehicle Forge includes a small source adaptation for clear inputs
-and ships no SixNG executable. Use only outputs you are authorized to obtain
-and use. See [Third-party notices](../THIRD_PARTY_NOTICES.md) for attribution.
+GPL-3.0-only. A separate SixNG installation is optional. Use only outputs
+you are authorized to obtain and use. See
+[Third-party notices](../THIRD_PARTY_NOTICES.md) for attribution.
 
 Before starting Studio, set `VEHICLE_FORGE_SIXNG_OUTPUT` to the absolute
 directory containing an authorized SixNG `toc_files` tree for this build.
@@ -37,13 +47,8 @@ Run **Scan and prepare**. If the stock XML is still needed, Studio checks
 XML using the normal stock checks before caching it. Advanced remains available.
 Studio detects sixng.exe in SIXNG_HOME, PATH or the default Cargo bin directory
 for setup guidance. Reading existing output works without the executable.
-For protected archives, Studio consumes authorized decoded output. SixNG's archive-scoped TOC
-export uses a cipher interface opened against the title executable and processes
-protected entries across the selected archive. Its CLI offers no single-entry
-selector for this operation. An embedded setup path would require an authorized
-interface that supplies the decoded stock changeset while preserving the
-title's access controls. The verified loose XML and indexed-output inputs
-remain available in the meantime.
+SixNG's separate CLI performs an archive-scoped TOC export. The integrated
+Vehicle Forge helper reads only the verified changeset.
 
 For the SixNG route, use Windows x64, the matching Xbox Series 1.0.2.1 title
 executable and its original `common.rpf`. The external export requires
@@ -58,7 +63,7 @@ The expected indexed output includes
 `toc_files/common/000012290.xml`, row 173 at offset `0x12290`, and has
 1,590 bytes. The SDK accepted the retained SixNG output into an empty cache
 and verified its SHA-256. The locally inspected CLI reports version 0.44.1.
-Fresh export and end-to-end testing with that fresh output remain unverified.
+The integrated reader reproduced the pinned original fingerprint from local GameData.
 See the read-only export section below for the expected SHA-256.
 
 ### Optional local stock provider
