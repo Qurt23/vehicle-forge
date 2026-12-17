@@ -1,5 +1,10 @@
 import sys,struct
 from pathlib import Path
+_verify_offline = __name__ == "__main__" and sys.argv[1:] == ["--verify-offline"]
+if _verify_offline:
+    import os, tempfile
+    _verification = tempfile.TemporaryDirectory(prefix="forge-check-")
+    os.environ.update(LOCALAPPDATA=_verification.name, APPDATA=_verification.name)
 from project import *
 
 sys.path.insert(0,str(ROOT))
@@ -79,10 +84,12 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         forge_menu.addAction("Game Data && Resources...", self.prepare_references)
         self.resize(1500,930)
         self.p=self.path=self.proc=None
-        runners.detect()
+        if not _verify_offline:
+            runners.detect()
         self.runner_key=runners.active()
         self.saved=None
         root,col=panel()
+        self._test_settings=_verify_offline
         split=self.shell(root,col)
         center,c=panel()
         split.addWidget(center)
@@ -691,6 +698,21 @@ if __name__=="__main__":
     app.setApplicationName("Vehicle Forge")
     app.setApplicationVersion("0.1.0-dev.1")
     ui=Studio()
+    if _verify_offline:
+        from PySide6.QtCore import Qt
+        ui.setAttribute(Qt.WA_DontShowOnScreen)
+        ui.show()
+        example=Path(getattr(sys,"_MEIPASS",ROOT))/"examples/kestrel/kestrel.vehicle"
+        ui.open(example)
+        ui.check()
+        for page in (0,2,3,7,9):
+            ui.navigate(page)
+            app.processEvents()
+        ready=(ui.p["model"]=="forge_kestrel" and ui.validation=="Validated"
+               and ui.view.isValid() and not ui.view.grabFramebuffer().isNull())
+        ui.hide()
+        ui.prefs.sync()
+        sys.exit(0 if ready else 2)
     def error(kind,value,tb):
         import traceback
         traceback.print_exception(kind,value,tb)

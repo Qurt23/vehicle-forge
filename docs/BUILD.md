@@ -49,3 +49,14 @@ Use a clean Cargo cache provisioned from the lockfile or add -Offline after the 
 Test dist/VehicleForge as one directory in a separate empty profile. Start VehicleForge.exe and validate Kestrel. Missing prerequisite diagnostics must block native setup only. Never distribute build directories, debug symbols or test caches. The release manifest must bind the exact resulting archives. A rebuild invalidates prior binary clearance.
 
 The manual paired-runtime workflow also builds the runtime against a pinned companion commit. It requires the public companion checkout to be available. Ordinary pull requests use only this repository. No workflow deploys a plugin or runs a game.
+
+## Portable graphical smoke check
+
+On Windows with a working OpenGL display run the command below in PowerShell from the extracted directory. The process opens the bundled synthetic project on a hidden Qt surface, validates its source, visits the editor workspaces and requests a rendered framebuffer. It uses temporary preferences and skips automatic runner detection. It does not launch a runner.
+
+~~~powershell
+$check = Start-Process -FilePath .\VehicleForge.exe -ArgumentList '--verify-offline' -Wait -PassThru -WindowStyle Hidden
+$check.ExitCode
+~~~
+
+Zero means the editor and framebuffer check succeeded. Any other exit code requires investigation. This is separate from native integration and a clean-machine test.

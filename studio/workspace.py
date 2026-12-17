@@ -78,7 +78,8 @@ QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical{height:0}
 
 class Workspace:
     def shell(self,root,col):
-        self.prefs=QSettings("VehicleForge","VehicleForge")
+        self.prefs=(QSettings(str(HOME/"verify.ini"), QSettings.IniFormat)
+                    if getattr(self,"_test_settings",False) else QSettings("VehicleForge","VehicleForge"))
         self.setWindowIcon(QIcon(str(Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1]))/"assets/branding/app.ico")))
         self.stack=QStackedWidget()
         self.setCentralWidget(self.stack)
