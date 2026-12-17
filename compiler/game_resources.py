@@ -161,6 +161,18 @@ def discover(directory):
                             "Check VEHICLE_FORGE_STOCK_PORT and stock access or use Advanced.")
         else:
             warnings.append("Verified the original startup changeset from the local provider.")
+    if not matches["changeset"] and len(matches["title"]) == 1:
+        from provider_inputs import sixng_installation, sixng_stock_export
+        output = os.environ.get("VEHICLE_FORGE_SIXNG_OUTPUT")
+        if output:
+            try:
+                matches["changeset"].append(sixng_stock_export(output))
+            except (OSError, ValueError, RecursionError):
+                warnings.append("Check VEHICLE_FORGE_SIXNG_OUTPUT and the original common index for 1.0.2.1, or use Advanced.")
+            else:
+                warnings.append("Verified the original startup changeset from SixNG output.")
+        elif sixng_installation():
+            warnings.append("SixNG detected. Set VEHICLE_FORGE_SIXNG_OUTPUT to an authorized export folder containing toc_files.")
     if not matches["catalog"] and len(matches["title"]) == 1:
         levels = matches["title"][0].with_name("levels.rpf")
         if levels.is_file() and not levels.is_symlink():

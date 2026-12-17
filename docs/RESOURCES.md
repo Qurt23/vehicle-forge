@@ -23,6 +23,22 @@ Exposed files can be anywhere under the selected folder. Matching by exact size 
 
 **If you only have native archives:** Studio can prepare the catalog on the supported build. Installation and native startup require the original changeset declarations from an authorized export or a provider exposing the decoded entry. The stock stream in common.rpf is protected. The startup adapter can mount a prepared file before the game reads the changeset. It does not expose a supported stock archive read service, and direct fragment registration does not replace the original handling and other data declarations. The SDK includes no archive keys or original XML. See the fingerprints in [reference_data.py](../compiler/reference_data.py).
 
+### Optional SixNG output
+
+[SixNG](https://github.com/holdmysocks/SixNG) is an independent GPL-3.0-only
+tool. Vehicle Forge ships none of its code or binaries. Its license grants
+no rights to game data. Use only outputs you are authorized to obtain and use.
+
+Before starting Studio, set `VEHICLE_FORGE_SIXNG_OUTPUT` to the absolute
+directory containing an authorized SixNG `toc_files` tree for this build.
+Run **Scan and prepare**. If the stock XML is still needed, Studio checks
+`toc_files/common/index.jsonl` for row 173 and verifies the associated
+XML using the normal stock checks before caching it. Advanced remains available.
+Studio detects sixng.exe in SIXNG_HOME, PATH or the default Cargo bin directory
+for setup guidance. Reading existing output works without the executable.
+Studio never starts an archive export. The inspected CLI processes protected
+entries across an archive and offers no single-entry selector for this operation.
+
 ### Optional local stock provider
 
 Vehicle Forge implements the client side of a read-only provider contract.

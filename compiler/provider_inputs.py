@@ -12,6 +12,45 @@ PREFIX = "1559ef868c5caaf406f3ad77e7f1ae658080b71c56e11e29614a0b2121d041de"
 SUFFIX = "ce1f47d75a1bc6232778f8d2a84ea3d2c9a3e7d8cbc38e49dc6ef0f4204f31fd"
 
 
+def sixng_installation():
+    """Locate a CLI without executing anything from the game directory."""
+    roots = [os.environ.get("SIXNG_HOME"), *os.get_exec_path(),
+             str(Path.home() / ".cargo" / "bin")]
+    for root in roots:
+        if root and Path(root).is_absolute():
+            exe = Path(root) / "sixng.exe"
+            if exe.is_file():
+                return exe
+    return None
+
+
+def sixng_stock_export(directory):
+    """Consume only the known stock entry of an authorized SixNG output tree."""
+    from reference_data import validated_changeset
+
+    folder = Path(directory)
+    if not folder.is_absolute():
+        raise ValueError("Select an absolute SixNG output directory")
+    root = folder.resolve(strict=True)
+    common = root / "toc_files" / "common"
+    index = common / "index.jsonl"
+    xml = common / "000012290.xml"
+    for path in (index, xml):
+        if not path.resolve(strict=True).is_relative_to(root) or not path.is_file():
+            raise ValueError("Invalid SixNG output path")
+    if index.stat().st_size > 8 * 1024 * 1024:
+        raise ValueError("Unexpected SixNG index size")
+    with index.open(encoding="utf-8") as stream:
+        for line in stream:
+            row = json.loads(line)
+            if isinstance(row, dict) and row.get("row") == 173 and (
+                row.get("file"), row.get("offset"), row.get("unpacked"), row.get("check")
+            ) == (xml.name, 0x12290, 1590, "inflated"):
+                data = validated_changeset(xml)
+                return materialize(data, hashlib.sha256(data).hexdigest(), ".meta")
+    raise ValueError("Missing supported SixNG stock entry")
+
+
 def fetch_stock_changeset(port):
     """Request only the stock logical resource from an opted-in local host."""
     from http.client import HTTPConnection
