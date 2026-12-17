@@ -5,9 +5,14 @@ GPL-3.0-only. Earlier revisions retain their MIT license in Git history.
 Vise Forge is independently MIT-licensed.
 The runner patches retain their GPL-3.0-or-later terms and accompanying license.
 
-SixNG is an optional external tool licensed GPL-3.0-only. Vehicle Forge reads
-authorized SixNG outputs. This checkout includes no SixNG implementation or
-executables. See the [SixNG license and attribution](https://github.com/holdmysocks/SixNG#licence).
+Vehicle Forge adapts the clear table-of-contents reader and single-chunk
+decoding from the SixNG contributors' GPL-3.0-only
+`crates/sixng-core/src/rpf9toc.rs` at revision
+`7010e8840e202ca7aef1c199a819ac41ac6d9cef`. The adaptation in
+`compiler/sixng_clear_changeset.py` reads only the known stock row and rejects
+protected tables and entries. It excludes SixNG's cipher implementation and
+other modules. SixNG executables are external. The root LICENSE includes the
+GNU GPL version 3 text. See the [SixNG source and license](https://github.com/holdmysocks/SixNG/tree/7010e8840e202ca7aef1c199a819ac41ac6d9cef).
 
 For source-only use, the locked Python dependencies are installed separately.
 PySide6 Essentials and Shiboken6 6.12.1 offer a GPL-3.0-only option alongside

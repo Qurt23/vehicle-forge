@@ -173,6 +173,23 @@ def discover(directory):
                 warnings.append("Verified the original startup changeset from SixNG output.")
         elif sixng_installation():
             warnings.append("SixNG detected. Set VEHICLE_FORGE_SIXNG_OUTPUT to an authorized export folder containing toc_files.")
+    if not matches["changeset"] and len(matches["title"]) == 1:
+        from provider_inputs import materialize
+        from sixng_clear_changeset import ProtectedArchive, stock_entry
+        archive = matches["title"][0].with_name("common.rpf")
+        if archive.is_file() and not archive.is_symlink():
+            try:
+                with archive.open("rb") as stream:
+                    data = stock_entry(stream)
+                matches["changeset"].append(materialize(data, hashlib.sha256(data).hexdigest(), ".meta"))
+            except ProtectedArchive:
+                warnings.append("common.rpf requires authorized decoded access for the stock startup XML. "
+                                "Select an authorized export under Advanced or configure the local provider.")
+            except (OSError, ValueError, zlib.error):
+                warnings.append("common.rpf did not contain a verified clear stock changeset for build 1.0.2.1. "
+                                "Select an authorized export under Advanced.")
+            else:
+                warnings.append("Prepared the verified stock startup changeset from clear common.rpf.")
     if not matches["catalog"] and len(matches["title"]) == 1:
         levels = matches["title"][0].with_name("levels.rpf")
         if levels.is_file() and not levels.is_symlink():

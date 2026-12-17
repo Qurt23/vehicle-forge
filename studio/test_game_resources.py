@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import struct
 from pathlib import Path
 import tempfile
 import unittest
@@ -95,6 +96,48 @@ class Profiles(unittest.TestCase):
             self.assertNotIn("changeset", row)
             with self.assertRaises(ValueError):
                 refs.validated_input(self.xml, refs.changeset_checksums().values(), "changeset")
+
+    def test_scan_prepares_only_verified_clear_rpf9_stock_entry(self):
+        import zlib
+        from sixng_clear_changeset import CRYPTO, ENTRY, ROW
+
+        self.xml.unlink()
+        archive = self.title.with_name("common.rpf")
+        payload = b"<fixture/>".ljust(1590)
+        digest = hashlib.sha256(payload).hexdigest()
+        with patch.object(refs, "XML_EXPORT_SHA", digest):
+            for variant in ("protected-table", "protected-entry", "wrong-bytes", "clear"):
+                with self.subTest(variant=variant):
+                    # Two indexed columns. Only the fixture's stock row has a file.
+                    rows_at = 0x40 + 48
+                    table = (rows_at + (ROW + 1) * 2 + 7) & ~7
+                    end = table + 24 + 64
+                    offset = (end + 15) & ~15
+                    toc = bytearray(offset)
+                    toc[:4] = b"9FPR"
+                    struct.pack_into("<II", toc, 4, end, end)
+                    struct.pack_into("<HIHHI", toc, 0x1A, 0, 0, 2, 0, ROW + 1)
+                    toc[0x2C] = 1
+                    toc[0x2E] = 1 if variant == "protected-table" else 0
+                    struct.pack_into("<QIIHH", toc, 0x40, ENTRY, 1, 0, 24, 0)
+                    struct.pack_into("<QIIHH", toc, 0x58, CRYPTO, 1, 24, 64, 0)
+                    toc[rows_at:table] = b"\xff" * (table - rows_at)
+                    toc[rows_at + ROW * 2] = 0
+                    if variant == "protected-entry":
+                        toc[rows_at + ROW * 2 + 1] = 0
+                    compressed = zlib.compress(payload if variant != "wrong-bytes" else b"x" * 1590, 9)
+                    stored = (len(compressed) + 15) & ~15
+                    struct.pack_into("<QQQ", toc, table, offset // 16, stored // 16, len(payload))
+                    archive.write_bytes(toc + compressed.ljust(stored, b"\0"))
+                    row, notes = res.discover(self.root)
+                    cache = res.home() / "GameData" / "VerifiedInputs"
+                    if variant == "clear":
+                        self.assertEqual(Path(row["changeset"]).read_bytes(), payload)
+                    else:
+                        self.assertNotIn("changeset", row)
+                        self.assertFalse(cache.exists())
+                        if variant.startswith("protected"):
+                            self.assertTrue(any("authorized decoded access" in note for note in notes))
 
     def test_unmodified_archive_export_in_provider_zip(self):
         import zipfile

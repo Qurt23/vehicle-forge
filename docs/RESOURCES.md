@@ -21,13 +21,14 @@ Use **Local setup → Game Data & Resources** or **Settings → Game Data & Reso
 
 Exposed files can be anywhere under the selected folder. Matching by exact size and SHA-256 works with arbitrary provider filenames. For a formatting-only export, use **ccs_core_vehicle_nonrpf.meta** or **ccs_core_vehicle_nonrpf.xml**, including inside a provider ZIP, or select it under **Advanced**. Studio caps these XML reads at 16 KiB, rejects DTDs and XML extensions and compares the complete parsed document to the pinned canonical SHA-256. Provider ZIPs must be ordinary unencrypted exports. Studio never extracts archive paths and never opens encrypted members. Limits are 64 MiB per ZIP, 4096 entries and a 32 MiB read budget for candidate entries per ZIP. Nested archives are unsupported. Verified inputs are cached in GameData/VerifiedInputs outside the checkout.
 
-**If you only have native archives:** Studio can prepare the catalog on the supported build. Installation and native startup require the original changeset declarations from an authorized export or a provider exposing the decoded entry. The stock stream in common.rpf is protected. The startup adapter can mount a prepared file before the game reads the changeset. It does not expose a supported stock archive read service, and direct fragment registration does not replace the original handling and other data declarations. The SDK includes no archive keys or original XML. See the fingerprints in [reference_data.py](../compiler/reference_data.py).
+**If you only have native archives:** Studio can prepare the catalog on the supported build. When a provider supplies a readable `common.rpf` with the original build 1.0.2.1 changeset at row 173 and a clear table of contents, **Scan and prepare** can read that row directly. The embedded reader adapts SixNG's clear TOC and single-chunk processing and checks the same XML fingerprint before caching. The stock archive checked in the isolated Vodka environment has a protected table. For this case use an authorized export under **Advanced**, an authorized indexed SixNG output tree, or the local stock provider below. See the fingerprints in [reference_data.py](../compiler/reference_data.py).
 
 ### SixNG as an external preparation tool
 
-[SixNG](https://github.com/holdmysocks/SixNG) is an independent GPL-3.0-only
-tool. Vehicle Forge ships none of its code or binaries. Its license grants
-no rights to game data. Use only outputs you are authorized to obtain and use.
+[SixNG](https://github.com/holdmysocks/SixNG) is independently available under
+GPL-3.0-only. Vehicle Forge includes a small source adaptation for clear inputs
+and ships no SixNG executable. Use only outputs you are authorized to obtain
+and use. See [Third-party notices](../THIRD_PARTY_NOTICES.md) for attribution.
 
 Before starting Studio, set `VEHICLE_FORGE_SIXNG_OUTPUT` to the absolute
 directory containing an authorized SixNG `toc_files` tree for this build.
@@ -36,7 +37,7 @@ Run **Scan and prepare**. If the stock XML is still needed, Studio checks
 XML using the normal stock checks before caching it. Advanced remains available.
 Studio detects sixng.exe in SIXNG_HOME, PATH or the default Cargo bin directory
 for setup guidance. Reading existing output works without the executable.
-Studio consumes authorized decoded output. SixNG's archive-scoped TOC
+For protected archives, Studio consumes authorized decoded output. SixNG's archive-scoped TOC
 export uses a cipher interface opened against the title executable and processes
 protected entries across the selected archive. Its CLI offers no single-entry
 selector for this operation. An embedded setup path would require an authorized
