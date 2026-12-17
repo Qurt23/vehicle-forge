@@ -38,11 +38,15 @@ def archive_in_use(archive, current):
 from .compatibility import (
     BUILD, TITLE, HOSTS, COMPONENTS, PROFILES, VODKA_NATIVE_HOST, VODKA_NATIVE_PAIR,
 )
+from .local_pairing import approval, RUNNER_PROFILES
 
 
-def component_pair(fingerprint, files):
+def component_pair(fingerprint, files, executable=None):
     """Match one full reviewed set. Never mix components from different sets."""
     approved = (COMPONENTS, VODKA_NATIVE_PAIR) if fingerprint == VODKA_NATIVE_HOST else (COMPONENTS,)
+    local = approval(executable, fingerprint) if executable is not None else None
+    if local and fingerprint not in HOSTS:
+        approved = (local["componentSha256"],)
     actual = {name: digest(path) if path.is_file() else None for name,path in files.items()}
 
     def differences(expected):
@@ -95,7 +99,11 @@ def retire(key):
 def add(path):
     path=Path(path).resolve(strict=True)
     if path.is_dir():
-        candidates=[f for f in path.glob("*.exe") if digest(f) in HOSTS]
+        candidates = []
+        for f in path.glob("*.exe"):
+            fingerprint = digest(f)
+            if fingerprint in HOSTS or approval(f, fingerprint):
+                candidates.append(f)
         if len(candidates)!=1:raise ValueError("Choose one recognized runner directory or select the executable directly")
         path=candidates[0]
     if path.suffix.lower()!=".exe" or not path.is_file():
@@ -136,7 +144,11 @@ def inspect(key):
     name,abi=HOSTS.get(fingerprint,("Unknown executable",0))
     spec=PROFILES.get(name)
     if spec:spec.validate(abi)
-    pair,missing=component_pair(fingerprint,{name:path.parent/name for name in COMPONENTS})
+    local = approval(path, fingerprint) if not spec else None
+    if local:
+        name = f"{local['runner']} (local evaluation)"
+        abi = 1
+    pair,missing=component_pair(fingerprint,{name:path.parent/name for name in COMPONENTS},path)
     config=root/"multi-host.json"
     game="unconfigured"
     error=""
@@ -175,9 +187,10 @@ def inspect(key):
         if not cfg["environment"].get("VISE_NOTIFY_ONLY"):
             error="Startup bridge disabled"
     return dict(name="LARP City" if name=="Series-X reference" else name,abi=abi,game=game,path=str(path),missing=missing,error=error,
-        sha256=fingerprint,version=spec.version if spec else "unknown",
-        capabilities=list(spec.capabilities) if spec else [],packages=list(spec.packages) if spec else [],
-        limitations=spec.limitations if spec else "Unreviewed executable",
+        sha256=fingerprint,version=spec.version if spec else RUNNER_PROFILES[local["runner"]][2] if local else "unknown",
+        capabilities=list(spec.capabilities) if spec else ["profile", "package-v1", "startup-v1"] if local else [],
+        packages=list(spec.packages) if spec else [1] if local else [],
+        limitations=spec.limitations if spec else "Local native evaluation only" if local else "Unreviewed executable",
         runtime="missing or incompatible" if "plugins/vehicle_runtime.asi" in missing else pair.get("plugins/vehicle_runtime.asi","")[:12],
         vise="missing or incompatible" if any("vise" in f or "xinput" in f for f in missing) else pair.get("vise_core.dll","")[:12])
 

@@ -1,10 +1,12 @@
 import hashlib
+import json
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 import project
 from vehicle_runtime import runners, library
+from vehicle_runtime.local_pairing import approval_path, RUNNER_PROFILES
 
 
 class RunnerProfiles(unittest.TestCase):
@@ -26,6 +28,33 @@ class RunnerProfiles(unittest.TestCase):
         self.assertEqual(runners.inspect(self.key)["abi"],0)
         with self.assertRaisesRegex(ValueError,"startup adapter"):
             runners.require(self.key)
+
+    def test_local_evaluation_is_bound_to_exact_host_path_and_component_set(self):
+        with patch.dict("os.environ", {"LOCALAPPDATA": str(self.home)}):
+            pair = {}
+            for name in runners.COMPONENTS:
+                path = self.exe.parent / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(name.encode())
+                pair[name] = project.digest(path)
+            local = approval_path(self.exe)
+            local.parent.mkdir(parents=True)
+            local.write_text(json.dumps({
+                "schema": 1, "runner": "vodka-072", "titleBuild": runners.BUILD,
+                "startupAbi": 1, "upstreamRevision": RUNNER_PROFILES["vodka-072"][0],
+                "hostSha256": project.digest(self.exe), "componentSha256": pair,
+                "scope": "local-native-evaluation",
+            }), encoding="utf-8")
+            with patch.dict(runners.COMPONENTS, pair):
+                self.assertEqual(runners.inspect(self.key)["error"], "No isolated native game profile")
+                (self.exe.parent / "vise_core.dll").write_bytes(b"modified")
+                self.assertIn("vise_core.dll", runners.inspect(self.key)["missing"])
+                elsewhere = self.home / "other" / self.exe.name
+                elsewhere.parent.mkdir()
+                elsewhere.write_bytes(self.exe.read_bytes())
+                self.assertEqual(runners.inspect(runners.add(elsewhere))["abi"], 0)
+                self.exe.write_bytes(b"modified host")
+                self.assertEqual(runners.inspect(self.key)["abi"], 0)
 
     def test_profile_isolation(self):
         self.assertEqual(runners.active(),"reference")

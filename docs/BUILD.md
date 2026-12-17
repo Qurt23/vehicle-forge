@@ -74,14 +74,50 @@ the matching patch, and runs a locked Cargo Release build. The patch sources
 under `tools/runner-patches/` are separate GPL-3.0-or-later runner patches.
 The bundled startup dispatcher remains in Vise Forge.
 
-The component folder uses the deployment layout above. After building, the
-script writes `pairing-report.json` with the full observed SHA-256 values.
+The component folder uses the deployment layout above. To build both component
+sets automatically, replace `--components` with `--native-inputs` pointing
+to the authorized upstream VISE checkout and add `--profiles` pointing to the
+two prepared JSON files. Put CMake and CTest on PATH. The script prepares the
+five verified headers in a local Vise Forge clone, builds both Release x64
+projects, runs their CTest suites, and tests the resulting Vehicle Forge
+Runtime against the resulting Vise Forge offline host.
+
+After building, the script writes `pairing-report.json` with the full SHA-256
+values, source revisions, Cargo lockfile and patch fingerprints, Rust
+toolchain, target and compiler path-remapping flags. Use `--rust-toolchain`
+to select an exact installed rustup toolchain. The build uses the runner
+lockfile and remaps local paths in Rust compilation. Identical binaries
+across different compiler and linker installations remain unverified.
 Only a match against the existing host-specific pins produces `verified-pair`.
-A different compiler or build path can change binary fingerprints. Keep such
-a build local and submit the exact host and component hashes for review with
-the corresponding build and native test evidence. The report is diagnostic
-data and cannot authorize a build. The staged files still require an isolated
-runner setup with authorized title inputs and the normal runtime checks.
+Earlier comparison of the LARP City and Vodka PE files found different
+timestamps and different sizes and contents for both `.text` and `.rdata`,
+with the same reported linker version 14.51. This establishes that metadata
+alone cannot account for the differences. The old Rust code generation,
+link settings and dependency artifacts were not isolated individually.
+
+For local development on a listed revision, add `--local-evaluation` to the
+full build in an interactive terminal. After the builds and tests pass, review
+the displayed provenance and enter the displayed full host SHA-256 to authorize
+that pair for native evaluation. Add the executable in `evaluation-pair` to
+Studio and configure an isolated game copy as usual. The approval is stored in
+your local Vehicle Forge application data and bound to the exact executable
+path, host hash and complete component set. Studio still verifies all hashes
+and checks the exact title executable and isolated game profile. Copying a
+pairing report or moving the files does not carry the approval with them.
+Remove the printed approval file to revoke it. Native evaluation is separate
+from the build tests and from the shared reviewed pairings.
+
+For a newer upstream revision, use `--check-patch` to check the patch against a
+separate clone. Use `--candidate` with the normal build arguments to build an
+unlisted revision for review. A candidate does not qualify for local approval.
+Review the host's synchronous owner-thread event before changeset jobs,
+update the versioned profile and patch for the exact revision in
+`vehicle_runtime/local_pairing.py` and `tools/runner-patches/`, then repeat
+the build, ABI tests and isolated native validation. Vodka commit `6a4f304`
+passed the patch applicability check. Native support for that commit is
+unverified. The LARP City upstream URL currently reports a takedown, so its
+listed revision requires an already authorized local checkout or restored
+upstream access.
 
 ## Developer Preview source launcher
 

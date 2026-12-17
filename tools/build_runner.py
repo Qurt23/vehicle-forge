@@ -11,12 +11,9 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 TARGET = "x86_64-pc-windows-msvc"
-RUNNERS = {
-    "larp-city": ("cb5d7f63daea6511946979887c7ffceb70fa6669", "larp"),
-    "vodka-072": ("eeb86aeed707beb080e1be68b2aec411ac8d9cbd", "vodka"),
-}
 sys.path.insert(0, str(ROOT))
 from vehicle_runtime.compatibility import BUILD, COMPONENTS, HOSTS, VODKA_NATIVE_HOST, VODKA_NATIVE_PAIR
+from vehicle_runtime.local_pairing import approval_path, RUNNER_PROFILES
 
 
 def digest(path):
@@ -24,7 +21,7 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def pairing(output, exe, components, runner, revision):
+def pairing(output, exe, components, runner, revision, provenance=None, evaluate=False):
     host = digest(exe)
     if runner == "vodka-072":
         expected_host, expected = VODKA_NATIVE_HOST, VODKA_NATIVE_PAIR
@@ -36,11 +33,25 @@ def pairing(output, exe, components, runner, revision):
     mismatches = [name for name in expected if actual[name] != expected[name]]
     if host != expected_host:
         mismatches.insert(0, exe.name)
-    report = {"runner": runner, "upstreamRevision": revision, "titleBuild": BUILD,
-              "hostSha256": host, "componentSha256": actual, "mismatches": mismatches}
+    if revision != RUNNER_PROFILES[runner][0]:
+        mismatches.insert(0, "upstream revision")
+    report = {"schema": 1, "runner": runner, "runnerVersion": RUNNER_PROFILES[runner][2],
+              "upstreamRevision": revision, "titleBuild": BUILD, "startupAbi": 1,
+              "hostSha256": host, "componentSha256": actual, "mismatches": mismatches,
+              "expectedHostSha256": expected_host, "expectedComponentSha256": expected,
+              "provenance": provenance}
     (output / "pairing-report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    if mismatches:
+    if mismatches and not evaluate:
         raise ValueError(f"Unreviewed pairing: {', '.join(mismatches)}. See pairing-report.json.")
+    if mismatches:
+        if not sys.stdin.isatty():
+            raise ValueError("Local evaluation approval requires an interactive terminal")
+        print(json.dumps(report, indent=2))
+        if input("Review the build and hashes above. Type the full host SHA-256 to authorize local native evaluation: ").strip() != host:
+            raise ValueError("Local evaluation was not approved")
+        expected_host, expected = host, actual
+    evaluated = bool(mismatches)
+    destination = output / ("evaluation-pair" if evaluated else "verified-pair")
     with tempfile.TemporaryDirectory(dir=output) as temporary:
         folder = Path(temporary) / "pair"
         folder.mkdir()
@@ -51,26 +62,109 @@ def pairing(output, exe, components, runner, revision):
             shutil.copyfile(source, target)
             if digest(target) != (expected_host if name == exe.name else expected[name]):
                 raise ValueError(f"File changed during staging: {name}")
-        folder.rename(output / "verified-pair")
+        folder.rename(destination)
+    if evaluated:
+        policy = approval_path(destination / exe.name)
+        if policy.resolve() != policy:
+            raise ValueError("Local approval directory must not be linked")
+        policy.parent.mkdir(parents=True, exist_ok=True)
+        with policy.open("x", encoding="utf-8") as file:
+            json.dump(dict(report, scope="local-native-evaluation"), file, indent=2)
+        print(f"Local evaluation pair: {destination}. Remove {policy} to revoke approval.")
+
+
+def command(*args, **kwargs):
+    subprocess.run(args, check=True, **kwargs)
+
+
+def version(*args, **kwargs):
+    return subprocess.check_output(args, text=True, **kwargs).strip()
+
+
+def source_state(path):
+    changes = subprocess.check_output(["git", "-C", str(path), "diff", "--binary", "HEAD"])
+    return {
+        "commit": version("git", "-C", str(path), "rev-parse", "HEAD"),
+        "trackedDiffSha256": hashlib.sha256(changes).hexdigest(),
+        "status": version("git", "-C", str(path), "status", "--short"),
+    }
+
+
+def build_components(output, vise, inputs, profiles):
+    for name in COMPONENTS:
+        if name.startswith("profiles/") and digest(profiles / Path(name).name) != COMPONENTS[name]:
+            raise ValueError(f"Unverified title profile: {name}")
+    vise_source = output / "vise-source"
+    command("git", "clone", "--no-local", "--", str(vise), str(vise_source))
+    command(sys.executable, str(vise_source / "tools/Prepare-NativeHeaders.py"), str(inputs),
+            cwd=vise_source)
+    test_profiles = output / "test-profiles"
+    test_profiles.mkdir()
+    for name in ("1.0.2.1.json", "natives.1.0.2.1.json"):
+        shutil.copyfile(profiles / name, test_profiles / name)
+    shutil.copyfile(vise_source / "profiles/schema.json", test_profiles / "schema.json")
+    vise_build = output / "vise-build"
+    runtime_build = output / "runtime-build"
+    command("cmake", "-S", str(vise_source), "-B", str(vise_build), "-A", "x64",
+            f"-DVISE_PROFILE_INPUT:PATH={test_profiles}", "-DVISE_BUILD_HOSTS=ON", "-DVISE_BUILD_PLUGINS=ON",
+            "-DVISE_BUILD_CORE=ON", "-DVISE_BUILD_ADAPTERS=ON", "-DVISE_BUILD_VFS_PLUGIN=ON",
+            "-DVISE_BUILD_MENU_PLUGIN=ON")
+    command("cmake", "-S", str(ROOT), "-B", str(runtime_build), "-A", "x64",
+            f"-DVISE_INCLUDE_DIR:PATH={vise_source / 'sdk/include'}")
+    for build in (vise_build, runtime_build):
+        command("cmake", "--build", str(build), "--config", "Release", "--parallel", "4")
+        command("ctest", "--test-dir", str(build), "-C", "Release", "--output-on-failure")
+    files = {
+        "vise_core.dll": vise_build / "core/Release/vise_core.dll",
+        "xinput1_4.dll": vise_build / "adapters/xinput1_4/Release/xinput1_4.dll",
+        "plugins/vise-menu.asi": vise_build / "plugins/vise-menu/Release/vise-menu.asi",
+        "plugins/vise-vfs.asi": vise_build / "plugins/vise-vfs/Release/vise-vfs.asi",
+        "plugins/vehicle_runtime.asi": runtime_build / "Release/vehicle_runtime.asi",
+        "profiles/1.0.2.1.json": test_profiles / "1.0.2.1.json",
+        "profiles/natives.1.0.2.1.json": test_profiles / "natives.1.0.2.1.json",
+    }
+    components = output / "components"
+    for name, source in files.items():
+        target = components / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, target)
+    command(str(vise_build / "hosts/test-host/Release/vise_offline_smoke.exe"),
+            "vehicle_runtime", str(components / "plugins/vehicle_runtime.asi"))
+    return components
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("runner", choices=RUNNERS)
+    parser.add_argument("runner", choices=RUNNER_PROFILES)
     parser.add_argument("--upstream", required=True, type=Path, help="Local runner Git checkout")
     parser.add_argument("--vise", required=True, type=Path, help="Local Vise Forge source checkout")
-    parser.add_argument("--components", required=True, type=Path, help="Locally built component set")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--components", type=Path, help="Locally built component set")
+    mode.add_argument("--native-inputs", type=Path, help="Authorized upstream VISE Git checkout")
+    parser.add_argument("--profiles", type=Path, help="Prepared title profile directory for --native-inputs")
+    parser.add_argument("--check-patch", action="store_true", help="Check a newer revision without building it")
+    parser.add_argument("--candidate", action="store_true", help="Build an unlisted revision for review only")
+    parser.add_argument("--local-evaluation", action="store_true", help="Offer explicit local approval after building and testing both components")
+    parser.add_argument("--rust-toolchain", help="Explicit rustup toolchain, for example 1.100.0")
     parser.add_argument("--output", required=True, type=Path, help="A new local build directory")
     args = parser.parse_args()
     upstream = args.upstream.resolve(strict=True)
     vise = args.vise.resolve(strict=True)
-    components = args.components.resolve(strict=True)
+    components = args.components.resolve(strict=True) if args.components else None
+    inputs = args.native_inputs.resolve(strict=True) if args.native_inputs else None
+    profiles = args.profiles.resolve(strict=True) if args.profiles else None
+    if inputs and profiles is None:
+        parser.error("--native-inputs requires --profiles")
+    if not (components or inputs or args.check_patch):
+        parser.error("Choose --components or --native-inputs for a build")
+    if args.local_evaluation and (not inputs or args.check_patch or args.candidate):
+        parser.error("--local-evaluation requires a complete source build using --native-inputs")
     output = args.output.resolve()
-    if any(output.is_relative_to(path) for path in (upstream, vise, components, ROOT)):
+    if any(path and output.is_relative_to(path) for path in (upstream, vise, components, inputs, profiles, ROOT)):
         raise ValueError("Choose an output directory outside the source and component trees")
-    revision, binary = RUNNERS[args.runner]
+    revision, binary, _ = RUNNER_PROFILES[args.runner]
     head = subprocess.check_output(["git", "-C", str(upstream), "rev-parse", "HEAD"], text=True).strip()
-    if head != revision:
+    if head != revision and not (args.check_patch or args.candidate):
         raise ValueError(f"Unsupported runner revision {head}; expected {revision}")
     if not (vise / "adapters/startup/dispatcher.hpp").is_file() or not (vise / "sdk/include/vise.h").is_file():
         raise ValueError("Missing Vise Forge startup dispatcher or SDK header")
@@ -79,15 +173,43 @@ def main():
     source = output / "source"
     subprocess.run(["git", "clone", "--no-local", "--no-checkout", "--", str(upstream), str(source)],
                    check=True)
-    subprocess.run(["git", "checkout", "--detach", revision], cwd=source, check=True)
+    subprocess.run(["git", "checkout", "--detach", head], cwd=source, check=True)
     patch = ROOT / "tools/runner-patches" / f"{args.runner}.patch"
     subprocess.run(["git", "apply", "--check", str(patch)], cwd=source, check=True)
+    if args.check_patch:
+        print(f"Patch applies to {head}. ABI and native compatibility still require validation.")
+        return
     subprocess.run(["git", "apply", str(patch)], cwd=source, check=True)
+    toolchain = [f"+{args.rust_toolchain}"] if args.rust_toolchain else []
+    provenance = {
+        "vehicleForgeSource": source_state(ROOT),
+        "viseForgeSource": source_state(vise),
+        "patchSha256": digest(patch), "cargoLockSha256": digest(source / "Cargo.lock"),
+        "rustc": version("rustc", *toolchain, "-vV"), "cargo": version("cargo", *toolchain, "-V"),
+        "target": TARGET, "profile": "release",
+    }
     target = output / "target"
     env = dict(os.environ, VISE_STARTUP_SOURCE=str(vise), CARGO_TARGET_DIR=str(target))
-    subprocess.run(["cargo", "build", "--release", "--locked", "--target", TARGET, "-p", "larp",
-                    "--bin", binary], cwd=source, env=env, check=True)
-    pairing(output, target / TARGET / "release" / f"{binary}.exe", components, args.runner, revision)
+    rust_flags = env.get("CARGO_ENCODED_RUSTFLAGS", "").split("\x1f")
+    if not any(rust_flags) and env.get("RUSTFLAGS"):
+        raise ValueError("Use CARGO_ENCODED_RUSTFLAGS for explicit additional Rust flags")
+    rust_flags = [flag for flag in rust_flags if flag]
+    for path in (output, Path.home()):
+        rust_flags += [f"--remap-path-prefix={path}=/forge-build",
+                       f"--remap-path-prefix={path.as_posix()}=/forge-build"]
+    env["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(rust_flags)
+    provenance["rustFlags"] = rust_flags
+    if inputs:
+        components = build_components(output, vise, inputs, profiles)
+        vise_build_source = output / "vise-source"
+        env["VISE_STARTUP_SOURCE"] = str(vise_build_source)
+        provenance["viseForgeBuiltRevision"] = version("git", "-C", str(vise_build_source), "rev-parse", "HEAD")
+        provenance["cmake"] = version("cmake", "--version")
+        provenance["componentTests"] = "Release CTest (both repositories), Vehicle Forge Runtime ABI smoke"
+    command("cargo", *toolchain, "build", "--release", "--locked", "--target", TARGET, "-p", "larp",
+            "--bin", binary, cwd=source, env=env)
+    pairing(output, target / TARGET / "release" / f"{binary}.exe", components, args.runner, head,
+            provenance, args.local_evaluation)
 
 
 if __name__ == "__main__":

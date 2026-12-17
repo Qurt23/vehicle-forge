@@ -36,7 +36,7 @@ def change(key, *, restore=False, component_source=None):
     with locked():
         exe=runners.executable(key).resolve(strict=True)
         fingerprint=digest(exe)
-        if fingerprint not in runners.HOSTS:
+        if fingerprint not in runners.HOSTS and not runners.approval(exe, fingerprint):
             raise ValueError("Unknown executable")
         try:
             reference=runners.executable(runners.REFERENCE).resolve()
@@ -71,7 +71,7 @@ def change(key, *, restore=False, component_source=None):
             missing=[name for name,path in supplied.items() if desired[name] is not None
                      and (not path.is_file() or digest(path)!=desired[name])]
         else:
-            desired,missing=runners.component_pair(fingerprint,supplied)
+            desired,missing=runners.component_pair(fingerprint,supplied,exe)
         if missing:
             raise ValueError("Missing or incompatible source components: "+", ".join(missing))
         if desired==before:return "Already verified"
