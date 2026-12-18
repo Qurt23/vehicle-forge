@@ -22,15 +22,22 @@ def sample():
 class ImportRules(unittest.TestCase):
     def test_native_brake_default_without_optional_auto_import(self):
         p = sample().p
-        for mode in ("auto", "compatibility"):
+        for mode in ("auto", "compatibility", "manual"):
             p["config"]["import_mode"] = mode
             self.assertEqual(project.effective_fit(p)["brake_scale"], .4)
+            self.assertTrue(project.effective_fit(p)["orient_right_wheels"])
             self.assertEqual(p["fit"], {})
         p["fit"]["brake_scale"] = .65
         self.assertEqual(project.effective_fit(p)["brake_scale"], .65)
         p["fit"].clear()
+        p["fit"]["orient_right_wheels"] = False
+        self.assertTrue(project.effective_fit(p)["orient_right_wheels"])
+        p["fit"]["orient_right_wheels"] = True
         p["config"]["wheel_source"] = "imported"
+        self.assertNotIn("orient_right_wheels", project.effective_fit(p))
         self.assertNotIn("brake_scale", project.effective_fit(p))
+        del p["config"]["wheel_source"]
+        self.assertNotIn("orient_right_wheels", project.effective_fit(p))
 
     def test_fit(self):
         a=sample()

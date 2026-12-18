@@ -345,6 +345,12 @@ def effective_fit(p):
     fit = p["fit"].copy()
     if p["template"] == "phoenix" and p["config"].get("wheel_source", "native") == "native":
         fit.setdefault("brake_scale", NATIVE_BRAKE_SCALE)
+    if p["template"] == "phoenix" and p["config"].get("wheel_source", "imported") == "native":
+        # Also correct resources built before the compiler applied this at import.
+        fit["orient_right_wheels"] = True
+    else:
+        # A previous native-wheel Auto Import must not rotate imported geometry.
+        fit.pop("orient_right_wheels", None)
     return fit
 
 

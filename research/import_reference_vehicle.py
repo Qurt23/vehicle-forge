@@ -74,6 +74,9 @@ def main():
                     target = args.model_id + original.removeprefix("phoenix")
                     fragment.rename_vehicle(original, target)
                     name = target + ".zft"
+                if config.get("wheel_source", "imported") == "native":
+                    from vehicle_fit import orient_right_wheels
+                    fragment.v=bytearray(orient_right_wheels(fragment.v))
                 payload=fragment.finish()
                 (out/name).write_bytes(payload)
                 manifest["tiers"][name]={"bytes":len(payload),"geometries":count,

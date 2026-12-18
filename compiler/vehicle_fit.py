@@ -99,7 +99,11 @@ def exclude_sections(section, box, expected):
     return bytes(buf)
 
 def orient_right_wheels(section):
-    """Turn inward-facing rigid rim sockets outward without reflecting the mesh."""
+    """Orient the verified native rim sockets without changing wheel quaternions.
+
+    A second pass on an already corrected resource leaves it byte-identical.
+    Imported wheel geometry must retain its authored scene-space transforms.
+    """
     buf=bytearray(section)
     def ptr(field):
         pos=struct.unpack_from("<Q",buf,field)[0]-0x50000000
@@ -115,10 +119,15 @@ def orient_right_wheels(section):
         p=ptr(a+48)
         name=bytes(buf[p:p+40]).split(b"\0")[0]
         if name not in (b"wheel_rf",b"wheel_rr"):continue
-        if i in parents or name in found or struct.unpack_from("<f",buf,inv+i*64)[0]<0.99:
-            raise ValueError("expected two right wheel leaves with positive X basis")
+        if i in parents or name in found:
+            raise ValueError("expected two right wheel leaves")
         found.add(name)
-        if struct.unpack_from("<3f",buf,a+32)!=(1.,1.,1.):raise ValueError("unexpected wheel scale")
+        scale=struct.unpack_from("<3f",buf,a+32)
+        basis_x=struct.unpack_from("<f",buf,inv+i*64)[0]
+        if scale==(-1.,1.,-1.) and basis_x < -0.99:
+            continue
+        if scale!=(1.,1.,1.) or not basis_x >= 0.99:
+            raise ValueError("unexpected native right wheel orientation")
         # Preserve the physical wheel quaternion. Paired sign changes keep
         # the basis right-handed and turn the rim face outwards.
         struct.pack_into("<3f",buf,a+32,-1.,1.,-1.)
