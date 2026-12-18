@@ -85,6 +85,44 @@ the matching patch, and runs a locked Cargo Release build. The patch sources
 under `tools/runner-patches/` are separate GPL-3.0-or-later runner patches.
 The bundled startup dispatcher remains in Vise Forge.
 
+Vodka also requires runtime files beside its executable. The selected revision's
+Cargo build generates DXIL shaders and their binding sidecars in
+`source/target/shader-replace` and stages them beside the Cargo executable.
+The Forge build now copies the complete matching inventory into
+`verified-pair` or `evaluation-pair`, including nested shader variants. Keep DXC
+available as described in the upstream build guide. The build obtains the
+revision's required x64 Agility SDK using the checked-out upstream
+`scripts/get-runtimes.ps1 -Components D3D12` when needed. This uses the
+publisher's official package, upstream SHA-256 pins and Authenticode checks.
+For Vodka 0.7.2 this is Microsoft.Direct3D.D3D12 1.620.2 (SDK export 620);
+other supported revisions must have their own reviewed runtime profile in
+`vehicle_runtime/runner-dependencies.json`. Optional graphics runtimes are
+still installed through the upstream tooling when desired.
+
+If the matching Agility SDK is already available in a local folder containing
+`D3D12/`, optionally pass `--runtime-source C:\Forge\local-runtimes`.
+The build also checks the executable's build directory and upstream checkout.
+Only files matching the selected upstream pins are reused. The pair includes
+the publisher's license files and a local shader SHA-256 manifest. No runtime
+binaries are distributed with Forge source.
+
+To repair an existing approved pair without recompiling or changing its local
+approval, close the runner and use its original build output and checkouts:
+
+```powershell
+python tools/build_runner.py vodka-072 --upstream C:\Forge\vodka-src --vise C:\Forge\vise-forge --output C:\Forge\vodka-abi1-build --repair-runtime
+```
+
+Add `--runtime-source` if you have the matching publisher runtime available
+locally. Repair checks the existing host and component pairing and uses its
+original Cargo shader outputs. It fills missing dependencies and preserves
+already verified files, including optional local files. If a required file
+conflicts, move that file aside and retry. If the Cargo shader outputs are
+missing, build the original revision again with DXC and the same target
+configuration. Studio preflights the required runtime inventory before
+staging or starting an approved Vodka runner, including older pairs.
+
+
 The component folder uses the deployment layout above. To build both component
 sets automatically, replace `--components` with `--native-inputs` pointing
 to the authorized upstream VISE checkout and add `--profiles` pointing to the

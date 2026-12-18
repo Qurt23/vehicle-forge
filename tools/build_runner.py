@@ -13,7 +13,9 @@ ROOT = Path(__file__).resolve().parents[1]
 TARGET = "x86_64-pc-windows-msvc"
 sys.path.insert(0, str(ROOT))
 from vehicle_runtime.compatibility import BUILD, COMPONENTS, HOSTS, VODKA_NATIVE_HOST, VODKA_NATIVE_PAIR
-from vehicle_runtime.local_pairing import approval_path, RUNNER_PROFILES
+from vehicle_runtime.local_pairing import approval, approval_path, RUNNER_PROFILES
+from vehicle_runtime.runner_dependencies import requirements
+from tools.runner_dependencies import stage_runtime
 
 
 def digest(path):
@@ -21,7 +23,8 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def pairing(output, exe, components, runner, revision, provenance=None, evaluate=False):
+def pairing(output, exe, components, runner, revision, provenance=None, evaluate=False,
+            *, upstream=None, runtime_source=None):
     host = digest(exe)
     if runner == "vodka-072":
         expected_host, expected = VODKA_NATIVE_HOST, VODKA_NATIVE_PAIR
@@ -62,6 +65,7 @@ def pairing(output, exe, components, runner, revision, provenance=None, evaluate
             shutil.copyfile(source, target)
             if digest(target) != (expected_host if name == exe.name else expected[name]):
                 raise ValueError(f"File changed during staging: {name}")
+        stage_runtime(folder, output / "source", exe, runner, revision, upstream, runtime_source)
         folder.rename(destination)
     if evaluated:
         policy = approval_path(destination / exe.name)
@@ -71,6 +75,41 @@ def pairing(output, exe, components, runner, revision, provenance=None, evaluate
         with policy.open("x", encoding="utf-8") as file:
             json.dump(dict(report, scope="local-native-evaluation"), file, indent=2)
         print(f"Local evaluation pair: {destination}. Remove {policy} to revoke approval.")
+
+
+def repair_runtime(output, runner, revision, binary, upstream, runtime_source):
+    """Repair only a previously staged, still-approved pair from its own build outputs."""
+    if requirements(runner, revision) is None:
+        raise ValueError("No runtime repair profile for the selected runner revision")
+    report = json.loads((output / "pairing-report.json").read_text(encoding="utf-8"))
+    if report["runner"] != runner or report["upstreamRevision"] != revision:
+        raise ValueError("Existing build report does not match the selected runner revision")
+    source = output / "source"
+    if version("git", "-C", str(source), "rev-parse", "HEAD") != revision:
+        raise ValueError("Existing build source does not match the selected revision")
+    destination = output / ("evaluation-pair" if report["mismatches"] else "verified-pair")
+    exe = destination / (binary + ".exe")
+    built = output / "target" / TARGET / "release" / exe.name
+    host = digest(exe)
+    if host != report["hostSha256"] or host != digest(built):
+        raise ValueError("Existing runner fingerprint differs from its build report")
+    local = approval(exe, host)
+    if runner == "vodka-072" and host == VODKA_NATIVE_HOST:
+        approved = (VODKA_NATIVE_PAIR, COMPONENTS)
+    elif runner == "larp-city" and host in HOSTS and HOSTS[host] == ("Series-X reference", 1):
+        approved = (COMPONENTS,)
+    elif local and local["runner"] == runner and host not in HOSTS:
+        approved = (local["componentSha256"],)
+    else:
+        raise ValueError("Existing pair has no valid ABI-1 approval")
+    if not any(all((destination / name).is_file() and digest(destination / name) == checksum
+                   for name, checksum in expected.items()) for expected in approved):
+        raise ValueError("Existing pair has incompatible components; restore the approved set first")
+    tasks = subprocess.check_output(["tasklist.exe", "/fo", "csv", "/nh"])
+    if ('"' + exe.name + '"').lower().encode() in tasks.lower():
+        raise ValueError("Close the runner before repairing its runtime files")
+    stage_runtime(destination, source, built, runner, revision, upstream, runtime_source)
+    print(f"Runtime dependencies verified in {destination}; pairing approval unchanged.")
 
 
 def command(*args, **kwargs):
@@ -142,6 +181,8 @@ def main():
     mode.add_argument("--components", type=Path, help="Locally built component set")
     mode.add_argument("--native-inputs", type=Path, help="Authorized upstream VISE Git checkout")
     parser.add_argument("--profiles", type=Path, help="Prepared title profile directory for --native-inputs")
+    parser.add_argument("--repair-runtime", action="store_true", help="Restore missing dependencies for an existing approved build without rebuilding")
+    parser.add_argument("--runtime-source", type=Path, help="Optional trusted local folder containing the matching D3D12 runtime")
     parser.add_argument("--check-patch", action="store_true", help="Check a newer revision without building it")
     parser.add_argument("--candidate", action="store_true", help="Build an unlisted revision for review only")
     parser.add_argument("--local-evaluation", action="store_true", help="Offer explicit local approval after building and testing both components")
@@ -155,10 +196,13 @@ def main():
     profiles = args.profiles.resolve(strict=True) if args.profiles else None
     if inputs and profiles is None:
         parser.error("--native-inputs requires --profiles")
-    if not (components or inputs or args.check_patch):
+    if not (components or inputs or args.check_patch or args.repair_runtime):
         parser.error("Choose --components or --native-inputs for a build")
     if args.local_evaluation and (not inputs or args.check_patch or args.candidate):
         parser.error("--local-evaluation requires a complete source build using --native-inputs")
+    runtime_source = args.runtime_source.resolve(strict=True) if args.runtime_source else None
+    if args.repair_runtime and (args.check_patch or args.candidate or args.local_evaluation or components or inputs):
+        parser.error("--repair-runtime is for an existing approved build only")
     output = args.output.resolve()
     if any(path and output.is_relative_to(path) for path in (upstream, vise, components, inputs, profiles, ROOT)):
         raise ValueError("Choose an output directory outside the source and component trees")
@@ -168,6 +212,10 @@ def main():
         raise ValueError(f"Unsupported runner revision {head}; expected {revision}")
     if not (vise / "adapters/startup/dispatcher.hpp").is_file() or not (vise / "sdk/include/vise.h").is_file():
         raise ValueError("Missing Vise Forge startup dispatcher or SDK header")
+
+    if args.repair_runtime:
+        repair_runtime(output, args.runner, revision, binary, upstream, runtime_source)
+        return
 
     output.mkdir()
     source = output / "source"
@@ -209,7 +257,7 @@ def main():
     command("cargo", *toolchain, "build", "--release", "--locked", "--target", TARGET, "-p", "larp",
             "--bin", binary, cwd=source, env=env)
     pairing(output, target / TARGET / "release" / f"{binary}.exe", components, args.runner, head,
-            provenance, args.local_evaluation)
+            provenance, args.local_evaluation, upstream=upstream, runtime_source=runtime_source)
 
 
 if __name__ == "__main__":

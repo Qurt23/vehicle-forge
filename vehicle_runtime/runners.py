@@ -186,6 +186,17 @@ def inspect(key):
                     error="Profile data and cache must be isolated"
         if not cfg["environment"].get("VISE_NOTIFY_ONLY"):
             error="Startup bridge disabled"
+    # Only an approved runner reaches this check. Keep ABI/title validation
+    # authoritative and report absent runtime files before staging or launch.
+    if not error:
+        from .runner_dependencies import requirements, runtime_errors, recovery_message
+        runner = local["runner"] if local else "vodka-072" if fingerprint == VODKA_NATIVE_HOST else None
+        if runner:
+            revision = RUNNER_PROFILES[runner][0]
+            runtime_spec = requirements(runner, revision)
+            absent = runtime_errors(path.parent, runtime_spec, revision)
+            if absent:
+                error = recovery_message(absent, runtime_spec)
     return dict(name="LARP City" if name=="Series-X reference" else name,abi=abi,game=game,path=str(path),missing=missing,error=error,
         sha256=fingerprint,version=spec.version if spec else RUNNER_PROFILES[local["runner"]][2] if local else "unknown",
         capabilities=list(spec.capabilities) if spec else ["profile", "package-v1", "startup-v1"] if local else [],
