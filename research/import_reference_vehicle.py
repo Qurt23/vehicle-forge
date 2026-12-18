@@ -47,6 +47,11 @@ def main():
             doc,binary=read_geometry_source(source)
             from automotive import plan
             rows=plan(doc,config.get("material_overrides"))
+            from vehicle_lighting import detect, summary, bindings
+            regions={}
+            candidates=detect(doc,binary,config,regions=regions)
+            print(summary(candidates),flush=True)
+            lamp_map=None
             if config.get("import_mode","auto")!="manual":
                 from complex_drawable import compatible_samplers
                 for index,row in enumerate(rows):
@@ -60,6 +65,11 @@ def main():
             for name,grid in (("phoenix_hi.zft",0),("phoenix_mid.zft",.025),("phoenix.zft",.08)):
                 from reference_data import reference as load_reference
                 path,reference=load_reference(name)
+                selected=bindings(candidates,rows,reference["drawable"]["skeleton"],regions)
+                if lamp_map is not None and selected!=lamp_map:
+                    raise ValueError("Inconsistent donor lamp joints across vehicle LODs")
+                lamp_map=selected
+                print(f"{name}: {len(selected)} lamp primitives (state response unverified)",flush=True)
                 fragment=ReferenceFragment(path)
                 compiler=MaterialCompiler(fragment,reference["drawable"],out/"textures",
                     args.base_color_tools.resolve()/"vehicle-texture-dictionary.exe")
@@ -69,7 +79,7 @@ def main():
                 base=compiler.compile(manifest["sourceAppearance"],out)
                 build_events.stage(tier + " LOD · Geometry")
                 writer=DrawableWriter(fragment,base)
-                count=writer.replace(doc,binary,config,reference,grid)
+                count=writer.replace(doc,binary,config,reference,grid,lamp_map)
                 if writer.unmatched_windows:
                     from vehicle_glass import WINDOW_BONES
                     names=[WINDOW_BONES.get(child,str(child)) for child in writer.unmatched_windows]

@@ -43,7 +43,7 @@ def check_windows(v, group, windows, materials, joints, layout):
               f"Glass child {child} targets the wrong joint in section {slot}")
 
 
-def inspect_fragment(raw):
+def inspect_fragment(raw, *, lamp_levels=None):
     check(raw[:8]==b"RSC8\x62\x1f\0\0","Unsupported fragment header")
     size,gpu=(x&~15 for x in struct.unpack_from("<II",raw,8))
     check(size+gpu+16==len(raw),"Truncated fragment")
@@ -106,6 +106,9 @@ def inspect_fragment(raw):
             bone=int(ids[0])
             check(bone<count and (ids==bone).all(),f"Section {j} has an invalid rigid joint")
             joints.append(bone)
+        if lamp_levels is not None:
+            from vehicle_lighting import check_lamp_sections
+            lamp_levels.append(check_lamp_sections(v,ptr(draw+16,26),materials,joints,layout))
         validate_section_masks(v[mask:mask+n*MASK_STRIDE],joints,count,v[m+49])
         if windows:
             check_windows(v,ptr(draw+16,26),windows,materials,joints,layout)
@@ -137,10 +140,13 @@ def check_package(path,model):
     if (path/"package.json").is_file():
         check_handling(path,model)
     reference=None
+    lamp_levels=[]
     for suffix in ("","_mid","_hi"):
         name=model+suffix+".zft"
         try:
-            layout,pose=inspect_fragment((path/name).read_bytes())
+            layout,pose=inspect_fragment((path/name).read_bytes(),lamp_levels=lamp_levels)
+            check(all(level==lamp_levels[0] for level in lamp_levels),
+                  "Inconsistent lamp joints across native LODs")
             if reference is None:
                 reference=layout,pose
             else:
