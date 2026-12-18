@@ -32,6 +32,17 @@ ATTACHMENTS = ("bonnet_mu_01b","bonnet_mu_01c","intakes_filter_01","intakes_mani
 DEFAULT_SPAWN_TAGS=frozenset((0x518e5c1c,0x4f9263bb,0xcc751d74))
 DEVIANT_BODY_TAGS=DEFAULT_SPAWN_TAGS | {0x61cf93d6,0x68090f3c}
 BODY_GROUP=0xd418625e
+# On the pinned Deviant these three parts each bundle bumper_f and
+# grill_trim of the same damage variant (001, 002, 003 respectively).
+FRONT_GROUP=0xe7a4b1f5
+DEVIANT_FRONT_PARTS=frozenset((0xbdf5723a,0xb4335eb6,0xa148b8e1))
+
+def deviant_front_group(donor, group, choices):
+    if donor!="deviant" or group!=FRONT_GROUP or choices.isdisjoint(DEVIANT_FRONT_PARTS):
+        return False
+    if choices!=DEVIANT_FRONT_PARTS | {hash32("null")}:
+        raise ValueError("Unexpected Deviant bumper and grille choices")
+    return True
 
 def check_deviant_choices(choices):
     tags=[]
@@ -84,10 +95,16 @@ def validate_deviant_spawn(body,name):
     appearance=one(i for i in rows(41,144) if u("I",body,i+16)==family)
     children={u("I",body,i+8):i for i in rows(57,240) if u("I",body,i+12)==family}
     choices=[]
+    fronts=0
     for row in children.values():
         if u("Q",body,row+24)!=model_id or u("I",body,row+16)!=hash32(name):
             raise ValueError("Foreign Deviant vehicle or handling preset")
         for g in array(row,48,0x3aace08d,64):
+            if u("I",body,g)==FRONT_GROUP:
+                weight=one(array(g,8,0x6442e507,8))
+                if struct.unpack_from("<If",body,weight)!=(hash32("null"),100.0):
+                    raise ValueError("Unexpected Deviant bumper or grille")
+                fronts+=1
             if u("I",body,g)!=BODY_GROUP:continue
             if u("I",body,row+124) not in children:
                 raise ValueError("Missing Deviant preset parent")
@@ -96,6 +113,8 @@ def validate_deviant_spawn(body,name):
                 raise ValueError("Wrong Deviant body assembly in spawn choices")
             choices.append(keys(row,64))
     check_deviant_choices(choices)
+    if fronts!=2:
+        raise ValueError("Missing or duplicate Deviant bumper and grille group")
     if (not body[appearance+131]&1 or keys(appearance,32).count(part)!=1 or
             u("I",body,appearance+20)!=hash32(name)):
         raise ValueError("Wrong Deviant fallback appearance")
@@ -291,7 +310,8 @@ def extend(stock, name, donor="phoenix", *, vehicle_info=None, own_body=False, e
                     # Some profiles also pin the same optional roof at 100%.
                     visuals=choices-{null}
                     binds_body |= parent_part in choices
-                    if visuals and (visuals<=roofs or (null in choices and visuals<=options)):
+                    front=deviant_front_group(donor,u("I",groups,j),choices)
+                    if front or (visuals and (visuals<=roofs or (null in choices and visuals<=options))):
                         struct.pack_into("<IIQ",groups,j+8,1,1,(null_offset<<20)|79)
                         changed=True
                         continue

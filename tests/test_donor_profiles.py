@@ -104,6 +104,19 @@ class Profiles(unittest.TestCase):
             with self.subTest(choices=rows),self.assertRaisesRegex(ValueError,"Deviant"):
                 check_deviant_choices(rows)
 
+    def test_only_the_paired_deviant_bumpers_use_the_stock_empty_choice(self):
+        from startup_family import deviant_front_group, hash32
+        parts={0xbdf5723a,0xb4335eb6,0xa148b8e1}
+        empty=hash32("null")
+        front=0xe7a4b1f5
+        self.assertTrue(deviant_front_group("deviant",front,parts|{empty}))
+        self.assertFalse(deviant_front_group("phoenix",front,parts|{empty}))
+        self.assertFalse(deviant_front_group("deviant",0xd418625e,parts|{empty}))
+        self.assertFalse(deviant_front_group("deviant",front,{0x946de78b,0x7f199d26,0x88cfacc2,empty}))
+        for choices in (parts,parts|{empty,1},{empty,0xbdf5723a}):
+            with self.assertRaisesRegex(ValueError,"bumper and grille"):
+                deviant_front_group("deviant",front,choices)
+
     def test_distinct_level_allocations(self):
         from native_preflight import claim_buffers
         def links(base):
