@@ -68,7 +68,13 @@ def main():
                 build_events.stage(tier + " LOD · Materials and textures")
                 base=compiler.compile(manifest["sourceAppearance"],out)
                 build_events.stage(tier + " LOD · Geometry")
-                count=DrawableWriter(fragment,base).replace(doc,binary,config,reference,grid)
+                writer=DrawableWriter(fragment,base)
+                count=writer.replace(doc,binary,config,reference,grid)
+                if writer.unmatched_windows:
+                    from vehicle_glass import WINDOW_BONES
+                    names=[WINDOW_BONES.get(child,str(child)) for child in writer.unmatched_windows]
+                    print(f"Warning: {tier} LOD has no unique glass match for {', '.join(names)}. "
+                          "Breakable glass disabled for these windows.",flush=True)
                 if args.model_id:
                     original = Path(name).stem
                     target = args.model_id + original.removeprefix("phoenix")

@@ -51,6 +51,9 @@ def exclude_sections(section, box, expected):
     selected=[]
     models=set()
     counts=set()
+    from vehicle_glass import geometry_slot, read_windows, write_windows
+    windows=read_windows(buf)
+    slots=None
     for lod in range(4):
         field=draw+80+8*lod
         if not struct.unpack_from("<Q",buf,field)[0]:continue
@@ -70,6 +73,16 @@ def exclude_sections(section, box, expected):
             if not all(box[j]<=row[j]<=row[j+4]<=box[j+3] for j in range(3)):
                 keep.append(i)
         if len(keep)!=n-expected:raise ValueError("unexpected number of excluded sections")
+        if windows:
+            remap={old:new for new,old in enumerate(keep)}
+            current={}
+            for key,record in windows.items():
+                slot=geometry_slot(record)
+                if slot>=n:raise ValueError("Invalid glass section before exclusion")
+                if slot in remap:current[key]=remap[slot]
+            if slots is not None and slots!=current:
+                raise ValueError("Inconsistent glass geometry after section exclusion")
+            slots=current
         selected.extend((len(models)-1)*n+i for i in keep)
         from native_palette import MASK_STRIDE
         for offset,width in ((8,8),(32,2),(40,MASK_STRIDE)):
@@ -78,6 +91,7 @@ def exclude_sections(section, box, expected):
         struct.pack_into("<HH",buf,model+16,len(keep),len(keep))
         struct.pack_into("<H",buf,model+54,len(keep))
     if len(counts)!=1:raise ValueError("expected uniform generated LOD sections")
+    if windows:write_windows(buf,windows,slots)
     n=counts.pop()
     levels=len(models)
     for i,(units,width) in enumerate(((4,16),(1,4),(1,4),(1,4),(1,80))):

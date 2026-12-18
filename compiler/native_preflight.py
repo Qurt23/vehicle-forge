@@ -1,6 +1,7 @@
 """Private 1.0.2.1 structural readback. A passing result says nothing about runtime assembly."""
 import struct
 import numpy as np
+from vehicle_glass import WINDOW_BONES, geometry_slot, is_glass, read_windows
 
 REQUIRED = {"chassis", "steeringwheel", "seat_dside_f", "seat_pside_f",
             "wheel_turn_lf", "wheel_turn_rf"} | {
@@ -31,6 +32,17 @@ def verify_pose(parents, local, inverse):
           f"Invalid parent or inverse bind at joint {error.max((1,2)).argmax()}")
 
 
+def check_windows(v, group, windows, materials, joints, layout):
+    for child,record in windows.items():
+        slot=geometry_slot(record)
+        check(slot<len(joints),
+              f"Glass child {child} targets section {slot} of {len(joints)} sections (zero-based)")
+        material=struct.unpack_from("<H",v,materials+2*slot)[0]
+        check(is_glass(v,group,material),f"Glass child {child} targets non-glass section {slot}")
+        check(layout[joints[slot]][0]==WINDOW_BONES.get(child),
+              f"Glass child {child} targets the wrong joint in section {slot}")
+
+
 def inspect_fragment(raw):
     check(raw[:8]==b"RSC8\x62\x1f\0\0","Unsupported fragment header")
     size,gpu=(x&~15 for x in struct.unpack_from("<II",raw,8))
@@ -59,6 +71,8 @@ def inspect_fragment(raw):
     missing=REQUIRED-{row[0] for row in layout}
     check(not missing,"Missing mechanical or occupant joints "+", ".join(sorted(missing)))
     verify_pose([row[1] for row in layout],*pose)
+    windows=read_windows(v)
+    check(not windows or word(draw+80,"Q"),"Missing first drawable level for breakable glass")
     levels=0
     for field in range(draw+80,draw+112,8):
         if not word(field,"Q"):continue
@@ -69,7 +83,7 @@ def inspect_fragment(raw):
         n=word(m+16)
         check(n and n==word(m+18)==word(m+54),"Inconsistent geometry and material slot counts")
         table=ptr(m+8,n*8)
-        ptr(m+32,2*n)
+        materials=ptr(m+32,2*n)
         from native_palette import MASK_STRIDE, validate_section_masks
         mask=ptr(m+40,MASK_STRIDE*n)
         check(mask+n*MASK_STRIDE<=table,"Section masks overlap the geometry table. Recompile this legacy package")
@@ -93,6 +107,8 @@ def inspect_fragment(raw):
             check(bone<count and (ids==bone).all(),f"Section {j} has an invalid rigid joint")
             joints.append(bone)
         validate_section_masks(v[mask:mask+n*MASK_STRIDE],joints,count,v[m+49])
+        if windows:
+            check_windows(v,ptr(draw+16,26),windows,materials,joints,layout)
     check(levels,"No active drawable LOD")
     return layout,pose
 
