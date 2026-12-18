@@ -31,10 +31,14 @@ def choose_shader(material):
     return classify(material)["shader"]
 
 
-def white_led_slots(doc, rows, lamps, overrides):
+def white_led_slots(doc, rows, lamps, overrides, front_emitters=None):
     """Only retune neutral emitters exclusively used by front lighting."""
     import re
     from vehicle_lighting import EXCLUDE, HINTS
+    if front_emitters is not None:
+        return {i for i, front in front_emitters.items() if front and rows[i]["role"] == "light"
+                and rows[i]["name"] not in overrides and min(rows[i]["emission"]) > 0
+                and len(set(rows[i]["emission"])) == 1}
     accepted, other = set(), set()
     for lamp in lamps.values():
         idx = lamp["material"]

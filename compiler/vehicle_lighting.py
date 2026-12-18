@@ -49,9 +49,10 @@ def islands(indices):
     return groups
 
 
-def detect(doc, blob, cfg, include=(), *, regions=None):
+def detect(doc, blob, cfg, include=(), *, regions=None, front_emitters=None):
     nodes = doc["nodes"]
     seen, pieces = set(), []
+    emitters = []
     lower, upper = np.full(3, np.inf), np.full(3, -np.inf)
 
     def visit(i, parent, ancestor=""):
@@ -79,6 +80,8 @@ def detect(doc, blob, cfg, include=(), *, regions=None):
                     text += " " + ancestor
                 roles = [r for r, pattern in HINTS if re.search(pattern, text)]
                 emission = any(mat.get("emissiveFactor", ())) or "emissiveTexture" in mat
+                if emission and front_emitters is not None:
+                    emitters.append((prim["material"], pts.min(0), pts.max(0)))
                 key = f"{i}:{j}"
                 if key not in include and (EXCLUDE.search(text) or not (
                         roles or GENERIC.search(text) or emission)):
@@ -99,6 +102,13 @@ def detect(doc, blob, cfg, include=(), *, regions=None):
     span = upper - lower
     if not np.isfinite(span).all() or min(span) <= 0:
         return {}
+    if front_emitters is not None:
+        # Use the same oriented vehicle space as joint detection. A strip
+        # spanning both sides is valid. Never retint a shared rear/interior slot.
+        for idx, lo, hi in emitters:
+            center = ((lo + hi) / 2 - lower) / span
+            front = center[2] < .25 and .16 < center[1] < .89 and (hi-lo)[2] < .35*span[2]
+            front_emitters[idx] = front_emitters.get(idx, True) and bool(front)
     # Split by connected region before clustering LED pieces and UV seams
     # within the same primitive, side and end. Keep continuous strips intact.
     clusters = {}

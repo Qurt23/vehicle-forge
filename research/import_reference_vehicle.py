@@ -49,9 +49,10 @@ def main():
             rows=plan(doc,config.get("material_overrides"))
             from vehicle_lighting import detect, summary, bindings
             regions={}
-            candidates=detect(doc,binary,config,regions=regions)
+            front_emitters={}
+            candidates=detect(doc,binary,config,regions=regions,front_emitters=front_emitters)
             print(summary(candidates),flush=True)
-            white_leds=white_led_slots(doc,rows,candidates,config.get("material_overrides") or {})
+            white_leds=white_led_slots(doc,rows,candidates,config.get("material_overrides") or {},front_emitters)
             lamp_map=None
             if config.get("import_mode","auto")!="manual":
                 from complex_drawable import compatible_samplers

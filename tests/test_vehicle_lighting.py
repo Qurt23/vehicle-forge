@@ -5,7 +5,7 @@ from glb_geometry import read_geometry_source
 from vehicle_lighting import detect, bindings, joint_name, partition
 
 
-def fixture(name="Headlight", shared=False, mirror=False, regions=None):
+def fixture(name="Headlight", shared=False, mirror=False, regions=None, led=False):
     points = np.array([[-.9,.45,-2],[-.7,.45,-2],[-.8,.55,-2]],"<f4")
     if shared:
         points = np.concatenate((points, points*[-1,1,1])).astype("<f4")
@@ -21,10 +21,21 @@ def fixture(name="Headlight", shared=False, mirror=False, regions=None):
                           for i,v in enumerate((body,points))],
                bufferViews=[dict(buffer=0,byteLength=body.nbytes),
                             dict(buffer=0,byteOffset=body.nbytes,byteLength=points.nbytes)])
+    if led:
+        from automotive import plan
+        from native_materials import white_led_slots
+        doc["materials"][0]["emissiveFactor"] = [1,1,1]
+        front = {}
+        lamps = detect(doc,body.tobytes()+points.tobytes(),dict(orientation=[0,0,0,1]),front_emitters=front)
+        return white_led_slots(doc,plan(doc),lamps,{},front)
     return detect(doc,body.tobytes()+points.tobytes(),dict(orientation=[0,0,0,1]),regions=regions)
 
 
 class LightingTests(unittest.TestCase):
+    def test_unnamed_white_front_led(self):
+        for shared, mirror in ((False,False),(True,False),(False,True)):
+            self.assertEqual(fixture("",shared,mirror,led=True), {0})
+
     def test_separate_instances(self):
         regions={}
         lamps=fixture(mirror=True,regions=regions)

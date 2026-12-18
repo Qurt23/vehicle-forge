@@ -208,6 +208,14 @@ def geometry(a):
       "Material plan","glTF PBR","Compare in daylight, shadow and motion")
 def materials(a):
     rows=plan(a.doc,a.p["config"]["material_overrides"])
+    if any(row["role"]=="light" for row in rows):
+        from vehicle_lighting import detect
+        from native_materials import white_led_slots
+        front={}
+        cfg=a.p["config"]
+        lamps=detect(a.doc,a.blob,cfg,front_emitters=front)
+        for i in white_led_slots(a.doc,rows,lamps,cfg["material_overrides"],front):
+            rows[i]["notes"].append("Front LED candidate; only neutral emission maps receive color correction")
     images=a.doc.get("images",[])
     a.data["source_pbr"]=[{k:m[k] for k in ("name","pbrMetallicRoughness","doubleSided","alphaMode","alphaCutoff","emissiveFactor","extensions","normalTexture","emissiveTexture","occlusionTexture") if k in m} for m in a.doc["materials"]]
     a.data.update(images=len(images),external_images=sum("uri" in i and not i["uri"].startswith("data:") for i in images),
