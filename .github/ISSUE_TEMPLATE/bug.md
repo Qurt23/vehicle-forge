@@ -5,7 +5,12 @@ labels: bug
 ---
 ## Version and environment
 
-Include the project version or commit and Windows version. For native problems, include the runner version, title build, Startup ABI and pairing status.
+Include:
+
+- Vehicle Forge SDK version or commit (if used).
+- Vise Forge version or commit (if used).
+- Windows version.
+- Runner name and version, game/title build, Startup ABI and pairing status for native problems.
 
 ## Reproduction
 
@@ -13,7 +18,11 @@ List the steps, the stage where it fails and the smallest original synthetic fix
 
 ## Expected and observed behavior
 
-Include the relevant sanitized error lines. Say whether the report covers an offline check or native gameplay.
+Say whether the report covers an offline check or native gameplay.
+
+## Sanitized crash or error log
+
+Include relevant error lines, exception codes and fault offsets if available. Remove usernames, personal paths, credentials, proprietary data and private assets before posting. See SECURITY.md for sensitive issues.
 
 ## Regression information
 

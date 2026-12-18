@@ -16,7 +16,7 @@ Use original synthetic fixtures for portable checks. For compatibility reports, 
 
 ## Submit a pull request
 
-Branch from the current `main` branch. Keep the change focused, use existing code where practical and cover the affected behavior with a regression check. Link the issue, describe user-visible behavior and list exact test commands, results and gaps. Share a rollback plan for format or ABI changes. Review your staged diff before submitting and address Windows CI results or review feedback.
+Fork this repository on GitHub, create a topic branch from the current `main` branch and open a PR against `main`. No collaborator invitation is needed to submit issues or pull requests. First-time contributor workflow runs may require maintainer approval. The normal merge process requires a review, passing Windows checks and resolved conversations. Keep the change focused, use existing code where practical and cover the affected behavior with a regression check. Link the issue, describe user-visible behavior and list exact test commands, results and gaps. Share a rollback plan for format or ABI changes. Review your staged diff before submitting and address Windows CI results or review feedback.
 
 AI-assisted contributions are welcome. Review and understand the entire change, verify any generated claims, and test the behavior before submitting. Be ready to explain your implementation and its trade-offs.
 
