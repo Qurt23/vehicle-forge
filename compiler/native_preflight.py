@@ -99,8 +99,11 @@ def inspect_fragment(raw, *, panel_sections=None, donor="phoenix", retained_tier
     retained=None
     if retained_tier is not None:
         from donor_sections import check_reference, check_mask, WINDOWS
+        from donor_deformation import bindings, records
         check(panel_sections is not None,"Missing retained panel declarations")
-        first,retained=check_reference(FragmentView(v,p),donor,retained_tier,windows)
+        first,retained,stock,stock_bones=check_reference(FragmentView(v,p),donor,retained_tier,windows)
+        check([b["name"] for b in stock_bones]==[name for name,_,_ in layout],
+              "Retained skeleton does not match the donor")
     levels=0
     owners={}
     for lod,field in enumerate(range(draw+80,draw+112,8)):
@@ -122,6 +125,7 @@ def inspect_fragment(raw, *, panel_sections=None, donor="phoenix", retained_tier
             bounds=ptr(m+24,32*(n+1))
         if retained:
             check(first+len(retained[lod])==n and not any(j>=first for j in expected),"Unexpected retained section range")
+            samples=bindings(stock,lod,donor,stock_bones)
         joints=[]
         for j in range(n):
             g=ptr(table+8*j,80)
@@ -167,6 +171,10 @@ def inspect_fragment(raw, *, panel_sections=None, donor="phoenix", retained_tier
                 boxes.setdefault(role,[]).append(box)
             else:
                 check(name not in visual,f"Undeclared panel joint {name} in section {j}")
+            if retained:
+                values=records(v,p,decl,offset,length,vertices)
+                check(bone in samples and np.isin(values,samples[bone][1]).all(),
+                      f"Wrong deformation binding for {name} in section {j} at LOD {lod}")
         validate_section_masks(v[mask:mask+len(joints)*MASK_STRIDE],joints,count,v[m+49],
                                include_root=retained is not None)
         for role,parts in boxes.items():

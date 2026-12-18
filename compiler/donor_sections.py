@@ -94,7 +94,7 @@ def check_reference(f, donor, tier, windows):
                            (holder,16),(ib,64),(stock.ptr(ib+40),32),(shader,64)):
             if f.v[start:start+size]!=stock.v[start:start+size]:
                 raise ValueError("Retained donor geometry changed")
-    return slots.pop(), sections
+    return slots.pop(), sections, stock, ref["drawable"]["skeleton"]
 
 def check_mask(ids,mask,count):
     import numpy as np

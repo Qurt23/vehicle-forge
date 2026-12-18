@@ -178,6 +178,7 @@ def parts(doc,data,config,reference,grid,*,panel_sections=None):
 class DrawableWriter:
     def __init__(self,f,slot_base):
         self.f=f;self.slot_base=slot_base
+        self.deformation=None
         self.digests=set()
         self.level=f.ptr(f.draw+80)
         self.model=f.ptr(f.ptr(self.level))
@@ -215,6 +216,9 @@ class DrawableWriter:
             tangent.extend(struct.pack("<I",tangent_word(frame)))
         joint_width=max(self.channels[8][1],2 if bone>255 else 1)
         payload={0:packed,2:normal,11:tangent,8:bone.to_bytes(joint_width,"little")*count}
+        if self.deformation is not None:
+            from donor_deformation import transfer
+            payload[17]=transfer(self.deformation,bone,pts)
         promoted_uv=set()
         for k,slot in enumerate((3,4,14,15)):
             if slot in self.channels:
@@ -304,6 +308,9 @@ class DrawableWriter:
         windows=read_windows(f.v)
         if preserve:
             from donor_sections import retain
+            from donor_deformation import bindings
+            if self.channels.get(17,())[:3]!=(33,8,0x42):
+                raise ValueError("Unexpected donor deformation channel")
             extra=retain(f,donor,windows,skeleton)
         self.window_slots={}
         bounds_by_level=[]
@@ -313,6 +320,7 @@ class DrawableWriter:
                 # Each present native LOD owns its model list and buffer descriptors.
                 items=parts(doc,data,config,reference,grid)
                 if preserve:
+                    self.deformation=bindings(f,lod,donor,skeleton)
                     encoded=[self.encode_section(item) for item in items]
                     slots=dict.fromkeys(windows,len(encoded))
                     encoded.extend(extra[lod])
