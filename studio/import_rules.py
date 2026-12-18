@@ -75,7 +75,8 @@ class Analysis:
 @rule("fit.axes","Fit","Measure wheelbase and tracks against mount pivots","Review fit before changing anchors",
       "Native wheel mounts","Individual or merged tires","Inspect wheels under steering and suspension travel")
 def fit(a):
-    ref=reference_data.reference()[1]
+    from donor_profiles import require
+    ref=reference_data.reference(require(a.p["template"])+".zft")[1]
     mounts={m["bone"][6:]:(x,z,-y) for m in ref["wheel_mounts"] for x,y,z in [m["centre"]]}
     d=dimensions(a.scene,mounts)
     a.data["fit"]=d
