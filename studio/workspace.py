@@ -689,7 +689,7 @@ class Workspace:
         layout=QVBoxLayout(d)
         layout.addWidget(text("Select operations. Existing seats are retained. Wheel anchors require confirmation."))
         choices={}
-        for key,label in [("wheels","Detect and fit wheel anchors"),("seats","Estimate missing seats"),("lights","Detect light groups (Studio preview)"),("brakes","Apply native brake profile"),("clean","Exclude optional donor visuals")]:
+        for key,label in [("wheels","Detect and fit wheel anchors"),("seats","Estimate missing seats"),("lights","Detect light groups"),("brakes","Apply native brake profile"),("clean","Exclude optional donor visuals")]:
             box=QCheckBox(label)
             box.setChecked(key in ("seats","wheels","lights"))
             layout.addWidget(box)

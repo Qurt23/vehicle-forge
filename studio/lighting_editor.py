@@ -2,7 +2,7 @@
 from copy import deepcopy
 import numpy as np
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QLabel, QComboBox,
-                               QPushButton, QCheckBox, QMessageBox, QDialogButtonBox)
+                               QPushButton, QCheckBox, QDoubleSpinBox, QMessageBox, QDialogButtonBox)
 from vehicle_lighting import detect, diagnostics, ROLES
 from transform_view import TransformView
 from viewport import scene, affine
@@ -12,10 +12,10 @@ def edit(ui):
     cfg = ui.p["config"]
     saved = cfg.get("light_preview", {})
     dialog = QDialog(ui)
-    dialog.setWindowTitle("Lighting • Studio preview only")
+    dialog.setWindowTitle("Lighting • Lamp anchors")
     dialog.resize(1040, 660)
     layout = QVBoxLayout(dialog)
-    layout.addWidget(QLabel("Source-space guides only. Edits do not change native beams, damage or shader states."))
+    layout.addWidget(QLabel("XYZ uses oriented source units. Role, yaw, guide rays and night shading are preview only."))
     view = TransformView()
     view.allow_yaw = True
     dialog.finished.connect(dialog.deleteLater)
@@ -39,6 +39,21 @@ def edit(ui):
     for widget in (select, source):
         widget.setMinimumContentsLength(30)
         widget.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+    native = QCheckBox("Compile manual XYZ on automatically matched lamp joints")
+    native.setChecked(bool(cfg.get("light_positions")))
+    layout.addWidget(native)
+    fields = []
+    controls = QHBoxLayout()
+    layout.addLayout(controls)
+    for axis in "XYZ":
+        field = QDoubleSpinBox()
+        field.setPrefix(axis+"  ")
+        field.setDecimals(7)
+        field.setRange(-1e8,1e8)
+        field.setSingleStep(float(max(dims))*.001)
+        field.setKeyboardTracking(False)
+        controls.addWidget(field)
+        fields.append(field)
     undo, redo = [], []
     included = set(saved.get("include", []))
     lamps = detect(ui.doc, ui.data, cfg, included)
@@ -53,11 +68,17 @@ def edit(ui):
         view.targets = {}
         view.night = night.isChecked()
         view.selected = select.currentData()
+        for field in fields:
+            field.setEnabled(view.selected in lamps)
         for key, lamp in lamps.items():
             pos = np.asarray(lamp["position"]) @ view.basis - origin
             kind = lamp["role"]
             if key == view.selected:
                 role.setCurrentText(kind)
+                for field, value in zip(fields,lamp["position"]):
+                    field.blockSignals(True)
+                    field.setValue(value)
+                    field.blockSignals(False)
                 view.targets[key] = pos
             state = mode.currentText()
             active = state in ("all", kind) or (kind=="indicator" and state in ("hazards",lamp["side"]+" indicator"))
@@ -117,6 +138,14 @@ def edit(ui):
         new[i] += sign*(view.degrees if i==3 else view.snap)
         write(new,False)
         record(old)
+
+    for i,field in enumerate(fields):
+        def set_coordinate(value, axis=i):
+            if view.selected in lamps:
+                old = snapshot()
+                lamps[view.selected]["position"][axis] = value
+                change(old)
+        field.valueChanged.connect(set_coordinate)
 
     def assign():
         old = snapshot()
@@ -182,6 +211,12 @@ def edit(ui):
         base = detect(ui.doc,ui.data,cfg,included)
         changes = {k:{field:l[field] for field in ("role","position","yaw")}
                    for k,l in lamps.items() if l!=base.get(k)}
+        manual = {k:v["position"] for k,v in changes.items()
+                  if k in base and v["position"]!=base[k]["position"]}
+        if native.isChecked() and manual:
+            cfg["light_positions"] = manual
+        else:
+            cfg.pop("light_positions",None)
         if changes or included:
             cfg["light_preview"] = dict(include=sorted(included), changes=changes)
         else:

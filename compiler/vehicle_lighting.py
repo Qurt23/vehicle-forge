@@ -138,7 +138,7 @@ def summary(lamps):
     from collections import Counter
     counts = Counter(l["role"] for l in lamps.values())
     detail = ", ".join(f"{r}: {n}" for r, n in sorted(counts.items())) or "no candidates"
-    return f"Lighting preview only ({detail}). Check Vehicle > Lighting for missing or ambiguous groups."
+    return f"Lamp candidates ({detail}). Check Vehicle > Lighting for missing or ambiguous groups."
 
 
 def diagnostics(lamps):

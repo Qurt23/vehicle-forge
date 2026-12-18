@@ -6,7 +6,18 @@ requires one counterpart. Undo and redo apply inside the dialog. Saving the
 project persists preview overrides. Night darkens the scene and colored rays
 show intended directions. These guides do not simulate photometric output.
 Auto Configure reports candidates and compilation independently analyzes
-the current source, without applying preview overrides.
+the current source. For matched groups the compiler fits lamp anchors
+using the vehicle placement matrix and converts to native X, -Z, Y.
+Enable **Compile manual XYZ** to use adjusted source coordinates. A
+manual displacement may not exceed 0.5 m after fitting. A matched
+emitter takes priority over its cover. Unmatched regions cannot move a
+joint. Role and yaw changes are preview-only.
+
+The joint translation is computed relative to the donor parent. Local,
+inverse bind and available world transforms move together, including the
+glass child. This moves the rig anchor. Native captures still show an
+offset between the light point and mesh on Kestrel. Do not rely on XYZ
+to aim or move a projected beam.
 
 ## What is written
 
