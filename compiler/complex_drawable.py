@@ -262,7 +262,7 @@ class DrawableWriter:
         g,b=self.geometry(pts,ns,uv,ix,bone)
         return VIRTUAL+g,self.slot_base+slot,b,bone
 
-    def level_data(self,sections):
+    def level_data(self,sections, *, include_root=False):
         f=self.f
         count=len(sections)
         if not 0<count<65536:raise ValueError("invalid geometry count")
@@ -272,7 +272,8 @@ class DrawableWriter:
         palette_count=struct.unpack_from("<H",f.v,self.geom+44)[0]
         if palette_count != self.skeleton_count or palette_count % 256 != f.v[model+48]:
             raise ValueError("unsupported reference skeleton palette")
-        masks=b"".join(j if isinstance(j,bytes) else section_masks([j],palette_count,f.v[model+49])
+        masks=b"".join(j if isinstance(j,bytes) else
+                       section_masks([j],palette_count,f.v[model+49],include_root=include_root)
                        for j in section_bones)
         f.link(model+40,append(f.v,masks))
         f.link(model+8,append(f.v,struct.pack("<"+"Q"*count,*geometry)))
@@ -295,7 +296,7 @@ class DrawableWriter:
         donor=config.get("donor","phoenix")
         preserve=config.get("retain_donor_windows",False)
         if donor=="deviant" and not preserve:
-            raise ValueError("Deviant requires donor glass in this test")
+            raise ValueError("Deviant requires retained donor glass")
         if config.get("panels"):
             from panels import alignment, JOINTS, mapping, read_groups
             joints=mapping(skeleton,read_groups(f,skeleton),donor)
@@ -317,7 +318,7 @@ class DrawableWriter:
                     encoded.extend(extra[lod])
                 else:
                     encoded,slots=bind_windows(items,f,self.slot_base,bones,windows,self.encode_section)
-                level,lo,hi,bounds=self.level_data(encoded)
+                level,lo,hi,bounds=self.level_data(encoded,include_root=preserve)
                 sections={}
                 if config.get("panels"):
                     by_joint={bones[joint]:role for role,joint in JOINTS.items()}

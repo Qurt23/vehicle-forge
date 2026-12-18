@@ -167,7 +167,8 @@ def inspect_fragment(raw, *, panel_sections=None, donor="phoenix", retained_tier
                 boxes.setdefault(role,[]).append(box)
             else:
                 check(name not in visual,f"Undeclared panel joint {name} in section {j}")
-        validate_section_masks(v[mask:mask+len(joints)*MASK_STRIDE],joints,count,v[m+49])
+        validate_section_masks(v[mask:mask+len(joints)*MASK_STRIDE],joints,count,v[m+49],
+                               include_root=retained is not None)
         for role,parts in boxes.items():
             alignment(role,links[JOINTS[role]]["pivot"],parts)
         if windows and not retained:
