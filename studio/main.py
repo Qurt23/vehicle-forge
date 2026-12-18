@@ -145,7 +145,7 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
                 self.notes=label("")
                 body.addWidget(self.notes)
             elif tab=="Components":
-                from startup_family import ATTACHMENTS
+                from startup_family import ATTACHMENTS, PHOENIX_INDUCTION
                 base=body
                 def group(*pages):
                     widget,box=panel()
@@ -211,8 +211,8 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
                 self.clean_components=action(body,"Auto Clean Donor Components",self.clean_donor)
                 body.addWidget(label("OPTIONAL DONOR DRAWABLES · CHECK TO RETAIN"))
                 self.attachments={}
-                for part in ATTACHMENTS:
-                    self.attachments[part]=QCheckBox(part)
+                for part in (*ATTACHMENTS, PHOENIX_INDUCTION):
+                    self.attachments[part]=QCheckBox("Phoenix blower assemblies" if part==PHOENIX_INDUCTION else part)
                     body.addWidget(self.attachments[part])
                 body=base
             elif tab=="Handling & Physics":

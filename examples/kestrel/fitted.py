@@ -89,6 +89,9 @@ def main():
     project = json.loads((HERE/"kestrel.vehicle").read_bytes())
     project.update(source=model+".glb", model=model, template=donor,
                    name="Kestrel "+donor.title(), fit={"private_handling_info": True})
+    if donor == "phoenix":
+        from startup_family import PHOENIX_HOOD, PHOENIX_INDUCTION
+        project["fit"]["omit_visuals"] = [*PHOENIX_HOOD, PHOENIX_INDUCTION]
     project["config"].update(donor=donor, retain_donor_windows=True, panels={
         "door_left": [{"node": "DoorLeft"}], "door_right": [{"node": "DoorRight"}],
         "hood": [{"node": "Hood", "primitive": 0}], "trunk": [{"node": "Deck", "primitive": 0}],

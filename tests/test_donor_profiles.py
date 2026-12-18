@@ -117,6 +117,22 @@ class Profiles(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"bumper and grille"):
                 deviant_front_group("deviant",front,choices)
 
+    def test_phoenix_blower_filter_is_separate_from_the_body(self):
+        from startup_family import ATTACHMENTS, PHOENIX_HOOD, PHOENIX_INDUCTION, attachment_filters
+        hood=["bonnet_mu_01b","bonnet_mu_01c","intakes_filter_01","intakes_manifold_01"]
+        self.assertEqual(list(PHOENIX_HOOD),hood)
+        self.assertEqual(attachment_filters("phoenix",[]),([],False))
+        self.assertEqual(attachment_filters("phoenix",list(ATTACHMENTS)),(list(ATTACHMENTS),False))
+        self.assertEqual(attachment_filters("phoenix",[*hood,PHOENIX_INDUCTION]),(hood,True))
+        self.assertEqual(attachment_filters("phoenix",[PHOENIX_INDUCTION]),([],True))
+
+    def test_wrong_donor_and_malformed_blower_filters_are_rejected(self):
+        from startup_family import PHOENIX_INDUCTION, attachment_filters
+        for donor,filters in [("deviant",[PHOENIX_INDUCTION]),("phoenix",[PHOENIX_INDUCTION]*2),
+                              ("phoenix",PHOENIX_INDUCTION),("phoenix",["unknown"]),("phoenix",[{}])]:
+            with self.subTest(filters=filters),self.assertRaisesRegex(ValueError,"attachment filter"):
+                attachment_filters(donor,filters)
+
     def test_distinct_level_allocations(self):
         from native_preflight import claim_buffers
         def links(base):

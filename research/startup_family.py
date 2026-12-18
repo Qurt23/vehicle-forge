@@ -23,9 +23,20 @@ def apply_class(stock, definition, choice):
     definition[568] = code
 
 # Optional drawable references in the pinned profile's body assembly.
-ATTACHMENTS = ("bonnet_mu_01b","bonnet_mu_01c","intakes_filter_01","intakes_manifold_01",
+PHOENIX_HOOD = ("bonnet_mu_01b","bonnet_mu_01c","intakes_filter_01","intakes_manifold_01")
+ATTACHMENTS = PHOENIX_HOOD + (
                "aerial_lr_mnt_02","aerial_lr_mnt_04","aerial_lr_mnt_05","aerial_lr_mnt_06_x2",
                "lights_roof_offr_bar_med_mnt_x1","lights_roof_offr_bar_xsml_mnt_x2")
+PHOENIX_INDUCTION = "induction_hrmu_base_a"
+INDUCTION_GROUP = 0xda2aa669
+
+def attachment_filters(donor, exclude):
+    """The blower base belongs to optional assemblies, outside the body array."""
+    allowed = ATTACHMENTS + ((PHOENIX_INDUCTION,) if donor == "phoenix" else ())
+    if (not isinstance(exclude, list) or any(s not in allowed for s in exclude)
+            or len(set(exclude)) != len(exclude)):
+        raise ValueError("Unsupported donor attachment filter")
+    return [s for s in exclude if s != PHOENIX_INDUCTION], PHOENIX_INDUCTION in exclude
 
 # 1.0.2.1 default creation searches these three tags. Keep the donor's
 # remaining body choices as well, including the original minimal preset.
@@ -220,19 +231,17 @@ def extend(stock, name, donor="phoenix", *, vehicle_info=None, own_body=False, e
             struct.pack_into("<I",body,8,unique(key))
             struct.pack_into("<Q",body,32,h64(name))
             addrow(44,body)
-            def contains(row):
+            def contains(row,visual=key):
                 n,ptr=struct.unpack_from("<IQ",row,36)
                 if not n:return False
                 kind,off=address(ptr,t,4*n)
-                return kind==0x4a and key in struct.unpack_from(f"<{n}I",stock,off)
+                return kind==0x4a and visual in struct.unpack_from(f"<{n}I",stock,off)
             if t[117][0]!=0xcaef606: raise ValueError("unrecognized component pool")
             parts=rows(118,72)+rows(119,72)
             part,=[r[:] for r in parts if contains(r)]
             parent_part=u("I",part,8)
             struct.pack_into("<I",part,8,unique(parent_part))
-            exclude=(filters or {}).get(name,[])
-            if not isinstance(exclude,list) or set(exclude)-set(ATTACHMENTS):
-                raise ValueError("Unsupported donor attachment filter")
+            exclude,skip_induction=attachment_filters(donor,(filters or {}).get(name,[]))
             omitted_hashes={h64(donor+"_"+s) for s in exclude}
             remove={u("I",r,8) for r in rows(44,48) if u("Q",r,32) in omitted_hashes}
             if len(remove)!=len(exclude):raise ValueError("Missing or repeated attachment")
@@ -251,6 +260,12 @@ def extend(stock, name, donor="phoenix", *, vehicle_info=None, own_body=False, e
             roof_ids={u("I",r,8) for r in rows(44,48) if u("Q",r,32)==h64(f"{donor}_roof")}
             roofs=set()
             options=set()
+            if skip_induction:
+                induction=h64("phoenix_"+PHOENIX_INDUCTION)
+                base,=[u("I",r,8) for r in rows(44,48) if u("Q",r,32)==induction]
+                blowers={u("I",r,8) for r in parts if u("I",r,12)==INDUCTION_GROUP and contains(r,base)}
+                if not blowers:raise ValueError("Missing Phoenix induction assemblies")
+                options.update(blowers)
             for row in parts:
                 if u("I",row,36)==1:
                     kind,at=address(u("Q",row,40),t,4)

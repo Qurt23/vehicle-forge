@@ -25,6 +25,12 @@ $pair
 
 Open **forge_kestrel.vehicle** and **forge_kestrel_d.vehicle** in their respective folders. Opening the GLB on its own creates a fresh Phoenix project. Validate and compile each, then use the same isolated runner library for both. The first example uses the standard Kestrel ID. Use a fresh library to avoid replacing an existing Kestrel. Keep the generated files and native resources local.
 
+### Phoenix hood clearance
+
+The fitted Phoenix has a flat hood. Its generated project uses `fit.omit_visuals` to exclude `bonnet_mu_01b`, `bonnet_mu_01c`, `intakes_filter_01`, `intakes_manifold_01` and `induction_hrmu_base_a`. The last entry controls the optional blower assemblies. The compiler selects the existing empty choice for those assemblies. In Studio, **Phoenix blower assemblies** controls their retention. Existing projects keep their previous selection until edited. Regenerate the fitted project or uncheck these five items and recompile to apply the change.
+
+Check the closed hood at close range and from a distance on several fresh spawns. Open and close the hood, then repeat after contact. The stock Phoenix should retain its original trim choices.
+
 ## Project and package contract
 
 Both `template` and `config.donor` must be `deviant`. The fitted examples keep native wheels, use `fit.private_handling_info: true` and set `config.retain_donor_windows: true`. Each retained-window project needs all four panel roles. For example, this is the `config.panels` object used by the examples.
