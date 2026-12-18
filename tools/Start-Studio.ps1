@@ -29,6 +29,8 @@ try {
     if ($LASTEXITCODE) { throw 'Local Python environment failed dependency validation.' }
 
     if ($BuildEncoder) {
+        & $envPython tools/build_preflight.py encoder
+        if ($LASTEXITCODE) { throw 'Native encoder prerequisites failed. Run without -BuildEncoder to use the offline editor.' }
         & cargo build --locked --release --manifest-path compiler/texture_dictionary/Cargo.toml --target-dir build/cargo --bin vehicle-texture-dictionary
         if ($LASTEXITCODE) { throw 'Could not compile the encoder. Check Rust, MSVC and docs/BUILD.md.' }
         Copy-Item -LiteralPath build/cargo/release/vehicle-texture-dictionary.exe -Destination tools

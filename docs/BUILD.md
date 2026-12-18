@@ -33,6 +33,37 @@ ctest --test-dir build/runtime -C Release --output-on-failure
 
 Check the CMake output for the vehicle_runtime target. Absence of the include directory disables that target. See [local setup](GETTING_STARTED.md).
 
+## Native build prerequisite checks
+
+The offline editor and source validation do not require Rust, Visual Studio, CMake
+or native game inputs. A native vehicle compile checks the locally built encoder,
+all three prepared fragment references, the vehicle info resource and the original
+stock metadata before processing the source model. Compile and install also checks
+the startup changeset and displays the runner compatibility diagnostics.
+
+To check the encoder toolchain without building the encoder or opening the editor:
+
+~~~powershell
+.venv/Scripts/python tools/build_preflight.py encoder
+~~~
+
+The encoder's pinned OpenRage dependency requires Rust 1.95 or newer.
+The check reports CPython 3.12 x64, Git, Rust, Cargo and a small x64 MSVC
+compile/link check. Start-Studio.ps1 -BuildEncoder invokes it automatically;
+run Start-Studio.ps1 without -BuildEncoder for offline use.
+
+For a runner build, append `--check-prerequisites` to the normal build command
+(including `--components` or `--native-inputs` and `--profiles`). It checks the
+selected Rust toolchain, the upstream manifest's declared minimum Rust version,
+the x64 target and linker, and DXC where the runner compiles replacement shaders.
+Source component builds additionally check CMake and CTest against the projects'
+minimum versions, the MSVC C++20/Windows SDK toolchain, and the pinned external
+headers and profiles. A prebuilt component set is checked against the existing
+component fingerprints. The check-only command does not create the requested
+output directory or launch a game. The normal runner build repeats checks in its
+selected source checkout before compilation; if a check fails after the checkout
+was created, fix the reported prerequisite and choose a new output directory.
+
 ## Local test pair
 
 The component digests in vehicle_runtime/compatibility.py describe one local Windows Release build of Vise Forge f1256d0 (production binaries built before the documentation-only change) and the companion runtime. They identify binaries for acceptance testing. They do not certify gameplay. A different build must be reviewed and paired as a complete set. Never disable digest checks. Keep runner binaries and native profile files outside Git.

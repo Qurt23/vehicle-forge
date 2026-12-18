@@ -39,6 +39,12 @@ def run(work):
         key = job.get("runner", runners.REFERENCE)
         base = runners.directory(key)
         if action in ("install", "copy", "remove"):
+            if action == "install":
+                from runner_status import format_status, unavailable_status
+                try:
+                    print(format_status(runners.inspect(key, display=True)), flush=True)
+                except (OSError,ValueError,KeyError) as exc:
+                    print(unavailable_status(str(exc)), flush=True)
             if key != runners.REFERENCE:
                 info=runners.inspect(key)
                 if not info["abi"] or info["missing"] or info["game"]=="unknown":

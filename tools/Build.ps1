@@ -13,6 +13,8 @@ foreach ($base in $basePaths) {
 $env:CARGO_ENCODED_RUSTFLAGS = $flags -join $separator
 Push-Location (Split-Path $PSScriptRoot)
 try {
+    & $Python tools/build_preflight.py encoder
+    if ($LASTEXITCODE) { throw 'Native encoder prerequisites failed. See docs/BUILD.md.' }
     $cargoArgs = @('build','--locked','--release','--manifest-path','compiler/texture_dictionary/Cargo.toml','--target-dir','build/cargo','--bin','vehicle-texture-dictionary')
     if ($Offline) { $cargoArgs += '--offline' }
     & cargo @cargoArgs

@@ -300,7 +300,28 @@ def validate_with_output(p, *, source_only=False):
                 print("Warning:", row.get("name", ""), row["notes"], flush=True)
     return candidate,rows
 
+def native_build_inputs():
+    from reference_data import reference, stock_index
+    from struct import error as struct_error
+    from zlib import error as zlib_error
+    build_events.stage("Native build prerequisites")
+    try:
+        paths=environment(HOME, compile_only=True)
+        for name in ("phoenix.zft", "phoenix_hi.zft", "phoenix_mid.zft"):
+            path,_=reference(name)
+        if not (path.parent/"vehicle-info.bin").is_file():
+            raise ValueError("Missing local vehicle-info.bin")
+        stock_index(Path(paths["archive"]))
+    except (OSError,ValueError,KeyError,struct_error,zlib_error) as exc:
+        raise ValueError(f"Native build prerequisites: {exc}. "
+                         "Run Game Data & Resources > Scan and prepare for the matching title. "
+                         "If the encoder is missing, run tools/Start-Studio.ps1 -BuildEncoder (docs/BUILD.md).") from exc
+    print("Native build prerequisites passed: encoder, reference tiers and stock metadata.",flush=True)
+    return paths
+
+
 def compile_project(p):
+    paths=native_build_inputs()
     build_events.stage("Project validation")
     if not build_events.on_stage: print("10  Checking source and profile",flush=True)
     p,_=validate_with_output(p)
@@ -312,7 +333,6 @@ def compile_project(p):
         else:
             raise ValueError("Wheel labels contradict assigned corners. Check vehicle orientation and wheel roots.")
     import import_reference_vehicle, startup_package
-    paths=environment(HOME, compile_only=True)
     src=Path(p["source"]).resolve()
     model=p["model"]
     tmp=Path(tempfile.mkdtemp(prefix=model+"-",dir=BUILDS))

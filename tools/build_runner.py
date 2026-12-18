@@ -16,6 +16,7 @@ from vehicle_runtime.compatibility import BUILD, COMPONENTS, HOSTS, VODKA_NATIVE
 from vehicle_runtime.local_pairing import approval, approval_path, RUNNER_PROFILES
 from vehicle_runtime.runner_dependencies import requirements
 from tools.runner_dependencies import stage_runtime
+from tools.build_preflight import runner_preflight
 
 
 def digest(path):
@@ -183,17 +184,27 @@ def main():
     parser.add_argument("--profiles", type=Path, help="Prepared title profile directory for --native-inputs")
     parser.add_argument("--repair-runtime", action="store_true", help="Restore missing dependencies for an existing approved build without rebuilding")
     parser.add_argument("--runtime-source", type=Path, help="Optional trusted local folder containing the matching D3D12 runtime")
+    parser.add_argument("--check-prerequisites", action="store_true", help="Report native build prerequisites without building or launching")
     parser.add_argument("--check-patch", action="store_true", help="Check a newer revision without building it")
     parser.add_argument("--candidate", action="store_true", help="Build an unlisted revision for review only")
     parser.add_argument("--local-evaluation", action="store_true", help="Offer explicit local approval after building and testing both components")
     parser.add_argument("--rust-toolchain", help="Explicit rustup toolchain, for example 1.100.0")
     parser.add_argument("--output", required=True, type=Path, help="A new local build directory")
     args = parser.parse_args()
-    upstream = args.upstream.resolve(strict=True)
-    vise = args.vise.resolve(strict=True)
-    components = args.components.resolve(strict=True) if args.components else None
-    inputs = args.native_inputs.resolve(strict=True) if args.native_inputs else None
-    profiles = args.profiles.resolve(strict=True) if args.profiles else None
+    def input_directory(path, flag, action):
+        if path is None:
+            return None
+        if not path.is_dir():
+            raise ValueError(f"{flag}: missing input directory. {action}")
+        return path.resolve(strict=True)
+
+    upstream = input_directory(args.upstream, "--upstream", "Select the supported upstream runner Git checkout.")
+    vise = input_directory(args.vise, "--vise", "Select the Vise Forge source checkout.")
+    components = input_directory(args.components, "--components", "Select the complete matching local component set.")
+    inputs = input_directory(args.native_inputs, "--native-inputs", "Select the authorized upstream VISE checkout.")
+    profiles = input_directory(args.profiles, "--profiles", "Prepare the pinned title profiles with Vise Forge tools/Prepare-Profiles.ps1.")
+    if args.check_prerequisites and args.check_patch:
+        parser.error("Choose either --check-prerequisites or --check-patch")
     if inputs and profiles is None:
         parser.error("--native-inputs requires --profiles")
     if not (components or inputs or args.check_patch or args.repair_runtime):
@@ -201,20 +212,29 @@ def main():
     if args.local_evaluation and (not inputs or args.check_patch or args.candidate):
         parser.error("--local-evaluation requires a complete source build using --native-inputs")
     runtime_source = args.runtime_source.resolve(strict=True) if args.runtime_source else None
-    if args.repair_runtime and (args.check_patch or args.candidate or args.local_evaluation or components or inputs):
+    if args.repair_runtime and (args.check_patch or args.check_prerequisites or args.candidate or args.local_evaluation or components or inputs):
         parser.error("--repair-runtime is for an existing approved build only")
     output = args.output.resolve()
     if any(path and output.is_relative_to(path) for path in (upstream, vise, components, inputs, profiles, ROOT)):
         raise ValueError("Choose an output directory outside the source and component trees")
     revision, binary, _ = RUNNER_PROFILES[args.runner]
+    if not shutil.which("git"):
+        raise ValueError("Git not found on PATH. Install Git for Windows and reopen PowerShell.")
     head = subprocess.check_output(["git", "-C", str(upstream), "rev-parse", "HEAD"], text=True).strip()
     if head != revision and not (args.check_patch or args.candidate):
         raise ValueError(f"Unsupported runner revision {head}; expected {revision}")
     if not (vise / "adapters/startup/dispatcher.hpp").is_file() or not (vise / "sdk/include/vise.h").is_file():
-        raise ValueError("Missing Vise Forge startup dispatcher or SDK header")
+        raise ValueError("Missing Vise Forge startup dispatcher or SDK header. Select the Vise Forge source checkout; see docs/BUILD.md.")
 
     if args.repair_runtime:
         repair_runtime(output, args.runner, revision, binary, upstream, runtime_source)
+        return
+
+    toolchain = [f"+{args.rust_toolchain}"] if args.rust_toolchain else []
+    expected = VODKA_NATIVE_PAIR if args.runner == "vodka-072" else COMPONENTS
+    if args.check_prerequisites:
+        runner_preflight(upstream, vise, components, inputs, profiles, expected, toolchain,
+                         candidate=args.candidate)
         return
 
     output.mkdir()
@@ -228,7 +248,8 @@ def main():
         print(f"Patch applies to {head}. ABI and native compatibility still require validation.")
         return
     subprocess.run(["git", "apply", str(patch)], cwd=source, check=True)
-    toolchain = [f"+{args.rust_toolchain}"] if args.rust_toolchain else []
+    runner_preflight(source, vise, components, inputs, profiles, expected, toolchain,
+                     candidate=args.candidate)
     provenance = {
         "vehicleForgeSource": source_state(ROOT),
         "viseForgeSource": source_state(vise),
