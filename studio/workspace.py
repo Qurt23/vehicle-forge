@@ -124,6 +124,7 @@ class Workspace:
         cmd("Edit","Preferences",self.settings_dialog,project=False)
         self.tools.addSeparator()
         cmd("Vehicle","Auto Configure Vehicle",self.auto_dialog,0xe945,short="Auto configure")
+        cmd("Vehicle","Lighting...",self.lighting_dialog)
         cmd("Vehicle","Inspect handling",lambda:self.navigate(7))
         cmd("Tools","Validate project",self.validate_async,0xe73e,"F7",short="Validate")
         cmd("Tools","Open build directory",lambda:os.startfile(BUILDS),project=False)
@@ -673,6 +674,14 @@ class Workspace:
         self.change_identity({key:field.text() for key,field in [("model",model),("name",name),("manufacturer",make)] if field.isModified()})
         self.sync()
         self.auto_dialog()
+    def lighting_dialog(self):
+        from lighting_editor import edit
+        self.sync()
+        try:
+            edit(self)
+        except (ValueError, KeyError, IndexError) as exc:
+            QMessageBox.warning(self,"Lighting",str(exc))
+
     def auto_dialog(self):
         if not self.p:return
         d=QDialog(self)
@@ -680,9 +689,9 @@ class Workspace:
         layout=QVBoxLayout(d)
         layout.addWidget(text("Select operations. Existing seats are retained. Wheel anchors require confirmation."))
         choices={}
-        for key,label in [("wheels","Detect and fit wheel anchors"),("seats","Estimate missing seats"),("brakes","Apply native brake profile"),("clean","Exclude optional donor visuals")]:
+        for key,label in [("wheels","Detect and fit wheel anchors"),("seats","Estimate missing seats"),("lights","Detect light groups (Studio preview)"),("brakes","Apply native brake profile"),("clean","Exclude optional donor visuals")]:
             box=QCheckBox(label)
-            box.setChecked(key in ("seats","wheels"))
+            box.setChecked(key in ("seats","wheels","lights"))
             layout.addWidget(box)
             choices[key]=box
         button(layout,"Run selected",d.accept,True)

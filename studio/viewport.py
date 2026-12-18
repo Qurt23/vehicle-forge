@@ -17,7 +17,7 @@ def array(doc,blob,key):
     return np.ndarray((a["count"],width),dt,blob,view.get("byteOffset",0)+a.get("byteOffset",0),
                       strides=(view.get("byteStride",dt.itemsize*width),dt.itemsize))
 
-def scene(doc,blob,cfg,tier):
+def scene(doc,blob,cfg,tier, *, frame=None):
     items=[]
     if tier:
         ref=reference_data.reference()[1]
@@ -58,6 +58,8 @@ def scene(doc,blob,cfg,tier):
     if not parts:raise ValueError("No visible triangles")
     low=np.min([x[2].min(0) for x in parts],0)
     high=np.max([x[2].max(0) for x in parts],0)
+    if frame is not None:
+        frame.extend([low,high])
     for _,_,v,n,_ in parts:
         v-=(high+low)*.5
         v*=3.1/max(max(high-low),1e-8)
@@ -100,7 +102,7 @@ class View(QOpenGLWidget):
         glEnable(GL_DEPTH_TEST)
         glEnable(GL_BLEND)
         glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA)
-        glClearColor(.095,.111,.14,1)
+        glClearColor(*((.008,.012,.025,1) if getattr(self,"night",False) else (.095,.111,.14,1)))
         glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT)
         a=self.width()/max(self.height(),1)
         glMatrixMode(GL_PROJECTION)
@@ -136,6 +138,7 @@ class View(QOpenGLWidget):
             if idx in getattr(self,"hidden",()):continue
             row=mat(i)
             colour=row["linear"][:3]
+            if getattr(self,"night",False):colour=[x*.18 for x in colour]
             glass=row["role"]=="glass"
             if self.focus in (("mesh",idx),("material",i)):colour=[.03,.68,.62]
             glDepthMask(not glass and not getattr(self,"xray",False))

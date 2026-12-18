@@ -551,6 +551,9 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
                     self.say(k+" seat: low confidence. Review before enabling seat base compilation.")
                 self.load_seats()
         if mode=="all":
+            if "lights" in operations:
+                from vehicle_lighting import detect, summary
+                self.say(summary(detect(self.doc,self.data,cfg)))
             if "clean" in operations:self.clean_donor()
             if "brakes" in operations:self.fit_brakes()
             self.say("Phoenix 1.0.2.1 • inherited skeleton, handling, collision, suspension and native wheels. Three LODs generated at compile time.")
