@@ -137,7 +137,7 @@ def detect():
             if not (directory(key)/"inactive.json").exists():
                 add(path)
 
-def inspect(key):
+def inspect(key, *, display=False):
     root=directory(key)
     path=executable(key)
     fingerprint=digest(path)
@@ -148,6 +148,7 @@ def inspect(key):
     if local:
         name = f"{local['runner']} (local evaluation)"
         abi = 1
+    recognized=fingerprint in HOSTS or local is not None
     pair,missing=component_pair(fingerprint,{name:path.parent/name for name in COMPONENTS},path)
     config=root/"multi-host.json"
     game="unconfigured"
@@ -158,46 +159,73 @@ def inspect(key):
         error="Missing or incompatible components: "+", ".join(missing)
     elif not config.exists():
         error="No isolated native game profile"
-    if config.exists():
-        cfg=load(config)
-        base=Path(cfg["root"]).resolve(strict=True)
-        args=cfg["arguments"]
-        bin_dir = base/"bin" if key==REFERENCE else path.parent
-        if not (bin_dir/cfg["process"]).samefile(path) or cfg["process"]!=path.name:
-            raise ValueError("Profile executable mismatch")
-        if args[:1]!=["run"] or len(args)<2:
-            raise ValueError("Unsupported game invocation")
-        title=Path(args[1]).resolve(strict=True)
-        game=BUILD if digest(title)==TITLE else "unknown"
-        if game!=BUILD:
-            error="Unknown game executable. Startup disabled"
-        if title.parent!=Path(cfg["privateArchive"]).resolve().parent:
-            error="Title and private archive directories differ"
-        if key!=REFERENCE:
-            archive=isolated_archive(cfg["privateArchive"],environment(HOME)["archive"])
-            if base!=root.parent/"session" or archive_in_use(archive,key):
-                error="A separate private game copy and profile session are required"
-            if args!=["run",str(title),"--execute","--","-skipToIIS"]:
-                error="Unexpected title invocation"
-            if cfg["provider"]!=PROVIDER or (base/cfg["provider"]).resolve()!=base/cfg["provider"]:
-                error="Unsafe provider directory"
-            for field,folder in (("LARP_DATA_DIR","data"),("LARP_CACHE_DIR","cache")):
-                if Path(cfg["environment"][field]).resolve()!=base/folder:
-                    error="Profile data and cache must be isolated"
-        if not cfg["environment"].get("VISE_NOTIFY_ONLY"):
-            error="Startup bridge disabled"
-    # Only an approved runner reaches this check. Keep ABI/title validation
-    # authoritative and report absent runtime files before staging or launch.
-    if not error:
+    try:
+        if config.exists():
+            cfg=load(config)
+            base=Path(cfg["root"]).resolve(strict=True)
+            args=cfg["arguments"]
+            bin_dir = base/"bin" if key==REFERENCE else path.parent
+            if not (bin_dir/cfg["process"]).samefile(path) or cfg["process"]!=path.name:
+                raise ValueError("Profile executable mismatch")
+            if args[:1]!=["run"] or len(args)<2:
+                raise ValueError("Unsupported game invocation")
+            title=Path(args[1]).resolve(strict=True)
+            game=BUILD if digest(title)==TITLE else "unknown"
+            if game!=BUILD:
+                error="Unknown game executable. Startup disabled"
+            if title.parent!=Path(cfg["privateArchive"]).resolve().parent:
+                error="Title and private archive directories differ"
+            if key!=REFERENCE:
+                archive=isolated_archive(cfg["privateArchive"],environment(HOME)["archive"])
+                if base!=root.parent/"session" or archive_in_use(archive,key):
+                    error="A separate private game copy and profile session are required"
+                if args!=["run",str(title),"--execute","--","-skipToIIS"]:
+                    error="Unexpected title invocation"
+                if cfg["provider"]!=PROVIDER or (base/cfg["provider"]).resolve()!=base/cfg["provider"]:
+                    error="Unsafe provider directory"
+                for field,folder in (("LARP_DATA_DIR","data"),("LARP_CACHE_DIR","cache")):
+                    if Path(cfg["environment"][field]).resolve()!=base/folder:
+                        error="Profile data and cache must be isolated"
+            if not cfg["environment"].get("VISE_NOTIFY_ONLY"):
+                error="Startup bridge disabled"
+    except (OSError, ValueError, KeyError, TypeError, IndexError) as exc:
+        if not display:
+            raise
+        if game == "unconfigured":
+            game = "unavailable"
+        error = str(exc) or "Invalid isolated game profile"
+    # Display can report runtime dependencies independently of other blockers.
+    # Only the existing ABI/title/profile success path can affect launch readiness.
+    dependency_status = "not-checked"
+    runtime_missing = []
+    runtime_recovery = ""
+    if not error or display:
         from .runner_dependencies import requirements, runtime_errors, recovery_message
-        runner = local["runner"] if local else "vodka-072" if fingerprint == VODKA_NATIVE_HOST else None
+        runner = local["runner"] if local else "vodka-072" if (
+            fingerprint == VODKA_NATIVE_HOST or name == "Vodka 0.7.2 stock") else None
         if runner:
             revision = RUNNER_PROFILES[runner][0]
-            runtime_spec = requirements(runner, revision)
-            absent = runtime_errors(path.parent, runtime_spec, revision)
-            if absent:
-                error = recovery_message(absent, runtime_spec)
+            try:
+                runtime_spec = requirements(runner, revision)
+                runtime_missing = runtime_errors(path.parent, runtime_spec, revision)
+                dependency_status = ("no-profile" if runtime_spec is None else
+                                     "missing" if runtime_missing else "available")
+                if runtime_missing:
+                    runtime_recovery = recovery_message(runtime_missing, runtime_spec)
+            except (OSError, ValueError, KeyError) as exc:
+                if not display:
+                    raise
+                dependency_status = "unavailable"
+                runtime_recovery = ("Could not check runtime dependencies: " + str(exc) +
+                                    ". Check the runner build and restore its runtime profile (docs/BUILD.md).")
+            if runtime_recovery and not error:
+                error = runtime_recovery
+        elif recognized:
+            dependency_status = "no-profile"
+    pairing_status = "not-authorized" if not abi else "mismatch" if missing else "verified"
     return dict(name="LARP City" if name=="Series-X reference" else name,abi=abi,game=game,path=str(path),missing=missing,error=error,
+        recognized=recognized,pairing_status=pairing_status,
+        dependency_status=dependency_status,runtime_missing=runtime_missing,runtime_recovery=runtime_recovery,
         sha256=fingerprint,version=spec.version if spec else RUNNER_PROFILES[local["runner"]][2] if local else "unknown",
         capabilities=list(spec.capabilities) if spec else ["profile", "package-v1", "startup-v1"] if local else [],
         packages=list(spec.packages) if spec else [1] if local else [],
@@ -206,7 +234,7 @@ def inspect(key):
         vise="missing or incompatible" if any("vise" in f or "xinput" in f for f in missing) else pair.get("vise_core.dll","")[:12])
 
 def diagnostics(key):
-    info=inspect(key)
+    info=inspect(key, display=True)
     return json.dumps(dict(info,profile=label(key),library=str(directory(key)/"Installed")),indent=2)
 
 def require(key):

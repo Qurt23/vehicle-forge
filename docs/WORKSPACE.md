@@ -54,7 +54,7 @@ Validate project first. Build & Install shows source diagnostics and compiler ou
 
 ![Source validation](screens/diagnostics.png)
 
-In Runner profiles choose the matching executable and isolated copy. The unconfigured state below is expected offline. A successful host fingerprint check is independent of package registration.
+In Runner profiles choose the matching executable and isolated copy. Studio shows the detected runner and version, title build, startup ABI, exact component pairing, runtime dependency availability and overall native add-on readiness separately. Follow the recovery instructions for each blocked check. Unknown hosts and recognized ABI-0 hosts cannot start native add-ons; use the supported ABI-1 build and pairing workflow in [BUILD.md](BUILD.md). Use Install / repair Vise Forge for a mismatched component set and the documented --repair-runtime command for missing Vodka runtime files. An unconfigured runner is expected offline. Passing runner preflight does not establish native gameplay or package registration.
 
 ![Unconfigured Runner Manager](screens/runner.png)
 

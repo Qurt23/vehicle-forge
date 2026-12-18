@@ -6,6 +6,7 @@ from PySide6.QtGui import QAction,QColor,QIcon,QPixmap,QPainter,QFont,QKeySequen
 from PySide6.QtCore import Qt,QSize,QTimer,QSettings,QSignalBlocker
 from project import HOME, BUILDS, LIB, load, save, model_hash, read_geometry_source
 from vehicle_runtime import library, runners
+from runner_status import format_status, unavailable_status
 
 PAGES=["Overview","Model & Geometry","Materials","Components","Seats & Occupants",
        "Wheels & Suspension","Skeleton","Handling & Physics","LODs","Build & Install","Package Manager"]
@@ -489,10 +490,9 @@ class Workspace:
 
     def runner_summary(self):
         try:
-            s=runners.inspect(self.runner_key)
-            return s["name"]+"  ·  "+s["game"]+"\n"+(s["error"] or "Adapter ABI 1 · components verified")
+            return format_status(runners.inspect(self.runner_key, display=True))
         except (OSError,ValueError,KeyError) as exc:
-            return "Runner not configured" if isinstance(exc, FileNotFoundError) else "Runner unavailable · "+str(exc)
+            return unavailable_status("No local runner configured" if isinstance(exc, FileNotFoundError) else str(exc))
 
     def runner_dialog(self):
         if self.proc:
@@ -504,34 +504,44 @@ class Workspace:
         combo=QComboBox()
         box.addWidget(combo)
         status=QLabel()
+        status.setTextFormat(Qt.PlainText)
         status.setWordWrap(True)
         status.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        box.addWidget(status)
+        status.setAlignment(Qt.AlignTop)
+        details=QScrollArea()
+        details.setWidgetResizable(True)
+        details.setWidget(status)
+        details.setMinimumHeight(300)
+        box.addWidget(details)
+        d.resize(760,560)
         def select(key):
-            combo.clear()
-            for k in runners.profiles():
-                try: name=runners.inspect(k)["name"]
-                except (OSError,KeyError,ValueError): name="Unavailable"
-                label=runners.label(k)
-                combo.addItem(name if name==label else name+" · "+label,k)
-            combo.setCurrentIndex(combo.findData(key))
+            with QSignalBlocker(combo):
+                combo.clear()
+                for k in runners.profiles():
+                    try: name=runners.inspect(k, display=True)["name"]
+                    except (OSError,KeyError,ValueError): name="Unavailable"
+                    label=runners.label(k)
+                    combo.addItem(name if name==label else name+" · "+label,k)
+                combo.setCurrentIndex(combo.findData(key))
             show()
         def show():
             k=combo.currentData()
             if not k:return
             try:
-                s=runners.inspect(k)
-                packages=", ".join(r["modelId"] for r in library.discover(runners.directory(k)))
-                status.setText("\n".join([s["path"],"Game build · "+s["game"],
-                    "Startup ABI · "+(str(s["abi"]) if s["abi"] else "unavailable"),
-                    "Vise Forge · "+s["vise"]+"    Runtime · "+s["runtime"],
-                    "Capabilities · "+", ".join(s["capabilities"]),
+                s=runners.inspect(k, display=True)
+                try:
+                    packages=", ".join(r["modelId"] for r in library.discover(runners.directory(k)))
+                except (OSError,KeyError,ValueError) as exc:
+                    packages="Unavailable · "+str(exc)
+                status.setText("\n".join([s["path"],format_status(s),
+                    "Vise Forge · "+s["vise"]+"    Runtime component · "+s["runtime"],
+                    "Capabilities · "+(", ".join(s["capabilities"]) or "none"),
                     s["limitations"],
-                    s["error"] or "Local profile verified · gameplay requires a native test",
                     "Library · "+(packages or "empty")]))
             except FileNotFoundError:
-                status.setText("No local runner configured. Add a compatible executable or continue offline.")
-            except (OSError,KeyError,ValueError) as exc:status.setText(str(exc))
+                status.setText(unavailable_status("No local runner configured"))
+            except (OSError,KeyError,ValueError) as exc:
+                status.setText(unavailable_status(str(exc)))
         def add():
             path=QFileDialog.getOpenFileName(d,"Select runner executable","","Windows programs (*.exe)")[0]
             if path:

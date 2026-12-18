@@ -56,6 +56,117 @@ class RunnerProfiles(unittest.TestCase):
                 self.exe.write_bytes(b"modified host")
                 self.assertEqual(runners.inspect(self.key)["abi"], 0)
 
+    def test_display_distinguishes_unknown_and_stock_abi_zero(self):
+        from runner_status import format_status
+        from vehicle_runtime import runner_dependencies
+        unknown = runners.inspect(self.key, display=True)
+        text = format_status(unknown)
+        from types import SimpleNamespace
+        from workspace import Workspace
+        self.assertEqual(Workspace.runner_summary(SimpleNamespace(runner_key=self.key)), text)
+        self.assertIn("Unknown executable", text)
+        self.assertIn("Startup ABI capability · Unknown", text)
+        self.assertIn("Native add-on readiness · Blocked", text)
+        self.assertIn("reviewed ABI-1 pair", text)
+        with self.assertRaisesRegex(ValueError, "startup adapter"):
+            runners.require(self.key)
+        fingerprint = project.digest(self.exe)
+        with patch.dict(runners.HOSTS, {fingerprint: ("Vodka 0.7.2 stock", 0)}), \
+                patch.object(runner_dependencies, "requirements", return_value={"shaderFiles": [],
+                             "agilityFiles": {}, "agilityPackage": "fixture"}):
+            stock = runners.inspect(self.key, display=True)
+            self.assertTrue(stock["recognized"])
+            self.assertEqual(stock["version"], "0.7.2")
+            self.assertEqual(stock["abi"], 0)
+            self.assertEqual(stock["pairing_status"], "not-authorized")
+            self.assertEqual(stock["dependency_status"], "available")
+            text = format_status(stock)
+            self.assertIn("ABI 0", text)
+            self.assertIn("documented ABI-1 runner build", text)
+            self.assertIn("Native add-on readiness · Blocked", text)
+            with self.assertRaisesRegex(ValueError, "startup adapter"):
+                runners.require(self.key)
+
+    def test_display_independently_reports_title_pairing_and_runtime(self):
+        from runner_status import format_status
+        from vehicle_runtime import runner_dependencies
+        fingerprint = project.digest(self.exe)
+        component = self.home / "vise_core.dll"
+        components = {component.name: hashlib.sha256(b"component").hexdigest()}
+        shader = self.home / "shader-replace/test.compute.dxil"
+        agility = self.home / "D3D12/D3D12Core.dll"
+        spec = {"shaderFiles": ["test.compute.dxil"],
+                "agilityFiles": {agility.name: hashlib.sha256(b"runtime").hexdigest()},
+                "agilityPackage": "fixture"}
+        source = self.home / "source/packs.rpf"
+        source.parent.mkdir()
+        source.write_bytes(b"fixture")
+        pack = self.home / "packs.rpf"
+        pack.write_bytes(b"fixture")
+        title = self.home / "game.exe"
+        title.write_bytes(b"synthetic title")
+        base = self.root.parent / "session"
+        base.mkdir()
+        project.save(self.root / "multi-host.json", dict(root=str(base),provider=runners.PROVIDER,
+                     privateArchive=str(pack),process=self.exe.name,
+                     arguments=["run",str(title),"--execute","--","-skipToIIS"],
+                     environment=dict(VISE_NOTIFY_ONLY="1",LARP_DATA_DIR=str(base/"data"),
+                                      LARP_CACHE_DIR=str(base/"cache"))))
+        with (
+            patch.dict(runners.HOSTS, {fingerprint: ("Vodka 0.7.2 experimental", 1)}),
+            patch.object(runners, "VODKA_NATIVE_HOST", fingerprint),
+            patch.object(runners, "COMPONENTS", components),
+            patch.object(runners, "VODKA_NATIVE_PAIR", components),
+            patch.object(runners, "environment", return_value={"archive": str(source)}),
+            patch.object(runner_dependencies, "requirements", return_value=spec),
+        ):
+            status = runners.inspect(self.key, display=True)
+            self.assertEqual(status["game"], "unknown")
+            self.assertEqual(status["abi"], 1)
+            self.assertEqual(status["pairing_status"], "mismatch")
+            self.assertEqual(status["dependency_status"], "missing")
+            text = format_status(status)
+            for message in ("Unsupported fingerprint", "ABI 1", "Missing or incompatible components",
+                            "vise_core.dll", "--repair-runtime", "Native add-on readiness · Blocked"):
+                self.assertIn(message, text)
+            with self.assertRaisesRegex(ValueError, "Unknown game"):
+                runners.require(self.key)
+            with patch.object(runners, "TITLE", project.digest(title)):
+                self.assertEqual(runners.inspect(self.key, display=True)["game"], runners.BUILD)
+                with self.assertRaisesRegex(ValueError, "components"):
+                    runners.require(self.key)
+                component.write_bytes(b"component")
+                status = runners.inspect(self.key, display=True)
+                self.assertEqual(status["pairing_status"], "verified")
+                self.assertEqual(status["dependency_status"], "missing")
+                self.assertIn("--repair-runtime", format_status(status))
+                with self.assertRaisesRegex(ValueError, "runtime dependencies"):
+                    runners.require(self.key)
+                shader.parent.mkdir()
+                shader.write_bytes(b"DXBC fixture")
+                agility.parent.mkdir()
+                agility.write_bytes(b"runtime")
+                status = runners.inspect(self.key, display=True)
+                self.assertEqual(status["dependency_status"], "available")
+                self.assertIn("Native add-on readiness · Ready", format_status(status))
+                self.assertEqual(runners.require(self.key), self.root)
+                with patch.object(runner_dependencies, "requirements", side_effect=ValueError("Invalid runtime profile")):
+                    status = runners.inspect(self.key, display=True)
+                    self.assertEqual(status["pairing_status"], "verified")
+                    self.assertEqual(status["dependency_status"], "unavailable")
+                    self.assertIn("Native add-on readiness · Blocked", format_status(status))
+                    with self.assertRaisesRegex(ValueError, "Invalid runtime profile"):
+                        runners.require(self.key)
+                title.unlink()
+                status = runners.inspect(self.key, display=True)
+                self.assertTrue(status["recognized"])
+                self.assertEqual(status["game"], "unavailable")
+                self.assertEqual(status["pairing_status"], "verified")
+                self.assertEqual(status["dependency_status"], "available")
+                self.assertIn("Native add-on readiness · Blocked", format_status(status))
+                with self.assertRaises(FileNotFoundError):
+                    runners.require(self.key)
+
     def test_profile_isolation(self):
         self.assertEqual(runners.active(),"reference")
         (self.home/"Installed").mkdir()
