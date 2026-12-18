@@ -42,7 +42,7 @@ def main():
         if complex_materials:
             from reference_fragment import ReferenceFragment
             from complex_drawable import DrawableWriter
-            from native_materials import MaterialCompiler
+            from native_materials import MaterialCompiler, white_led_slots
             from glb_geometry import read_geometry_source
             doc,binary=read_geometry_source(source)
             from automotive import plan
@@ -51,6 +51,7 @@ def main():
             regions={}
             candidates=detect(doc,binary,config,regions=regions)
             print(summary(candidates),flush=True)
+            white_leds=white_led_slots(doc,rows,candidates,config.get("material_overrides") or {})
             lamp_map=None
             if config.get("import_mode","auto")!="manual":
                 from complex_drawable import compatible_samplers
@@ -82,7 +83,7 @@ def main():
                 import build_events
                 tier = {"phoenix_hi.zft":"High", "phoenix_mid.zft":"Medium", "phoenix.zft":"Base"}[name]
                 build_events.stage(tier + " LOD · Materials and textures")
-                base=compiler.compile(manifest["sourceAppearance"],out)
+                base=compiler.compile(manifest["sourceAppearance"],out,white_leds)
                 build_events.stage(tier + " LOD · Geometry")
                 writer=DrawableWriter(fragment,base)
                 count=writer.replace(doc,binary,config,reference,grid,lamp_map)
