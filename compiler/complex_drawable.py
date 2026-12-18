@@ -7,6 +7,7 @@ from position_buffer import encode_positions
 from reference_fragment import append, VIRTUAL, PHYSICAL
 from vehicle_scene import IDENTITY, affine, compose, point, cross
 from vertex_attributes import normal_word, tangent_word, encode_uv
+from vehicle_glass import bind_windows, read_windows, write_windows
 
 
 def scene_instances(doc, config, reference, *, placement_only=False):
@@ -229,15 +230,16 @@ class DrawableWriter:
         struct.pack_into("<Q",f.v,geom+48,digest)
         return geom,(tuple(map(min,zip(*pts))),tuple(map(max,zip(*pts))))
 
-    def level_data(self,items):
-        f=self.f;geometry=[];materials=[];bounds=[]
-        section_bones=[]
-        for pts,ns,uv,ix,bone,slot in items:
-            section_bones.append(bone)
-            g,b=self.geometry(pts,ns,uv,ix,bone)
-            geometry.append(VIRTUAL+g);materials.append(self.slot_base+slot);bounds.append(b)
-        count=len(geometry)
+    def encode_section(self,item):
+        pts,ns,uv,ix,bone,slot=item
+        g,b=self.geometry(pts,ns,uv,ix,bone)
+        return VIRTUAL+g,self.slot_base+slot,b,bone
+
+    def level_data(self,sections):
+        f=self.f
+        count=len(sections)
         if not 0<count<65536:raise ValueError("invalid geometry count")
+        geometry,materials,bounds,section_bones=zip(*sections)
         model=f.clone(self.model,64)
         from native_palette import section_masks
         palette_count=struct.unpack_from("<H",f.v,self.geom+44)[0]
@@ -259,14 +261,24 @@ class DrawableWriter:
     def replace(self,doc,data,config,reference,grid):
         f=self.f
         self.skeleton_count=len(reference["drawable"]["skeleton"])
+        bones={b["name"]:b["index"] for b in reference["drawable"]["skeleton"]}
+        windows=read_windows(f.v)
+        self.window_slots={}
         levels=0
         for lod in range(4):
             at=f.draw+80+8*lod
             if struct.unpack_from("<Q",f.v,at)[0]:
                 # Each present native LOD owns its model list and buffer descriptors.
-                level,lo,hi,bounds=self.level_data(parts(doc,data,config,reference,grid))
+                items=parts(doc,data,config,reference,grid)
+                sections,slots=bind_windows(items,f,self.slot_base,bones,windows,self.encode_section)
+                level,lo,hi,bounds=self.level_data(sections)
+                if levels and self.window_slots!=slots:
+                    raise ValueError("Inconsistent glass geometry across drawable levels")
+                self.window_slots=slots
                 f.link(at,level)
                 levels+=1
+        write_windows(f.v,windows,self.window_slots)
+        self.unmatched_windows=sorted(windows.keys()-self.window_slots.keys())
         self.streaming_rows(bounds,levels)
         center=tuple((a+b)/2 for a,b in zip(lo,hi))
         struct.pack_into("<4f",f.v,f.draw+32,*center,math.dist(center,hi))

@@ -24,6 +24,10 @@ Use Import diagnostics to review severity and confidence. Repair only understood
 
 Choose Materials and inspect assignments for paint, reflective accents, glass, rubber, interior and lights. Check the underlying texture and UVs before overriding a classification. The source viewport approximates shading. Validate final reflections and night lighting separately.
 
+For breakable glass on the Phoenix template, assign the glass material to separate panes. A single mesh can contain several disconnected panes. Forge compares fitted glass surfaces to the front, rear and two front door window positions at each detail level. It keeps the donor shatter maps for matching panes. This is an approximate fit and needs in-game validation.
+
+If a window has no unique match, the build warns and keeps the visible geometry without a breakable window link for that pane. Rebuild older packages from source if preflight reports an invalid glass section or joint.
+
 ![Materials](screens/materials.png)
 
 Open Components to check inherited parts and dependencies. Keep a compatible primary skeleton and inspect wheel, brake and seat anchors relative to the body. Removing a visible part can remove a required association. Use Wheels & Suspension, Skeleton and Seats & Occupants for inspection. Independent seat rotation, arbitrary native wheel transformations and animated doors need separate verification.
