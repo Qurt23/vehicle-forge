@@ -22,6 +22,21 @@ def candidate():
 
 
 class Profiles(unittest.TestCase):
+    def test_fitted_examples_use_stock_phoenix_and_private_deviant_handling(self):
+        from examples.kestrel.fitted import fitted_project
+        from startup_family import PHOENIX_HOOD, PHOENIX_INDUCTION
+        phoenix = fitted_project("phoenix")
+        deviant = fitted_project("deviant")
+        self.assertEqual(phoenix["fit"], {"omit_visuals": [*PHOENIX_HOOD, PHOENIX_INDUCTION]})
+        self.assertEqual(deviant["fit"], {"private_handling_info": True})
+        self.assertNotEqual(phoenix["model"], deviant["model"])
+        for donor, doc in (("phoenix", phoenix), ("deviant", deviant)):
+            self.assertEqual(doc["template"], donor)
+            self.assertEqual(doc["config"]["donor"], donor)
+            self.assertTrue(doc["config"]["retain_donor_windows"])
+        with self.assertRaises(ValueError):
+            fitted_project("unknown")
+
     def test_each_donor_has_its_own_skeleton(self):
         with TemporaryDirectory() as directory:
             source=Path(directory)

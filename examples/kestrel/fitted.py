@@ -5,13 +5,13 @@ import math
 from pathlib import Path
 import sys
 
-from generate import doc, part, write
-
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-sys.path[:0] = [str(ROOT / p) for p in ("compiler", "research", "studio", ".")]
+if __name__ == "__main__":
+    sys.path[:0] = [str(ROOT / p) for p in ("compiler", "research", "studio", ".")]
 
-from donor_profiles import pinned_reference
+from examples.kestrel.generate import doc, part, write
+from donor_profiles import pinned_reference, require
 from game_resources import check_output
 from reference_data import reference
 
@@ -74,6 +74,24 @@ def shell(donor, ref):
             part("Wheel"+end+side,[wx,wz,-wy],[.22,.65,.65],1,24)
 
 
+def fitted_project(donor):
+    require(donor)
+    model = "forge_kestrel_d" if donor == "deviant" else "forge_kestrel"
+    project = json.loads((HERE/"kestrel.vehicle").read_bytes())
+    project.update(source=model+".glb", model=model, template=donor,
+                   name="Kestrel "+donor.title())
+    if donor == "deviant":
+        project["fit"] = {"private_handling_info": True}
+    else:
+        from startup_family import PHOENIX_HOOD, PHOENIX_INDUCTION
+        project["fit"] = {"omit_visuals": [*PHOENIX_HOOD, PHOENIX_INDUCTION]}
+    project["config"].update(donor=donor, retain_donor_windows=True, panels={
+        "door_left": [{"node": "DoorLeft"}], "door_right": [{"node": "DoorRight"}],
+        "hood": [{"node": "Hood", "primitive": 0}], "trunk": [{"node": "Deck", "primitive": 0}],
+    })
+    return project
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("donor", choices=["phoenix", "deviant"])
@@ -85,20 +103,10 @@ def main():
     _, ref = reference(donor+".zft")
     pinned_reference(donor, "", ref)
     shell(donor, ref)
-    model = "forge_kestrel_d" if donor == "deviant" else "forge_kestrel"
-    project = json.loads((HERE/"kestrel.vehicle").read_bytes())
-    project.update(source=model+".glb", model=model, template=donor,
-                   name="Kestrel "+donor.title(), fit={"private_handling_info": True})
-    if donor == "phoenix":
-        from startup_family import PHOENIX_HOOD, PHOENIX_INDUCTION
-        project["fit"]["omit_visuals"] = [*PHOENIX_HOOD, PHOENIX_INDUCTION]
-    project["config"].update(donor=donor, retain_donor_windows=True, panels={
-        "door_left": [{"node": "DoorLeft"}], "door_right": [{"node": "DoorRight"}],
-        "hood": [{"node": "Hood", "primitive": 0}], "trunk": [{"node": "Deck", "primitive": 0}],
-    })
+    project = fitted_project(donor)
     out.mkdir(parents=True, exist_ok=False)
     write(out/project["source"])
-    (out/(model+".vehicle")).write_text(json.dumps(project, indent=2)+"\n", encoding="utf8")
+    (out/(project["model"]+".vehicle")).write_text(json.dumps(project, indent=2)+"\n", encoding="utf8")
 
 
 if __name__ == "__main__":

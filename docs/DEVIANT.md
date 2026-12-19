@@ -33,7 +33,9 @@ Check the closed hood at close range and from a distance on several fresh spawns
 
 ## Project and package contract
 
-Both `template` and `config.donor` must be `deviant`. The fitted examples keep native wheels, use `fit.private_handling_info: true` and set `config.retain_donor_windows: true`. Each retained-window project needs all four panel roles. For example, this is the `config.panels` object used by the examples.
+For Deviant, set both `template` and `config.donor` to `deviant`. The fitted Deviant requires `fit.private_handling_info: true` with stock coefficients. The fitted Phoenix uses stock Phoenix handling. To match this pair in an older fitted Phoenix project, clear **Independent handling profile** and recompile. Existing projects keep their settings until edited. The pair registers nine streamed add-on resources, four for Phoenix and five for Deviant.
+
+Both examples keep native wheels and set `config.retain_donor_windows: true`. Each retained-window project needs all four panel roles. The examples use this `config.panels` object.
 
 ```json
 {
@@ -56,7 +58,7 @@ Selectors name unique mesh instances. Omitting `primitive` assigns all surface p
 | Lighting | Retain separable lamp sections with their original shader and joint masks. The base model combines lamps and body, so the compiler excludes that combined mesh. Check headlights, tail, brake and reverse lights up close and through detail changes. |
 | Front trim | Two optional Deviant groups pair a damaged front bumper with matching grille trim. Use the existing empty choice on the add-on to avoid overlaying its own nose. Check repeated spawns and compare the original car separately. |
 | Handling | Clone the donor's private handling map, eight components and two axle records. Keep its stock settings. Phoenix tuning ranges do not cover the Deviant steering default. Handling overrides, optional visual exclusions and native paint overrides are unsupported for this profile. |
-| Startup | Each add-on has its own fragments, vehicle info, component links and private handling keys. Keep the donor hull link, all five Deviant body choices and the eligible fallback appearance. Each active drawable level needs its own geometry and buffer descriptors, including both medium levels. |
+| Startup | Each add-on has its own fragments, vehicle info and component links. Deviant also has a private handling key. Keep the donor hull link, all five Deviant body choices and the eligible fallback appearance. Each active drawable level needs its own geometry and buffer descriptors, including both medium levels. |
 
 Project and package versions stay at 1. Packages record the component profile, optional `retainDonorWindows` and per-fragment `panelSections`. The startup index records the donor for each model. Rebuild older experimental packages. Default Phoenix projects need no new fields. The runner ABI is unchanged.
 
