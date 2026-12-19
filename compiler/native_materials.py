@@ -108,8 +108,16 @@ def front_variants(appearance, regions, overrides, white_leds):
         if idx not in slots:
             slot = slots[idx] = len(rows)
             white_leds.add(slot)
-            materials.append(dict(mat,emissiveFactor=[1.,1.,1.]) if atlas else mat)
-            rows.append(dict(row,role="light",shader="5a693bbe",ledAtlas=atlas,notes=list(row["notes"])))
+            if atlas:
+                # The UV mask selected the islands already. Sampling it a second
+                # time as emission darkens the subpixel strips at native mips.
+                # Preserve the diffuse atlas, emit only on the selected faces.
+                ext=dict(mat.get("extensions",{}))
+                ext["KHR_materials_emissive_strength"]={"emissiveStrength":10.}
+                materials.append(dict(mat,emissiveFactor=[1.,1.,1.],extensions=ext))
+            else:
+                materials.append(mat)
+            rows.append(dict(row,role="light",shader="5a693bbe",ledIslands=atlas,notes=list(row["notes"])))
         node,prim,_=map(int,key.split(":"))
         selected.setdefault((node,prim),{}).update(dict.fromkeys(vertices,slots[idx]))
     return selected
@@ -216,7 +224,7 @@ class MaterialCompiler:
                     [*(srgb(x) for x in factors[:3]),round(255*factors[3])])
 
             diffuse=colour(pbr.get("baseColorTexture"),rgba)
-            if family=="476ac73a" and index in white_leds and not row.get("ledAtlas"):
+            if family=="476ac73a" and index in white_leds and not row.get("ledIslands"):
                 # The distant template only samples diffuse. Keep the lamp's
                 # luminance detail and alpha, without a second shader correction.
                 mask=material.get("emissiveTexture")
@@ -235,7 +243,13 @@ class MaterialCompiler:
                 data=image(ref,mr,True) if ref else solid_png([*(round(255*x) for x in mr),0,255])
                 bindings["c6f46e79"]=self.texture(data,True,two_channels=True)
             if family=="5a693bbe":
-                data=led_mask(diffuse) if row.get("ledAtlas") else colour(material.get("emissiveTexture"),[*material["emissiveFactor"],1])
+                if row.get("ledAtlas") or "_lightMask" in material:
+                    from light_assignments import custom_image
+                    from material_pixels import bake
+                    mask=custom_image(material["_lightMask"]) if "_lightMask" in material else led_mask(diffuse)
+                    data=bake(mask,[*material["emissiveFactor"],1])
+                else:
+                    data=colour(material.get("emissiveTexture"),[*material["emissiveFactor"],1])
                 if index in white_leds and ("emissiveTexture" not in material or neutral_map(data)):
                     # Median linear G/R and G/B of unsaturated white LED pixels
                     # in the 1.0.2.1 night capture. Apply once, after sRGB decode.

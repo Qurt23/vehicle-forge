@@ -1,6 +1,14 @@
 # Experimental lighting work for [#14](https://github.com/zexrox/vehicle-forge/issues/14)
 
-Vehicle → Lighting opens a source-space preview. Select a group, drag an axis
+Vehicle → Lighting opens the Lighting page. Select surfaces in the
+viewport or tree, expand a primitive for individual connected islands, and
+Ctrl-select for batch edits. Filter by function or search by material.
+Choose role, tint, intensity and mask, then **Apply to selection** and save.
+**Exclude** prevents automatic assignment without erasing original emission.
+**Restore auto** removes the manual edit. Assignments are source-bound;
+review them when replacing geometry. Preview colors are selection aids.
+
+**XYZ anchors** opens a source-space preview. Select a group, drag an axis
 or the yaw ring, assign a role or include a mesh/material primitive. Mirror
 requires one counterpart. Undo and redo apply inside the dialog. Saving the
 project persists preview overrides. Night darkens the scene and colored rays
@@ -11,7 +19,7 @@ using the vehicle placement matrix and converts to native X, -Z, Y.
 Enable **Compile manual XYZ** to use adjusted source coordinates. A
 manual displacement may not exceed 0.5 m after fitting. A matched
 emitter takes priority over its cover. Unmatched regions cannot move a
-joint. Role and yaw changes are preview-only.
+joint. Role and yaw edits inside the XYZ dialog are preview-only.
 
 The joint translation is computed relative to the donor parent. Local,
 inverse bind and available world transforms move together, including the
@@ -50,3 +58,17 @@ Compare against an unmodified donor at night, including off, low, high,
 brake, reverse, indicators and hazards. Check road illumination separately
 from lens brightness, then repeat at each viewing distance and after damage.
 Do not infer any of these results from model validity.
+
+## Shared diffuse atlases
+
+When no white emitter is identified, eligible bilateral front regions can
+use neutral diffuse highlights to select connected islands. Do not sample
+the highlight threshold again as an emission texture. The Audi test source
+had no emission channel, and only 242 of over 7,500 sampled vertices per
+side survived the old mask. A split-side native test on two imports showed
+visible white strips on the geometry-masked side but not on the side with
+the old mask and an adjusted cover. Final night captures showed both sides
+on both imports. This tests static appearance, not switching or beam aim.
+The original diffuse atlas is retained. The distant base shader has no
+equivalent emission slot. Inspect false positives and use manual assignments
+for ambiguous geometry.

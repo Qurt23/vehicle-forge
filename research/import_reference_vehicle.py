@@ -42,18 +42,18 @@ def main():
         if complex_materials:
             from reference_fragment import ReferenceFragment
             from complex_drawable import DrawableWriter
-            from native_materials import MaterialCompiler, white_led_slots
+            from native_materials import MaterialCompiler
             from glb_geometry import read_geometry_source
             doc,binary=read_geometry_source(source)
             from automotive import plan
             rows=plan(doc,config.get("material_overrides"))
-            from vehicle_lighting import detect, summary, bindings
-            regions={}
-            led_regions={}
-            front_emitters={}
-            candidates=detect(doc,binary,config,regions=regions,front_emitters=front_emitters,led_regions=led_regions)
+            from vehicle_lighting import summary, bindings
+            from light_assignments import resolve, resolve_auto, apply_edits, manual_bindings
+            edits=resolve(doc,binary,config)
+            candidates,regions,white_leds,led_regions=resolve_auto(source,doc,binary,config,rows)
+            white_leds.difference_update(idx for _,idx,_,_ in edits.values())
             print(summary(candidates),flush=True)
-            white_leds=white_led_slots(doc,rows,candidates,config.get("material_overrides") or {},front_emitters)
+            manual_bindings(doc,binary,config,edits,candidates,regions)
             lamp_map=None
             if config.get("import_mode","auto")!="manual":
                 from complex_drawable import compatible_samplers
@@ -67,10 +67,15 @@ def main():
             manifest["sourceAppearance"]["automotive"]=rows
             from native_materials import front_variants
             led_slots=front_variants(manifest["sourceAppearance"],led_regions,config.get("material_overrides") or {},white_leds)
+            apply_edits(manifest["sourceAppearance"],edits,led_slots,white_leds,{})
             for name,grid in (("phoenix_hi.zft",0),("phoenix_mid.zft",.025),("phoenix.zft",.08)):
                 from reference_data import reference as load_reference
                 path,reference=load_reference(name)
                 selected=bindings(candidates,rows,reference["drawable"]["skeleton"],regions)
+                for pair,_,ids,item in edits.values():
+                    if item["role"]=="ignore":
+                        for vertex in ids:
+                            selected.get(pair,{}).pop(vertex,None)
                 if lamp_map is not None and selected!=lamp_map:
                     raise ValueError("Inconsistent donor lamp joints across vehicle LODs")
                 lamp_map=selected

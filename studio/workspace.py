@@ -9,8 +9,8 @@ from vehicle_runtime import library, runners
 from runner_status import format_status, unavailable_status
 
 PAGES=["Overview","Model & Geometry","Materials","Components","Seats & Occupants",
-       "Wheels & Suspension","Skeleton","Handling & Physics","LODs","Build & Install","Package Manager"]
-GLYPHS=[0xe80f,0xf158,0xe790,0xe74c,0xe77b,0xe804,0xe8a9,0xe9d9,0xe81e,0xe90f,0xe7b8]
+       "Wheels & Suspension","Skeleton","Handling & Physics","LODs","Build & Install","Package Manager","Lighting"]
+GLYPHS=[0xe80f,0xf158,0xe790,0xe74c,0xe77b,0xe804,0xe8a9,0xe9d9,0xe81e,0xe90f,0xe7b8,0xe706]
 
 def icon(code,col="#c9d1db"):
     pix=QPixmap(48,48)
@@ -124,7 +124,7 @@ class Workspace:
         cmd("Edit","Preferences",self.settings_dialog,project=False)
         self.tools.addSeparator()
         cmd("Vehicle","Auto Configure Vehicle",self.auto_dialog,0xe945,short="Auto configure")
-        cmd("Vehicle","Lighting...",self.lighting_dialog)
+        cmd("Vehicle","Lighting...",lambda:self.navigate(11))
         cmd("Vehicle","Inspect handling",lambda:self.navigate(7))
         cmd("Tools","Validate project",self.validate_async,0xe73e,"F7",short="Validate")
         cmd("Tools","Open build directory",lambda:os.startfile(BUILDS),project=False)
@@ -250,6 +250,9 @@ class Workspace:
                 button(box,"Compile & install current project",lambda:self.build(True))
                 button(box,"Uninstall selected",self.uninstall)
             box.addStretch()
+        from lighting_panel import LightingPanel
+        self.lighting=LightingPanel(self)
+        self.page("Lighting").addWidget(self.lighting)
         self.status=QLabel()
         self.statusBar().addWidget(self.status,1)
         self.progress=QProgressBar()
@@ -362,7 +365,14 @@ class Workspace:
             self.nav.setCurrentRow(i)
             return
         self.heading.setText(PAGES[i])
-        self.tabs.setCurrentIndex([0,5,1,2,2,2,3,4,6,7,8][i])
+        self.tabs.setCurrentIndex([0,5,1,2,2,2,3,4,6,7,8,9][i])
+        self.view.lighting=self.lighting if i==11 else None
+        if self.p and i==11:
+            self.lod.setCurrentIndex(0)
+            self.view.focus=None
+            self.view.targets={}
+            self.lighting.refresh()
+        self.view.update()
         if i in (3,4,5):
             for widget,sections in self.sections:widget.setVisible(i in sections)
             if i in (4,5) and self.p:

@@ -81,6 +81,9 @@ class TransformView(View):
         self.prev=e.position()
         if e.button()!=Qt.LeftButton:return
         p=np.array(e.position().toTuple())
+        if getattr(self,"lighting",None) and hasattr(self,"matrix"):
+            self.lighting.pick(p,bool(e.modifiers() & Qt.ControlModifier))
+            return
         for name,v in self.targets.items():
             if np.linalg.norm(p-self.project(v))<9:
                 self.pick(name)
@@ -137,7 +140,8 @@ class TransformView(View):
         if key in (Qt.Key_Return,Qt.Key_Enter):self.finish();return
         if self.drag:return
         if key==Qt.Key_Z and e.modifiers()&Qt.ControlModifier:
-            self.history(bool(e.modifiers()&Qt.ShiftModifier))
+            target=getattr(self,"lighting",None) or self
+            target.history(bool(e.modifiers()&Qt.ShiftModifier))
             return
         if self.selected not in self.targets:return super().keyPressEvent(e)
         if key==Qt.Key_F:

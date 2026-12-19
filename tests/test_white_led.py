@@ -35,6 +35,21 @@ class WhiteLedTests(unittest.TestCase):
         self.assertEqual(white,{1})
         self.assertEqual(partition([0,1,2,3,4,5],slots[0,0],0),{1:[0,1,2],0:[3,4,5]})
 
+    def test_bilateral_atlas_uses_geometry_as_emission_mask(self):
+        from native_materials import front_variants
+        mat = dict(pbrMetallicRoughness=dict(baseColorTexture=dict(index=2)))
+        data = dict(materials=[mat], automotive=[dict(name="", role="chrome", emission=[0]*3, notes=[])])
+        regions = {"0:0:1": (0, "left", [1,2,3]), "0:0:2": (0, "right", [4,5,6])}
+        slots = front_variants(data, regions, {}, set())
+        self.assertEqual(slots[0,0], dict.fromkeys(range(1,7), 1))
+        self.assertTrue(data["automotive"][1]["ledIslands"])
+        self.assertFalse(data["automotive"][1].get("ledAtlas"))
+        variant = data["materials"][1]
+        self.assertEqual(variant["pbrMetallicRoughness"], mat["pbrMetallicRoughness"])
+        self.assertEqual(variant["emissiveFactor"], [1]*3)
+        self.assertNotIn("emissiveTexture", variant)
+        self.assertNotIn("emissiveFactor", mat)
+
     def test_led_mask(self):
         from native_materials import led_mask
         from PIL import Image

@@ -209,13 +209,11 @@ def geometry(a):
 def materials(a):
     rows=plan(a.doc,a.p["config"]["material_overrides"])
     if any(row["role"]=="light" or "baseColorTexture" in row["textures"] for row in rows):
-        from vehicle_lighting import detect
-        from native_materials import white_led_slots, front_variants
-        front={}
+        from light_assignments import resolve_auto
+        from native_materials import front_variants
+        from pathlib import Path
         cfg=a.p["config"]
-        regions={}
-        lamps=detect(a.doc,a.blob,cfg,front_emitters=front,led_regions=regions)
-        white=white_led_slots(a.doc,rows,lamps,cfg["material_overrides"],front)
+        lamps,_,white,regions=resolve_auto(Path(a.p["source"]),a.doc,a.blob,cfg,rows)
         preview=dict(automotive=list(rows), materials=list(a.doc["materials"]))
         variants=front_variants(preview,regions,cfg["material_overrides"],white.copy())
         for node,prim in variants:

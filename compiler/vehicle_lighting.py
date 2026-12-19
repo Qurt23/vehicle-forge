@@ -84,7 +84,7 @@ def detect(doc, blob, cfg, include=(), *, regions=None, front_emitters=None, led
                     emitters.append((prim["material"], pts.min(0), pts.max(0)))
                 key = f"{i}:{j}"
                 atlas = (led_regions is not None and "baseColorTexture" in mat.get("pbrMetallicRoughness", {})
-                         and not text.strip())
+                         and not EXCLUDE.search(text) and not re.sub(r"node vf [0-9]+", "", text).strip())
                 if key not in include and not atlas and (EXCLUDE.search(text) or not (
                         roles or GENERIC.search(text) or emission)):
                     continue
@@ -199,6 +199,8 @@ def bindings(lamps, rows, skeleton, regions):
         if not name or lamp["material"] < 0:
             continue
         surface = rows[lamp["material"]]["role"]
+        if lamp.get("manual"):
+            surface="light"
         if surface == "glass":
             name += "_glass"
         elif surface not in ("light","matte","gloss","accent") or re.search(
