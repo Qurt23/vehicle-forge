@@ -236,6 +236,9 @@ def validate(p, *, source_only=False):
     if doc.get("_skipped_guides") and build_events.on_stage:
         print("Warning: skipped point/line primitives without vehicle surfaces:",doc["_skipped_guides"])
     cfg=p["config"]
+    if cfg.get("lighting"):
+        from light_assignments import resolve
+        resolve(doc,blob,cfg)
     rows=plan(doc,cfg["material_overrides"])
     if not rows:raise ValueError("Assign materials to the source before building")
     nodes=[n.get("name") for n in doc["nodes"]]

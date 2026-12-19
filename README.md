@@ -43,6 +43,12 @@ Auto Import reads supported GLB and glTF meshes. Inspect the inferred orientatio
 
 ![Material inspection](docs/screens/materials.png)
 
+## Lighting preview
+
+Open **Vehicle → Lighting** to review detected lamp regions, edit individual surfaces and inspect fitted anchors. Compilation uses the imported geometry and materials to identify front LEDs and rear strips. Existing projects benefit when recompiled. Review ambiguous detections and preserve deliberate color overrides.
+
+Update [Vise Forge](https://github.com/zexrox/vise-forge) for paired hazard controls and per-vehicle donor corona suppression. Follow the [lighting update steps](docs/LIGHTING.md#updating-an-existing-installation) before installing. Imported rear emission is static. Dynamic brake intensity and complete LOD behavior are still open under [#14](https://github.com/zexrox/vehicle-forge/issues/14).
+
 ## From a project to a package
 
 Use a distinct internal identifier and confirm redistribution rights before sharing source assets. After [preparing GameData](#game-data--resources), select the compatible runner. **Compile** builds local resources. **Compile and install** also updates the selected library. Rebuild startup with the host stopped. Check registration in the companion menu before spawning.

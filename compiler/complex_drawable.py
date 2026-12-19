@@ -7,6 +7,7 @@ from position_buffer import encode_positions
 from reference_fragment import append, VIRTUAL, PHYSICAL
 from vehicle_scene import IDENTITY, affine, compose, point, cross
 from vertex_attributes import normal_word, tangent_word, encode_uv
+from vehicle_lighting import partition
 from vehicle_glass import bind_windows, read_windows, write_windows
 
 
@@ -42,7 +43,7 @@ def scene_nodes(doc, config):
     return instances,anchors
 
 
-def scene_instances(doc, config, reference, *, placement_only=False, with_nodes=False):
+def scene_instances(doc, config, reference, *, placement_only=False, with_nodes=False, with_node=False):
     instances,anchors=scene_nodes(doc,config)
     mounts={m["bone"][6:]:m["centre"] for m in reference["wheel_mounts"]}
     target={k:(x,z,-y) for k,(x,y,z) in mounts.items() if k in anchors}
@@ -57,6 +58,7 @@ def scene_instances(doc, config, reference, *, placement_only=False, with_nodes=
     placement=affine({"translation":translation,"scale":scale})
     if placement_only:return placement
     return [(i if with_nodes else doc["nodes"][i]["mesh"],compose(placement,m),corner)
+            + ((i,) if with_node else ())
             for i,m,corner in instances]
 
 
@@ -115,7 +117,7 @@ def material_uv(material, streams):
                                      for u, v in streams[key]])
 
 
-def parts(doc,data,config,reference,grid,*,panel_sections=None):
+def parts(doc,data,config,reference,grid,lamps=None,led_slots=None,*,panel_sections=None):
     from panels import assignments, JOINTS
     bones={b["name"]:b["index"] for b in reference["drawable"]["skeleton"]}
     wheel_source = config.get("wheel_source", "imported")
@@ -148,7 +150,9 @@ def parts(doc,data,config,reference,grid,*,panel_sections=None):
                 length=math.hypot(a,b,c)
                 ns.append((a/length,-c/length,b/length))
             if det<0:ix[1::3],ix[2::3]=ix[2::3],ix[1::3]
-            if grid:
+            lamp = None if corner or not lamps else lamps.get((node,index))
+            leds = None if corner or not led_slots else led_slots.get((node,index))
+            if grid and not lamp and not leds:
                 representatives={}
                 remap=[representatives.setdefault(tuple(round(a/grid) for a in p),i) for i,p in enumerate(pts)]
                 ix=[v for j in range(0,len(ix),3) for face in [tuple(remap[k] for k in ix[j:j+3])]
@@ -164,15 +168,18 @@ def parts(doc,data,config,reference,grid,*,panel_sections=None):
                 component = config["wheels"][corner].get("material_bones", {}).get(str(prim["material"]))
                 if component is not None:
                     binding = component + "_" + corner
-            for at in range(0,len(ix),65535):
-                batch=ix[at:at+65535];used=list(dict.fromkeys(batch))
-                local={old:new for new,old in enumerate(used)}
-                if role and panel_sections is not None:
-                    panel_sections.setdefault(role,[]).append(section)
-                section+=1
-                yield ([pts[i] for i in used],[ns[i] for i in used],
-                       {k:[v[i] for i in used] for k,v in uv.items()},
-                       [local[k] for k in batch],bones[binding],prim["material"])
+            groups = partition(ix,lamp,binding)
+            for joint, slot, faces in ((joint, slot, faces) for joint, triangles in groups.items()
+                                       for slot, faces in partition(triangles,leds,prim["material"]).items()):
+                for at in range(0,len(faces),65535):
+                    batch=faces[at:at+65535];used=list(dict.fromkeys(batch))
+                    local={old:new for new,old in enumerate(used)}
+                    if role and joint == binding and panel_sections is not None:
+                        panel_sections.setdefault(role,[]).append(section)
+                    section+=1
+                    yield ([pts[i] for i in used],[ns[i] for i in used],
+                           {k:[v[i] for i in used] for k,v in uv.items()},
+                           [local[k] for k in batch],bones[joint],slot)
 
 
 class DrawableWriter:
@@ -291,7 +298,7 @@ class DrawableWriter:
         level=append(f.v,struct.pack("<QHHI",VIRTUAL+table,1,1,0))
         return level,lo,hi,bounds
 
-    def replace(self,doc,data,config,reference,grid):
+    def replace(self,doc,data,config,reference,grid,lamps=None,led_slots=None):
         f=self.f
         skeleton=reference["drawable"]["skeleton"]
         self.skeleton_count=len(skeleton)
@@ -318,7 +325,7 @@ class DrawableWriter:
             at=f.draw+80+8*lod
             if struct.unpack_from("<Q",f.v,at)[0]:
                 # Each present native LOD owns its model list and buffer descriptors.
-                items=parts(doc,data,config,reference,grid)
+                items=parts(doc,data,config,reference,grid,lamps,led_slots)
                 if preserve:
                     self.deformation=bindings(f,lod,donor,skeleton)
                     encoded=[self.encode_section(item) for item in items]

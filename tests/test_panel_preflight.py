@@ -24,6 +24,7 @@ def fixture(*, second="bonnet_mesh", shift=0.):
         return pos
 
     draw = link(24, bytes(112))
+    link(draw+16, bytes(32))  # Empty shader group for the lamp checks.
     sk = link(draw+24, bytes(112))
     parents = {**dict.fromkeys(native.REQUIRED,"chassis"), **PARENTS}
     names = list(TopologicalSorter({n:[a] if a else [] for n,a in parents.items()}).static_order())
