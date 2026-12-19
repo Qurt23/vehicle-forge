@@ -56,7 +56,11 @@ def run(work):
             contain_children()
         build_events.on_stage = lambda name: print("@@stage " + name)
         stage = build_events.stage
-        if action == "validate":
+        if action == "requirements":
+            project.native_build_inputs()
+            project.validate_with_output(data)
+            print("Compiler inputs and project checked. Installation requires a compatible runner.")
+        elif action == "validate":
             stage("Project validation")
             project.validate_with_output(data, source_only=True)
             if not has_index(project.HOME):

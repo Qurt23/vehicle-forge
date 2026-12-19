@@ -1,0 +1,288 @@
+"""Local project index. Installed packages never substitute for editable sources."""
+import os
+import sys
+from datetime import datetime
+from hashlib import sha256
+from pathlib import Path
+
+from PySide6.QtCore import Qt, QSize
+from PySide6.QtGui import QIcon
+from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QTreeWidget,
+    QTreeWidgetItem, QHeaderView, QLineEdit, QComboBox, QMessageBox, QSizePolicy, QScrollArea)
+
+from project import HOME, BUILDS, load
+from vehicle_runtime import library
+from workspace import text, button, icon
+
+
+def describe(p):
+    source = Path(p.get("source", ""))
+    gta = p.get("gta5")
+    kind = ("GTA V " + str(gta.get("edition", ""))).strip() if isinstance(gta, dict) else source.suffix[1:].upper()
+    name = p.get("name") or p.get("modelName")
+    if not name or name.lower() in ("import", "vehicle"):
+        name = p.get("model") or source.stem
+    make = p.get("manufacturer", "").strip()
+    if make and not name.casefold().startswith(make.casefold()):
+        name = make + " " + name
+    return name, kind or "Project"
+
+
+def thumbnail(file):
+    digest = sha256(str(file.absolute()).casefold().encode()).hexdigest()
+    return HOME / "Thumbnails" / (digest+".png")
+
+
+def project_paths(recent):
+    root = HOME / "Projects"
+    return dict.fromkeys([*map(Path, recent), *root.glob("*.vehicle"), *root.glob("*/import.vehicle")])
+
+
+def heading(label, role="head"):
+    w = QLabel(label)
+    w.setTextFormat(Qt.PlainText)
+    w.setObjectName(role)
+    return w
+
+
+class StudioLibrary(QWidget):
+    def __init__(self, ui):
+        super().__init__()
+        self.ui = ui
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        header = QHBoxLayout()
+        header.setSpacing(10)
+        header.setContentsMargins(24, 16, 24, 16)
+        logo = QLabel()
+        logo.setPixmap(ui.windowIcon().pixmap(44, 44))
+        header.addWidget(logo)
+        title = QVBoxLayout()
+        title.addWidget(heading("Vehicle Forge", "hero"))
+        title.addWidget(text("Create native GTA VI vehicles from GLB, glTF and GTA V mods."))
+        header.addLayout(title, 1)
+        for label, fn, glyph in [("Guide", ui.guide, 0xe82d), ("Settings", ui.settings_dialog, 0xe713)]:
+            button(header, label, fn).setIcon(icon(glyph))
+        outer.addLayout(header)
+        body = QHBoxLayout()
+        body.setSpacing(0)
+        outer.addLayout(body, 1)
+        rail = QWidget()
+        rail.setObjectName("rail")
+        rail.setMinimumWidth(222)
+        actions = QVBoxLayout(rail)
+        actions.setContentsMargins(16, 20, 16, 16)
+        actions.setSpacing(8)
+        rail_scroll = QScrollArea()
+        rail_scroll.setWidgetResizable(True)
+        rail_scroll.setWidget(rail)
+        body.addWidget(rail_scroll)
+        actions.addWidget(heading("START", "eyebrow"))
+        def link(label, fn, glyph, primary=False):
+            b = button(actions, label, fn, primary)
+            b.setIcon(icon(glyph, "#092c2b" if primary else "#70dec9"))
+            b.setIconSize(QSize(19, 19))
+            return b
+        self.resume = link("Resume editing", lambda: ui.stack.setCurrentIndex(0), 0xe72a)
+        link("Create new vehicle", ui.wizard, 0xe710, True)
+        link("Open project…", ui.open_file, 0xe8e5)
+        actions.addSpacing(9)
+        actions.addWidget(heading("IMPORT", "eyebrow"))
+        link("GLB / glTF", ui.import_file, 0xe8b5)
+        from gta5_import import import_vehicle
+        link("GTA V vehicle", lambda: import_vehicle(ui), 0xe804)
+        actions.addWidget(text("GTA V  ·  Experimental reader"))
+        actions.addStretch()
+        link("Installed vehicles", self.show_installed, 0xe7b8)
+        link("Recover autosave…", ui.recover, 0xe777)
+        rail_scroll.setFixedWidth(max(rail.minimumWidth(), actions.minimumSize().width())+14)
+        area = QVBoxLayout()
+        area.setContentsMargins(20, 18, 20, 16)
+        area.setSpacing(12)
+        body.addLayout(area, 1)
+        self.title = heading("Vehicle library")
+        area.addWidget(self.title)
+        self.example_path = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1]))/"examples/kestrel/kestrel.vehicle"
+        self.preview = None
+        self.area = area
+        line = QHBoxLayout()
+        self.query = QLineEdit()
+        self.query.setPlaceholderText("Search by vehicle, model ID or source")
+        self.query.setClearButtonEnabled(True)
+        self.filter = QComboBox()
+        self.filter.addItems(["All vehicles", "Recent projects", "Installed", "GLB / glTF", "GTA V", "Compiled"])
+        self.order = QComboBox()
+        self.order.addItems(["Last modified", "Name A–Z", "Source type"])
+        line.addWidget(self.query, 1)
+        line.addWidget(self.filter)
+        line.addWidget(self.order)
+        area.addLayout(line)
+        self.list = QTreeWidget()
+        self.list.setRootIsDecorated(False)
+        self.list.setObjectName("library")
+        self.list.setIconSize(QSize(56, 35))
+        self.list.setHeaderLabels(["Vehicle", "Source", "Local status"])
+        self.list.setAccessibleName("Vehicle library")
+        h = self.list.header()
+        h.setStretchLastSection(False)
+        h.setSectionResizeMode(0, QHeaderView.Stretch)
+        for i in (1, 2):
+            h.setSectionResizeMode(i, QHeaderView.ResizeToContents)
+        area.addWidget(self.list, 1)
+        self.example = button(area, "Explore the Kestrel example", self.open_example)
+        self.example.setIcon(icon(0xe804))
+        self.detail = text("")
+        self.detail.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
+        self.detail.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        area.addWidget(self.detail)
+        row = QHBoxLayout()
+        area.addLayout(row)
+        self.folder = button(row, "Show files", self.show_files)
+        self.remove = button(row, "Uninstall…", self.uninstall)
+        row.addStretch()
+        self.compile = button(row, "Recompile", lambda: self.edit(True))
+        self.open = button(row, "Open project", self.edit, True)
+        self.list.itemActivated.connect(lambda *_: self.edit())
+        self.list.currentItemChanged.connect(self.selected)
+        self.query.textChanged.connect(self.populate)
+        self.filter.currentIndexChanged.connect(self.populate)
+        self.order.currentIndexChanged.connect(self.populate)
+        self.rows = []
+
+    def open_example(self):
+        self.ui.open(self.example_path)
+
+    def show_example(self, empty):
+        available = empty and self.example_path.is_file()
+        if available and self.preview is None:
+            from viewport import View, scene
+            from project import read_geometry_source
+            from automotive import plan
+            try:
+                doc, blob = read_geometry_source(self.example_path.with_suffix(".glb"))
+                parts, _ = scene(doc, blob, {}, 0)
+                rows = plan(doc, {})
+            except (OSError, KeyError, ValueError, IndexError, TypeError):
+                self.example.hide()
+                return
+            self.preview = View()
+            self.preview.setMinimumSize(240, 150)
+            self.preview.parts, self.preview.rows = parts, rows
+            self.preview.setToolTip("Drag to orbit · Scroll to zoom · Double-click to frame")
+            self.area.insertWidget(1, self.preview, 1)
+        if self.preview is not None:
+            self.preview.setVisible(available)
+        self.example.setVisible(available)
+        self.title.setText("Forge Kestrel   /   Example project" if available else "Vehicle library")
+        for control in (self.list, self.query, self.filter, self.order, self.folder, self.remove, self.compile, self.open):
+            control.setVisible(not available)
+
+    def show_installed(self):
+        self.query.clear()
+        self.filter.setCurrentIndex(2)
+        self.filter.setFocus()
+
+    def reload(self):
+        ui = self.ui
+        self.resume.setVisible(bool(ui.p))
+        self.rows = []
+        installed = {r["modelId"]:r for r in ui.packages}
+        builds = {}
+        for file in BUILDS.glob("*/native/package.json"):
+            try:
+                builds[load(file)["modelId"]] = file
+            except (OSError, ValueError, TypeError, KeyError):
+                continue
+        seen = set()
+        recent = list(map(Path, ui.recent()))
+        skipped = 0
+        for file in project_paths(recent):
+            try:
+                p = load(file)
+                name, kind = describe(p)
+                model = p["model"]
+                stamp = file.stat().st_mtime
+                if not isinstance(model, str):
+                    raise ValueError()
+            except (OSError, ValueError, AttributeError, KeyError, TypeError):
+                skipped += 1
+                continue
+            seen.add(model)
+            self.rows.append((name, model, kind, file, stamp, model in installed,
+                              model in builds, file in recent))
+        for model, record in installed.items():
+            if model not in seen:
+                file = ui.package_library()/model/"package.json"
+                self.rows.append((library.display_name(record["identity"]), model, "Package", None,
+                                  file.stat().st_mtime if file.is_file() else 0, True, True, False))
+        self.notice = f"Skipped {skipped} unreadable project(s). " if skipped else ""
+        self.notice += getattr(ui, "library_error", "")
+        self.populate()
+
+    def populate(self, *_):
+        self.list.clear()
+        self.show_example(not self.rows and self.filter.currentIndex()==0)
+        q = self.query.text().casefold().strip()
+        choice = self.filter.currentIndex()
+        order = self.order.currentIndex()
+        for row in sorted(self.rows, key=lambda r: (-r[4], r[0].casefold(), r[2])[order]):
+            name, model, kind, file, stamp, installed, compiled, recent = row
+            if not (True, recent, installed, kind in ("GLB","GLTF"), kind.startswith("GTA V"), compiled)[choice]:
+                continue
+            if q not in " ".join((name, model, kind)).casefold():
+                continue
+            state = "Installed" if installed else "Compiled" if compiled else "Project"
+            item = QTreeWidgetItem([name+"\n"+model, kind, state])
+            item.setData(0, Qt.UserRole, row)
+            image = thumbnail(file) if file else None
+            if image and not image.is_file():
+                image = file.with_suffix(".png")
+            item.setIcon(0, QIcon(str(image)) if image and image.is_file() else icon(0xe804, "#64d9c2"))
+            item.setToolTip(0, str(file or self.ui.package_library()/model))
+            self.list.addTopLevelItem(item)
+        self.list.setCurrentItem(self.list.topLevelItem(0))
+        self.selected()
+
+    def selected(self, *_):
+        item = self.list.currentItem()
+        row = item.data(0, Qt.UserRole) if item else None
+        for b in (self.open, self.compile):
+            b.setEnabled(bool(row and row[3]))
+        self.folder.setEnabled(bool(row))
+        self.remove.setEnabled(bool(row and row[5]))
+        message = ("No matches. Try another filter or search." if self.rows else
+                   "Drop a project, GLB, glTF or GTA V archive here to begin.")
+        if row:
+            date = datetime.fromtimestamp(row[4]).strftime("%d %b %Y  %H:%M")
+            message = date+"   ·   "+(str(row[3]) if row[3] else "Installed package only. Open the source project to edit.")
+            if row[3] and (row[5] or row[6]):
+                message += "\nStatus matches the model ID. Saved edits may need rebuilding."
+        self.detail.setToolTip(message)
+        self.detail.setText(self.notice+message)
+
+    def edit(self, compile_now=False):
+        item = self.list.currentItem()
+        if item:
+            path = item.data(0, Qt.UserRole)[3]
+            if path and self.ui.open(path) and compile_now:
+                self.ui.build(False)
+
+    def show_files(self):
+        row = self.list.currentItem().data(0, Qt.UserRole)
+        path = self.ui.package_library()/row[1] if row[5] else row[3].parent
+        if path.is_dir():
+            os.startfile(path)
+        else:
+            QMessageBox.warning(self, "Vehicle library", "Folder unavailable. Reopen the library to refresh.")
+
+    def uninstall(self):
+        if self.ui.proc:
+            QMessageBox.information(self, "Vehicle library", "Wait for the current job to finish.")
+            return
+        model = self.list.currentItem().data(0, Qt.UserRole)[1]
+        for i in range(self.ui.installed.count()):
+            if self.ui.installed.item(i).text().split()[0] == model:
+                self.ui.installed.setCurrentRow(i)
+                self.ui.uninstall()
+                return

@@ -73,16 +73,18 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         if choose_folder and dialog.controls.isEnabled():
             QTimer.singleShot(0, lambda: dialog.browse("directory"))
         dialog.exec()
+        self.requirements.setText("Recheck native prerequisites after changing resources.")
 
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("Vehicle Forge")
+        self.setWindowTitle("Vehicle Forge Studio")
         forge_menu = self.menuBar().addMenu("Vehicle Forge")
         forge_menu.addAction("Local setup...", lambda: setup(self))
         from support_report import preview
         forge_menu.addAction("Preview support report...", lambda: preview(self))
         forge_menu.addAction("Game Data && Resources...", self.prepare_references)
-        self.resize(1500,930)
+        area=self.screen().availableGeometry()
+        self.resize(min(1550,int(area.width()*.92)),min(960,int(area.height()*.9)))
         self.p=self.path=self.proc=None
         if not _verify_offline:
             runners.detect()
@@ -95,6 +97,7 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         split.addWidget(center)
         title,t=panel(False)
         self.name=label("New vehicle","head")
+        self.name.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
         t.addWidget(self.name,1)
         self.lod=QComboBox()
         self.lod.addItems(["Source","High • fitted","Medium • fitted","Distant • fitted"])
@@ -104,10 +107,12 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         views.addItems(["Perspective","Front","Rear","Left","Top","Right"])
         views.activated.connect(self.camera)
         t.addWidget(views)
-        action(t,"Reset view",self.reset)
+        reset=action(t,"Reset",self.reset)
+        reset.setToolTip("Frame vehicle")
         c.addWidget(title)
         from transform_view import TransformView
         self.view=TransformView()
+        self.view.setMinimumSize(320,180)
         c.addWidget(self.view,1)
         self.stats=label("Import a GLB or glTF to begin")
         c.addWidget(self.stats)
@@ -153,7 +158,7 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
                     self.sections.append((widget,pages))
                     return box
                 body=group(5)
-                action(body,"Auto Detect & Fit Wheels",lambda:self.configure_vehicle("wheels"))
+                action(body,"Auto Detect && Fit Wheels",lambda:self.configure_vehicle("wheels"))
                 body=group(4)
                 action(body,"Auto Fit All Seats",lambda:self.configure_vehicle("seats"))
                 action(body,"Auto Fit Driver Seat · left",lambda:self.configure_vehicle("left"))
@@ -279,7 +284,11 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
                     body.addWidget(QLabel(field+"    ·    Inherited"))
                 body.addWidget(label("Read only. No verified independent override for these fields. Wheel anchors and orientation control geometry fitting."))
             body.addStretch()
+        for form in self.findChildren(QFormLayout):
+            form.setRowWrapPolicy(QFormLayout.WrapLongRows)
         self.complete_shell(col)
+        if self.prefs.contains("vertical"):self.vertical.restoreState(self.prefs.value("vertical"))
+        if self.prefs.contains("hierarchy"):self.project_split.restoreState(self.prefs.value("hierarchy"))
         self.timer=QTimer(self)
         self.timer.timeout.connect(self.poll)
         self.refresh()
@@ -287,8 +296,16 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
 
     def refresh(self):
         self.installed.clear()
-        for row in library.discover(runners.directory(self.runner_key)):
+        try:
+            self.packages=list(library.discover(runners.directory(self.runner_key)))
+            self.library_error=""
+        except (ValueError,OSError,KeyError) as exc:
+            self.packages=[]
+            self.library_error="Cannot verify installed library: "+str(exc)
+            self.say(self.library_error,"error")
+        for row in self.packages:
             self.installed.addItem(row["modelId"]+"   /   "+row["identity"]["version"])
+        if self.stack.currentIndex()==1:self.landing.reload()
     def stage(self,launch):
         self.console.show()
         self.console.setCurrentIndex(0)
@@ -309,10 +326,12 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         if name:self.open(Path(name))
     def import_file(self):
         name=self.choose("Import vehicle","glTF 2.0 (*.glb *.gltf)")
-        if name:self.open(Path(name))
+        if name:
+            from import_dialog import open_source
+            open_source(self,Path(name))
     def open(self,path):
         if self.p and not self.confirm_leave():return
-        if path.suffix==".vadd":path=unpack(path)
+        if path.suffix.lower()==".vadd":path=unpack(path)
         imported=path.suffix.lower() in (".glb",".gltf")
         p=new(path) if imported else load(path)
         src=Path(p["source"])
@@ -345,6 +364,8 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         rows=plan(doc,cfg["material_overrides"])
         self.path=None if imported else path
         self.p,self.doc,self.data,self.view.rows=p,doc,data,rows
+        # Legacy projects omitted the default mode. Opening one is not an edit.
+        cfg.setdefault("import_mode","auto")
         self.saved=None if imported else json.dumps(p,sort_keys=True)
         if correct_axes(doc,data,cfg):
             self.say("Corrected reversed direction from wheel labels and measured axle positions. Save to keep the correction.")
@@ -368,6 +389,7 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         self.begin_identity()
         self.source.setText(src.name)
         self.name.setText(display_name(p))
+        self.name.setToolTip(display_name(p))
         self.material.clear()
         self.material.addItems([str(i)+"   "+row["name"] for i,row in enumerate(rows)])
         self.hierarchy(doc,rows)
@@ -385,6 +407,9 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         self.preview()
         if rows:self.show_material(0)
         self.remember()
+        # Spin boxes represent integer coordinates as floats after the first sync.
+        if self.saved and json.loads(self.saved)==self.p:
+            self.saved=json.dumps(self.p,sort_keys=True)
         self.say("Loaded "+src.name+"  /  "+str(len(rows))+" materials")
         return True
     def sync(self):
@@ -661,6 +686,16 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         self.saved=json.dumps(self.p,sort_keys=True)
         self.remember()
         self.say("Saved "+str(self.path))
+        if self.view.isValid() and self.view.isVisible():
+            from studio_library import thumbnail
+            image=thumbnail(self.path)
+            try:
+                image.parent.mkdir(exist_ok=True)
+                preview=self.view.grabFramebuffer().scaled(240,150,Qt.KeepAspectRatio,Qt.SmoothTransformation)
+                if not preview.save(str(image)):
+                    self.say("Could not save local preview.","warning")
+            except OSError as exc:
+                self.say("Local preview: "+str(exc),"warning")
     def check(self):
         self.sync()
         checked,rows,notes=preflight(self.p,source_only=True)
@@ -686,6 +721,8 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         return QMessageBox.question(self,"Unsaved project","Discard unsaved changes?",QMessageBox.Yes|QMessageBox.No,QMessageBox.No)==QMessageBox.Yes
     def closeEvent(self,event):
         self.prefs.setValue("split",self.split.saveState())
+        self.prefs.setValue("vertical",self.vertical.saveState())
+        self.prefs.setValue("hierarchy",self.project_split.saveState())
         self.prefs.setValue("geometry",self.saveGeometry())
         if self.proc:
             event.ignore()

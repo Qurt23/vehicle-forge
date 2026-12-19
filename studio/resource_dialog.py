@@ -5,7 +5,7 @@ from pathlib import Path
 from PySide6.QtCore import QThread
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QLabel,
     QPushButton, QComboBox, QFormLayout, QLineEdit, QFileDialog, QPlainTextEdit,
-    QWidget, QMessageBox, QProgressBar, QInputDialog)
+    QWidget, QScrollArea, QMessageBox, QProgressBar, QInputDialog)
 import game_resources as resources
 from reference_data import prepare
 
@@ -36,14 +36,20 @@ class Resources(QDialog):
         help_text.setWordWrap(True)
         layout.addWidget(help_text)
         self.controls = QWidget()
-        layout.addWidget(self.controls)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(self.controls)
+        layout.addWidget(scroll, 3)
         form = QFormLayout(self.controls)
+        form.setRowWrapPolicy(QFormLayout.WrapLongRows)
         bar = QHBoxLayout()
         self.names = QComboBox()
         bar.addWidget(self.names, 1)
         def button(row, text, callback):
             b = QPushButton(text)
             b.setAutoDefault(False)
+            if text == "Scan and prepare":
+                b.setObjectName("primary")
             b.clicked.connect(callback)
             row.addWidget(b)
         button(bar, "New", self.new)
@@ -84,7 +90,7 @@ class Resources(QDialog):
         layout.addWidget(self.progress)
         self.output = QPlainTextEdit()
         self.output.setReadOnly(True)
-        layout.addWidget(self.output)
+        layout.addWidget(self.output, 1)
         self.task = None
         self.names.currentTextChanged.connect(self.load)
         self.reload()

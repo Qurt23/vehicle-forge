@@ -8,6 +8,7 @@ from project import HOME
 
 def setup(window):
     wizard = QWizard(window)
+    wizard.setWizardStyle(QWizard.ModernStyle)
     wizard.setWindowTitle("Vehicle Forge | Local setup")
     wizard.setMinimumSize(620, 420)
     wizard.setButtonText(QWizard.CancelButton, "Skip setup")
@@ -23,7 +24,7 @@ def setup(window):
         return layout
 
     first = page("Import. Build. Drive.",
-                 "Explore the editor with the included Kestrel. Native builds require authorized local inputs. "
+                 "Open the Kestrel example, import GLB / glTF or convert a GTA V mod with the optional experimental reader. Native builds require authorized local inputs. "
                  "You can return to this assistant from the Vehicle Forge menu.")
     example = QCheckBox("Open Kestrel when finished")
     first.addWidget(example)
@@ -69,8 +70,12 @@ def setup(window):
     control = QPushButton("Runner profiles")
     control.clicked.connect(select)
     profiles.addWidget(control)
-    profiles.addWidget(state)
-    profiles.addStretch()
+    from PySide6.QtWidgets import QScrollArea
+    details = QScrollArea()
+    details.setWidgetResizable(True)
+    details.setWidget(state)
+    profiles.addWidget(details, 1)
+
     last = page("Local library", "Projects, generated packages and build logs are stored under " + str(HOME))
     last.addWidget(QLabel("Open Build / Output to inspect validation and compiler diagnostics."))
     last.addStretch()
