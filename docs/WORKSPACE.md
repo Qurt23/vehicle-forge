@@ -1,14 +1,44 @@
-# Kestrel workspace tour
+# Vehicle Forge Studio guide
 
 The screenshots come from the synthetic example running in the editor. They depict the source viewport and local diagnostics. No gameplay capture is included.
 
+![Studio welcome with the original Kestrel example](screens/welcome.png)
+
+## Vehicle library
+
+An empty library offers an interactive Kestrel example. Choose **Open project** for existing work, **Create new vehicle** for guided model setup or either dedicated import button. **File > Welcome** returns to the library. **Resume editing** takes you back to your current project.
+
+Search by name, ID or source. Filter for recent projects, installed vehicles, GLB/glTF, GTA V or compiled packages. Sort by modification time, name or source. Saved projects can have a local thumbnail. Older conversions may show GTA V without an edition.
+
+- **Project** identifies editable source. **Compiled** and **Installed** match a local build or the active runner's package by model ID. The badge cannot tell whether edits made since the last build have been compiled.
+- Select an editable row to open or recompile it. For an installed package without source, locate the original project to edit it. **Show files** opens the installed folder when present.
+- **Installed vehicles** filters the library for the active runner. Uninstall between sessions. **Package Manager** in the editor provides dependency inspection and package management.
+
 ## Open, import and inspect
+
+Drop one local file or an extracted mod directory onto Studio. Projects and source packages open directly. GLB/glTF drops start import diagnostics. ZIP, RAR, readable RPF and mod directories use the [experimental GTA V reader](GTA-V.md). Select the vehicle and edition, then check the conversion messages. **File > Import GLB / glTF** opens a model directly without the optional reader.
 
 Open examples/kestrel/kestrel.vehicle or select the sample during Local setup. To author a new vehicle, start with Auto Import Vehicle. Use glTF 2.0 surfaces with valid position accessors. For external glTF keep the single buffer and supported textures beneath the model file's directory. Local relative URIs can use spaces encoded as %20 and dot segments that stay inside that directory. Move or re-export dependencies into the model directory if they are outside it or reachable only via a symlink or junction. Export uncompressed triangles when the source depends on unavailable extensions. Retain the source separately before repair.
 
-Drag in the viewport to orbit, scroll to zoom and use Reset view to recover framing. Use the hierarchy to isolate body parts. Check forward direction using wheel labels and the measured axles. An automatic correction requires sufficient evidence. If labels disagree, assign corners and review the result. Inspect the dimensions in source units before interpreting physical size.
+Drag in the viewport to orbit, scroll to zoom and use **Reset** to recover framing. Use the hierarchy to isolate body parts. Check forward direction using wheel labels and the measured axles. An automatic correction requires sufficient evidence. If labels disagree, assign corners and review the result. Inspect the dimensions in source units before interpreting physical size.
 
 ![Kestrel editor](screens/editor.png)
+
+## Viewport modes
+
+Use the selector below the viewport. Changes here affect the preview only.
+
+| Mode | What to inspect |
+| --- | --- |
+| Material Preview (default) | Base color, UVs, normal maps, metallic and roughness channels, alpha and emission. Toggle **Emission** to compare surfaces. |
+| Solid | Neutral gray geometry, silhouette and shading continuity. |
+| Wireframe | Triangle edges and mesh density. The anchor editor also offers X-ray. |
+
+The editor uses studio reflections and a soft contact shadow. It approximates native rendering and cannot predict every in-game shader or dynamic lamp response. Fitted LOD views are estimates. Check all three compiled tiers in the target environment.
+
+PNG and JPEG maps use the source UV assignments. The preview limits each image to 4096 pixels per side or the GPU limit, whichever is smaller, and budgets 512 MiB for preview textures. Missing maps, unsupported KTX2 images or unusable UVs can leave only material factors visible. Open **Texture log** for details. Changes to watched external images reload locally. Reimport to replace embedded images or recover missing GTA V shared maps.
+
+Drag panel dividers to resize navigation, hierarchy, properties and output. **F11** toggles the side panels, **Ctrl+J** toggles output and **View > Restore layout** resets the panel layout.
 
 ### Source input and texture budgets
 
@@ -18,7 +48,7 @@ An encoded texture can be up to 272 MiB. This allows near-uncompressed 8K RGBA t
 
 ## Inspect import diagnostics and geometry
 
-Use Import diagnostics to review severity and confidence. Repair only understood findings. Compatibility Mode prioritizes a compatible native hierarchy. It cannot supply missing source geometry or prove that a new skeleton works. Return to the original project to compare changes. Blocking findings prevent compilation. In Model & Geometry inspect normals, scale and orientation. Check all three native tiers in LODs, including visible transitions in an authorized session.
+Use Import diagnostics to review severity and confidence. Repair only understood findings. Compatibility Mode prioritizes a compatible native hierarchy. It cannot supply missing source geometry or prove that a new skeleton works. Return to the original project to compare changes. Blocking findings prevent compilation. In **Geometry**, isolate selected meshes and check scale and orientation. Check all three native tiers in LODs, including visible transitions in an authorized session.
 
 ## Materials and components
 
@@ -30,7 +60,7 @@ If a window has no unique match, the build warns and keeps the visible geometry 
 
 ![Materials](screens/materials.png)
 
-Open Components to check inherited parts and dependencies. Keep a compatible primary skeleton and inspect wheel, brake and seat anchors relative to the body. Removing a visible part can remove a required association. Use Wheels & Suspension, Skeleton and Seats & Occupants for inspection. Independent seat rotation, arbitrary native wheel transformations and animated doors need separate verification.
+Open Components to check inherited parts and dependencies. Keep a compatible primary skeleton and inspect wheel, brake and seat anchors relative to the body. Removing a visible part can remove a required association. Use Wheels & Suspension, Advanced / Skeleton and Seats & Occupants for inspection. Independent seat rotation, arbitrary native wheel transformations and animated doors need separate verification.
 
 ![Components](screens/components.png)
 
@@ -54,7 +84,7 @@ Engine inertia is not a top-speed setting. Do not infer units from the labels. C
 
 ## Build and install
 
-Validate project first. Build & Install shows source diagnostics and compiler output. Compile produces a local build. Compile and install also needs complete startup inputs. Keep the runner stopped during library changes. After an update or removal, rebuild startup and verify the resulting list in a fresh session. Restore the backed-up profile if any component fails to validate.
+Use **Tools > Validate project** for offline checks. Under **Build & Install**, select **Check build prerequisites** to check local references, the encoder and the current project. Review the separate runner compatibility summary before installation. Expand output for diagnostics, stage progress and logs. Compile produces a local build. Compile and install also needs complete startup inputs. Keep the runner stopped during library changes. After an update or removal, rebuild startup and verify the resulting list in a fresh session. Restore the backed-up profile if any component fails to validate.
 
 ![Source validation](screens/diagnostics.png)
 

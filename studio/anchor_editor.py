@@ -88,7 +88,12 @@ def install(ui,layout):
     layout.addLayout(row)
     for title,attr in (("X-ray","xray"),("Wireframe","wire")):
         box=QCheckBox(title)
-        box.toggled.connect(lambda on,k=attr:(setattr(v,k,on),v.update()))
+        if attr=="wire":
+            ui.wire_box=box
+            box.toggled.connect(lambda on:ui.shading.setCurrentIndex(2 if on else 0)
+                                if on!=(ui.shading.currentIndex()==2) else None)
+        else:
+            box.toggled.connect(lambda on,k=attr:(setattr(v,k,on),v.update()))
         row.addWidget(box)
 
 def update(ui,refresh=False):

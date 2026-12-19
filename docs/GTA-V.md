@@ -63,12 +63,13 @@ are absent from the package. Check these dependencies and give the project
 a new identifier. Neither input mode installs a replacement over a stock model.
 
 
-1. Choose **File > Import GTA V Vehicle**, then a RAR, ZIP, OPEN dlc.rpf or mod directory.
+1. Choose **File > Import GTA V Vehicle (Experimental)** or drop a RAR, ZIP, OPEN dlc.rpf or extracted mod folder onto Studio. **Auto Import Vehicle** also accepts supported archives.
 2. Select the model and edition. The list uses YFT resource versions, not folder labels.
    For ambiguous duplicates select an individual DLC. Keep vehicles.meta,
    handling.meta and associated YTDs together. Optional shared textures must
    come from authorized local inputs.
-3. Review the project under the local VehicleForge Projects directory. Replace
+3. Open the converted project from the vehicle library using its **GTA V** filter. **Material Preview** uses the converted GLB, including any missing-map fallbacks. Use **Texture log** for warnings. It approximates native rendering. See [shared dictionaries](#shared-dictionaries) for recovery.
+   Review the project under the local VehicleForge Projects directory. Replace
    game label tokens with display names and enter authorship and license details.
    Review the Build log for missing textures. Inspect wheel anchors, materials,
    lights, seats and model identity before compiling. Save any adjustments.

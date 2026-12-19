@@ -14,7 +14,7 @@ Vise Forge is a separate MIT-licensed project.
 
 The immediate roadmap focuses on stock-like native add-on behavior, compatibility and stability, and setup and mod management for non-technical users. GLB/glTF is the reference path. GTA V conversion is available as an experimental developer preview.
 
-Import a GLB/glTF vehicle, inspect its geometry and materials, and prepare a package for an isolated native session. The included Kestrel is an original four-wheel training model. Open it in the editor without installing a game.
+Use Vehicle Forge Studio to import GLB/glTF models or convert GTA V mods with the optional experimental reader. Inspect the vehicle in 3D, edit its properties and compile an independent add-on for an isolated native session. The included Kestrel is an original four-wheel training model. Open it in the editor without installing a game.
 
 ![Kestrel in the Vehicle Forge OpenGL editor](docs/screens/editor.png)
 
@@ -37,17 +37,23 @@ The launcher installs the hash-pinned runtime wheels from PyPI into the local .v
 
 ## Try Kestrel
 
-Once Studio opens, choose **Open Kestrel when finished** in **Local setup** or open [kestrel.vehicle](examples/kestrel/kestrel.vehicle) directly. Orbit the model and run **Validate project**. Save a copy before making changes. No game data is needed for offline editing and source validation.
+With an empty library, select **Explore the Kestrel example**. You can also choose **Open Kestrel when finished** in **Local setup** or open [kestrel.vehicle](examples/kestrel/kestrel.vehicle) directly. Orbit the model and run **Validate project**. Save a copy before making changes. No game data is needed for offline editing and source validation.
 
-Auto Import reads supported GLB and glTF meshes. Inspect the inferred orientation, wheel labels, materials, component assignments and three detail tiers before accepting repairs. Source validation checks the project and reports issues. Native preflight examines the generated structures separately. The offline preview cannot certify reflected paint, collisions or occupant motion.
+## Working in Studio
+
+Drop one model, project, source package or supported mod archive onto Studio, or choose **File > Auto Import Vehicle**. The [vehicle library](docs/WORKSPACE.md#vehicle-library) lets you search recent projects, distinguish installed packages from editable sources and reopen a project for compilation.
+
+**Material Preview** shows available textures, material colors, reflections and emission under studio lighting. Switch to **Solid** to inspect shapes or **Wireframe** to inspect topology. This is an approximation of native rendering. Check paint, lighting and transparency in-game. Review inferred orientation, wheel labels, materials and components before accepting repairs.
+
+Use **Build & Install > Check build prerequisites** before compiling. Source validation, compiler readiness and native gameplay are separate checks.
 
 ![Material inspection](docs/screens/materials.png)
 
 ## Import a GTA V vehicle (experimental developer preview)
 
-**Import GLB / glTF directly** remains the supported standalone workflow. It requires no GTA V reader.
+**File > Import GLB / glTF** remains the supported standalone workflow. It requires no GTA V reader.
 
-For authorized mod inputs, [build the optional CodeWalker helper](docs/GTA-V.md#local-reader-setup) using the .NET 8 SDK. In Studio, choose **File > Import GTA V Vehicle**, open a ZIP, supported RAR, OPEN DLC RPF or extracted folder, then select the model and Legacy or Enhanced edition. Studio converts readable YFT geometry and YTD textures into an editable GLB project. Review the Build log and choose a unique add-on ID before compiling.
+For authorized mod inputs, [build the optional CodeWalker helper](docs/GTA-V.md#local-reader-setup) using the .NET 8 SDK. In Studio, choose **File > Import GTA V Vehicle**, open a ZIP, supported RAR, OPEN DLC RPF or extracted folder, then select the model and Legacy or Enhanced edition. Studio converts readable YFT geometry and YTD textures into an editable GLB project. Check **Texture log** or **Build output** for missing images. Mods may depend on external shared dictionaries. Supply authorized same-edition dictionaries and reimport to recover those maps. Choose a unique add-on ID before compiling.
 
 [Import steps, shared textures and native test results](docs/GTA-V.md) cover nested packages, missing dictionaries and conversion limits. An isolated native access violation after vehicle contact remains unresolved and could not be reproduced. Full collision stability is unverified.
 
