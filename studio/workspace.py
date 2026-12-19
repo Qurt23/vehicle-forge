@@ -725,14 +725,14 @@ class Workspace:
         choices={}
         for key in runners.profiles():
             if key==self.runner_key:continue
-            for row in library.discover(runners.directory(key)):
-                model=row["modelId"]
+            for path in (runners.directory(key)/"Installed").glob("*"):
+                if not path.is_dir() or path.name.startswith("."):continue
+                model=path.name
                 choices[model+" · "+key[:8]]=dict(model=model, **{"from":key})
         if not choices:raise ValueError("No packages in other profiles")
         label,ok=QInputDialog.getItem(self,"Install existing package","Source package and profile",list(choices),0,False)
         if ok:
             record=choices[label]
-            if (self.package_library()/record["model"]).exists() and QMessageBox.question(self,"Update package","Replace the installed version in this profile?")!=QMessageBox.Yes:return
             self.start_job("copy",record)
 
     def settings_dialog(self):

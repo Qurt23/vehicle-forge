@@ -19,11 +19,8 @@ def ordinary_path(path, *, missing=False):
 
 
 def check_build(path):
-    manifest = path/"package.json"
-    ordinary_path(manifest)
-    if not manifest.is_file() or manifest.stat().st_size > 4 * 1024**2:
-        raise ValueError("Invalid resource manifest")
-    item=load(manifest)
+    from .package_preflight import manifest
+    item=manifest(path)
     import handling_catalog
     handling_catalog.validate(item.get("handlingOverrides",{}),item.get("privateHandlingInfo",False))
     model=item["modelId"]
@@ -68,7 +65,7 @@ def locked():
             f.seek(0)
             msvcrt.locking(f.fileno(),msvcrt.LK_UNLCK,1)
 
-def publish(model,source=None,base=None):
+def publish(model,source=None,base=None,*,reviewed=None):
     base=base or HOME
     folder=base/"Installed"
     if not re.fullmatch("[a-z][a-z0-9_]{1,47}",model):raise ValueError("Bad model ID")
@@ -86,7 +83,13 @@ def publish(model,source=None,base=None):
                 pending.mkdir()
                 for key in [*meta["files"],"package.json","startup.body"]:
                     shutil.copyfile(source/key,pending/key)
-                check_build(pending)
+                copied=check_build(pending)
+                if reviewed is not None:
+                    from .package_status import revision
+                    current={r["modelId"]:revision(r) for r in discover(base)}
+                    current[".incoming"]=revision(copied)
+                    if current!=reviewed:
+                        raise ValueError("Package or library changed during review. Repeat preflight.")
                 from native_preflight import check_package
                 check_package(pending,model)
             if target.exists():target.rename(backup)
