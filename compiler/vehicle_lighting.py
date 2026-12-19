@@ -254,10 +254,10 @@ def prefer_source_channels(doc, lamps, regions, manual, overrides):
     return selected
 
 
-def bindings(lamps, rows, skeleton, regions):
+def bindings(lamps, rows, skeleton, regions, *, offline=False):
     """Match unique emitters and covers separately, preserving ambiguous geometry."""
     from collections import Counter, defaultdict
-    joints = Counter(b["name"] for b in skeleton)
+    joints = None if offline else Counter(b["name"] for b in skeleton)
     candidates = defaultdict(list)
     for key, lamp in lamps.items():
         name = joint_name(lamp)
@@ -271,7 +271,7 @@ def bindings(lamps, rows, skeleton, regions):
         elif surface not in ("light","matte","gloss","accent") or re.search(
                 "glass|cover|housing|case|lens|carbon|plastic",lamp["label"],re.I):
             continue
-        if joints[name] == 1:
+        if offline or joints[name] == 1:
             candidates[name].append((surface=="light",key))
     result = {}
     for name, options in candidates.items():

@@ -1,0 +1,81 @@
+import json
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import numpy as np
+from PySide6.QtCore import Qt, QPointF, QEvent
+from PySide6.QtGui import QMouseEvent
+from PySide6.QtWidgets import QApplication
+from main import Studio
+
+
+class EmitterTests(unittest.TestCase):
+    def setUp(self):
+        self.app = QApplication.instance() or QApplication([])
+        with patch("main.runners.detect"):
+            self.host = h = Studio()
+        h.setAttribute(Qt.WA_DontShowOnScreen)
+        h.open(Path(__file__).resolve().parents[1]/"examples/kestrel/kestrel.vehicle")
+        h.navigate(11)
+        self.v = h.view
+        self.e = h.lighting.emitters
+        h.lighting.mode.setCurrentIndex(1)
+
+    def tearDown(self):
+        self.host.hide()
+        self.host.deleteLater()
+        self.app.processEvents()
+
+    def test_move_mirror_history_and_seat_restore(self):
+        e,v = self.e,self.v
+        left,right = v.selected,e.peer()
+        before = v.targets[left].copy()
+        other = v.targets[right].copy()
+        e.fields[0].setValue(e.read()[0]+.02)
+        self.assertFalse(np.allclose(v.targets[left],before))
+        np.testing.assert_allclose(v.targets[right],other)
+        np.testing.assert_allclose(v.lines[-1][1],v.targets[left])
+        e.mirror.setChecked(True)
+        e.fields[3].setValue(12)
+        e.fields[4].setValue(-7)
+        state = json.loads(json.dumps(e.snapshot()))
+        self.assertEqual(state["headlamp_aim"],{left:[12,-7],right:[-12,-7]})
+        e.reset_selected()
+        np.testing.assert_allclose(v.targets[left],before)
+        e.history(False)
+        self.assertEqual(state,e.snapshot())
+        e.history(True)
+        self.assertEqual(e.snapshot(),{"light_positions":{},"headlamp_aim":{}})
+        self.host.navigate(4)
+        self.assertFalse(v.emitter_edit)
+        self.assertEqual(v.selected,"left")
+        self.assertFalse(v.allow_pitch)
+
+    def test_pick_drag_and_cancel(self):
+        v,e = self.v,self.e
+        other = e.peer()
+        coords = {k:np.array([100.+200*i,150.]) for i,k in enumerate(v.targets)}
+        v.project = lambda point:next(coords[k] for k,p in v.targets.items() if p is point)
+        def event(kind,x,y):
+            pos = QPointF(x,y)
+            return QMouseEvent(kind,pos,pos,Qt.LeftButton,Qt.LeftButton,Qt.NoModifier)
+        c = coords[other]
+        v.mousePressEvent(event(QEvent.MouseButtonPress,*c))
+        self.assertEqual(v.selected,other)
+        v.axes=[(0,c,np.array([72.,0.]),np.array([200.,0.]))]
+        v.mousePressEvent(event(QEvent.MouseButtonPress,*(c+[25,0])))
+        v.mouseMoveEvent(event(QEvent.MouseMove,*(c+[35,0])))
+        self.assertAlmostEqual(e.fields[0].value(),e.records[other][1][0]+.05)
+        np.testing.assert_allclose(v.lines[-1][1],v.targets[other])
+        v.finish(True)
+        self.assertFalse(e.snapshot()["light_positions"])
+        for i,radius in enumerate((49,63),3):
+            v.mousePressEvent(event(QEvent.MouseButtonPress,*(c+[0,radius])))
+            v.mouseMoveEvent(event(QEvent.MouseMove,*(c+[10,radius])))
+            v.finish()
+            self.assertLess(e.fields[i].value(),0)
+        self.assertEqual(len(e.undo),2)
+        v.pick(next(k for k,r in e.records.items() if r[0].startswith("taillight")))
+        self.assertFalse(e.fields[4].isEnabled())
+        self.assertFalse(v.lines)

@@ -1,4 +1,4 @@
-"""Interactive source-space anchor editor. Only seat yaw has a rotation contract."""
+"""Interactive source-space anchor editor. Seats and headlamps share translation and rotation handles."""
 import numpy as np
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QVector3D
@@ -49,7 +49,8 @@ class TransformView(View):
             v=self.targets[self.selected]
             center=self.project(v)
             for i,color in enumerate(((1,.25,.24),(.22,1,.48),(.27,.57,1))):
-                delta=self.project(v+self.basis[i]*.05)-center
+                distance = .05/np.linalg.norm(self.basis[i]) if getattr(self,"emitter_edit",False) else .05
+                delta=self.project(v+self.basis[i]*distance)-center
                 length=np.linalg.norm(delta)
                 if length<1:continue
                 step=delta*72/length
@@ -60,7 +61,7 @@ class TransformView(View):
                 for pt in (center-offset,center+offset,end+offset,end-offset):g.glVertex2f(*pt)
                 g.glEnd()
                 ring(end,5)
-                self.axes.append((i,center,step,delta/.05))
+                self.axes.append((i,center,step,delta/distance))
             for i,_,a,u in self.axes:
                 for j,_,b,w in self.axes:
                     if j<=i or abs(np.linalg.det([a,b]))<1800:continue
@@ -74,6 +75,9 @@ class TransformView(View):
             if (self.selected in ("left","right") or getattr(self,"allow_yaw",False)):
                 g.glColor3f(.22,1,.48)
                 ring(center,49)
+                if getattr(self,"allow_pitch",False):
+                    g.glColor3f(.28,.65,1.)
+                    ring(center,63)
         g.glEnable(g.GL_DEPTH_TEST)
 
     def mousePressEvent(self,e):
@@ -81,7 +85,7 @@ class TransformView(View):
         self.prev=e.position()
         if e.button()!=Qt.LeftButton:return
         p=np.array(e.position().toTuple())
-        if getattr(self,"lighting",None) and hasattr(self,"matrix"):
+        if getattr(self,"lighting",None) and not getattr(self,"emitter_edit",False) and hasattr(self,"matrix"):
             self.lighting.pick(p,bool(e.modifiers() & Qt.ControlModifier))
             return
         for name,v in self.targets.items():
@@ -100,20 +104,23 @@ class TransformView(View):
                 return
         if (self.selected in ("left","right") or getattr(self,"allow_yaw",False)) and self.selected in self.targets:
             c=self.project(self.targets[self.selected])
-            if abs(np.linalg.norm(p-c)-49)<6:self.drag=(p,c,self.read_value(),3)
+            radius=np.linalg.norm(p-c)
+            if abs(radius-49)<6:self.drag=(p,c,self.read_value(),3)
+            elif getattr(self,"allow_pitch",False) and abs(radius-63)<6:
+                self.drag=(p,c,self.read_value(),4)
 
     def mouseMoveEvent(self,e):
         if self.drag:
             origin,unit,start,i=self.drag
             p=np.array(e.position().toTuple())
             if isinstance(i,tuple):amount=unit@(p-origin)
-            elif i==3:
+            elif i in (3,4):
                 a,b=origin-unit,p-unit
                 amount=np.degrees(np.arctan2(a[0]*b[1]-a[1]*b[0],a@b))
             else:amount=(p-origin)@unit/(unit@unit)
             if e.modifiers()&Qt.ShiftModifier:amount*=.1
             if e.modifiers()&Qt.ControlModifier:
-                step=self.degrees if i==3 else self.snap
+                step=self.degrees if i in (3,4) else self.snap
                 amount=np.round(amount/step)*step
             value=start.copy()
             value[list(i) if isinstance(i,tuple) else i]+=amount
@@ -129,7 +136,8 @@ class TransformView(View):
         if self.drag:
             old=self.drag[2]
             self.drag=None
-            if cancel:self.write_value(old,False)
+            if cancel and getattr(self,"emitter_edit",False):self.lighting.emitters.cancel()
+            elif cancel:self.write_value(old,False)
             else:self.record(old)
 
     def mouseReleaseEvent(self,e):self.finish()
@@ -140,7 +148,7 @@ class TransformView(View):
         if key in (Qt.Key_Return,Qt.Key_Enter):self.finish();return
         if self.drag:return
         if key==Qt.Key_Z and e.modifiers()&Qt.ControlModifier:
-            target=getattr(self,"lighting",None) or self
+            target=self if getattr(self,"emitter_edit",False) else getattr(self,"lighting",None) or self
             target.history(bool(e.modifiers()&Qt.ShiftModifier))
             return
         if self.selected not in self.targets:return super().keyPressEvent(e)

@@ -655,7 +655,8 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
     def preview(self,*_):
         self.sync()
         self.view.part_keys=[]
-        parts,dims=scene(self.doc,self.data,self.p["config"],self.lod.currentIndex(),keys=self.view.part_keys)
+        self.view.source_bounds=[]
+        parts,dims=scene(self.doc,self.data,self.p["config"],self.lod.currentIndex(),keys=self.view.part_keys,frame=self.view.source_bounds)
         self.view.parts=parts
         self.view.lines=[]
         self.view.targets={}

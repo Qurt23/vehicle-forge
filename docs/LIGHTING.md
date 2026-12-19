@@ -17,7 +17,23 @@ Choose role, tint, intensity and mask, then **Apply to selection** and save.
 **Restore auto** removes the manual edit. Assignments are source-bound;
 review them when replacing geometry. Preview colors are selection aids.
 
-**Light emitters** opens a source-space preview separate from the emissive
+Choose **Light emitters** at the top of Lighting to edit the current
+vehicle directly in the main viewport. Pick a marker or a joint in the
+list. Drag the colored axes or plane handles, or enter XYZ in oriented
+source units. Ctrl snaps and Shift fine-tunes. On headlamps the green
+ring controls yaw and the blue ring controls pitch. The cone starts at
+the selected anchor. Its width and length are illustrative. **Mirror edits**
+links the opposite side for subsequent edits. Reset, undo and redo work
+on both halves of a mirrored edit. Shared optics use one marker. Distinct
+low and high beam joints can be edited separately, including from the
+list when their markers overlap.
+
+This mode writes native overrides directly. Save and recompile. Offline
+editing uses the same candidate rules, with donor availability and fit
+limits checked when local references become available. An unmatched
+surface must first be assigned in **Emissive surfaces**.
+
+**Advanced preview** opens a separate source-space preview for the emissive
 surface editor. Click a marker or select a group in the list. Drag an axis
 or the yaw ring, assign a role or include a mesh/material primitive. Mirror
 requires one counterpart of the same role at the same end. Undo and redo apply inside the dialog. Saving the
