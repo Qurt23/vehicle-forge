@@ -48,6 +48,19 @@ class LampPoseTests(unittest.TestCase):
         source["headlight_hi_l"] = np.ones(3)
         np.testing.assert_array_equal(fit()["headlight_hi_l"],np.ones(3))
 
+    def test_beam_basis_and_quaternion_agree(self):
+        from lamp_pose import beam_rotation
+        for yaw in (-25,25):
+            basis,(x,y,z,w)=beam_rotation(yaw,-12.)
+            forward=np.array([2*(x*y-z*w),1-2*(x*x+z*z),2*(y*z+x*w)])
+            np.testing.assert_allclose(basis[1],forward)
+            np.testing.assert_allclose(basis@basis.T,np.eye(3),atol=1e-12)
+            self.assertAlmostEqual(np.degrees(np.arctan2(forward[0],forward[1])),yaw)
+            self.assertAlmostEqual(np.degrees(np.arcsin(forward[2])),-12.)
+        for args in ((np.nan,0),(0,91)):
+            with self.assertRaises(ValueError):
+                beam_rotation(*args)
+
     def test_invalid_manual_position(self):
         for vec in ([0,0],[1,2,float("nan")],[0,0,100]):
             with self.assertRaises(ValueError):

@@ -92,12 +92,14 @@ def main():
                 lamp_map=selected
                 print(f"{name}: {len(selected)} lamp primitives (state response unverified)",flush=True)
                 fragment=ReferenceFragment(path)
-                from lamp_pose import targets, translate, shared_beam_targets
+                from lamp_pose import targets, translate, shared_beam_targets, aim_headlights
                 from complex_drawable import scene_instances
                 placement=scene_instances(doc,config,reference,placement_only=True)
-                positions=targets(placement,candidates,regions,lamp_map,config.get("light_positions",{}))
+                owners={}
+                positions=targets(placement,candidates,regions,lamp_map,config.get("light_positions",{}),owners)
                 positions=shared_beam_targets(positions,candidates,reference["drawable"]["skeleton"])
                 translate(fragment,reference["drawable"]["skeleton"],positions)
+                aim_headlights(fragment,reference["drawable"]["skeleton"],positions,owners,config.get("headlamp_aim",{}))
                 print("Positioned lamp assemblies:", ", ".join(sorted(positions)),flush=True)
                 compiler=MaterialCompiler(fragment,reference["drawable"],out/"textures",
                     args.base_color_tools.resolve()/"vehicle-texture-dictionary.exe")

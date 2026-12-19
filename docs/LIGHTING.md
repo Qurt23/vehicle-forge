@@ -29,7 +29,14 @@ using the vehicle placement matrix and converts to native X, -Z, Y.
 Enable **Compile manual XYZ** to use adjusted source coordinates. A
 manual displacement may not exceed 0.5 m after fitting. A matched
 emitter takes priority over its cover. Unmatched regions cannot move a
-joint. Role, yaw and pitch inside the emitter dialog are preview-only.
+joint. Role in this dialog is a preview label. For a uniquely bound low or high
+beam, check **Compile yaw and pitch for selected headlamp** for each
+desired emitter. Positive yaw aims right, positive pitch aims up. Mirror
+copies this setting and reverses yaw. Save and recompile. Projects with
+only preview angles keep their existing orientation. Adjust XYZ independently.
+If one low beam is identified and there is no separate high beam candidate,
+the corresponding high beam follows its anchor and manual aim where supported.
+Unmatched assignments generate a compiler warning. Other angles remain guides.
 Color, distance, intensity and cone limits have no verified native projector
 mapping. The surface intensity in the main panel controls a different material.
 
@@ -42,9 +49,10 @@ daytime and center stop joints are not assumed when the donor lacks them.
 
 The joint translation is computed relative to the donor parent. Local,
 inverse bind and available world transforms move together, including the
-glass child. This moves the rig anchor. Native captures still show an
-offset between the light point and mesh on Kestrel. Do not rely on XYZ
-to aim or move a projected beam.
+glass child. This moves the rig anchor. Manual aim rotates the rigid headlamp and updates the
+glass child and inverse bind pose. Only neutral joint orientations are
+supported. Check the actual beam on the road. The rendered footprint depends
+on terrain and the active low or high beam.
 
 ## What is written
 
@@ -71,8 +79,8 @@ Their state and texture-mask semantics are unresolved. Do not copy arbitrary
 vertices or replace shader IDs in isolation.
 
 Vise Forge exposes group commands in plugins/vise-menu/src/scarlett_runtime.hpp.
-Those commands alone do not describe the vehicle's emitter layout. No
-projector, damage map, or dynamic material transition is authored here.
+Those commands alone do not describe the vehicle's emitter layout. The compiler repositions existing
+headlamp joints. It authors no damage map or dynamic material transition.
 Compare against an unmodified donor at night, including off, low, high,
 brake, reverse, indicators and hazards. Check road illumination separately
 from lens brightness, then repeat at each viewing distance and after damage.

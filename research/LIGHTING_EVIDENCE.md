@@ -123,3 +123,28 @@ and 222 out of 255. Sample region in normalized image coordinates:
 R > 2 max(G,B). This is a screen-space check with motion, exposure and
 clipping, not a linear shader measurement. The ground lit up under braking
 without a corresponding visible increase across the two LED strips.
+
+### Isolated headlamp direction and brake instance tests, Vodka 0.7.2
+
+In the owned light array, +0x110 matched the 32-bit joint name hash.
+Low beam used headlight_l/r (observed float pair +0x0c, +0x2c =
+87.5, 11500). High used headlight_hi_l/r (140, 25000) plus separate
+short lights on headlight_l/r (0.5, 3000). Their local direction at
++0x20 was +Y. These observations identify states, not writable controls.
+
+An isolated ±45 degree yaw diagnostic split the previously centered
+road projection left and right at night (low frame 3016, high 3117).
+The compiler trial used ±25 degrees yaw and -12 degrees pitch with
+the left source raised by 0.4 oriented units (0.3932 m fitted).
+The high, medium and base local +Y rows read back as
+(±0.4134, 0.8865, -0.2079) on both beam types. The ground patches
+moved near the front, with the left patch reaching farther on the
+test field (low 2421, high 2509). Terrain limits precise distance
+comparisons. No runtime record writes or cone edits were used.
+
+Braking added brakelight_l/r instances (left hash df57adc1, right
+0785fe1d, +0x2c = 205), while taillight_l/r retained values 5 and 1
+in their two groups. A changing instance count cannot establish a
+material transition. Neither of the generic shader parameter hashes
+for emissiveMultiplier and emissiveColorMultiplier appeared among
+the inspected stock high lamp shader's reflected constants.

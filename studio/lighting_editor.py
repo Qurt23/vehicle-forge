@@ -16,7 +16,7 @@ def edit(ui):
     dialog.setWindowTitle("Lighting • Light emitters")
     dialog.resize(1040, 660)
     layout = QVBoxLayout(dialog)
-    layout.addWidget(QLabel("Drag axes to move in oriented source units. Green ring rotates preview. Cone, aim, color and range are guides only."))
+    layout.addWidget(QLabel("Drag axes to move in oriented source units. Green ring adjusts yaw. Cone width, color and range are guides only."))
     view = TransformView()
     view.allow_yaw = True
     dialog.finished.connect(dialog.deleteLater)
@@ -44,7 +44,11 @@ def edit(ui):
         widget.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
     native = QCheckBox("Compile manual XYZ on automatically matched lamp joints")
     native.setChecked(bool(cfg.get("light_positions")))
-    layout.addWidget(native)
+    aim = QCheckBox("Compile yaw and pitch for selected headlamp")
+    flags = QHBoxLayout()
+    flags.addWidget(native)
+    flags.addWidget(aim)
+    layout.addLayout(flags)
     fields = []
     controls = QHBoxLayout()
     layout.addLayout(controls)
@@ -71,6 +75,7 @@ def edit(ui):
             lamp.setdefault("confidence","assigned")
             lamp["front"] = lamp["yaw"] == 0 and lamp["role"] not in ("tail","brake","reverse")
             lamp["binding"] = joint_name(lamp)
+            lamp["native_aim"] = False
             lamp["yaw"] = lamp.get("aim",0. if lamp["front"] else 180.)
             lamp.setdefault("pitch",0.)
         return lamps
@@ -80,7 +85,8 @@ def edit(ui):
         field = QDoubleSpinBox()
         field.setPrefix(name+" ")
         field.setSuffix("°")
-        field.setRange(-360,360)
+        limit = 90 if name=="Pitch" else 360
+        field.setRange(-limit,limit)
         field.setKeyboardTracking(False)
         controls.addWidget(field)
         angles.append(field)
@@ -101,7 +107,12 @@ def edit(ui):
         if k in lamps:
             lamps[k]["position"] = list(point)
 
+    for k, angles_saved in cfg.get("headlamp_aim",{}).items():
+        if k in lamps and (lamps[k]["binding"] or "").startswith("headlight_"):
+            lamps[k].update(native_aim=True,yaw=angles_saved[0],pitch=angles_saved[1])
+
     def render():
+        aim.setEnabled(False)
         view.lines = []
         view.targets = {}
         view.night = night.isChecked()
@@ -115,8 +126,12 @@ def edit(ui):
             if key == view.selected:
                 role.setCurrentText(kind)
                 binding = lamp["binding"]
+                aim.setEnabled((binding or "").startswith("headlight_"))
+                aim.blockSignals(True)
+                aim.setChecked(lamp["native_aim"])
+                aim.blockSignals(False)
                 note.setText(("Candidate joint: "+binding+" • requires a unique match during compilation." if binding else
-                              "No dedicated joint detected. Preview only.")+" Role and angles only affect preview.")
+                              "No dedicated joint detected. Preview only.")+" Role is preview only. Unchecked angles are preview only.")
                 for field, value in zip(fields+angles,[*lamp["position"],lamp["yaw"],lamp["pitch"]]):
                     field.blockSignals(True)
                     field.setValue(value)
@@ -204,6 +219,13 @@ def edit(ui):
                 change(old)
         field.valueChanged.connect(set_angle)
 
+    def set_native_aim(enabled):
+        if view.selected in lamps:
+            old = snapshot()
+            lamps[view.selected]["native_aim"] = enabled
+            change(old)
+    aim.toggled.connect(set_native_aim)
+
     def assign():
         old = snapshot()
         lamps[view.selected]["role"] = role.currentText()
@@ -237,7 +259,8 @@ def edit(ui):
         old = snapshot()
         x,y,z = lamp["position"]
         mid = (origin @ np.linalg.inv(view.basis))[0]
-        peers[0].update(position=[2*mid-x,y,z],yaw=(-lamp["yaw"]) % 360,pitch=lamp["pitch"])
+        peers[0].update(position=[2*mid-x,y,z],yaw=(-lamp["yaw"]) % 360,pitch=lamp["pitch"],
+                        native_aim=lamp["native_aim"] and (peers[0]["binding"] or "").startswith("headlight_"))
         change(old)
 
     view.read_value,view.write_value,view.record = read,write,record
@@ -275,6 +298,12 @@ def edit(ui):
             cfg["light_positions"] = manual
         else:
             cfg.pop("light_positions",None)
+        directions = {k:[l["yaw"],l["pitch"]] for k,l in lamps.items() if l["native_aim"]}
+        directions.update({k:v for k,v in cfg.get("headlamp_aim",{}).items() if k not in base})
+        if directions:
+            cfg["headlamp_aim"] = directions
+        else:
+            cfg.pop("headlamp_aim",None)
         if changes or included:
             cfg["light_preview"] = dict(include=sorted(included), changes=changes)
         else:
