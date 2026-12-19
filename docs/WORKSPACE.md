@@ -14,6 +14,10 @@ Search by name, ID or source. Filter for recent projects, installed vehicles, GL
 - Select an editable row to open or recompile it. For an installed package without source, locate the original project to edit it. **Show files** opens the installed folder when present.
 - **Installed vehicles** filters the library for the selected runner. The list includes pending removals until startup is rebuilt.
 
+### Studio application data
+
+Studio uses `%LOCALAPPDATA%\VehicleForge` for local application data, including the Qt shader cache in `cache\qtshadercache-*`. On startup, Studio moves recognized shader cache directories or nonconflicting cache files from the former `%LOCALAPPDATA%\Vehicle Forge\cache` location. Existing destination files, linked folders, locked files and unrelated data are retained. Empty legacy directories are removed when possible. Qt may regenerate missing cache entries as needed. Shader caching stays enabled, and existing Studio settings and configured project library locations continue to work.
+
 ### Project library location
 
 Use **Settings → Project library** to select a writable local folder, including another drive. Studio saves the location independently of Game Data, runner profiles and installed add-ons. New project saves, GTA V conversions and source package imports use it. **Open Library Folder** opens the current directory and **Reset to Default** selects the original Projects folder.
