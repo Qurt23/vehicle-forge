@@ -174,6 +174,7 @@ class Workspace:
         self.install_action=add
         self.tools.widgetForAction(add).setObjectName("install")
         add.setIcon(icon(0xe896,"#132a26"))
+        cmd("Build","Launch Game",self.launch_game,0xe768,project=False,short="Launch Game")
         for a in self.requires:a.setEnabled(False)
         self.split=QSplitter()
         self.vertical=QSplitter(Qt.Vertical)
@@ -300,12 +301,16 @@ class Workspace:
                     button(box,"Build startup",lambda:self.stage(False))
                     button(box,"Build startup + launch",lambda:self.stage(True))
             else:
+                self.package_summary=text("")
+                box.addWidget(self.package_summary)
+                button(box,"Refresh session status",self.refresh)
                 box.addWidget(self.installed)
                 self.package_info=text("Select an installed vehicle.")
                 box.addWidget(self.package_info)
                 button(box,"Inspect installed dependencies",self.package_details)
                 button(box,"Open package directory",lambda:os.startfile(self.package_root()))
                 button(box,"Open source package",self.open_file)
+                button(box,"Install existing package…",self.copy_package)
                 button(box,"Compile + install current project",lambda:self.build(True))
                 button(box,"Uninstall selected",self.uninstall)
             box.addStretch()
@@ -461,6 +466,7 @@ class Workspace:
         if i==9:
             self.console.show()
             self.runner_label.setText(self.runner_summary())
+        if i==10 and not self.proc:self.refresh()
         if i==10 and self.installed.count() and self.installed.currentRow()<0:self.installed.setCurrentRow(0)
 
     def set_lod(self,i):
@@ -721,14 +727,14 @@ class Workspace:
         choices={}
         for key in runners.profiles():
             if key==self.runner_key:continue
-            for row in library.discover(runners.directory(key)):
-                model=row["modelId"]
+            for path in (runners.directory(key)/"Installed").glob("*"):
+                if not path.is_dir() or path.name.startswith("."):continue
+                model=path.name
                 choices[model+" · "+key[:8]]=dict(model=model, **{"from":key})
         if not choices:raise ValueError("No packages in other profiles")
         label,ok=QInputDialog.getItem(self,"Install existing package","Source package and profile",list(choices),0,False)
         if ok:
             record=choices[label]
-            if (self.package_library()/record["model"]).exists() and QMessageBox.question(self,"Update package","Replace the installed version in this profile?")!=QMessageBox.Yes:return
             self.start_job("copy",record)
 
     def settings_dialog(self):
@@ -741,13 +747,50 @@ class Workspace:
         seconds.setValue(int(self.prefs.value("autosave",120)))
         layout.setRowWrapPolicy(QFormLayout.WrapLongRows)
         layout.addRow("Autosave interval (s)",seconds)
-        layout.addRow("Project folder",text(str(HOME/"Projects")))
+        from project_library import location, configure, migrate
+        try:
+            configured = location(HOME)
+        except (OSError,ValueError,KeyError,TypeError):
+            configured = HOME/"Projects"
+        folder = QLineEdit(str(configured))
+        folder.setReadOnly(True)
+        copy_projects = QCheckBox("Copy existing library to new folder")
+        layout.addRow("Project library",folder)
+        layout.addRow(copy_projects)
+        def select_library(reset=False):
+            path = str(HOME/"Projects") if reset else QFileDialog.getExistingDirectory(d,"Choose project library",folder.text())
+            if path:
+                folder.setText(path)
+        button(layout,"Browse project library…",select_library)
+        button(layout,"Open Library Folder",lambda:os.startfile(str(location(HOME))))
+        button(layout,"Reset to Default",lambda:select_library(True))
         layout.addRow("Reference library",text(str(LIB)))
         button(layout,"Game Data && Resources…",self.prepare_references)
         button(layout,"Runner profiles and compatibility…",self.runner_dialog)
         button(layout,"Restore panel layout",self.restore_layout)
         button(layout,"Save",d.accept,True)
         if d.exec():
+            try:
+                old = configured
+                target = Path(folder.text())
+                if target != old:
+                    if copy_projects.isChecked():
+                        if QMessageBox.question(self,"Copy project library",f"Copy and verify all files from {old} to {target}? Originals will be retained.")!=QMessageBox.Yes:
+                            return
+                        migrate(old,target,HOME)
+                        recent = []
+                        for item in self.recent():
+                            source = Path(item)
+                            recent.append(str(target/source.relative_to(old)) if source.is_relative_to(old) else item)
+                        self.prefs.setValue("recent",recent)
+                        QMessageBox.information(self,"Library copied","The copy was verified and original files were retained. Reopen copied projects from the new library to edit them.")
+                    configure(HOME,target)
+                elif target == configured:
+                    configure(HOME,target)
+                self.landing.reload()
+            except (OSError,ValueError,KeyError) as exc:
+                QMessageBox.warning(self,"Project library",str(exc))
+                return
             self.prefs.setValue("autosave",seconds.value())
             self.backup.start(seconds.value()*1000)
     def guide(self):

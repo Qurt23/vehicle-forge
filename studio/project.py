@@ -18,6 +18,10 @@ BUILDS=HOME/"Builds"
 LIB=HOME/"Installed"
 for folder in (HOME/"Projects",BUILDS,LIB):
     folder.mkdir(parents=True,exist_ok=True)
+def project_directory():
+    from project_library import require
+    return require(HOME)
+
 def load(p):
     return json.loads(Path(p).read_text(encoding="utf-8-sig"))
 def save(p,obj):
@@ -272,14 +276,14 @@ def unpack(src):
     with zipfile.ZipFile(src) as z:
         from package_security import check_members
         check_members(z)
-        root=Path(tempfile.mkdtemp(dir=HOME/"Projects"))
+        root=Path(tempfile.mkdtemp(dir=project_directory()))
         try:
             root=root.resolve(strict=True)
             for key in z.namelist():
                 dst=(root/key).resolve()
                 if key!="vehicle.json" and (not dst.is_relative_to(root/"assets") or dst.suffix.lower() not in {".glb",".gltf",".bin",".png",".jpg",".jpeg"}):
                     raise ValueError("Unexpected archive member")
-                if ":" in key or dst.is_reserved():raise ValueError("Unsafe member")
+                if ":" in key or (os.path.isreserved(dst) if hasattr(os.path,"isreserved") else dst.is_reserved()):raise ValueError("Unsafe member")
                 dst.parent.mkdir(exist_ok=True,parents=True)
                 with z.open(key) as r,dst.open("xb") as w:shutil.copyfileobj(r,w)
             path=root/"vehicle.json"

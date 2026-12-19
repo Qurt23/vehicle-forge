@@ -89,6 +89,8 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         if not _verify_offline:
             runners.detect()
         self.runner_key=runners.active()
+        self.package_states={}
+        self.session_note=self.library_error=""
         self.saved=None
         root,col=panel()
         self._test_settings=_verify_offline
@@ -315,17 +317,40 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         self.say("Ready   •   Private builds stay on this computer. Export contains source assets only.")
 
     def refresh(self):
+        from vehicle_runtime.package_status import snapshot
         self.installed.clear()
+        self.package_states={}
+        self.session_note=""
         try:
             self.packages=list(library.discover(runners.directory(self.runner_key)))
+            self.package_states,note=snapshot(runners.directory(self.runner_key), self.packages)
+            self.session_note=runners.label(self.runner_key)+" · "+note
             self.library_error=""
-        except (ValueError,OSError,KeyError) as exc:
+        except (ValueError,OSError,KeyError,TypeError,AttributeError) as exc:
             self.packages=[]
             self.library_error="Cannot verify installed library: "+str(exc)
             self.say(self.library_error,"error")
+        removed = set(self.package_states)-{row["modelId"] for row in self.packages}
+        self.package_summary.setText(self.library_error or self.session_note+"".join(
+            "\n"+model+" · "+self.package_states[model] for model in sorted(removed)))
         for row in self.packages:
-            self.installed.addItem(row["modelId"]+"   /   "+row["identity"]["version"])
+            model=row["modelId"]
+            self.installed.addItem(model+"   /   "+row["identity"]["version"]+"\n"+self.package_states[model])
         if self.stack.currentIndex()==1:self.landing.reload()
+    def launch_game(self):
+        if self.proc:
+            QMessageBox.warning(self,"Launch Game","Wait for the current job to complete.")
+            return
+        try:
+            if self.p:
+                self.sync()
+                if json.dumps(self.p,sort_keys=True)!=self.saved:
+                    if QMessageBox.question(self,"Launch Game","Launch the installed package set? Unsaved project edits will remain in Studio.")!=QMessageBox.Yes:
+                        return
+            self.start_job("launch")
+        except (OSError,ValueError,KeyError) as exc:
+            QMessageBox.warning(self,"Launch Game",str(exc))
+
     def stage(self,launch):
         self.console.show()
         self.console.setCurrentIndex(0)
@@ -340,7 +365,7 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         if QMessageBox.question(self,"Remove local package",model+" — uninstall from Vehicle Forge?")==QMessageBox.Yes:
             self.start_job("remove", model)
     def choose(self,title,mask):
-        return QFileDialog.getOpenFileName(self,title,str(HOME/"Projects"),mask)[0]
+        return QFileDialog.getOpenFileName(self,title,str(project_directory()),mask)[0]
     def open_file(self):
         name=self.choose("Open project","Vehicle (*.vehicle *.vadd *.json)")
         if name:self.open(Path(name))
@@ -484,7 +509,7 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
     def handling_preset(self,write):
         self.sync()
         choose=QFileDialog.getSaveFileName if write else QFileDialog.getOpenFileName
-        path,_=choose(self,"Handling metadata preset",str(HOME/"Projects"),"Handling metadata (*.vhandling)")
+        path,_=choose(self,"Handling metadata preset",str(project_directory()),"Handling metadata (*.vhandling)")
         if not path:return
         base=dict(schema=1,template=self.p["template"],build="1.0.2.1")
         if write:
@@ -722,7 +747,7 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
     def save_file(self,copy=False):
         self.sync()
         if not self.path or copy:
-            path=QFileDialog.getSaveFileName(self,"Save project",str(HOME/"Projects"),"Vehicle (*.vehicle)")[0]
+            path=QFileDialog.getSaveFileName(self,"Save project",str(project_directory()),"Vehicle (*.vehicle)")[0]
             if not path:return
             if copy and Path(path)==self.path:raise ValueError("Select a different file for the duplicate")
             self.path=Path(path)
@@ -818,7 +843,7 @@ if __name__=="__main__":
     sys.excepthook=error
     ui.show()
     if sys.argv[1:]==["--launch-active"]:
-        QTimer.singleShot(100,lambda:ui.stage(True) if not runners.inspect(ui.runner_key)["error"] else ui.runner_dialog())
+        QTimer.singleShot(100,ui.launch_game)
     elif len(sys.argv)>1:QTimer.singleShot(100,lambda:ui.open(Path(sys.argv[1])))
     elif not ui.prefs.value("setupCompleted",False,type=bool):
         QTimer.singleShot(100, lambda: setup(ui))

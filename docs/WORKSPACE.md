@@ -12,7 +12,23 @@ Search by name, ID or source. Filter for recent projects, installed vehicles, GL
 
 - **Project** identifies editable source. **Compiled** and **Installed** match a local build or the active runner's package by model ID. The badge cannot tell whether edits made since the last build have been compiled.
 - Select an editable row to open or recompile it. For an installed package without source, locate the original project to edit it. **Show files** opens the installed folder when present.
-- **Installed vehicles** filters the library for the active runner. Uninstall between sessions. **Package Manager** in the editor provides dependency inspection and package management.
+- **Installed vehicles** filters the library for the selected runner. The list includes pending removals until startup is rebuilt.
+
+### Project library location
+
+Use **Settings → Project library** to select a writable local folder, including another drive. Studio saves the location independently of Game Data, runner profiles and installed add-ons. New project saves, GTA V conversions and source package imports use it. **Open Library Folder** opens the current directory and **Reset to Default** selects the original Projects folder.
+
+To migrate, select a separate destination and enable **Copy existing library to new folder**, then confirm the copy. Studio checks available space, rejects conflicting names and linked entries, verifies file contents before publishing the copy, and preserves relative assets, cached thumbnails and original files. Absolute internal source references are redirected in the copies. Already open projects retain their original file until reopened. A disconnected drive produces a diagnostic instead of silently switching libraries. Reconnect it or select another folder in Settings.
+
+### Package status and install review
+
+**Installed** is the local library. **Staged** is the provider snapshot prepared for startup. **Active session** means that a Studio-launched process with the recorded creation time is still running with that snapshot. It does not prove native registration, spawning or driving. Externally started sessions have no Studio launch record. Use **Refresh session status** after closing a runner.
+
+**Launch Game** is available beside **Compile + Install** and on the welcome screen. It launches the selected compatible profile using the existing ABI and component checks. If startup revisions differ, Studio stages the installed package set first. An existing runner process blocks a duplicate launch. Unsaved source edits stay open and require confirmation before launching the installed set. No vehicle compilation is performed by Launch Game.
+
+Close the runner before changing packages. Pending install, update and removal compare installed manifests against the staged snapshot, including resource hashes. Rebuild startup and restart to apply changes. Older snapshots without revisions require one rebuild for exact comparison.
+
+**Compile + install** and cross-profile installation both present package preflight. Read the selected profile, version, warnings and blockers before confirming. Reusing an installed ID means replacing that vehicle. Cancel and change the project ID before compiling if both vehicles should coexist. Restore a complete package for missing files, repair mismatched runner components and regenerate the stock index through Game Data & Resources when indicated. Compiling can create local build output. Reviewing or declining an installation does not publish to the library or stage startup.
 
 ## Open, import and inspect
 

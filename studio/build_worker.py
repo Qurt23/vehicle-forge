@@ -29,10 +29,37 @@ def contain_children():
         raise ctypes.WinError(ctypes.get_last_error())
 
 
+def review_install(work, key, source, model):
+    from vehicle_runtime.package_preflight import review
+    report = review(source,key,model)
+    project.save(work/"preflight.json",report)
+    for field in ("notes","warnings","errors"):
+        for message in report[field]:
+            print(field+": "+message,flush=True)
+    decision = sys.stdin.readline().strip()
+    if report["errors"]:
+        raise ValueError("Resolve the package conflicts above and retry. Library unchanged.")
+    if decision != "install":
+        print("Installation declined. Library unchanged.")
+        return
+    base = runners.directory(key)
+    if key != runners.REFERENCE:
+        info = runners.inspect(key)
+        if not info["abi"] or info["missing"] or info["game"]=="unknown":
+            raise ValueError(info["error"])
+    if (base/"multi-host.json").exists():
+        reference_host.idle(project.load(base/"multi-host.json"))
+    (work/"commit").touch(exist_ok=False)
+    build_events.stage("Installation")
+    library.publish(model,source,base,reviewed=report["revisions"])
+    print("Installed locally. Rebuild startup between sessions.")
+
+
 def run(work):
     stream = io.TextIOWrapper(open(work/"build.log", "ab", buffering=0),
                               encoding="utf8", write_through=True)
     sys.stdout = sys.stderr = stream
+    job = {}
     try:
         job = project.load(work/"job.json")
         action, data = job["action"], job["data"]
@@ -45,7 +72,7 @@ def run(work):
                     print(format_status(runners.inspect(key, display=True)), flush=True)
                 except (OSError,ValueError,KeyError) as exc:
                     print(unavailable_status(str(exc)), flush=True)
-            if key != runners.REFERENCE:
+            if action=="remove" and key != runners.REFERENCE:
                 info=runners.inspect(key)
                 if not info["abi"] or info["missing"] or info["game"]=="unknown":
                     raise ValueError(info["error"])
@@ -71,41 +98,28 @@ def run(work):
                 project.environment(project.HOME)
             path = project.compile_project(data)
             stage("Package validation")
-            row = library.check_build(path)
             print("Package:", path)
             if action == "install":
-                # Atomic race with Cancel. Never interrupt the library transaction.
-                (work/"commit").touch(exist_ok=False)
-                stage("Installation")
-                library.publish(row["modelId"], path,base)
-                print("Installed locally. Rebuild startup between sessions.")
-                if not (base/"multi-host.json").exists():
-                    print("Warning: local library only. Bind an isolated game copy before startup.")
+                review_install(work,key,path,data["model"])
+            else:
+                library.check_build(path)
         elif action == "copy":
             source=runners.directory(data["from"])
             model=data["model"]
             if source==base or not re.fullmatch("[a-z][a-z0-9_]{1,47}",model):
                 raise ValueError("Choose another profile and a valid model")
             stage("Package validation")
-            row=library.check_build(source/"Installed"/model)
-            if (row.get("build")!=runners.BUILD or row.get("version")!=1 or
-                    row.get("donor")!="phoenix" or row.get("componentCatalog",{}).get("binding")!="startup"):
-                raise ValueError("Incompatible package for native profile "+runners.BUILD)
-            if row["modelHash"] in {s.zfill(16) for s in stock_ids(project.HOME)}:
-                raise ValueError("Stock identity collision")
-            library.publish(model,source/"Installed"/model,base)
-            print("Installed existing package without recompilation:", model)
-            if not (base/"multi-host.json").exists():
-                print("Warning: local library only. Bind an isolated game copy before startup.")
+            review_install(work,key,source/"Installed"/model,model)
         elif action == "remove":
             stage("Uninstalling " + data)
             library.publish(data,base=base)
         elif action in ("stage", "launch"):
             stage("Preparing startup resources")
-            print("Backup:", reference_host.stage(key))
             if action == "launch":
                 stage("Launching host")
-                print("Host PID:", reference_host.launch(key))
+                print("Host PID:", reference_host.launch_prepared(key))
+            else:
+                print("Backup:", reference_host.stage(key))
         else:
             raise ValueError("Unknown job: " + action)
         return 0
@@ -113,5 +127,7 @@ def run(work):
         with (work/"developer.log").open("w",encoding="utf8") as diagnostic:
             traceback.print_exc(file=diagnostic)
         print("Error:",str(exc) or type(exc).__name__)
+        if job.get("action")=="launch":
+            print("Check Runner profiles, Game Data & Resources and the startup status. Close any running game before retrying.")
         print("Developer diagnostics:",work/"developer.log")
         return 1

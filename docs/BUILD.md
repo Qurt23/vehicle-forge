@@ -1,13 +1,11 @@
 # Windows build
 
-Use Python 3.12 x64, MSVC with the C++ workload, CMake, Git and Rust with Cargo. Start at the repository root in PowerShell.
+Use stable standard CPython 3.12 through 3.15 for Windows x64. Start at the repository root in PowerShell. Native builds also require MSVC with the C++ workload, CMake, Git and Rust with Cargo.
 
 ~~~powershell
-python -m venv .venv
-.venv/Scripts/python -m pip install -r studio/requirements.txt
-.venv/Scripts/python tools/regression.py
-.venv/Scripts/python studio/main.py
-./tools/Start-Studio.ps1 -BuildEncoder -Python .venv/Scripts/python.exe
+./tools/Start-Studio.ps1 -VerifyOffline
+./tools/Start-Studio.ps1
+./tools/Start-Studio.ps1 -BuildEncoder
 ~~~
 
 Close the editor before rebuilding. The final command compiles the encoder with the Cargo lockfile, copies it to tools and opens Studio. Dependency resolution may require network access. The Developer Preview is source only. Keep the local build output on your machine.
@@ -18,7 +16,7 @@ If Cargo cannot check out a Git dependency because a path is too long, set a sho
 
 ~~~powershell
 $env:CARGO_HOME = 'E:\ForgeCargo'
-./tools/Start-Studio.ps1 -BuildEncoder -Python .venv/Scripts/python.exe
+./tools/Start-Studio.ps1 -BuildEncoder
 ~~~
 
 Cargo fetches the locked dependencies into the new location. Use an equivalent short path on a drive you can write to.
@@ -48,7 +46,7 @@ To check the encoder toolchain without building the encoder or opening the edito
 ~~~
 
 The encoder's pinned OpenRage dependency requires Rust 1.95 or newer.
-The check reports CPython 3.12 x64, Git, Rust, Cargo and a small x64 MSVC
+The check accepts stable standard CPython 3.12-3.15 x64, Git, Rust, Cargo and a small x64 MSVC
 compile/link check. Start-Studio.ps1 -BuildEncoder invokes it automatically;
 run Start-Studio.ps1 without -BuildEncoder for offline use.
 
@@ -80,10 +78,10 @@ See [Game Data & Resources](RESOURCES.md) for per-user storage and validated dep
 
 ## Reproduce the pinned Windows environment
 
-Use a new CPython 3.12 x64 environment. The platform-specific lock covers direct and transitive wheels. Keep any wheel cache outside the checkout.
+For the full development toolchain including PyInstaller, use a new CPython 3.12 x64 environment. The Studio matrix covers runtime dependencies only. Examples using .venv below assume this manual setup or the equivalent selected interpreter printed by the launcher. The platform-specific lock covers direct and transitive wheels. Keep any wheel cache outside the checkout.
 
 ~~~powershell
-python -m venv .venv
+py -3.12 -m venv .venv
 .venv/Scripts/python -m pip install --only-binary=:all: --require-hashes -r studio/windows-py312.lock
 .venv/Scripts/python -m pip check
 .venv/Scripts/python tools/regression.py
@@ -201,7 +199,18 @@ upstream access.
 
 ## Developer Preview source launcher
 
-Install [official CPython 3.12 x64](https://www.python.org/downloads/windows/). If python resolves to a different version, pass its full path with -Python. Use the [official Microsoft x64 runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) if Windows lacks the runtime DLLs. You can use the offline editor with Python and the runtime wheels.
+### Studio interpreter selection and recovery
+
+Install [official CPython for Windows](https://www.python.org/downloads/windows/). Tested on Windows x64 with CPython 3.12.10, 3.13.17, 3.14.3 and 3.15.3 using the matching `studio/windows-runtime-py3NN.lock` and offline Studio startup. The launcher accepts stable standard builds of these four minor versions. Prereleases, free-threaded, ARM64, 32-bit and other minor versions have no verified runtime lock. The complete native runner build remains referenced to 3.12.
+
+The launcher probes the actual executable, checks pinned versions, imports native dependencies and runs pip check. It reuses a verified checkout environment or a healthy local .venv. Otherwise it searches the launcher, install manager, registry, standard folders and PATH and prefers the newest compatible interpreter. Store aliases are skipped. No PATH edits or uninstalls are required.
+
+- Use `./tools/Start-Studio.ps1 -Python 'C:\Python314\python.exe' -VerifyOffline` to select an actual executable. Explicit selection fails visibly rather than choosing an unrelated Python. Omit -Python to allow fallback.
+- Managed environments live in ignored `build/studio-envs`. A new environment receives its own directory. The current pointer changes only after installation and dependency checks succeed. Interrupted environments without a verification marker are ignored. Retry after fixing network access or supplying the matching wheels. Prior environments, projects and runner libraries are retained.
+- For a broken environment, check the selected path and dependency error, restore the tracked lock, then rerun the launcher. Use `-WheelDirectory` for a complete offline wheel folder. Never remove hashes or install into an unrelated environment.
+- Run `python tests/studio_update_fixture.py` with a supported interpreter to exercise fresh setup, reuse, a failed lock update with an empty wheel directory, recovery and replacement in a temporary checkout. It needs official wheel access. CI also runs real Studio startup and regressions for each supported minor.
+
+Use the [official Microsoft x64 runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) if Windows lacks the runtime DLLs. You can use the offline editor with Python and the runtime wheels.
 
 ~~~powershell
 ./tools/Start-Studio.ps1 -VerifyOffline

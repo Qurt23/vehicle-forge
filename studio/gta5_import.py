@@ -112,7 +112,7 @@ def import_vehicle(ui, path=None):
         key, edition = selection
 
         def build():
-            base = project.HOME/"Projects"
+            base = project.project_directory()
             base.mkdir(parents=True,exist_ok=True)
             folder = Path(tempfile.mkdtemp(prefix="gta5-",dir=base))
             glb = folder/"vehicle.glb"

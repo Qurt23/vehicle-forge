@@ -59,6 +59,55 @@ def stage(key=runners.REFERENCE):
 if __name__=="__main__":print(stage())
 
 
+def verified_snapshot(provider, index, cfg):
+    from project import digest
+    from .library import ordinary_path
+    files = index.get("stagedFiles")
+    required = {"startup.deflate","resources.tsv","vehicles.lang",
+                "changesets/ccs_core_vehicle_nonrpf.meta"}
+    if not isinstance(files,dict) or not required.issubset(files):
+        return False
+    actual = {p.relative_to(provider).as_posix() for p in provider.rglob("*")
+              if p.is_file() and p.name!="index.json"}
+    if actual != set(files):
+        return False
+    for relative in actual:
+        file = provider/relative
+        ordinary_path(file)
+        if digest(file)!=files[relative]:
+            return False
+    archive = runners.isolated_archive(cfg["privateArchive"],environment(HOME)["archive"])
+    with archive.open("rb") as stream:
+        stream.seek(ENTRY)
+        return hashlib.sha256(zlib.decompress(stream.read(STORED))).hexdigest()==cfg["lastBody"]
+
+
+def launch_prepared(key=runners.REFERENCE):
+    """Reuse a current startup snapshot and stage pending package changes safely."""
+    from .library import discover
+    from .package_status import revision
+    base = runners.require(key)
+    cfg = load(base/"multi-host.json")
+    idle(cfg)
+    root = Path(cfg["root"]).resolve(strict=True)
+    provider = (root/cfg["provider"]).resolve()
+    if not provider.is_relative_to(root/"data") or provider.name!="vise_addons":
+        raise ValueError("Unsafe startup resource provider path")
+    rows = list(discover(base))
+    try:
+        index = load(provider/"index.json")
+        current = (index["body"] == cfg["lastBody"] and
+                   index["models"] == sorted(row["modelId"] for row in rows) and
+                   index.get("revisions") == {row["modelId"]:revision(row) for row in rows} and
+                   verified_snapshot(provider,index,cfg))
+    except (OSError,ValueError,TypeError,KeyError,zlib.error):
+        current = False
+    if not current:
+        print("Startup changes pending. Preparing verified snapshot.",flush=True)
+        stage(key)
+    return launch(key)
+
+
 def launch(key=runners.REFERENCE):
     """Launch a locally configured reference host with the current snapshot."""
     base=runners.require(key)
@@ -71,6 +120,9 @@ def launch(key=runners.REFERENCE):
         rows=refresh(base)
         if index["models"]!=sorted(row["modelId"] for row in rows) or index["body"]!=cfg["lastBody"]:
             raise ValueError("Installed set changed. Rebuild startup before launch.")
+        from .package_status import revision, record_launch
+        if "revisions" in index and index["revisions"]!={r["modelId"]:revision(r) for r in rows}:
+            raise ValueError("Package content changed. Rebuild startup before launch.")
         expected={r["modelId"]:r.get("handlingOverrides",{}) for r in rows if r.get("privateHandlingInfo")}
         if (expected and index.get("handlingRevision")!=2) or index.get("handling",{})!=expected or (expected and
                 index.get("handlingDigest")!=hashlib.sha256((provider/"sdk_addons/vehiclehandling.zmt").read_bytes()).hexdigest()):
@@ -96,4 +148,8 @@ def launch(key=runners.REFERENCE):
         with (logs/"studio-session.log").open("wb") as stream:
             child=subprocess.Popen([str(runners.executable(key)),*cfg["arguments"]],
                          cwd=root,env=env,creationflags=subprocess.CREATE_NO_WINDOW,stdout=stream,stderr=subprocess.STDOUT)
+        try:
+            record_launch(base, child.pid, index)
+        except OSError as exc:
+            print("Warning: cannot save session status:",exc)
         return child.pid

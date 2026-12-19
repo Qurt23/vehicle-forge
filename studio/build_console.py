@@ -9,6 +9,7 @@ import sys
 import tempfile
 import time
 
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QTextCharFormat, QTextCursor
 from PySide6.QtWidgets import (QApplication, QCheckBox, QFileDialog, QHBoxLayout,
     QLabel, QMessageBox, QProgressBar, QPushButton, QVBoxLayout, QWidget)
@@ -111,7 +112,7 @@ class BuildConsole:
         try:
             with self.output.open("ab", buffering=0) as log:
                 self.proc = subprocess.Popen([sys.executable, *args, "--worker", str(self.work)],
-                    creationflags=subprocess.CREATE_NO_WINDOW, stdin=subprocess.DEVNULL,
+                    creationflags=subprocess.CREATE_NO_WINDOW, stdin=subprocess.PIPE if action in ("install","copy") else subprocess.DEVNULL,
                     stdout=log, stderr=subprocess.STDOUT,
                     env=dict(os.environ, PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8"))
         except OSError as exc:
@@ -176,7 +177,43 @@ class BuildConsole:
                 self.output_line(line)
         del self.pending_lines[:120]
 
+    def review_install(self, path):
+        report = load(path)
+        blocked = bool(report["errors"])
+        parts = ["Package preflight · "+report["operation"], *report["notes"]]
+        for field,title in (("errors","Blocking conflicts"),("warnings","Warnings")):
+            if report[field]:
+                parts.extend(["",title,*report[field]])
+        box = QMessageBox(self)
+        box.setWindowTitle("Package preflight")
+        box.setTextFormat(Qt.PlainText)
+        if len(parts)>14:
+            box.setText("\n".join(parts[:12])+"\nSee details for the full report.")
+            box.setDetailedText("\n".join(parts))
+        else:
+            box.setText("\n".join(parts))
+        if blocked:
+            box.setIcon(QMessageBox.Warning)
+            box.setStandardButtons(QMessageBox.Ok)
+        else:
+            box.setInformativeText("Apply this change to the selected library? Startup will need rebuilding.")
+            box.setStandardButtons(QMessageBox.Yes | QMessageBox.Cancel)
+            box.setDefaultButton(QMessageBox.Cancel)
+        self.timer.stop()
+        try:
+            accept = box.exec()==QMessageBox.Yes and not blocked
+            if not accept and not blocked:
+                self.cancelled = True
+            self.proc.stdin.write(b"install\n" if accept else b"cancel\n")
+            self.proc.stdin.close()
+        except (BrokenPipeError,OSError) as exc:
+            self.say("Installer stopped: "+str(exc),"error")
+        finally:
+            self.timer.start(60)
+
     def poll(self):
+        if self.proc.poll() is None and self.proc.stdin and not self.proc.stdin.closed and (self.work/"preflight.json").is_file():
+            self.review_install(self.work/"preflight.json")
         seconds = int(time.monotonic() - self.started)
         self.elapsed.setText("%02d:%02d" % divmod(seconds, 60))
         if self.pending_lines:
@@ -220,7 +257,7 @@ class BuildConsole:
                 QMessageBox.warning(self,summary,self.log.toPlainText()[-900:])
             else:
                 self.statusBar().showMessage(summary,6000)
-            self.landing.reload()
+            self.refresh()
         self.say(summary + " in " + self.elapsed.text(), level)
         if self.action in ("validate","compile","install") and self.snapshot == json.dumps(self.p, sort_keys=True):
             self.validation_log.setPlainText(summary + "\n" + str(self.output))
@@ -235,5 +272,5 @@ class BuildConsole:
             self.update_status()
         if self.action=="requirements" and self.snapshot!=json.dumps(self.p,sort_keys=True):
             self.requirements.setText("Project changed. Check prerequisites again.")
-        if not code and self.action in ("install", "copy", "remove", "stage", "launch"):
+        if self.stack.currentIndex()!=1 and self.action in ("compile", "install", "copy", "remove", "stage", "launch"):
             self.refresh()
