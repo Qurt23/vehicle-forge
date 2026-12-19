@@ -157,5 +157,6 @@ def compile_set(out,profile=None):
     (out/"changesets").mkdir()
     (out/"changesets/ccs_core_vehicle_nonrpf.meta").write_bytes(xml)
     from .package_status import revision
-    save(out/"index.json",dict(body=checksum,revisions={r["modelId"]:revision(r) for r in entries},models=[r["modelId"] for r in entries],handlingRevision=2 if handling else None,handling=overrides,handlingDigest=hashlib.sha256(catalog_data).hexdigest() if handling else None))
+    staged_files={p.relative_to(out).as_posix():digest(p) for p in out.rglob("*") if p.is_file()}
+    save(out/"index.json",dict(stagedFiles=staged_files,body=checksum,revisions={r["modelId"]:revision(r) for r in entries},models=[r["modelId"] for r in entries],handlingRevision=2 if handling else None,handling=overrides,handlingDigest=hashlib.sha256(catalog_data).hexdigest() if handling else None))
     return checksum
