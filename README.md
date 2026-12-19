@@ -35,6 +35,8 @@ Open PowerShell in your Vehicle Forge source checkout.
 
 The launcher reuses a healthy project environment or selects the newest compatible stable interpreter and installs hash-pinned runtime wheels into a private checkout environment. Keep other Python versions installed. To choose a specific executable use `./tools/Start-Studio.ps1 -Python "C:\Python314\python.exe"`. See [startup troubleshooting](docs/BUILD.md#studio-interpreter-selection-and-recovery). The source repository includes the launcher and synthetic Kestrel project. Qt, Python, the Microsoft runtime and wheels come from their own distributors. Native package compilation and game launch also require the local prerequisites in the [build guide](docs/BUILD.md).
 
+**Project library and game launch.** Choose a local project directory in Settings, including a different drive, and optionally copy existing projects with verification. Use **Launch Game** beside Compile + Install or on the welcome screen to prepare pending startup changes and start the selected compatible runner. See the [workspace guide](docs/WORKSPACE.md#project-library-location).
+
 **Package status.** Open [Vehicle library or Package Manager](docs/WORKSPACE.md#package-status-and-install-review) to see pending changes for the selected runner. Compile + install and copying an installed package both show a read-only review before changing the library.
 
 ## Try Kestrel

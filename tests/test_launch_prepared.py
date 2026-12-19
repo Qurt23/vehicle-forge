@@ -10,9 +10,9 @@ class LaunchPrepared(unittest.TestCase):
     def test_stage_only_when_pending_and_reject_running(self):
         with tempfile.TemporaryDirectory() as tmp:
             base=Path(tmp)
-            provider=base/"provider"
-            provider.mkdir()
-            save(base/"multi-host.json",dict(root=tmp,provider="provider",lastBody="abc"))
+            provider=base/"data/vise_addons"
+            provider.mkdir(parents=True)
+            save(base/"multi-host.json",dict(root=tmp,provider="data/vise_addons",lastBody="abc"))
             row={"modelId":"example"}
             with patch.object(host.runners,"require",return_value=base), patch.object(host,"idle") as idle, patch("vehicle_runtime.library.discover",return_value=[row]), patch.object(host,"verified_snapshot",return_value=True), patch.object(host,"stage") as stage, patch.object(host,"launch",return_value=42) as launch:
                 self.assertEqual(host.launch_prepared("profile"),42)

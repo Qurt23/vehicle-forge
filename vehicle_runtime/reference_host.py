@@ -89,7 +89,10 @@ def launch_prepared(key=runners.REFERENCE):
     base = runners.require(key)
     cfg = load(base/"multi-host.json")
     idle(cfg)
-    provider = Path(cfg["root"])/cfg["provider"]
+    root = Path(cfg["root"]).resolve(strict=True)
+    provider = (root/cfg["provider"]).resolve()
+    if not provider.is_relative_to(root/"data") or provider.name!="vise_addons":
+        raise ValueError("Unsafe startup resource provider path")
     rows = list(discover(base))
     try:
         index = load(provider/"index.json")
