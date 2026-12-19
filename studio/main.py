@@ -5,6 +5,16 @@ if _verify_offline:
     import os, tempfile
     _verification = tempfile.TemporaryDirectory(prefix="forge-check-")
     os.environ.update(LOCALAPPDATA=_verification.name, APPDATA=_verification.name)
+    if os.name=="nt" and os.environ.get("QT_OPENGL")=="software":
+        # Qt and PyOpenGL must call the same Mesa library on GPU-less CI hosts.
+        import ctypes
+        import PySide6
+        from OpenGL import platform
+        software_gl = ctypes.WinDLL(str(Path(PySide6.__file__).parent/"opengl32sw.dll"))
+        software_gl.wglGetCurrentContext.restype = ctypes.c_void_p
+        platform.PLATFORM.GL = software_gl
+        platform.PLATFORM.GetCurrentContext = software_gl.wglGetCurrentContext
+        platform.GetCurrentContext = software_gl.wglGetCurrentContext
 from project import *
 
 sys.path.insert(0,str(ROOT))

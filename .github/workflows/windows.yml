@@ -19,11 +19,15 @@ jobs:
           python-version: "${{ matrix.python }}"
           architecture: x64
       - name: Prepare pinned Studio environment and verify offline startup
+        env:
+          QT_OPENGL: software
         run: ./tools/Start-Studio.ps1 -Python (Get-Command python.exe).Source -VerifyOffline
       - name: Check reuse and run Studio regressions
         run: |
           $id = Get-Content build/studio-envs/current -Raw
+          $env:QT_OPENGL = "software"
           ./tools/Start-Studio.ps1 -VerifyOffline
+          Remove-Item Env:QT_OPENGL
           if ((Get-Content build/studio-envs/current -Raw) -ne $id) { throw 'Unexpected replacement' }
           & "./build/studio-envs/$id/Scripts/python.exe" tools/regression.py
       - name: Verify failed update recovery
