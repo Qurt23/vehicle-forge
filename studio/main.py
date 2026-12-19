@@ -490,6 +490,7 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         self.p["fit"].update(brake_scale=NATIVE_BRAKE_SCALE,orient_right_wheels=True)
         self.brakes.setText("Brake scale: 0.4 • native wheel profile")
     def clean_donor(self):
+        if not self.p or self.p["template"]!="phoenix":return
         for box in self.attachments.values():box.setChecked(False)
         self.say("Excluded optional donor drawables. Primary skeleton, mechanical profile and collision retained.")
     def load_seats(self):
@@ -563,7 +564,7 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         if mode=="all":
             if "clean" in operations:self.clean_donor()
             if "brakes" in operations:self.fit_brakes()
-            self.say("Phoenix 1.0.2.1 • inherited skeleton, handling, collision, suspension and native wheels. Three LODs generated at compile time.")
+            self.say(self.p["template"].title()+" 1.0.2.1 • inherited skeleton, handling, collision, suspension and native wheels. Three LODs generated at compile time.")
         self.sync()
         self.lod.setCurrentIndex(0)
         self.guides.setChecked(True)
