@@ -815,6 +815,10 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
             if self.landing.preview:self.landing.preview.cleanup()
 
 if __name__=="__main__":
+    from qt_appdata import configure_identity, migrate_shader_cache
+    configure_identity()
+    if not _verify_offline:
+        migrate_shader_cache(HOME)
     fmt=QSurfaceFormat()
     fmt.setVersion(2,1)
     fmt.setDepthBufferSize(24)
@@ -823,7 +827,6 @@ if __name__=="__main__":
     app=QApplication(sys.argv)
     app.setStyle("Fusion")
     app.setStyleSheet(STYLE)
-    app.setApplicationName("Vehicle Forge")
     app.setApplicationVersion("0.1.0-dev.1")
     ui=Studio()
     if _verify_offline:
