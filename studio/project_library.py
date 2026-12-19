@@ -47,6 +47,7 @@ def migrate(old, new, home):
     Originals and already existing destination files are never modified.
     """
     from project import load, save
+    original_old, original_new = old.absolute(), new.absolute()
     old, new = old.resolve(strict=True), validate(new,home)
     if old == Path(old.anchor) or home.resolve().is_relative_to(old):
         raise ValueError("Choose a dedicated source library for automatic migration.")
@@ -80,15 +81,22 @@ def migrate(old, new, home):
             relative = path.relative_to(old)
             project = load(staging/relative)
             source = Path(project["source"])
-            if source.is_absolute() and source.is_relative_to(old):
-                project["source"] = str(new/source.relative_to(old))
-                save(staging/relative,project)
+            if source.is_absolute():
+                source = source.resolve()
+                if source.is_relative_to(old):
+                    project["source"] = str(new/source.relative_to(old))
+                    save(staging/relative,project)
             def thumbnail(file):
                 return home/"Thumbnails"/(hashlib.sha256(str(file.absolute()).casefold().encode()).hexdigest()+".png")
-            before, after = thumbnail(path), thumbnail(new/relative)
-            if before.is_file() and not after.exists():
-                with after.open("xb") as out, before.open("rb") as inp:
-                    shutil.copyfileobj(inp,out)
+            # Windows may expose the same directory through an 8.3 alias.
+            # Preserve cached thumbnails keyed by either spelling.
+            candidates = (thumbnail(path), thumbnail(original_old/relative))
+            before = next((candidate for candidate in candidates if candidate.is_file()),None)
+            if before is not None:
+                for after in {thumbnail(new/relative), thumbnail(original_new/relative)}:
+                    if not after.exists():
+                        with after.open("xb") as out, before.open("rb") as inp:
+                            shutil.copyfileobj(inp,out)
         for path in staging.iterdir():
             path.rename(new/path.name)
 

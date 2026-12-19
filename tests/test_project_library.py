@@ -26,14 +26,14 @@ class ProjectLibrary(unittest.TestCase):
             lib.migrate(old,new,home)
             self.assertEqual(thumbnail(new/"absolute.vehicle").read_bytes(),b"thumbnail")
             lib.configure(home,new)
-            self.assertEqual(lib.require(home),new)
+            self.assertEqual(lib.require(home),new.resolve())
             self.assertEqual(project.load(new/"car/import.vehicle")["source"],"body.glb")
-            self.assertEqual(project.load(new/"absolute.vehicle")["source"],str(new/"car/body.glb"))
+            self.assertEqual(project.load(new/"absolute.vehicle")["source"],str((new/"car/body.glb").resolve()))
             self.assertEqual(project.load(old/"absolute.vehicle")["source"],str(source/"body.glb"))
             with self.assertRaises(ValueError):
                 lib.migrate(old,new,home)
             with patch.object(project,"HOME",home):
-                self.assertEqual(project.project_directory(),new)
+                self.assertEqual(project.project_directory(),new.resolve())
             new.rename(new.with_name("disconnected"))
             with self.assertRaisesRegex(ValueError,"library unavailable"):
                 lib.require(home)
@@ -41,4 +41,4 @@ class ProjectLibrary(unittest.TestCase):
                 with self.assertRaises(PermissionError):
                     lib.configure(home,old)
             lib.configure(home,old)
-            self.assertEqual(lib.require(home),old)
+            self.assertEqual(lib.require(home),old.resolve())
