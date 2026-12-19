@@ -279,7 +279,7 @@ def unpack(src):
                 dst=(root/key).resolve()
                 if key!="vehicle.json" and (not dst.is_relative_to(root/"assets") or dst.suffix.lower() not in {".glb",".gltf",".bin",".png",".jpg",".jpeg"}):
                     raise ValueError("Unexpected archive member")
-                if ":" in key or dst.is_reserved():raise ValueError("Unsafe member")
+                if ":" in key or (os.path.isreserved(dst) if hasattr(os.path,"isreserved") else dst.is_reserved()):raise ValueError("Unsafe member")
                 dst.parent.mkdir(exist_ok=True,parents=True)
                 with z.open(key) as r,dst.open("xb") as w:shutil.copyfileobj(r,w)
             path=root/"vehicle.json"
