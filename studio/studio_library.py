@@ -192,7 +192,9 @@ class StudioLibrary(QWidget):
         builds = {}
         for file in BUILDS.glob("*/native/package.json"):
             try:
-                builds[load(file)["modelId"]] = file
+                model = load(file)["modelId"]
+                if isinstance(model,str) and (model not in builds or file.stat().st_mtime > builds[model].stat().st_mtime):
+                    builds[model] = file
             except (OSError, ValueError, TypeError, KeyError):
                 continue
         seen = set()
@@ -217,6 +219,14 @@ class StudioLibrary(QWidget):
                 file = ui.package_library()/model/"package.json"
                 self.rows.append((library.display_name(record["identity"]), model, "Package", None,
                                   file.stat().st_mtime if file.is_file() else 0, True, True, False))
+        self.builds = builds
+        for model in sorted(builds.keys()-installed.keys()-seen):
+            try:
+                stamp=builds[model].stat().st_mtime
+            except OSError:
+                continue
+            self.rows.append((model,model,"Build",None,stamp,False,True,False))
+            seen.add(model)
         self.notice = f"Skipped {skipped} unreadable project(s). " if skipped else ""
         for model in sorted(ui.package_states.keys()-installed.keys()-seen):
             self.rows.append((model,model,"Session",None,0,False,model in builds,False))
@@ -243,7 +253,7 @@ class StudioLibrary(QWidget):
                 image = file.with_suffix(".png")
             item.setIcon(0, QIcon(str(image)) if image and image.is_file() else icon(0xe804, "#64d9c2"))
             item.setToolTip(2,state)
-            item.setToolTip(0, str(file or self.ui.package_library()/model))
+            item.setToolTip(0, str(file or (self.builds[model].parent if kind=="Build" else self.ui.package_library()/model)))
             self.list.addTopLevelItem(item)
         self.list.setCurrentItem(self.list.topLevelItem(0))
         self.selected()
@@ -253,13 +263,15 @@ class StudioLibrary(QWidget):
         row = item.data(0, Qt.UserRole) if item else None
         for b in (self.open, self.compile):
             b.setEnabled(bool(row and row[3]))
-        self.folder.setEnabled(bool(row and (row[3] or row[5])))
+        self.folder.setEnabled(bool(row and (row[3] or row[5] or row[2]=="Build")))
         self.remove.setEnabled(bool(row and row[5]))
         message = ("No matches. Try another filter or search." if self.rows else
                    "Drop a project, GLB, glTF or GTA V archive here to begin.")
         if row:
             date = datetime.fromtimestamp(row[4]).strftime("%d %b %Y  %H:%M")
             message = date+"   ·   "+(str(row[3]) if row[3] else "Installed package only. Open the source project to edit.")
+            if row[2]=="Build":
+                message=date+" · Local build only. Open the source project to edit or recompile."
             if row[2]=="Session":
                 message="Staged session only. Rebuild startup to apply removal."
             if row[3] and (row[5] or row[6]):
@@ -277,7 +289,7 @@ class StudioLibrary(QWidget):
 
     def show_files(self):
         row = self.list.currentItem().data(0, Qt.UserRole)
-        path = self.ui.package_library()/row[1] if row[5] else row[3].parent
+        path = self.ui.package_library()/row[1] if row[5] else (row[3] or self.builds[row[1]]).parent
         if path.is_dir():
             os.startfile(path)
         else:

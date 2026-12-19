@@ -309,6 +309,7 @@ class Workspace:
                 button(box,"Inspect installed dependencies",self.package_details)
                 button(box,"Open package directory",lambda:os.startfile(self.package_root()))
                 button(box,"Open source package",self.open_file)
+                button(box,"Install existing package…",self.copy_package)
                 button(box,"Compile + install current project",lambda:self.build(True))
                 button(box,"Uninstall selected",self.uninstall)
             box.addStretch()
@@ -562,7 +563,7 @@ class Workspace:
     def home(self):
         self.stack.setCurrentIndex(1)
         self.tools.hide()
-        self.refresh()
+        self.landing.reload()
         self.update_status()
 
     def dragEnterEvent(self, event):

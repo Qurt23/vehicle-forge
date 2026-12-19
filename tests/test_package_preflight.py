@@ -59,6 +59,15 @@ class PackagePreflight(unittest.TestCase):
         fixture(self.base/"Installed"/"example_hi","example_hi")
         self.assertIn("hash conflict"," ".join(self.report()["errors"]))
 
+    def test_approved_worker_transaction(self):
+        report = self.report()
+        with patch.object(pre,"review",return_value=report), patch.object(
+                build_worker.runners,"directory",return_value=self.base), patch(
+                "sys.stdin",io.StringIO("install\n")), patch("build_events.stage"):
+            build_worker.review_install(self.base,build_worker.runners.REFERENCE,self.source,"example")
+        self.assertEqual(list(library.discover(self.base)),[self.row])
+        self.assertEqual((self.base/"index.json").read_text(),"staged")
+
     def test_declined_or_blocked(self):
         report = self.report()
         with patch.object(pre,"review",return_value=report), patch.object(library,"publish") as publish:

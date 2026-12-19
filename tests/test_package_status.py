@@ -24,6 +24,12 @@ def fixture(root, model="example"):
 
 
 class SessionStatus(unittest.TestCase):
+    def test_running_process_has_stable_creation_stamp(self):
+        import os
+        stamp = status.process_stamp(os.getpid())
+        self.assertTrue(stamp)
+        self.assertEqual(stamp,status.process_stamp(os.getpid()))
+
     @patch("native_preflight.check_package")
     def test_transactions_and_same_version_update(self, native):
         with tempfile.TemporaryDirectory() as folder:

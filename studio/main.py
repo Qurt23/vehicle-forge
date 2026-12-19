@@ -89,6 +89,8 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         if not _verify_offline:
             runners.detect()
         self.runner_key=runners.active()
+        self.package_states={}
+        self.session_note=self.library_error=""
         self.saved=None
         root,col=panel()
         self._test_settings=_verify_offline
@@ -324,7 +326,7 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
             self.package_states,note=snapshot(runners.directory(self.runner_key), self.packages)
             self.session_note=runners.label(self.runner_key)+" · "+note
             self.library_error=""
-        except (ValueError,OSError,KeyError) as exc:
+        except (ValueError,OSError,KeyError,TypeError,AttributeError) as exc:
             self.packages=[]
             self.library_error="Cannot verify installed library: "+str(exc)
             self.say(self.library_error,"error")
