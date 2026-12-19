@@ -23,9 +23,39 @@ Keep upstream notices and observe their terms. No upstream code or compiled
 dependencies are included here. Do not redistribute the helper build output.
 The existing GLB path needs no .NET or CodeWalker installation.
 
+The pinned [upstream notice](https://github.com/dexyfex/CodeWalker/blob/485d56bec00262ed7fa472261cce7bbc6202b96e/Notice.txt)
+credits dexyfex and third-party authors. Its individual MIT and GPL notices
+do not establish a blanket redistribution license for CodeWalker.Core.
+Keep that checkout separate. This repository contains only the helper source.
+Use the upstream project reference with SharpDX and SharpDX.Mathematics 4.2.0
+restored by NuGet. No prebuilt DLL, game key or mod asset is needed from a
+Vehicle Forge maintainer.
+
+## Shared dictionaries
+
+The selected DLC's model dictionary, declared TXD parents and resident
+dictionary take precedence over additional dictionaries. Embedded fragment
+textures are read first. For external shared resources, set this environment
+variable in the PowerShell session that starts Studio.
+
+```powershell
+$env:VEHICLE_FORGE_GTAV_TEXTURES = 'D:\ModInputs\Shared;D:\ModInputs\Common.rpf'
+.\tools\Start-Studio.ps1
+```
+
+Use dedicated authorized folders, YTD files or readable mod packages.
+Do not point at an entire game installation. Discovery observes the same
+archive limits as mod import and caps selected reader inputs at 1 GiB.
+Keep same-name dictionaries unambiguous. Additional dictionaries must
+match the selected resource generation. The first matching texture wins.
+If a name remains unresolved, check the import log, add its supplying
+dictionary, restart Studio and import again. Recompiling an existing GLB
+cannot restore absent texture bytes. Runtime display textures may lack a
+static equivalent.
+
 ## Import
 
-1. Choose **File → Import GTA V Vehicle**, then a RAR, ZIP, OPEN dlc.rpf or mod directory.
+1. Choose **File â†’ Import GTA V Vehicle**, then a RAR, ZIP, OPEN dlc.rpf or mod directory.
 2. Select the model and edition. The list uses YFT resource versions, not folder labels.
    For ambiguous duplicates select an individual DLC. Keep vehicles.meta,
    handling.meta and associated YTDs together. Optional shared textures must
@@ -60,6 +90,20 @@ The existing GLB path needs no .NET or CodeWalker installation.
   and eight nesting levels. Select a smaller extracted folder if needed.
   The external binary parser is not sandboxed. Never import untrusted files.
 
+## Lighting and migration
+
+The converter splits emissive triangles using the GTA V light-function byte
+in vertex color alpha. It preserves diffuse UVs and colored maps. Neutral
+headlight and front auxiliary masks get separate grayscale emission images,
+including when they share an atlas with indicators. The existing Lighting
+tab and material overrides still take precedence. Ambiguous channels,
+unassigned brake lights and runtime intensity changes need visual review.
+This does not implement a dynamic brake-light shader.
+
+Reimport older GTA V sources into a new project for channel data and texture
+resolution. Preserve the old project and transfer custom edits deliberately.
+Existing GLB projects do not require migration.
+
 ## Initial local validation
 
 Both Legacy and Enhanced resources from two independent mod archives converted
@@ -75,3 +119,24 @@ The Urus showed a purple tint on some lamps, and neither model had unambiguous
 breakable window matches. Exact wheel fit, articulated panels, independent
 per-light transitions, physics parity and sustained crash resistance remain
 unverified. Do not infer native coverage of the other editions from GLB conversion.
+
+### Follow-up on Vodka 0.7.2 ABI-1
+
+A fresh conversion of a Legacy SUV, an Enhanced SUV and a previously unseen
+Skyline R33 ZIP ran alongside the GLB Kestrel. The Skyline package had both
+FiveM and DLC layouts. The DLC import needed no model edits. The registry
+reported all 327 original models and four add-ons valid across a restart.
+All four spawned, were entered and moved. The earlier purple Urus tint was
+absent in the sampled views. These checks do not certify every light state,
+seat or wheel alignment. Missing shared dictionaries still affect appearance.
+
+**Collision stability is unresolved.** The Skyline drove after vehicle contact.
+One session stopped rendering on a subsequent teleport. A separate session
+ended with an access violation at title RVA `0x1C3A4DE` after reversing
+Kestrel into the Skyline. Timing alone does not identify a faulty asset or
+establish that the impact caused the exception. Damage physics, breakable
+glass and panel articulation remain experimental.
+
+A third session repeated Kestrel reversing into the Skyline without a return
+teleport. Kestrel rolled over and the session continued. This did not reproduce
+the fault or explain the previous crash.

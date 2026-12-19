@@ -77,3 +77,67 @@ class ModImportTests(unittest.TestCase):
             self.assertEqual(doc["accessors"][0]["min"],[0,0,-1])
             self.assertEqual(doc["nodes"][0]["name"],"body")
             self.assertEqual(doc["meshes"][0]["primitives"][0]["material"],0)
+
+    def test_channels_split_shared_light_shader(self):
+        from gta5_convert import lamp_channels, lamp_role
+        ids = np.repeat([1, 3, 5, 9, 12, 14],3)
+        colours = np.column_stack((np.ones((len(ids),3)),ids))
+        faces = np.arange(len(ids)).reshape(-1,3)
+        channels = lamp_channels({"Colour0":colours},faces)
+        self.assertEqual([lamp_role(v,True) for v in channels],
+                         ["headlight","taillight","indicator","brakelight","reverse","daytime"])
+        self.assertEqual(lamp_role(14,False),"")
+        colours[0,3] = 4
+        self.assertEqual(lamp_channels({"Colour0":colours},faces)[0],0)
+
+    def test_neutral_mask_without_tinting_colored_lights(self):
+        from PIL import Image
+        from gta5_convert import neutral_emission
+        a = Image.new("RGBA",(20,20),(191,190,191,148))
+        a.putpixel((0,0),(99,111,125,17))
+        mask = neutral_emission(a)
+        r,g,b,alpha=mask.split()
+        self.assertEqual(r.tobytes(),g.tobytes())
+        self.assertEqual(g.tobytes(),b.tobytes())
+        self.assertEqual(alpha.tobytes(),a.getchannel("A").tobytes())
+        for color in [(255,0,0),(220,140,10),(100,70,200),(190,200,212)]:
+            self.assertIsNone(neutral_emission(Image.new("RGB",(8,8),color)))
+
+    def test_sibling_packages_and_shared_dictionary(self):
+        import os
+        from unittest.mock import patch
+        files = {"multi/stream/sample.yft":b"RSC7"+struct.pack("<I",162),
+                 "other/dlc.rpf/vehicles.meta":b"<Other/>",
+                 "multi/vehicles.meta":b"<C><residentTxd>common</residentTxd></C>"}
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ,{"VEHICLE_FORGE_GTAV_TEXTURES":tmp}):
+            root=Path(tmp)
+            texture=b"RSC7"+struct.pack("<I",13)
+            (root/"common.ytd").write_bytes(texture)
+            (root/"other.ytd").write_bytes(b"RSC7"+struct.pack("<I",5))
+            parts=resources(files,"multi/stream/sample.yft")[1]
+            self.assertEqual(list(parts.values()),[files["multi/stream/sample.yft"],texture])
+
+    def test_only_rank_known_unedited_channels(self):
+        from vehicle_lighting import prefer_source_channels
+        doc = {"asset":{"generator":"Vehicle Forge"}, "nodes":[{"mesh":0}],
+               "meshes":[{"primitives":[{"material":i,"extras":{"gta5LightChannel":c}}
+                                        for i,c in enumerate([9,11])]}],
+               "materials":[{"name":"stop"},{"name":"third"}]}
+        lamps={f"0:{i}:0":dict(role="brake",side="left",material=i) for i in range(2)}
+        regions={k:[1,2,3] for k in lamps}
+        rank=lambda manual,overrides:prefer_source_channels(doc,lamps,regions,manual,overrides)
+        self.assertEqual(list(rank({},{})),["0:0:0"])
+        self.assertEqual(rank({},{"third":"light"}),lamps)
+        self.assertEqual(rank({"x":((0,1),1,[],{})},{}),lamps)
+        doc["asset"].clear()
+        self.assertEqual(rank({},{}),lamps)
+
+    def test_wrapped_uv_mask_keeps_colored_regions(self):
+        from PIL import Image
+        from gta5_convert import neutral_emission
+        image = Image.new("RGBA",(32,32),(255,95,0,255))
+        image.paste((140,143,145,128),(0,0,16,16))
+        ix = np.arange(3)
+        uv = np.array([[-.95,.05],[-.65,.05],[-.95,.35]])
+        self.assertIsNotNone(neutral_emission(image,uv,ix))
+        self.assertIsNone(neutral_emission(image,uv+[.5,0],ix))

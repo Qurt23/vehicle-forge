@@ -2,6 +2,7 @@
 from collections import defaultdict
 from pathlib import Path
 import io
+import os
 import json
 import re
 import struct
@@ -11,7 +12,7 @@ import xml.etree.ElementTree as ET
 
 import numpy as np
 from PIL import Image
-from gta5_archive import FLAGS
+from gta5_archive import FLAGS, discover, LIMIT
 
 
 def models(files):
@@ -29,13 +30,27 @@ def xml(data):
     return ET.fromstring(data.translate(None, bytes(i for i in range(32) if i not in (9,10,13))))
 
 
+def shared_files():
+    for value in os.getenv("VEHICLE_FORGE_GTAV_TEXTURES","").split(os.pathsep):
+        if not value.strip():
+            continue
+        path = Path(value.strip()).expanduser()
+        if not path.exists():
+            raise ValueError("Check VEHICLE_FORGE_GTAV_TEXTURES. Missing path: "+str(path))
+        yield discover(path)
+
+
 def resources(files, key):
     stem = key[:-4].removesuffix("_hi")
     name = Path(stem).name
     if not re.fullmatch("[a-z0-9_-]+", name):
         raise ValueError("Unsupported vehicle identifier")
     prefix = key.rsplit("dlc.rpf/",1)[0]+"dlc.rpf/" if "dlc.rpf/" in key else ""
+    if not prefix and "/stream/" in key:
+        prefix = key.rsplit("/stream/",1)[0]+"/"
     def find(filename):
+        if not filename or Path(filename).name != filename:
+            raise ValueError("Invalid resource name")
         local = str(Path(key).with_name(filename).as_posix())
         if local in files:
             return files[local]
@@ -48,10 +63,39 @@ def resources(files, key):
                 if x.findtext("modelName","").lower()==name),None) if meta else None
     txd = row.findtext("txdName",name).lower() if row is not None else name
     parts = {"model.yft":files.get(stem+"_hi.yft",files[key])}
-    for texture in dict.fromkeys((txd,name,"vehshare")):
+    dictionaries = [txd,name]
+    if meta:
+        parents = {item.findtext("child","").lower():item.findtext("parent","").lower()
+                   for item in xml(meta).findall(".//txdRelationships/Item")}
+        current = txd
+        while current in parents and parents[current] not in dictionaries:
+            current = parents[current]
+            dictionaries.append(current)
+        dictionaries.append(xml(meta).findtext("residentTxd","").lower())
+    dictionaries.append("vehshare")
+    for texture in dict.fromkeys(filter(None,dictionaries)):
         data = find(texture+".ytd")
         if data:
             parts[str(len(parts))+".ytd"] = data
+    version = 5 if parts["model.yft"][4:8]==struct.pack("<I",171) else 13
+    # Prefer the selected DLC, then same-edition dictionaries in this package.
+    # Do not silently choose between different copies of the same dictionary.
+    for source in [files, *shared_files()]:
+        candidates = {}
+        for path, data in source.items():
+            if not path.endswith(".ytd") or data[:4]!=b"RSC7" or data[4:8]!=struct.pack("<I",version):
+                continue
+            if source is files and not path.startswith(prefix) and Path(path).stem not in dictionaries:
+                continue
+            if any(data is other or data == other for other in parts.values()):
+                continue
+            candidates.setdefault(Path(path).name,[]).append(data)
+        for filename, matches in sorted(candidates.items()):
+            if len(matches)>1 and not all(x==matches[0] for x in matches):
+                raise ValueError("Ambiguous shared dictionary "+filename+". Select a narrower resource directory.")
+            if sum(map(len,parts.values()))+len(matches[0]) > 2*LIMIT:
+                raise ValueError("Select a smaller GTA V texture library (1 GiB maximum).")
+            parts[str(len(parts))+".ytd"]=matches[0]
     handling = find("handling.meta")
     values = {}
     if handling and row is not None:
@@ -132,6 +176,54 @@ def repair_normals(pos, indices, normals):
     return result/lengths
 
 
+# GTA V vehicle_lightsemissive stores the light function in Colour0 alpha.
+# Do not interpret that byte as opacity, a material index or a GTA VI joint.
+def lamp_channels(attrs, faces):
+    if "Colour0" not in attrs:
+        return np.zeros(len(faces), dtype=int)
+    ids = attrs["Colour0"][faces,3]
+    return np.where((ids==ids[:,:1]).all(1),ids[:,0],0).astype(int)
+
+
+def lamp_role(channel, front):
+    if channel in (1,2): return "headlight"
+    if channel in (3,4): return "taillight"
+    if 5<=channel<=8: return "indicator"
+    if 9<=channel<=11: return "brakelight"
+    if channel in (12,13): return "reverse"
+    if channel in (14,15) and front: return "daytime"
+    return ""
+
+
+def neutral_emission(image, uv=None, indices=None):
+    # Near-grayscale block compression can leave sparse chroma in a mask.
+    rgb = np.asarray(image.convert("RGB"))
+    spread = np.ptp(rgb,axis=2)
+    if spread.max()>36 or np.count_nonzero(spread>2)>.01*spread.size:
+        # A mixed atlas can include colored indicators elsewhere. Check every
+        # triangle in this primitive, not just its vertices or the whole atlas.
+        if uv is None or indices is None:
+            return None
+        from PIL import ImageDraw
+        points = np.asarray(uv,dtype=float)
+        cover = Image.new("1",image.size)
+        draw = ImageDraw.Draw(cover)
+        triangles = points[indices.reshape(-1,3)]
+        triangles -= np.floor(triangles.min(axis=1,keepdims=True))
+        if triangles.max()>2:
+            return None
+        for tri in triangles:
+            for x in range(1+int(tri[:,0].max())):
+                for y in range(1+int(tri[:,1].max())):
+                    pixels = np.floor((tri-[x,y])*image.size).astype(int)
+                    draw.polygon(pixels.ravel().tolist(),fill=1)
+        active = spread[np.asarray(cover)]
+        if not active.size or active.max()>20 or np.median(active)>8:
+            return None
+    gray = image.convert("L")
+    return Image.merge("RGBA",(gray,gray,gray,image.convert("RGBA").getchannel("A")))
+
+
 def write_glb(root, folder, destination, name, row=None):
     doc = dict(asset={"version":"2.0","generator":"Vehicle Forge"},scene=0,
                scenes=[{"nodes":[]}],nodes=[],meshes=[],accessors=[],bufferViews=[],
@@ -171,6 +263,34 @@ def write_glb(root, folder, destination, name, row=None):
             doc["textures"].append(dict(source=cache[key]))
         return dict(index=cache[key])
 
+    variants = {}
+    masks = {}
+    def variant(index,role,uv,indices):
+        if not role:
+            return index
+        mat = dict(doc["materials"][index])
+        mat["name"] += f" {role} {index}"
+        mask = mat.get("emissiveTexture")
+        if role in ("headlight","daytime") and mask and len(set(mat["emissiveFactor"]))==1:
+            original = mask["index"]
+            buf = doc["bufferViews"][doc["images"][original]["bufferView"]]
+            start = buf["byteOffset"]
+            with Image.open(io.BytesIO(blob[start:start+buf["byteLength"]])) as image:
+                mono = neutral_emission(image,uv,indices)
+            if mono is not None and original not in masks:
+                png = io.BytesIO()
+                mono.save(png,"PNG",compress_level=1)
+                masks[original] = dict(index=len(doc["textures"]))
+                doc["textures"].append(dict(source=len(doc["images"])))
+                doc["images"].append(dict(bufferView=view(png.getvalue()),mimeType="image/png"))
+            mat["emissiveTexture"] = masks[original] if mono is not None else mask
+        key = index,role,mat.get("emissiveTexture",{}).get("index")
+        if key in variants:
+            return variants[key]
+        variants[key] = len(doc["materials"])
+        doc["materials"].append(mat)
+        return variants[key]
+
     d = root.find("Drawable")
     for shader in d.find("ShaderGroup/Shaders"):
         kind = shader.findtext("Name","").lower()
@@ -188,7 +308,11 @@ def write_glb(root, folder, destination, name, row=None):
             material["alphaMode"]="BLEND"
             pbr["baseColorFactor"]=[.65,.72,.8,.32]
         if "lightsemissive" in kind:
-            material["emissiveFactor"]=[1.,1.,1.]
+            factor = shader.find("Parameters/Item[@name='matDiffuseColor']")
+            tint = xyz(factor) if factor is not None else np.ones(3)
+            # HDR control values are not normalized diffuse colour factors.
+            material["emissiveFactor"] = (tint if np.all((0<=tint)&(tint<=1)) and tint.any()
+                                           else np.ones(3)).tolist()
             if tex:
                 material["emissiveTexture"]=tex
         bump = texture(samplers.get("bumpsampler",""))
@@ -239,8 +363,15 @@ def write_glb(root, folder, destination, name, row=None):
                         owners = np.where(tri[:,1]==tri[:,2],tri[:,1],tri[:,0])
                     else:
                         owners = np.full(len(faces),joint if joint is not None else number(model,"BoneIndex"))
-                    for owner in np.unique(owners):
-                        used,idx = np.unique(faces[owners==owner].ravel(),return_inverse=True)
+                    shader_index = number(geom,"ShaderIndex")
+                    if shader_index>=len(d.find("ShaderGroup/Shaders")):
+                        raise ValueError("Invalid YFT shader reference")
+                    mat = doc["materials"][shader_index]
+                    channels = lamp_channels(attrs,faces) if "emissiveFactor" in mat else np.zeros(len(faces),int)
+                    pairs = owners.astype(np.int64)*256 + channels
+                    for pair in np.unique(pairs):
+                        owner, channel = divmod(int(pair),256)
+                        used,idx = np.unique(faces[pairs==pair].ravel(),return_inverse=True)
                         transform = matrices[owner] if joint is not None or not number(model,"HasSkin") else np.eye(4)
                         linear = axis@transform[:3,:3]
                         pos = attrs["Position"][used]@linear.T+axis@transform[:3,3]
@@ -263,7 +394,9 @@ def write_glb(root, folder, destination, name, row=None):
                             if "TexCoord"+str(n) in attrs:
                                 out[f"TEXCOORD_{n}"]=accessor(attrs["TexCoord"+str(n)][used],"VEC2")
                         parts[int(owner)].append(dict(attributes=out,indices=accessor(idx,"SCALAR",True),
-                                                      material=number(geom,"ShaderIndex")))
+                                                      extras={"gta5LightChannel":channel} if channel else {},
+                                                      material=variant(shader_index,lamp_role(channel,pos[:,2].mean()<0),
+                                                                       attrs["TexCoord0"][used] if "TexCoord0" in attrs else None,idx)))
     for i,b in enumerate(bones):
         node = dict(name=names[i],extras=dict(sourceJoint=number(b,"Tag"),pivot=(axis@matrices[i][:3,3]).tolist()))
         if parts[i]:
@@ -275,6 +408,12 @@ def write_glb(root, folder, destination, name, row=None):
             doc["scenes"][0]["nodes"].append(i)
         else:
             doc["nodes"][parent].setdefault("children",[]).append(i)
+    used_slots = sorted({p["material"] for mesh in doc["meshes"] for p in mesh["primitives"]})
+    remap = {slot:i for i,slot in enumerate(used_slots)}
+    doc["materials"] = [doc["materials"][slot] for slot in used_slots]
+    for mesh in doc["meshes"]:
+        for primitive in mesh["primitives"]:
+            primitive["material"] = remap[primitive["material"]]
     for field in ("textures","images"):
         if not doc[field]:
             del doc[field]

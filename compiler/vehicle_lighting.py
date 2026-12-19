@@ -208,6 +208,50 @@ def joint_name(lamp):
     return prefix+"_"+suffix
 
 
+def prefer_source_channels(doc, lamps, regions, manual, overrides):
+    """Rank competing GTA V emitters only. Leave manual or uncertain groups alone."""
+    if doc.get("asset",{}).get("generator") != "Vehicle Forge":
+        return lamps
+    expected = {"low":(1,2), "tail":(3,4), "indicator":(5,6,7,8),
+                "brake":(9,10), "reverse":(12,13)}
+    groups = {}
+    edited = {pair for pair,_,_,_ in manual.values()}
+    for key, lamp in lamps.items():
+        joint = joint_name(lamp)
+        if joint and lamp["role"] in expected:
+            groups.setdefault(joint,[]).append(key)
+    selected = lamps.copy()
+    for keys in groups.values():
+        if len(keys)<2:
+            continue
+        scores = {}
+        for key in keys:
+            i,j,_ = map(int,key.split(":"))
+            if (i,j) in edited:
+                scores.clear()
+                break
+            prim = doc["meshes"][doc["nodes"][i]["mesh"]]["primitives"][j]
+            info = prim.get("extras")
+            channel = info.get("gta5LightChannel") if isinstance(info,dict) else None
+            if doc["materials"][prim["material"]].get("name") in overrides:
+                scores.clear()
+                break
+            lamp = lamps[key]
+            if channel in expected[lamp["role"]]:
+                mat = doc["materials"][lamp["material"]]
+                scores[key] = ("emissiveTexture" in mat, len(regions[key]))
+        if scores:
+            best = max(scores.values())
+            winners = [k for k in scores if scores[k]==best]
+            if len(winners)==1:
+                for key in keys:
+                    if key!=winners[0] and lamps[key]["material"]>=0:
+                        # Keep covers available for their separate glass joint.
+                        if doc["materials"][lamps[key]["material"]].get("alphaMode")!="BLEND":
+                            selected.pop(key)
+    return selected
+
+
 def bindings(lamps, rows, skeleton, regions):
     """Match unique emitters and covers separately, preserving ambiguous geometry."""
     from collections import Counter, defaultdict

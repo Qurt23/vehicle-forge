@@ -64,7 +64,10 @@ def import_vehicle(ui):
             ui.say("GTA V project created in "+str(target.parent))
             ui.say("Review identity, wheels, seat preview and materials. Collision and handling use the SDK template.")
             if info["missingTextures"]:
-                ui.say("Missing source textures: "+", ".join(info["missingTextures"]),"warning")
+                ui.say("Missing GTA V textures: "+", ".join(info["missingTextures"])+
+                       ". Keep the original YTDs beside the model or set VEHICLE_FORGE_GTAV_TEXTURES "
+                       "to an authorized same-edition shared dictionary folder, restart Studio and "
+                       "reimport. Runtime display textures may not have a static image.","warning")
             if info["sourceHandling"]:
                 ui.say("Source handling: "+str(info["sourceHandling"])+". Only in-range mass is applied.")
     except Exception as exc:

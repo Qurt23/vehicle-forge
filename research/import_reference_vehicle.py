@@ -61,6 +61,8 @@ def main():
             white_leds.difference_update(idx for _,idx,_,_ in edits.values())
             print(summary(candidates),flush=True)
             manual_bindings(doc,binary,config,bindings_edits,candidates,regions)
+            from vehicle_lighting import prefer_source_channels
+            candidates=prefer_source_channels(doc,candidates,regions,manual,config.get("material_overrides") or {})
             lamp_map=None
             if config.get("import_mode","auto")!="manual":
                 from complex_drawable import compatible_samplers
