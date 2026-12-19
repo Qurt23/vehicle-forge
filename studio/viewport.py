@@ -17,7 +17,7 @@ def array(doc,blob,key):
     return np.ndarray((a["count"],width),dt,blob,view.get("byteOffset",0)+a.get("byteOffset",0),
                       strides=(view.get("byteStride",dt.itemsize*width),dt.itemsize))
 
-def scene(doc,blob,cfg,tier):
+def scene(doc,blob,cfg,tier, *, frame=None, keys=None):
     items=[]
     if tier:
         ref=reference_data.reference()[1]
@@ -27,14 +27,14 @@ def scene(doc,blob,cfg,tier):
             if i in seen:raise ValueError("Cycle in scene graph")
             node=doc["nodes"][i]
             m=compose(parent,affine(node))
-            if "mesh" in node:items.append((node["mesh"],m,None))
+            if "mesh" in node:items.append((node["mesh"],m,None,i))
             for j in node.get("children",[]):visit(j,m,seen|{i})
         for i in doc["scenes"][doc.get("scene",0)]["nodes"]:visit(i,IDENTITY,set())
     parts=[]
-    for idx,transform,wheel in items:
+    for idx,transform,wheel,*node_id in items:
         if wheel and cfg["wheel_source"]=="native":continue
         matrix=np.array(transform)
-        for primitive in doc["meshes"][idx]["primitives"]:
+        for j,primitive in enumerate(doc["meshes"][idx]["primitives"]):
             attrs=primitive["attributes"]
             if primitive.get("mode",4)!=4:raise ValueError("Preview requires triangle primitives")
             pts=array(doc,blob,attrs["POSITION"])
@@ -54,10 +54,13 @@ def scene(doc,blob,cfg,tier):
                 _,first,remap=np.unique(np.rint(v/grid),axis=0,return_index=True,return_inverse=True)
                 faces=first[remap.ravel()[ix]].reshape(-1,3)
                 ix=faces[np.all(faces!=np.roll(faces,1,axis=1),axis=1)].astype("u4").ravel()
+            if ix.size and keys is not None:keys.append((node_id[0],j) if node_id else None)
             if ix.size:parts.append((idx,primitive.get("material",-1),v.astype("f"),n.astype("f"),ix))
     if not parts:raise ValueError("No visible triangles")
     low=np.min([x[2].min(0) for x in parts],0)
     high=np.max([x[2].max(0) for x in parts],0)
+    if frame is not None:
+        frame.extend([low,high])
     for _,_,v,n,_ in parts:
         v-=(high+low)*.5
         v*=3.1/max(max(high-low),1e-8)
@@ -100,7 +103,7 @@ class View(QOpenGLWidget):
         glEnable(GL_DEPTH_TEST)
         glEnable(GL_BLEND)
         glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA)
-        glClearColor(.095,.111,.14,1)
+        glClearColor(*((.008,.012,.025,1) if getattr(self,"night",False) else (.095,.111,.14,1)))
         glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT)
         a=self.width()/max(self.height(),1)
         glMatrixMode(GL_PROJECTION)
@@ -136,6 +139,7 @@ class View(QOpenGLWidget):
             if idx in getattr(self,"hidden",()):continue
             row=mat(i)
             colour=row["linear"][:3]
+            if getattr(self,"night",False):colour=[x*.18 for x in colour]
             glass=row["role"]=="glass"
             if self.focus in (("mesh",idx),("material",i)):colour=[.03,.68,.62]
             glDepthMask(not glass and not getattr(self,"xray",False))
@@ -144,6 +148,15 @@ class View(QOpenGLWidget):
             glVertexPointerf(v)
             glNormalPointerf(n)
             glDrawElements(GL_TRIANGLES,ix.size,GL_UNSIGNED_INT,ix)
+        if getattr(self,"lighting",None) and not getattr(self,"drawing_lights",False):
+            glDepthFunc(GL_LEQUAL)
+            glDepthMask(False)
+            for v,n,indices,rgb in self.lighting.overlay:
+                glUniform4f(glGetUniformLocation(self.prog,"tint"),*rgb,1.)
+                glVertexPointerf(v)
+                glNormalPointerf(n)
+                glDrawElements(GL_TRIANGLES,indices.size,GL_UNSIGNED_INT,indices)
+            glDepthFunc(GL_LESS)
         glPolygonMode(GL_FRONT_AND_BACK,GL_FILL)
         glDepthMask(True)
         glDisableClientState(GL_VERTEX_ARRAY)

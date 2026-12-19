@@ -1,0 +1,223 @@
+"""Source lighting workspace. Overrides are deliberately separate from native materials."""
+from copy import deepcopy
+import numpy as np
+from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QLabel, QComboBox,
+                               QPushButton, QCheckBox, QDoubleSpinBox, QMessageBox, QDialogButtonBox)
+from vehicle_lighting import detect, diagnostics, ROLES
+from transform_view import TransformView
+from viewport import scene, affine
+
+
+def edit(ui):
+    cfg = ui.p["config"]
+    saved = cfg.get("light_preview", {})
+    dialog = QDialog(ui)
+    dialog.setWindowTitle("Lighting • Lamp anchors")
+    dialog.resize(1040, 660)
+    layout = QVBoxLayout(dialog)
+    layout.addWidget(QLabel("XYZ uses oriented source units. Role, yaw, guide rays and night shading are preview only."))
+    view = TransformView()
+    view.allow_yaw = True
+    dialog.finished.connect(dialog.deleteLater)
+    frame = []
+    view.parts, dims = scene(ui.doc, ui.data, cfg, 0, frame=frame)
+    view.rows = ui.view.rows
+    view.basis = np.asarray(affine({"rotation":cfg["orientation"]}))[:3,:3]*3.1/max(dims)
+    origin = (frame[0]+frame[1])*.5*3.1/max(dims)
+    layout.addWidget(view, 1)
+    select, role, mode, source = (QComboBox() for _ in range(4))
+    role.addItems(ROLES)
+    mode.addItems(["all", "off", *ROLES[2:], "left indicator", "right indicator", "hazards"])
+    night = QCheckBox("Night")
+    for i, node in enumerate(ui.doc["nodes"]):
+        if "mesh" not in node:
+            continue
+        mesh = ui.doc["meshes"][node["mesh"]]
+        for j, prim in enumerate(mesh["primitives"]):
+            mat = ui.doc["materials"][prim["material"]] if "material" in prim else {}
+            source.addItem(f"{i}:{j}  {node.get('name','')} / {mesh.get('name','')} / {mat.get('name','')}", f"{i}:{j}")
+    for widget in (select, source):
+        widget.setMinimumContentsLength(30)
+        widget.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+    native = QCheckBox("Compile manual XYZ on automatically matched lamp joints")
+    native.setChecked(bool(cfg.get("light_positions")))
+    layout.addWidget(native)
+    fields = []
+    controls = QHBoxLayout()
+    layout.addLayout(controls)
+    for axis in "XYZ":
+        field = QDoubleSpinBox()
+        field.setPrefix(axis+"  ")
+        field.setDecimals(7)
+        field.setRange(-1e8,1e8)
+        field.setSingleStep(float(max(dims))*.001)
+        field.setKeyboardTracking(False)
+        controls.addWidget(field)
+        fields.append(field)
+    undo, redo = [], []
+    included = set(saved.get("include", []))
+    lamps = detect(ui.doc, ui.data, cfg, included)
+    for k, override in saved.get("changes", {}).items():
+        if k in lamps and override["role"] in ROLES:
+            vec = np.array([*override["position"],override["yaw"]],float)
+            if vec.shape == (4,) and np.all(np.isfinite(vec)):
+                lamps[k].update(position=vec[:3].tolist(), yaw=float(vec[3]), role=override["role"])
+
+    def render():
+        view.lines = []
+        view.targets = {}
+        view.night = night.isChecked()
+        view.selected = select.currentData()
+        for field in fields:
+            field.setEnabled(view.selected in lamps)
+        for key, lamp in lamps.items():
+            pos = np.asarray(lamp["position"]) @ view.basis - origin
+            kind = lamp["role"]
+            if key == view.selected:
+                role.setCurrentText(kind)
+                for field, value in zip(fields,lamp["position"]):
+                    field.blockSignals(True)
+                    field.setValue(value)
+                    field.blockSignals(False)
+                view.targets[key] = pos
+            state = mode.currentText()
+            active = state in ("all", kind) or (kind=="indicator" and state in ("hazards",lamp["side"]+" indicator"))
+            if not active or kind in ("ignore","review"):
+                continue
+            rgb = {"brake":(1,.03,.01), "tail":(.6,.05,.01), "indicator":(1,.55,.04)}.get(kind,(.85,.94,1))
+            for offset in (-12,0,12):
+                angle = np.radians(lamp["yaw"]+offset)
+                direction = np.array([np.sin(angle),0,-np.cos(angle)]) @ view.basis
+                length = {"high":1.2,"low":.7}.get(kind,.25)
+                view.lines.append((rgb,pos,pos+length*direction/np.linalg.norm(direction)))
+        view.update()
+
+    def refresh(key=None):
+        select.blockSignals(True)
+        select.clear()
+        for k, lamp in lamps.items():
+            select.addItem(f"{k}  {lamp['side']} • {lamp['confidence']} confidence • {lamp['label']}",k)
+        select.setCurrentIndex(max(0,select.findData(key)))
+        select.blockSignals(False)
+        role.setEnabled(bool(lamps))
+        render()
+
+    def snapshot():
+        return deepcopy(lamps), included.copy()
+
+    def change(old):
+        if old != (lamps,included):
+            undo.append(old)
+            redo.clear()
+        render()
+
+    def history(forward=False):
+        nonlocal lamps, included
+        stack = redo if forward else undo
+        if stack:
+            (undo if forward else redo).append(snapshot())
+            lamps, included = stack.pop()
+            refresh(view.selected)
+
+    def read():
+        lamp = lamps[view.selected]
+        return np.array([*lamp["position"],lamp["yaw"]])
+
+    def write(vec, _):
+        lamps[view.selected].update(position=vec[:3].tolist(),yaw=float(vec[3]))
+        render()
+
+    def record(vec):
+        old = snapshot()
+        old[0][view.selected].update(position=vec[:3].tolist(),yaw=float(vec[3]))
+        change(old)
+
+    def nudge(i, sign):
+        old = read()
+        new = old.copy()
+        new[i] += sign*(view.degrees if i==3 else view.snap)
+        write(new,False)
+        record(old)
+
+    for i,field in enumerate(fields):
+        def set_coordinate(value, axis=i):
+            if view.selected in lamps:
+                old = snapshot()
+                lamps[view.selected]["position"][axis] = value
+                change(old)
+        field.valueChanged.connect(set_coordinate)
+
+    def assign():
+        old = snapshot()
+        lamps[view.selected]["role"] = role.currentText()
+        change(old)
+
+    def scan(reset=False, add=False):
+        old = snapshot()
+        if reset:
+            included.clear()
+            lamps.clear()
+        if add and source.currentData():
+            included.add(source.currentData())
+        found = detect(ui.doc, ui.data, cfg, included)
+        for k, lamp in found.items():
+            lamps.setdefault(k,lamp)
+        change(old)
+        match = next((k for k in found if k.startswith(str(source.currentData())+":")),None)
+        if add and not match:
+            QMessageBox.warning(dialog,"Lighting","No visible triangles in the active scene for this selection.")
+        refresh(match if add else view.selected)
+
+    def mirror():
+        if not lamps:
+            return
+        lamp = lamps[view.selected]
+        peers = [other for other in lamps.values() if other["side"] != lamp["side"]
+                 and "center" not in (other["side"],lamp["side"]) and other["role"] == lamp["role"]]
+        if len(peers)!=1 or lamp["role"] in ("review","ignore"):
+            QMessageBox.information(dialog,"Mirror","Assign the same role to one left and one right group first.")
+            return
+        old = snapshot()
+        x,y,z = lamp["position"]
+        mid = (origin @ np.linalg.inv(view.basis))[0]
+        peers[0].update(position=[2*mid-x,y,z],yaw=-lamp["yaw"])
+        change(old)
+
+    view.read_value,view.write_value,view.record = read,write,record
+    view.nudge,view.history,view.pick = nudge,history,lambda k:None
+    select.currentIndexChanged.connect(render)
+    role.activated.connect(assign)
+    mode.currentIndexChanged.connect(render)
+    night.toggled.connect(render)
+    for items in ((select,role,mode,night),(source,("Include mesh / material",lambda:scan(add=True))),
+                  (("Auto detect",scan),("Reset to automatic",lambda:scan(reset=True)),
+                   ("Mirror to opposite",mirror),("Undo",history),("Redo",lambda:history(True)),
+                   ("Validate preview",lambda:QMessageBox.information(dialog,"Lighting","\n".join(diagnostics(lamps)))))):
+        row = QHBoxLayout()
+        layout.addLayout(row)
+        for item in items:
+            if isinstance(item,tuple):
+                button = QPushButton(item[0])
+                button.clicked.connect(item[1])
+                row.addWidget(button)
+            else:
+                row.addWidget(item)
+    buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+    buttons.accepted.connect(dialog.accept)
+    buttons.rejected.connect(dialog.reject)
+    layout.addWidget(buttons)
+    refresh()
+    if dialog.exec():
+        base = detect(ui.doc,ui.data,cfg,included)
+        changes = {k:{field:l[field] for field in ("role","position","yaw")}
+                   for k,l in lamps.items() if l!=base.get(k)}
+        manual = {k:v["position"] for k,v in changes.items()
+                  if k in base and v["position"]!=base[k]["position"]}
+        if native.isChecked() and manual:
+            cfg["light_positions"] = manual
+        else:
+            cfg.pop("light_positions",None)
+        if changes or included:
+            cfg["light_preview"] = dict(include=sorted(included), changes=changes)
+        else:
+            cfg.pop("light_preview",None)

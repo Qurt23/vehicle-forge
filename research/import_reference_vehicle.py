@@ -47,6 +47,21 @@ def main():
             doc,binary=read_geometry_source(source)
             from automotive import plan
             rows=plan(doc,config.get("material_overrides"))
+            from vehicle_lighting import summary, bindings
+            from light_assignments import resolve, resolve_auto, apply_edits, manual_bindings, surface_bindings
+            manual=resolve(doc,binary,config)
+            rear={}
+            candidates,regions,white_leds,led_regions=resolve_auto(source,doc,binary,config,rows,rear)
+            print("Rear lamp islands:",len(rear),flush=True)
+            # A static emissive shader on an automatic stop lamp would falsely
+            # signal braking continuously. Keep its source until state binding
+            # is verified. Explicit edits still take precedence.
+            bindings_edits={**rear,**manual}
+            edits={**{k:v for k,v in rear.items() if v[3]["role"]=="tail"},**manual}
+            white_leds.difference_update(idx for _,idx,_,_ in edits.values())
+            print(summary(candidates),flush=True)
+            manual_bindings(doc,binary,config,bindings_edits,candidates,regions)
+            lamp_map=None
             if config.get("import_mode","auto")!="manual":
                 from complex_drawable import compatible_samplers
                 for index,row in enumerate(rows):
@@ -57,19 +72,38 @@ def main():
                         row["notes"].append(note)
                         print("Warning:",row["name"],note,flush=True)
             manifest["sourceAppearance"]["automotive"]=rows
+            from native_materials import front_variants
+            led_slots=front_variants(manifest["sourceAppearance"],led_regions,config.get("material_overrides") or {},white_leds)
+            apply_edits(manifest["sourceAppearance"],edits,led_slots,white_leds,{})
             for name,grid in (("phoenix_hi.zft",0),("phoenix_mid.zft",.025),("phoenix.zft",.08)):
                 from reference_data import reference as load_reference
                 path,reference=load_reference(name)
+                selected=bindings(candidates,rows,reference["drawable"]["skeleton"],regions)
+                for pair,_,ids,item in edits.values():
+                    if item["role"]=="ignore":
+                        for vertex in ids:
+                            selected.get(pair,{}).pop(vertex,None)
+                if lamp_map is not None and selected!=lamp_map:
+                    raise ValueError("Inconsistent donor lamp joints across vehicle LODs")
+                lamp_map=selected
+                print(f"{name}: {len(selected)} lamp primitives (state response unverified)",flush=True)
                 fragment=ReferenceFragment(path)
+                from lamp_pose import targets, translate
+                from complex_drawable import scene_instances
+                placement=scene_instances(doc,config,reference,placement_only=True)
+                positions=targets(placement,candidates,regions,lamp_map,config.get("light_positions",{}))
+                translate(fragment,reference["drawable"]["skeleton"],positions)
+                print("Positioned lamp assemblies:", ", ".join(sorted(positions)),flush=True)
                 compiler=MaterialCompiler(fragment,reference["drawable"],out/"textures",
                     args.base_color_tools.resolve()/"vehicle-texture-dictionary.exe")
                 import build_events
                 tier = {"phoenix_hi.zft":"High", "phoenix_mid.zft":"Medium", "phoenix.zft":"Base"}[name]
                 build_events.stage(tier + " LOD · Materials and textures")
-                base=compiler.compile(manifest["sourceAppearance"],out)
+                base=compiler.compile(manifest["sourceAppearance"],out,white_leds)
                 build_events.stage(tier + " LOD · Geometry")
                 writer=DrawableWriter(fragment,base)
-                count=writer.replace(doc,binary,config,reference,grid)
+                surfaces=surface_bindings(lamp_map,rear,manual)
+                count=writer.replace(doc,binary,config,reference,grid,surfaces,led_slots)
                 if writer.unmatched_windows:
                     from vehicle_glass import WINDOW_BONES
                     names=[WINDOW_BONES.get(child,str(child)) for child in writer.unmatched_windows]

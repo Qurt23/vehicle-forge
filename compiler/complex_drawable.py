@@ -7,10 +7,11 @@ from position_buffer import encode_positions
 from reference_fragment import append, VIRTUAL, PHYSICAL
 from vehicle_scene import IDENTITY, affine, compose, point, cross
 from vertex_attributes import normal_word, tangent_word, encode_uv
+from vehicle_lighting import partition
 from vehicle_glass import bind_windows, read_windows, write_windows
 
 
-def scene_instances(doc, config, reference, *, placement_only=False):
+def scene_instances(doc, config, reference, *, placement_only=False, with_node=False):
     nodes=doc["nodes"]
     wheelmap={}
     for corner,spec in config["wheels"].items():
@@ -30,7 +31,7 @@ def scene_instances(doc, config, reference, *, placement_only=False):
                 anchors[key]=point(matrix,center)
                 if key not in config.get("anchor_only",[]):corner=key
         if "mesh" in n and n.get("name") not in wheel_meshes and i not in config.get("ground_planes",[]):
-            instances.append((n["mesh"],matrix,corner))
+            instances.append((n["mesh"],matrix,corner,i))
         for child in n.get("children",[]):visit(child,matrix,corner)
     orientation=affine({"rotation":config["orientation"]})
     for i in doc["scenes"][doc.get("scene",0)]["nodes"]:visit(i,orientation)
@@ -46,7 +47,8 @@ def scene_instances(doc, config, reference, *, placement_only=False):
     translation=[sum(target[k][i]-anchors[k][i]*scale[i] for k in anchors)/4 for i in range(3)]
     placement=affine({"translation":translation,"scale":scale})
     if placement_only:return placement
-    return [(mesh,compose(placement,m),corner) for mesh,m,corner in instances]
+    return [(mesh,compose(placement,m),corner) + ((i,) if with_node else ())
+            for mesh,m,corner,i in instances]
 
 
 def compatible_samplers(material, row):
@@ -104,19 +106,19 @@ def material_uv(material, streams):
                                      for u, v in streams[key]])
 
 
-def parts(doc,data,config,reference,grid):
+def parts(doc,data,config,reference,grid,lamps=None,led_slots=None):
     bones={b["name"]:b["index"] for b in reference["drawable"]["skeleton"]}
     wheel_source = config.get("wheel_source", "imported")
     if wheel_source not in ("native", "imported"):
         raise ValueError(f"unknown wheel_source {wheel_source!r}")
-    for mesh,m,corner in scene_instances(doc,config,reference):
+    for mesh,m,corner,node in scene_instances(doc,config,reference,with_node=True):
         if corner and wheel_source == "native":
             continue
         columns=list(zip(*(r[:3] for r in m[:3])))
         cof=[cross(columns[(i+1)%3],columns[(i+2)%3]) for i in range(3)]
         det=sum(x*y for x,y in zip(columns[0],cof[0]))
         if abs(det)<1e-12:raise ValueError("singular scene transform")
-        for prim in doc["meshes"][mesh]["primitives"]:
+        for primitive,prim in enumerate(doc["meshes"][mesh]["primitives"]):
             positions,normals,_,uv,ix=primitive_streams(doc,data,prim)
             if "material" in prim:
                 uv=material_uv(doc["materials"][prim["material"]],uv)
@@ -130,7 +132,9 @@ def parts(doc,data,config,reference,grid):
                 length=math.hypot(a,b,c)
                 ns.append((a/length,-c/length,b/length))
             if det<0:ix[1::3],ix[2::3]=ix[2::3],ix[1::3]
-            if grid:
+            lamp = None if corner or not lamps else lamps.get((node,primitive))
+            leds = None if corner or not led_slots else led_slots.get((node,primitive))
+            if grid and not lamp and not leds:
                 representatives={}
                 remap=[representatives.setdefault(tuple(round(a/grid) for a in p),i) for i,p in enumerate(pts)]
                 ix=[v for j in range(0,len(ix),3) for face in [tuple(remap[k] for k in ix[j:j+3])]
@@ -140,12 +144,15 @@ def parts(doc,data,config,reference,grid):
                 component = config["wheels"][corner].get("material_bones", {}).get(str(prim["material"]))
                 if component is not None:
                     binding = component + "_" + corner
-            for at in range(0,len(ix),65535):
-                batch=ix[at:at+65535];used=list(dict.fromkeys(batch))
-                local={old:new for new,old in enumerate(used)}
-                yield ([pts[i] for i in used],[ns[i] for i in used],
-                       {k:[v[i] for i in used] for k,v in uv.items()},
-                       [local[k] for k in batch],bones[binding],prim["material"])
+            groups = partition(ix,lamp,binding)
+            for joint, slot, faces in ((joint, slot, faces) for joint, triangles in groups.items()
+                                       for slot, faces in partition(triangles,leds,prim["material"]).items()):
+                for at in range(0,len(faces),65535):
+                    batch=faces[at:at+65535];used=list(dict.fromkeys(batch))
+                    local={old:new for new,old in enumerate(used)}
+                    yield ([pts[i] for i in used],[ns[i] for i in used],
+                           {k:[v[i] for i in used] for k,v in uv.items()},
+                           [local[k] for k in batch],bones[joint],slot)
 
 
 class DrawableWriter:
@@ -258,7 +265,7 @@ class DrawableWriter:
         level=append(f.v,struct.pack("<QHHI",VIRTUAL+table,1,1,0))
         return level,lo,hi,bounds
 
-    def replace(self,doc,data,config,reference,grid):
+    def replace(self,doc,data,config,reference,grid,lamps=None,led_slots=None):
         f=self.f
         self.skeleton_count=len(reference["drawable"]["skeleton"])
         bones={b["name"]:b["index"] for b in reference["drawable"]["skeleton"]}
@@ -269,7 +276,7 @@ class DrawableWriter:
             at=f.draw+80+8*lod
             if struct.unpack_from("<Q",f.v,at)[0]:
                 # Each present native LOD owns its model list and buffer descriptors.
-                items=parts(doc,data,config,reference,grid)
+                items=parts(doc,data,config,reference,grid,lamps,led_slots)
                 sections,slots=bind_windows(items,f,self.slot_base,bones,windows,self.encode_section)
                 level,lo,hi,bounds=self.level_data(sections)
                 if levels and self.window_slots!=slots:

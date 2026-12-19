@@ -71,7 +71,7 @@ class TransformView(View):
                     for x,y in ((1,1),(1,-1),(-1,-1),(-1,1)):
                         g.glVertex2f(*(center2+(x*a+y*b)*.072))
                     g.glEnd()
-            if self.selected in ("left","right"):
+            if (self.selected in ("left","right") or getattr(self,"allow_yaw",False)):
                 g.glColor3f(.22,1,.48)
                 ring(center,49)
         g.glEnable(g.GL_DEPTH_TEST)
@@ -81,6 +81,9 @@ class TransformView(View):
         self.prev=e.position()
         if e.button()!=Qt.LeftButton:return
         p=np.array(e.position().toTuple())
+        if getattr(self,"lighting",None) and hasattr(self,"matrix"):
+            self.lighting.pick(p,bool(e.modifiers() & Qt.ControlModifier))
+            return
         for name,v in self.targets.items():
             if np.linalg.norm(p-self.project(v))<9:
                 self.pick(name)
@@ -95,7 +98,7 @@ class TransformView(View):
                 self.axis=i
                 self.drag=(p,unit,self.read_value(),i)
                 return
-        if self.selected in ("left","right") and self.selected in self.targets:
+        if (self.selected in ("left","right") or getattr(self,"allow_yaw",False)) and self.selected in self.targets:
             c=self.project(self.targets[self.selected])
             if abs(np.linalg.norm(p-c)-49)<6:self.drag=(p,c,self.read_value(),3)
 
@@ -137,7 +140,8 @@ class TransformView(View):
         if key in (Qt.Key_Return,Qt.Key_Enter):self.finish();return
         if self.drag:return
         if key==Qt.Key_Z and e.modifiers()&Qt.ControlModifier:
-            self.history(bool(e.modifiers()&Qt.ShiftModifier))
+            target=getattr(self,"lighting",None) or self
+            target.history(bool(e.modifiers()&Qt.ShiftModifier))
             return
         if self.selected not in self.targets:return super().keyPressEvent(e)
         if key==Qt.Key_F:
@@ -151,7 +155,7 @@ class TransformView(View):
             self.update()
             return
         if key==Qt.Key_G:self.mode="move";return
-        if key==Qt.Key_R and self.selected in ("left","right"):self.mode="yaw";return
+        if key==Qt.Key_R and (self.selected in ("left","right") or getattr(self,"allow_yaw",False)):self.mode="yaw";return
         if key in (Qt.Key_Left,Qt.Key_Right,Qt.Key_Up,Qt.Key_Down,Qt.Key_PageUp,Qt.Key_PageDown):
             i=3 if self.mode=="yaw" else 1 if key in (Qt.Key_PageUp,Qt.Key_PageDown) else self.axis
             self.nudge(i,-1 if key in (Qt.Key_Left,Qt.Key_Down,Qt.Key_PageDown) else 1)

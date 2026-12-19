@@ -208,6 +208,22 @@ def geometry(a):
       "Material plan","glTF PBR","Compare in daylight, shadow and motion")
 def materials(a):
     rows=plan(a.doc,a.p["config"]["material_overrides"])
+    if any(row["role"]=="light" or "baseColorTexture" in row["textures"] for row in rows):
+        from light_assignments import resolve_auto
+        from native_materials import front_variants
+        from pathlib import Path
+        cfg=a.p["config"]
+        lamps,_,white,regions=resolve_auto(Path(a.p["source"]),a.doc,a.blob,cfg,rows)
+        preview=dict(automotive=list(rows), materials=list(a.doc["materials"]))
+        variants=front_variants(preview,regions,cfg["material_overrides"],white.copy())
+        for node,prim in variants:
+            mesh=a.doc["nodes"][node]["mesh"]
+            i=a.doc["meshes"][mesh]["primitives"][prim]["material"]
+            note="Separate front LED material; neutral highlights only"
+            if note not in rows[i]["notes"]:
+                rows[i]["notes"].append(note)
+        for i in white:
+            rows[i]["notes"].append("Front LED candidate; only neutral emission maps receive color correction")
     images=a.doc.get("images",[])
     a.data["source_pbr"]=[{k:m[k] for k in ("name","pbrMetallicRoughness","doubleSided","alphaMode","alphaCutoff","emissiveFactor","extensions","normalTexture","emissiveTexture","occlusionTexture") if k in m} for m in a.doc["materials"]]
     a.data.update(images=len(images),external_images=sum("uri" in i and not i["uri"].startswith("data:") for i in images),

@@ -551,6 +551,9 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
                     self.say(k+" seat: low confidence. Review before enabling seat base compilation.")
                 self.load_seats()
         if mode=="all":
+            if "lights" in operations:
+                from vehicle_lighting import detect, summary
+                self.say(summary(detect(self.doc,self.data,cfg)))
             if "clean" in operations:self.clean_donor()
             if "brakes" in operations:self.fit_brakes()
             self.say("Phoenix 1.0.2.1 • inherited skeleton, handling, collision, suspension and native wheels. Three LODs generated at compile time.")
@@ -587,12 +590,15 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         self.view.reset()
     def preview(self,*_):
         self.sync()
-        parts,dims=scene(self.doc,self.data,self.p["config"],self.lod.currentIndex())
+        self.view.part_keys=[]
+        parts,dims=scene(self.doc,self.data,self.p["config"],self.lod.currentIndex(),keys=self.view.part_keys)
         self.view.parts=parts
         self.view.lines=[]
         self.view.targets={}
         self.view.planes=[]
-        if self.guides.isChecked() and self.lod.currentIndex()==0:
+        if getattr(self.view,"lighting",None):
+            self.lighting.refresh()
+        elif self.guides.isChecked() and self.lod.currentIndex()==0:
             import anchor_editor
             anchor_editor.update(self,True)
         self.view.update()
@@ -705,10 +711,11 @@ if __name__=="__main__":
         example=Path(getattr(sys,"_MEIPASS",ROOT))/"examples/kestrel/kestrel.vehicle"
         ui.open(example)
         ui.check()
-        for page in (0,2,3,7,9):
+        for page in (0,2,3,7,9,11):
             ui.navigate(page)
             app.processEvents()
         ready=(ui.p["model"]=="forge_kestrel" and ui.validation=="Validated"
+               and ui.lighting.tree_items and ui.tabs.tabText(ui.tabs.currentIndex())=="Lighting"
                and ui.view.isValid() and not ui.view.grabFramebuffer().isNull())
         ui.hide()
         ui.prefs.sync()

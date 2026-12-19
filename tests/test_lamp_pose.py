@@ -1,0 +1,60 @@
+import unittest
+
+import numpy as np
+from lamp_pose import targets
+
+
+class LampPoseTests(unittest.TestCase):
+    def setUp(self):
+        self.placement = np.array([[2,0,0,.1],[0,2,0,-1],[0,0,3,.5],[0,0,0,1]])
+        self.lamps = {"2:0:1":{"position":[-.3,.6,-.9]}}
+        self.regions = {"2:0:1":[1,2,3]}
+        self.mapping = {(2,0):{1:"headlight_l"}}
+
+    def resolve(self, manual=None):
+        return targets(self.placement,self.lamps,self.regions,self.mapping,manual or {})
+
+    def test_scale_offset_and_axis(self):
+        np.testing.assert_allclose(self.resolve()["headlight_l"],[-.5,2.2,.2])
+
+    def test_override_in_oriented_source_units(self):
+        np.testing.assert_allclose(self.resolve({"2:0:1":[-.35,.6,-.9]})["headlight_l"],[-.6,2.2,.2])
+
+    def test_no_guess_for_unbound_lamp(self):
+        self.mapping.clear()
+        self.assertEqual(self.resolve(),{})
+
+    def test_cover_does_not_displace_emitter(self):
+        self.mapping[2,0][4] = "headlight_l_glass"
+        self.regions["2:0:4"] = [4,5,6]
+        self.lamps["2:0:4"] = {"position":[-.4,.65,-.9]}
+        np.testing.assert_allclose(self.resolve()["headlight_l"],[-.5,2.2,.2])
+
+    def test_invalid_manual_position(self):
+        for vec in ([0,0],[1,2,float("nan")],[0,0,100]):
+            with self.assertRaises(ValueError):
+                self.resolve({"2:0:1":vec})
+
+    def test_rotated_parent_and_cover_follow_translation(self):
+        import struct
+        from types import SimpleNamespace
+        from lamp_pose import translate
+        v = bytearray(2048)
+        pointers = {124:200, 240:400, 248:700, 256:1000, 160:1300, 1332:1500}
+        struct.pack_into("<Q",v,160,1300)
+        struct.pack_into("<H",v,308,3)
+        basis = np.eye(4)
+        basis[:2,:2] = [[0,1],[-1,0]]
+        bones = [dict(index=i, parent=i-1 if i else None, name=name,
+                      translation=[0]*3, pivot=[0]*3, bind_matrix=basis)
+                 for i,name in enumerate(("root","headlight_l","headlight_l_glass"))]
+        translate(SimpleNamespace(v=v, draw=100, ptr=pointers.get),bones,
+                  {"headlight_l":np.array([0.,.1,0.])})
+        def xyz(i):
+            return struct.unpack_from("<3f",v,i)
+        for offset in (400+80+16,1000+64+48):
+            np.testing.assert_allclose(xyz(offset),[.1,0,0])
+        for i in (1,2):
+            np.testing.assert_allclose(xyz(700+64*i+48),[-.1,0,0])
+            np.testing.assert_allclose(xyz(1500+48*i+16),[0,.1,0])
+        self.assertEqual(xyz(1000+128+48),(0,0,0))
