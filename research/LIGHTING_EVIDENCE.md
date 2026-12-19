@@ -115,3 +115,11 @@ from surface emission. The probe was discarded. No verified intensity
 transition, central stop channel or low-detail shader mapping follows
 from the observation. Regular Fortuner, Audi and Skyline captures show
 environmental projection. Some visible origins remain below the optics.
+
+In the separate regular-compiler run the Audi rear crops before, during
+and after braking (2393, 2514, 2570) gave median display red 220, 210
+and 222 out of 255. Sample region in normalized image coordinates:
+0.64 < y < 0.78, 0.035 < abs(x - 0.51) < 0.125, R > 100 and
+R > 2 max(G,B). This is a screen-space check with motion, exposure and
+clipping, not a linear shader measurement. The ground lit up under braking
+without a corresponding visible increase across the two LED strips.
