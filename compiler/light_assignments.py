@@ -266,11 +266,11 @@ def rear_assignments(source,doc,blob,rows,parts,overrides):
     return found
 
 
-def resolve_auto(source,doc,blob,cfg,rows,rear=None):
+def resolve_auto(source,doc,blob,cfg,rows,rear=None,midline=None):
     from vehicle_lighting import detect
     from native_materials import white_led_slots
     regions, front, led = {}, {}, {}
-    lamps=detect(doc,blob,cfg,regions=regions,front_emitters=front,led_regions=led,rear_regions=rear)
+    lamps=detect(doc,blob,cfg,regions=regions,front_emitters=front,led_regions=led,rear_regions=rear,midline=midline)
     overrides=cfg.get("material_overrides") or {}
     if rear is not None:
         selected=rear_assignments(source,doc,blob,rows,rear,overrides)
@@ -297,7 +297,7 @@ def surface_bindings(anchors,automatic,manual):
     return {pair:mapping for pair,mapping in result.items() if mapping}
 
 
-def manual_bindings(doc,blob,cfg,edits,lamps,regions):
+def manual_bindings(doc,blob,cfg,edits,lamps,regions,midline=0.):
     """Replace edited islands in automatic candidates before rigid joint resolution."""
     if not edits:
         return
@@ -331,7 +331,7 @@ def manual_bindings(doc,blob,cfg,edits,lamps,regions):
         if role in ("ignore","daytime","fog","side"):continue
         pt=points[pair][ids]
         x=(pt[:,0].min()+pt[:,0].max())/2
-        side="center" if pt[:,0].min()<=0<=pt[:,0].max() else "left" if x<0 else "right"
+        side="center" if pt[:,0].min()<=midline<=pt[:,0].max() else "left" if x<midline else "right"
         groups.setdefault((pair,idx,role,side),[]).extend(ids)
     for (pair,idx,role,side),ids in groups.items():
         pt=points[pair][ids]

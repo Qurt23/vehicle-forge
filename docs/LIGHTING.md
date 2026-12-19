@@ -17,18 +17,28 @@ Choose role, tint, intensity and mask, then **Apply to selection** and save.
 **Restore auto** removes the manual edit. Assignments are source-bound;
 review them when replacing geometry. Preview colors are selection aids.
 
-**XYZ anchors** opens a source-space preview. Select a group, drag an axis
+**Light emitters** opens a source-space preview separate from the emissive
+surface editor. Click a marker or select a group in the list. Drag an axis
 or the yaw ring, assign a role or include a mesh/material primitive. Mirror
-requires one counterpart. Undo and redo apply inside the dialog. Saving the
-project persists preview overrides. Night darkens the scene and colored rays
-show intended directions. These guides do not simulate photometric output.
+requires one counterpart of the same role at the same end. Undo and redo apply inside the dialog. Saving the
+project persists preview overrides. Night darkens the scene and colored cones
+show intended directions. Filter by low, high, tail or brake to isolate markers. These guides do not simulate photometric output.
 Auto Configure reports candidates and compilation independently analyzes
 the current source. For matched groups the compiler fits lamp anchors
 using the vehicle placement matrix and converts to native X, -Z, Y.
 Enable **Compile manual XYZ** to use adjusted source coordinates. A
 manual displacement may not exceed 0.5 m after fitting. A matched
 emitter takes priority over its cover. Unmatched regions cannot move a
-joint. Role and yaw edits inside the XYZ dialog are preview-only.
+joint. Role, yaw and pitch inside the emitter dialog are preview-only.
+Color, distance, intensity and cone limits have no verified native projector
+mapping. The surface intensity in the main panel controls a different material.
+
+The automatic fit weights triangle centers by their projected area along
+the vehicle length after hierarchy and orientation transforms. Face normals
+are aligned toward the relevant end before averaging for the preview.
+Edge-on or degenerate groups retain the bounds fallback. Both edited
+and automatic islands use the oriented vehicle midline. Dedicated fog,
+daytime and center stop joints are not assumed when the donor lacks them.
 
 The joint translation is computed relative to the donor parent. Local,
 inverse bind and available world transforms move together, including the

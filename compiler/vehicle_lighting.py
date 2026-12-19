@@ -49,7 +49,7 @@ def islands(indices):
     return groups
 
 
-def detect(doc, blob, cfg, include=(), *, regions=None, front_emitters=None, led_regions=None, rear_regions=None):
+def detect(doc, blob, cfg, include=(), *, regions=None, front_emitters=None, led_regions=None, rear_regions=None, midline=None):
     nodes = doc["nodes"]
     seen, pieces = set(), []
     emitters = []
@@ -134,6 +134,8 @@ def detect(doc, blob, cfg, include=(), *, regions=None, front_emitters=None, led
     # within the same primitive, side and end. Keep continuous strips intact.
     clusters = {}
     middle = (upper + lower) / 2
+    if midline is not None:
+        midline.append(float(middle[0]))
     for key, label, roles, emission, lo, hi, material, ids in pieces:
         side = -1 if hi[0]<middle[0] else 1 if lo[0]>middle[0] else 0
         # Classify disconnected islands before clustering. A side repeater
@@ -316,3 +318,54 @@ def check_lamp_sections(v, group, materials, joints, layout):
             raise ValueError(f"Incorrect lamp cover shader for {name}")
         active.add(name)
     return active
+
+def fit_emitters(doc, blob, cfg, lamps, regions):
+    """Use projected triangle area, independent of vertex density and winding."""
+    grouped = {}
+    for key in lamps:
+        grouped.setdefault(tuple(map(int,key.split(":")[:2])), []).append(key)
+
+    def visit(i, parent):
+        node = doc["nodes"][i]
+        matrix = np.asarray(compose(parent, affine(node)))
+        if "mesh" in node:
+            for j, prim in enumerate(doc["meshes"][node["mesh"]]["primitives"]):
+                keys = grouped.get((i,j))
+                if not keys:
+                    continue
+                vertices = array(doc, blob, prim["attributes"]["POSITION"])
+                points = vertices @ matrix[:3,:3].T + matrix[:3,3]
+                ix = array(doc,blob,prim["indices"]) if "indices" in prim else np.arange(len(points))
+                faces = ix.reshape(-1,3)
+                owner = np.full(len(points), -1)
+                for k, key in enumerate(keys):
+                    owner[regions[key]] = k
+                tags = owner[faces]
+                valid = (tags[:,0]>=0) & (tags==tags[:,:1]).all(axis=1)
+                triangles = points[faces[valid]]
+                normals = np.cross(triangles[:,1]-triangles[:,0],triangles[:,2]-triangles[:,0])
+                normals *= np.sign(normals[:,2,None])
+                centers = triangles.mean(axis=1)
+                groups = tags[valid,0]
+                weights = np.bincount(groups,weights=normals[:,2],minlength=len(keys))
+                def sums(values):
+                    return np.column_stack([np.bincount(groups,weights=v,minlength=len(keys))
+                                            for v in values.T])
+                totals = sums(centers * normals[:,2,None])
+                directions = sums(normals)
+                for k,key in enumerate(keys):
+                    lamp = lamps[key]
+                    if not joint_name(lamp) and lamp["role"] not in ("daytime","fog","brake","tail"):
+                        continue
+                    if not weights[k]:
+                        continue
+                    lamp["position"] = (totals[k]/weights[k]).tolist()
+                    rear = lamp["role"] in ("tail","brake","reverse") or lamp["yaw"]==180.
+                    x,y,z = directions[k] * (1 if rear else -1)
+                    lamp["aim"] = float(np.degrees(np.arctan2(x,-z)))
+                    lamp["pitch"] = float(np.degrees(np.arctan2(y,np.hypot(x,z))))
+        for child in node.get("children",()):
+            visit(child,matrix)
+
+    for i in doc["scenes"][doc.get("scene",0)]["nodes"]:
+        visit(i,affine({"rotation":cfg["orientation"]}))

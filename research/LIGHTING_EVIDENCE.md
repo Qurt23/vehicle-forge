@@ -100,3 +100,18 @@ setting only size to zero on the two left front instances of one vehicle
 removed both corresponding points. The other side, visible LED strips
 and projected cones remained. Restoring size brought both points back.
 This establishes the instance control independently of GPU filtering.
+
+### Brake surface follow-up on regular Vodka 0.7.2
+
+An isolated Kestrel probe sampled the high lamp declaration across a
+subdivided rear face with original slot 1 values, all four UV sets and
+the auxiliary streams including slot 17. On the left brake joint, 358 of
+501 vertices had slot 1 alpha 11 and slot 13 bytes FF FF FF 01. The
+corresponding tail joint had the same counts. These attributes alone
+cannot identify a stop lamp. With the vehicle moving at night and the
+regular lights switched off, a brake capture (3277) showed dotted red
+diagonals, absent after release (3333). This does not isolate reflection
+from surface emission. The probe was discarded. No verified intensity
+transition, central stop channel or low-detail shader mapping follows
+from the observation. Regular Fortuner, Audi and Skyline captures show
+environmental projection. Some visible origins remain below the optics.

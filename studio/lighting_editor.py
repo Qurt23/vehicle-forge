@@ -3,19 +3,20 @@ from copy import deepcopy
 import numpy as np
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QLabel, QComboBox,
                                QPushButton, QCheckBox, QDoubleSpinBox, QMessageBox, QDialogButtonBox)
-from vehicle_lighting import detect, diagnostics, ROLES
+from vehicle_lighting import detect, diagnostics, ROLES, fit_emitters, prefer_source_channels, joint_name
 from transform_view import TransformView
 from viewport import scene, affine
 
 
 def edit(ui):
     cfg = ui.p["config"]
+    ui.lighting.refresh()
     saved = cfg.get("light_preview", {})
     dialog = QDialog(ui)
-    dialog.setWindowTitle("Lighting • Lamp anchors")
+    dialog.setWindowTitle("Lighting • Light emitters")
     dialog.resize(1040, 660)
     layout = QVBoxLayout(dialog)
-    layout.addWidget(QLabel("XYZ uses oriented source units. Role, yaw, guide rays and night shading are preview only."))
+    layout.addWidget(QLabel("Drag axes to move in oriented source units. Green ring rotates preview. Cone, aim, color and range are guides only."))
     view = TransformView()
     view.allow_yaw = True
     dialog.finished.connect(dialog.deleteLater)
@@ -58,40 +59,86 @@ def edit(ui):
         fields.append(field)
     undo, redo = [], []
     included = set(saved.get("include", []))
-    lamps = detect(ui.doc, ui.data, cfg, included)
+    def automatic():
+        from light_assignments import resolve, manual_bindings
+        regions, midline = {}, []
+        lamps = detect(ui.doc, ui.data, cfg, included, regions=regions, midline=midline)
+        manual = resolve(ui.doc, ui.data, cfg)
+        manual_bindings(ui.doc, ui.data, cfg, {**ui.lighting.rear, **manual}, lamps, regions, midline[0] if midline else 0.)
+        fit_emitters(ui.doc, ui.data, cfg, lamps, regions)
+        lamps = prefer_source_channels(ui.doc, lamps, regions, manual, cfg.get("material_overrides") or {})
+        for lamp in lamps.values():
+            lamp.setdefault("confidence","assigned")
+            lamp["front"] = lamp["yaw"] == 0 and lamp["role"] not in ("tail","brake","reverse")
+            lamp["binding"] = joint_name(lamp)
+            lamp["yaw"] = lamp.get("aim",0. if lamp["front"] else 180.)
+            lamp.setdefault("pitch",0.)
+        return lamps
+
+    angles = []
+    for name in ("Yaw", "Pitch"):
+        field = QDoubleSpinBox()
+        field.setPrefix(name+" ")
+        field.setSuffix("°")
+        field.setRange(-360,360)
+        field.setKeyboardTracking(False)
+        controls.addWidget(field)
+        angles.append(field)
+    note = QLabel()
+    layout.addWidget(note)
+    lamps = automatic()
     for k, override in saved.get("changes", {}).items():
         if k in lamps and override["role"] in ROLES:
             vec = np.array([*override["position"],override["yaw"]],float)
             if vec.shape == (4,) and np.all(np.isfinite(vec)):
+                pitch = float(override.get("pitch",lamps[k]["pitch"]))
+                if np.isfinite(pitch):
+                    lamps[k]["pitch"] = pitch
                 lamps[k].update(position=vec[:3].tolist(), yaw=float(vec[3]), role=override["role"])
+
+    # An existing native setting takes priority over a stale preview.
+    for k, point in cfg.get("light_positions",{}).items():
+        if k in lamps:
+            lamps[k]["position"] = list(point)
 
     def render():
         view.lines = []
         view.targets = {}
         view.night = night.isChecked()
         view.selected = select.currentData()
-        for field in fields:
+        for field in fields+angles:
             field.setEnabled(view.selected in lamps)
+        note.setText("No emitter detected. Include a mesh to inspect it.")
         for key, lamp in lamps.items():
             pos = np.asarray(lamp["position"]) @ view.basis - origin
             kind = lamp["role"]
             if key == view.selected:
                 role.setCurrentText(kind)
-                for field, value in zip(fields,lamp["position"]):
+                binding = lamp["binding"]
+                note.setText(("Candidate joint: "+binding+" • requires a unique match during compilation." if binding else
+                              "No dedicated joint detected. Preview only.")+" Role and angles only affect preview.")
+                for field, value in zip(fields+angles,[*lamp["position"],lamp["yaw"],lamp["pitch"]]):
                     field.blockSignals(True)
                     field.setValue(value)
                     field.blockSignals(False)
                 view.targets[key] = pos
             state = mode.currentText()
             active = state in ("all", kind) or (kind=="indicator" and state in ("hazards",lamp["side"]+" indicator"))
+            if active and kind not in ("ignore","review"):
+                view.targets[key] = pos
             if not active or kind in ("ignore","review"):
                 continue
             rgb = {"brake":(1,.03,.01), "tail":(.6,.05,.01), "indicator":(1,.55,.04)}.get(kind,(.85,.94,1))
-            for offset in (-12,0,12):
-                angle = np.radians(lamp["yaw"]+offset)
-                direction = np.array([np.sin(angle),0,-np.cos(angle)]) @ view.basis
-                length = {"high":1.2,"low":.7}.get(kind,.25)
-                view.lines.append((rgb,pos,pos+length*direction/np.linalg.norm(direction)))
+            yaw,pitch = np.radians([lamp["yaw"],lamp["pitch"]])
+            side = np.array([np.cos(yaw),0,np.sin(yaw)])
+            axis = np.array([np.sin(yaw)*np.cos(pitch),np.sin(pitch),-np.cos(yaw)*np.cos(pitch)])
+            up = np.cross(side,axis)
+            length = {"high":1.2,"low":.7}.get(kind,.25)
+            circle = np.linspace(0,2*np.pi,17)[:,None]
+            rays = (axis+.21*(side*np.cos(circle)+up*np.sin(circle))) @ view.basis
+            ring = pos + length*rays/np.linalg.norm(axis @ view.basis)
+            view.lines.extend((rgb,a,b) for a,b in zip(ring,ring[1:]))
+            view.lines.extend((rgb,pos,end) for end in ring[:-1:4])
         view.update()
 
     def refresh(key=None):
@@ -126,7 +173,7 @@ def edit(ui):
         return np.array([*lamp["position"],lamp["yaw"]])
 
     def write(vec, _):
-        lamps[view.selected].update(position=vec[:3].tolist(),yaw=float(vec[3]))
+        lamps[view.selected].update(position=vec[:3].tolist(),yaw=float(vec[3]) if abs(vec[3])<=360 else float(vec[3]) % 360)
         render()
 
     def record(vec):
@@ -149,6 +196,14 @@ def edit(ui):
                 change(old)
         field.valueChanged.connect(set_coordinate)
 
+    for field,name in zip(angles,("yaw","pitch")):
+        def set_angle(value, axis=name):
+            if view.selected in lamps:
+                old = snapshot()
+                lamps[view.selected][axis] = value
+                change(old)
+        field.valueChanged.connect(set_angle)
+
     def assign():
         old = snapshot()
         lamps[view.selected]["role"] = role.currentText()
@@ -161,7 +216,7 @@ def edit(ui):
             lamps.clear()
         if add and source.currentData():
             included.add(source.currentData())
-        found = detect(ui.doc, ui.data, cfg, included)
+        found = automatic()
         for k, lamp in found.items():
             lamps.setdefault(k,lamp)
         change(old)
@@ -175,18 +230,18 @@ def edit(ui):
             return
         lamp = lamps[view.selected]
         peers = [other for other in lamps.values() if other["side"] != lamp["side"]
-                 and "center" not in (other["side"],lamp["side"]) and other["role"] == lamp["role"]]
+                 and other["front"] == lamp["front"] and "center" not in (other["side"],lamp["side"]) and other["role"] == lamp["role"]]
         if len(peers)!=1 or lamp["role"] in ("review","ignore"):
             QMessageBox.information(dialog,"Mirror","Assign the same role to one left and one right group first.")
             return
         old = snapshot()
         x,y,z = lamp["position"]
         mid = (origin @ np.linalg.inv(view.basis))[0]
-        peers[0].update(position=[2*mid-x,y,z],yaw=-lamp["yaw"])
+        peers[0].update(position=[2*mid-x,y,z],yaw=(-lamp["yaw"]) % 360,pitch=lamp["pitch"])
         change(old)
 
     view.read_value,view.write_value,view.record = read,write,record
-    view.nudge,view.history,view.pick = nudge,history,lambda k:None
+    view.nudge,view.history,view.pick = nudge,history,lambda k:select.setCurrentIndex(select.findData(k))
     select.currentIndexChanged.connect(render)
     role.activated.connect(assign)
     mode.currentIndexChanged.connect(render)
@@ -210,11 +265,12 @@ def edit(ui):
     layout.addWidget(buttons)
     refresh()
     if dialog.exec():
-        base = detect(ui.doc,ui.data,cfg,included)
-        changes = {k:{field:l[field] for field in ("role","position","yaw")}
+        base = automatic()
+        changes = {k:{field:l[field] for field in ("role","position","yaw","pitch")}
                    for k,l in lamps.items() if l!=base.get(k)}
         manual = {k:v["position"] for k,v in changes.items()
                   if k in base and v["position"]!=base[k]["position"]}
+        manual.update({k:v for k,v in cfg.get("light_positions",{}).items() if k not in base})
         if native.isChecked() and manual:
             cfg["light_positions"] = manual
         else:

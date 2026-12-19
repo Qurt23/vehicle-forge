@@ -37,6 +37,7 @@ class LightingPanel(QWidget):
                 b.clicked.connect(lambda checked=False,f=fn:f())
                 row.addWidget(b)
             box.addLayout(row)
+        label("Emissive surfaces")
         actions(("Auto-detect Lighting",lambda:self.refresh(True)),("Reset all",self.reset))
         self.info=label("Open a vehicle to begin.")
         self.functions=QComboBox()
@@ -79,7 +80,7 @@ class LightingPanel(QWidget):
         actions(("Load PNG",self.choose_mask),("Apply to selection",self.apply))
         actions(("Exclude",lambda:self.change({"role":"ignore"})),("Restore auto",lambda:self.change(None)))
         actions(("Undo",lambda:self.history(False)),("Redo",lambda:self.history(True)),
-                ("XYZ anchors",host.lighting_dialog))
+                ("Light emitters…",host.lighting_dialog))
         label("Exclude prevents automatic reassignment. Original material emission remains intact. Distant LOD uses diffuse only.")
         self.functions.currentIndexChanged.connect(self.filter)
         self.search.textChanged.connect(self.filter)

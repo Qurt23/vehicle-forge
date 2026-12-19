@@ -5,7 +5,7 @@ from glb_geometry import read_geometry_source
 from vehicle_lighting import detect, bindings, joint_name, partition
 
 
-def fixture(name="Headlight", shared=False, mirror=False, regions=None, led=False):
+def fixture(name="Headlight", shared=False, mirror=False, regions=None, led=False, fit=False, shift=0.):
     points = np.array([[-.9,.45,-2],[-.7,.45,-2],[-.8,.55,-2]],"<f4")
     if shared:
         points = np.concatenate((points, points*[-1,1,1])).astype("<f4")
@@ -13,6 +13,9 @@ def fixture(name="Headlight", shared=False, mirror=False, regions=None, led=Fals
     nodes = [{"mesh":0},{"mesh":1}]
     if mirror:
         nodes.append({"mesh":1,"scale":[-1,1,1]})
+    if shift:
+        for node in nodes:
+            node["translation"]=[shift,0,0]
     doc = dict(nodes=nodes, scenes=[dict(nodes=list(range(len(nodes))))],
                materials=[dict(name=name,emissiveFactor=[1,0,0])],
                meshes=[dict(primitives=[dict(attributes=dict(POSITION=0))]),
@@ -28,10 +31,35 @@ def fixture(name="Headlight", shared=False, mirror=False, regions=None, led=Fals
         front = {}
         lamps = detect(doc,body.tobytes()+points.tobytes(),dict(orientation=[0,0,0,1]),front_emitters=front)
         return white_led_slots(doc,plan(doc),lamps,{},front)
+    if fit:
+        from vehicle_lighting import fit_emitters
+        regions={}
+        data=body.tobytes()+points.tobytes()
+        cfg=dict(orientation=[0,0,0,1])
+        midline=[]
+        lamps=detect(doc,data,cfg,regions=regions,midline=midline)
+        if shift:
+            from light_assignments import manual_bindings
+            edits={k:((int(k.split(":")[0]),0),0,ids,{"role":"low"}) for k,ids in regions.items()}
+            manual_bindings(doc,data,cfg,edits,lamps,regions,midline[0])
+        fit_emitters(doc,data,cfg,lamps,regions)
+        return lamps
     return detect(doc,body.tobytes()+points.tobytes(),dict(orientation=[0,0,0,1]),regions=regions)
 
 
 class LightingTests(unittest.TestCase):
+    def test_projected_centroid_mirrored_instances(self):
+        lamps=fixture(mirror=True,fit=True)
+        for key,x in (("1:0:0",-.8),("2:0:0",.8)):
+            np.testing.assert_allclose(lamps[key]["position"],[x,.45+.1/3,-2])
+            self.assertAlmostEqual(lamps[key]["aim"],0.)
+            self.assertEqual(joint_name(lamps[key]),"headlight_l" if x<0 else "headlight_r")
+
+    def test_edited_lamps_follow_translated_vehicle_midline(self):
+        lamps=fixture(mirror=True,fit=True,shift=5.)
+        self.assertEqual({joint_name(l) for l in lamps.values()},{"headlight_l","headlight_r"})
+        self.assertAlmostEqual(lamps["1:0:0"]["position"][0],4.2)
+
     def test_unnamed_white_front_led(self):
         for shared, mirror in ((False,False),(True,False),(False,True)):
             self.assertEqual(fixture("",shared,mirror,led=True), {0})

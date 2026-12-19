@@ -51,7 +51,8 @@ def main():
             from light_assignments import resolve, resolve_auto, apply_edits, manual_bindings, surface_bindings
             manual=resolve(doc,binary,config)
             rear={}
-            candidates,regions,white_leds,led_regions=resolve_auto(source,doc,binary,config,rows,rear)
+            midline=[]
+            candidates,regions,white_leds,led_regions=resolve_auto(source,doc,binary,config,rows,rear,midline)
             print("Rear lamp islands:",len(rear),flush=True)
             # A static emissive shader on an automatic stop lamp would falsely
             # signal braking continuously. Keep its source until state binding
@@ -60,8 +61,9 @@ def main():
             edits={**{k:v for k,v in rear.items() if v[3]["role"]=="tail"},**manual}
             white_leds.difference_update(idx for _,idx,_,_ in edits.values())
             print(summary(candidates),flush=True)
-            manual_bindings(doc,binary,config,bindings_edits,candidates,regions)
-            from vehicle_lighting import prefer_source_channels
+            manual_bindings(doc,binary,config,bindings_edits,candidates,regions,midline[0] if midline else 0.)
+            from vehicle_lighting import prefer_source_channels, fit_emitters
+            fit_emitters(doc,binary,config,candidates,regions)
             candidates=prefer_source_channels(doc,candidates,regions,manual,config.get("material_overrides") or {})
             lamp_map=None
             if config.get("import_mode","auto")!="manual":
