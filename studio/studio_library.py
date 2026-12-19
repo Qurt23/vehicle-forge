@@ -168,6 +168,7 @@ class StudioLibrary(QWidget):
                 return
             self.preview = View()
             self.preview.setMinimumSize(240, 150)
+            self.preview.set_source(self.example_path.with_suffix(".glb"),doc,blob)
             self.preview.parts, self.preview.rows = parts, rows
             self.preview.setToolTip("Drag to orbit · Scroll to zoom · Double-click to frame")
             self.area.insertWidget(1, self.preview, 1)

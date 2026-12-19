@@ -114,6 +114,20 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         self.view=TransformView()
         self.view.setMinimumSize(320,180)
         c.addWidget(self.view,1)
+        display=QHBoxLayout()
+        self.shading=QComboBox()
+        self.shading.addItems(["Material Preview","Solid","Wireframe"])
+        self.shading.setToolTip("Viewport shading only")
+        self.shading.currentIndexChanged.connect(self.display_mode)
+        display.addWidget(self.shading)
+        self.emissive=QCheckBox("Emission")
+        self.emissive.setChecked(True)
+        self.emissive.toggled.connect(self.toggle_emission)
+        display.addWidget(self.emissive)
+        display.addStretch()
+        self.map_warning=action(display,"Texture log",self.texture_log)
+        self.map_warning.hide()
+        c.addLayout(display)
         self.stats=label("Import a GLB or glTF to begin")
         c.addWidget(self.stats)
         c.addWidget(label("Drag to orbit    /    Scroll to zoom    /    Double-click to frame     •     Approximate shading"))
@@ -363,7 +377,12 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
                     if not p[key] and isinstance(extras.get(key),str):p[key]=extras[key]
         rows=plan(doc,cfg["material_overrides"])
         self.path=None if imported else path
+        self.map_warning.hide()
+        self.view.set_source(src,doc,data,self.preview_warning)
         self.p,self.doc,self.data,self.view.rows=p,doc,data,rows
+        missing=doc.get("extras",{}).get("missingTextures",[]) if isinstance(doc.get("extras"),dict) else []
+        if missing:
+            self.view.warn("Missing source maps: "+", ".join(map(str,missing))+". Restore shared dictionaries and reimport.")
         # Legacy projects omitted the default mode. Opening one is not an edit.
         cfg.setdefault("import_mode","auto")
         self.saved=None if imported else json.dumps(p,sort_keys=True)
@@ -609,6 +628,26 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         self.brakes.setText("Brake scale: "+str(effective_fit(self.p).get("brake_scale","inherited")))
         self.load_seats()
         self.preview()
+    def preview_warning(self,message,level):
+        self.say(message,level)
+        self.map_warning.setToolTip(message)
+        self.map_warning.show()
+
+    def texture_log(self):
+        self.console.setCurrentIndex(0)
+        self.console.show()
+
+    def display_mode(self,index):
+        self.view.shading_mode=index
+        self.view.wire=index==2
+        self.wire_box.setChecked(index==2)
+        self.emissive.setEnabled(index==0)
+        self.view.update()
+
+    def toggle_emission(self,on):
+        self.view.emissive=on
+        self.view.update()
+
     def reset(self):
         self.view.focus=None
         self.view.pan[:]=0
@@ -671,6 +710,7 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         self.view.rows=plan(self.doc,values)
         self.p["config"]["material_overrides"]=values
         self.show_material(i)
+        self.view.focus=None
         self.view.update()
     def save_file(self,copy=False):
         self.sync()
@@ -728,12 +768,15 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
             event.ignore()
             self.say("Wait for the current build to finish.")
         elif self.p and not self.confirm_leave():event.ignore()
+        else:
+            self.view.cleanup()
+            if self.landing.preview:self.landing.preview.cleanup()
 
 if __name__=="__main__":
     fmt=QSurfaceFormat()
     fmt.setVersion(2,1)
     fmt.setDepthBufferSize(24)
-    fmt.setSamples(0)
+    fmt.setSamples(4)
     QSurfaceFormat.setDefaultFormat(fmt)
     app=QApplication(sys.argv)
     app.setStyle("Fusion")

@@ -20,6 +20,8 @@ def edit(ui):
     view.allow_yaw = True
     dialog.finished.connect(dialog.deleteLater)
     frame = []
+    view.set_source(ui.p["source"],ui.doc,ui.data,ui.say)
+    dialog.finished.connect(view.cleanup)
     view.parts, dims = scene(ui.doc, ui.data, cfg, 0, frame=frame)
     view.rows = ui.view.rows
     view.basis = np.asarray(affine({"rotation":cfg["orientation"]}))[:3,:3]*3.1/max(dims)
