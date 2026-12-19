@@ -1,0 +1,66 @@
+import unittest
+from copy import deepcopy
+from pathlib import Path
+from unittest.mock import patch
+
+import numpy as np
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QApplication
+
+from fit_scene import guides, guide_frame
+from main import Studio
+from viewport import OCCUPANT_COLOR
+
+
+class OccupantGuides(unittest.TestCase):
+    def test_scale_and_oriented_frame(self):
+        for factor in (1.,.01,1000.,.00003):
+            report=dict(bounds=np.array([[-1,0,-2.3],[1,1.5,2.3]])*factor,wheels={})
+            pos=np.array([-.4,.5,.1])*factor
+            cfg=dict(orientation=[0,1,0,0],seat_preview=dict(left=dict(position=pos,yaw=30)))
+            frame=guide_frame(cfg,report,report["bounds"])
+            lines=guides(None,None,cfg,report,frame=frame)
+            skeleton=np.array([(a,b) for c,a,b in lines if c==OCCUPANT_COLOR])
+            self.assertEqual(len(skeleton),12)
+            np.testing.assert_allclose(skeleton[0,0],np.array([.4,.57-.75,-.1])*3.1/4.6)
+            if factor==1.:
+                reference=skeleton
+            else:
+                np.testing.assert_allclose(skeleton,reference,atol=1e-8)
+
+    def test_toggle_live_edits_and_missing_side(self):
+        app=QApplication.instance() or QApplication([])
+        with patch("main.runners.detect"):
+            host=Studio()
+        host.setAttribute(Qt.WA_DontShowOnScreen)
+        host.open(Path(__file__).resolve().parents[1]/"examples/kestrel/kestrel.vehicle")
+        cfg=host.p["config"]
+        cfg["seat_preview"]={side:dict(position=[x,.45,0],yaw=0)
+                             for side,x in (("left",-.4),("right",.4))}
+        host.load_seats()
+        host.navigate(4)
+        v=host.view
+        def segments():
+            return np.array([(a,b) for c,a,b in v.lines if c==OCCUPANT_COLOR])
+        original=deepcopy(cfg["seat_preview"])
+        before=segments()
+        self.assertEqual(len(before),24)
+        host.show_occupants.setChecked(False)
+        self.assertEqual(len(segments()),0)
+        self.assertIn("left",v.targets)
+        host.show_occupants.setChecked(True)
+        self.assertEqual(original,cfg["seat_preview"])
+        v.pick("left")
+        v.nudge(0,1)
+        moved=segments()
+        self.assertFalse(np.allclose(before[0],moved[0]))
+        v.nudge(3,1)
+        self.assertFalse(np.allclose(moved[2],segments()[2]))
+        np.testing.assert_allclose(segments()[12:],before[12:])
+        host.seat_fields["right"].clear()
+        host.preview()
+        self.assertEqual(len(segments()),12)
+        self.assertIn("Passenger",host.seat_status.text())
+        host.hide()
+        host.deleteLater()
+        app.processEvents()

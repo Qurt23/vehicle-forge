@@ -1,8 +1,7 @@
 import numpy as np
 from PySide6.QtWidgets import QApplication,QComboBox,QPushButton,QDoubleSpinBox,QHBoxLayout,QLabel,QCheckBox
 from PySide6.QtCore import Qt
-from viewport import affine
-from fit_scene import guides,inspect_scene
+from fit_scene import guides,inspect_scene,guide_frame,occupant_units
 
 def install(ui,layout):
     v=ui.view
@@ -50,7 +49,8 @@ def install(ui,layout):
         x=read()
         if i>=len(x):return
         mods=QApplication.keyboardModifiers()
-        x[i]+=d*(v.degrees if i==3 else v.snap)*(.1 if mods&Qt.ShiftModifier else 10 if mods&Qt.ControlModifier else 1)
+        step=v.degrees if i==3 else v.snap*(v.seat_units[i] if v.selected in ui.seat_fields else 1.)
+        x[i]+=d*step*(.1 if mods&Qt.ShiftModifier else 10 if mods&Qt.ControlModifier else 1)
         write(x,True)
     def history(redo):
         src,dest=(ui.redos,ui.edits) if redo else (ui.edits,ui.redos)
@@ -96,15 +96,41 @@ def install(ui,layout):
             box.toggled.connect(lambda on,k=attr:(setattr(v,k,on),v.update()))
         row.addWidget(box)
 
+def toggle_occupants(ui):
+    if not ui.p or ui.nav.currentRow()!=4:return
+    if ui.show_occupants.isChecked() and not ui.guides.isChecked():
+        ui.guides.setChecked(True)
+    elif ui.guides.isChecked() and ui.lod.currentIndex()==0:
+        update(ui)
+
+
 def update(ui,refresh=False):
     cfg=ui.p["config"]
     if refresh:ui.report=inspect_scene(ui.doc,ui.data,cfg)
     info=ui.report
     v=ui.view
-    low,high=np.asarray(info["bounds"])
-    mid=(low+high)/2
-    v.basis=np.asarray(affine({"rotation":cfg["orientation"]}))[:3,:3]*3.1/max(high-low)
-    v.lines=guides(ui.doc,ui.data,cfg,info)
+    mid,v.basis=guide_frame(cfg,info,v.source_bounds)
+    if refresh:
+        ui.occupant_units=occupant_units(info)
+        # Reuse the same axle fit as native seat placement when configured.
+        import reference_data
+        from complex_drawable import scene_instances
+        if reference_data.settings().is_file():
+            try:
+                ref=reference_data.reference()[1]
+                placement=scene_instances(ui.doc,cfg,ref,placement_only=True)
+                factors=np.diag(placement)[:3]
+                if np.isfinite(factors).all() and (factors>0).all():
+                    ui.occupant_units=1./factors
+            except (OSError,ValueError,KeyError,IndexError,ZeroDivisionError):
+                pass  # Offline preview still works before wheel setup.
+    v.seat_units=np.broadcast_to(ui.occupant_units,(3,))
+    v.lines=guides(ui.doc,ui.data,cfg,info,frame=(mid,v.basis),
+                   occupants=ui.show_occupants.isChecked(),units=ui.occupant_units)
+    missing=[title for key,title in (("left","Driver"),("right","Passenger"))
+             if key not in cfg.get("seat_preview",{})]
+    ui.seat_status.setText((" / ".join(missing)+" seat not detected or set. Use Auto Fit or enter XYZ and yaw.")
+                           if missing else "Driver and passenger anchors available.")
     points={k:s["position"] for k,s in cfg.get("seat_preview",{}).items()}
     for k,w in cfg.get("wheels",{}).items():
         if w["node"] in info["matrices"]:

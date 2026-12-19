@@ -49,7 +49,7 @@ class TransformView(View):
             v=self.targets[self.selected]
             center=self.project(v)
             for i,color in enumerate(((1,.25,.24),(.22,1,.48),(.27,.57,1))):
-                distance = .05/np.linalg.norm(self.basis[i]) if getattr(self,"emitter_edit",False) else .05
+                distance = .05/np.linalg.norm(self.basis[i]) if getattr(self,"emitter_edit",False) or self.selected in ("left","right") else .05
                 delta=self.project(v+self.basis[i]*distance)-center
                 length=np.linalg.norm(delta)
                 if length<1:continue
@@ -121,6 +121,8 @@ class TransformView(View):
             if e.modifiers()&Qt.ShiftModifier:amount*=.1
             if e.modifiers()&Qt.ControlModifier:
                 step=self.degrees if i in (3,4) else self.snap
+                if self.selected in ("left","right") and i!=3 and hasattr(self,"seat_units"):
+                    step=step*self.seat_units[list(i) if isinstance(i,tuple) else i]
                 amount=np.round(amount/step)*step
             value=start.copy()
             value[list(i) if isinstance(i,tuple) else i]+=amount
