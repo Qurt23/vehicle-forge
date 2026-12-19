@@ -12,7 +12,7 @@ Vise Forge is a separate MIT-licensed project.
 
 [Roadmap](ROADMAP.md) · [Issues](https://github.com/zexrox/vehicle-forge/issues) · [P0 issues](https://github.com/zexrox/vehicle-forge/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22priority%3A%20P0%22) · [Good first issues](https://github.com/zexrox/vehicle-forge/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22)
 
-The immediate roadmap focuses on stock-like native add-on behavior, compatibility and stability, and setup and mod management for non-technical users. GLB/glTF is the reference path. GTA V conversion and additional formats are P2.
+The immediate roadmap focuses on stock-like native add-on behavior, compatibility and stability, and setup and mod management for non-technical users. GLB/glTF is the reference path. GTA V conversion is available as an experimental developer preview.
 
 Import a GLB/glTF vehicle, inspect its geometry and materials, and prepare a package for an isolated native session. The included Kestrel is an original four-wheel training model. Open it in the editor without installing a game.
 
@@ -42,6 +42,14 @@ Once Studio opens, choose **Open Kestrel when finished** in **Local setup** or o
 Auto Import reads supported GLB and glTF meshes. Inspect the inferred orientation, wheel labels, materials, component assignments and three detail tiers before accepting repairs. Source validation checks the project and reports issues. Native preflight examines the generated structures separately. The offline preview cannot certify reflected paint, collisions or occupant motion.
 
 ![Material inspection](docs/screens/materials.png)
+
+## Import a GTA V vehicle (experimental developer preview)
+
+**Import GLB / glTF directly** remains the supported standalone workflow. It requires no GTA V reader.
+
+For authorized mod inputs, [build the optional CodeWalker helper](docs/GTA-V.md#local-reader-setup) using the .NET 8 SDK. In Studio, choose **File > Import GTA V Vehicle**, open a ZIP, supported RAR, OPEN DLC RPF or extracted folder, then select the model and Legacy or Enhanced edition. Studio converts readable YFT geometry and YTD textures into an editable GLB project. Review the Build log and choose a unique add-on ID before compiling.
+
+[Import steps, shared textures and native test results](docs/GTA-V.md) cover nested packages, missing dictionaries and conversion limits. An isolated native access violation after vehicle contact remains unresolved and could not be reproduced. Full collision stability is unverified.
 
 ## Lighting preview
 
