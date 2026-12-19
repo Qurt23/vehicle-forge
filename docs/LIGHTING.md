@@ -113,3 +113,80 @@ emission on the brake joint after release. Automatic position emitters
 therefore retain the ordinary body binding independently of the rig
 anchors. No extra light sources or brake-intensity override are generated.
 Manual assignments retain the existing joint behavior.
+
+### Point and surface isolation (1.0.2.1, experimental)
+
+A private copy of the body lighting profile was used to vary the
+per-bone scalar table (type 17d70f63, entries f142c048) between sides
+(0.1 vs 20). Both rear points remained visible and additional points
+appeared during braking. Projection was still present. This does not
+identify a sprite or flare control. Do not zero those values or remove
+the native light groups on the strength of this comparison.
+
+On separate flat left and right brake surfaces with shader 03b27476,
+sampling three fixed donor attribute sets per side still produced thin
+red traces under braking that disappeared after release. Changing the
+fourth byte of stream slot 1 from 7/11/23 to 6/10/22 did not produce
+uniform emission. The traces alone cannot distinguish reflected light
+from shader-driven emission. Neither experiment is a compiler preset.
+
+### GPU diagnostics on Vodka 0.7.2
+
+Build the upstream diagnostics feature with the ABI adapter's
+VISE_STARTUP_SOURCE set. Without that build input, VISE can list the
+vehicles but the startup bridge is absent. Check the live registration
+results before treating any frame as add-on evidence.
+
+In an airfield control frame without a spawned add-on, the GPU trace
+recorded eight instanced four-vertex draws with VS 8157a974717876a9
+and PS 3ded230430ee2590. These used additive blending (ONE, ONE),
+depth testing without depth writes and two targets (formats 10 and 61).
+This candidate was ruled out as the necessary source of the observed
+points in the comparison below. The diagnostic cells sample only an 8 by 6 grid per draw.
+An unchanged grid cannot rule out small light points between samples.
+
+### Vehicle point isolation (Vodka 0.7.2, title 1.0.2.1)
+
+Controlled on-demand captures in an isolated diagnostics build with the
+same installed add-on packages and all 335 models valid on each run:
+
+| Capture | Front | Rear | Observation |
+| --- | --- | --- | --- |
+| Audi, control | 4431 | 5218 | White LED strips plus four displaced points, red strips plus two points |
+| Audi, PS 3ded230430ee2590 omitted | 2880 | 2606 | Both sets of points still visible |
+| Audi, PS aa234683ca380edb omitted | 2647 | 3286 | Both sets of points gone, LED strips and illumination on grass visible |
+| Revuelto, PS aa234683ca380edb omitted | 4187 | 3895 | No displaced points visible, white LED outlines and ground illumination visible |
+
+The operation trace recorded the skipped draws in each diagnostic run.
+In the first exclusion run the remaining indexed pass used VS
+9453de2c1f865e27 and PS aa234683ca380edb with 24 indices in front
+and 12 behind. It writes additive RGB into the HDR target with depth
+testing and depth writes disabled. The vertex shader uses the low two
+bits of the vertex ID for corner selection. The pixel shader samples
+a texture and receives interpolated color. Together the traces and
+captures isolate a sprite pass, distinct from projected illumination.
+Counts can also include other visible lights. Do not select by count.
+
+This is diagnostic evidence only. Omitting that shader affects the
+whole scene and must never be used as an add-on fix. The trial does
+not establish stock isolation, reflection parity, all lamp states or
+a per-light control. No shader exclusion is needed for normal use.
+
+With the diagnostic exclusion removed, the two rear points returned
+on the Audi (frame 4513, indexed draw 6096, 18 indices). The same
+vertex/pixel pair is used across changing counts and camera angles.
+The captured vertex declaration includes position, color, UV and
+normal. The captured descriptor views did not establish a binding to
+an add-on identity. The trace confirms the rendering mechanism, not
+which CPU-side light owns each quad.
+
+The title's field descriptions include coronaSize, coronaIntensity and
+coronaZBias. In the loaded schema 0xf54b227b (672-byte rows), size and
+intensity are float fields at 0x168 and 0x174 respectively. Other field
+layouts also exist. A nine-entry hash list includes the source headlight,
+stop, indicator and tail archetypes. The list stores references, not
+inline light parameters. No verified link from these vehicle archetypes
+to the observed 672-byte records was found. These offsets must not be
+used to edit a vehicle or shared light data. A scoped correction still
+requires a verified owner-to-sprite submission mapping or an independently
+editable per-vehicle archetype that controls this pass.
