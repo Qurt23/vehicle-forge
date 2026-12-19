@@ -218,7 +218,9 @@ class StudioLibrary(QWidget):
                 self.rows.append((library.display_name(record["identity"]), model, "Package", None,
                                   file.stat().st_mtime if file.is_file() else 0, True, True, False))
         self.notice = f"Skipped {skipped} unreadable project(s). " if skipped else ""
-        self.notice += getattr(ui, "library_error", "")
+        for model in sorted(ui.package_states.keys()-installed.keys()-seen):
+            self.rows.append((model,model,"Session",None,0,False,model in builds,False))
+        self.notice += (ui.library_error or ui.session_note)+"\n"
         self.populate()
 
     def populate(self, *_):
@@ -229,17 +231,18 @@ class StudioLibrary(QWidget):
         order = self.order.currentIndex()
         for row in sorted(self.rows, key=lambda r: (-r[4], r[0].casefold(), r[2])[order]):
             name, model, kind, file, stamp, installed, compiled, recent = row
-            if not (True, recent, installed, kind in ("GLB","GLTF"), kind.startswith("GTA V"), compiled)[choice]:
+            if not (True, recent, installed or model in self.ui.package_states, kind in ("GLB","GLTF"), kind.startswith("GTA V"), compiled)[choice]:
                 continue
             if q not in " ".join((name, model, kind)).casefold():
                 continue
-            state = "Installed" if installed else "Compiled" if compiled else "Project"
+            state = self.ui.package_states.get(model,"Compiled" if compiled else "Project")
             item = QTreeWidgetItem([name+"\n"+model, kind, state])
             item.setData(0, Qt.UserRole, row)
             image = thumbnail(file) if file else None
             if image and not image.is_file():
                 image = file.with_suffix(".png")
             item.setIcon(0, QIcon(str(image)) if image and image.is_file() else icon(0xe804, "#64d9c2"))
+            item.setToolTip(2,state)
             item.setToolTip(0, str(file or self.ui.package_library()/model))
             self.list.addTopLevelItem(item)
         self.list.setCurrentItem(self.list.topLevelItem(0))
@@ -250,14 +253,17 @@ class StudioLibrary(QWidget):
         row = item.data(0, Qt.UserRole) if item else None
         for b in (self.open, self.compile):
             b.setEnabled(bool(row and row[3]))
-        self.folder.setEnabled(bool(row))
+        self.folder.setEnabled(bool(row and (row[3] or row[5])))
         self.remove.setEnabled(bool(row and row[5]))
         message = ("No matches. Try another filter or search." if self.rows else
                    "Drop a project, GLB, glTF or GTA V archive here to begin.")
         if row:
             date = datetime.fromtimestamp(row[4]).strftime("%d %b %Y  %H:%M")
             message = date+"   ·   "+(str(row[3]) if row[3] else "Installed package only. Open the source project to edit.")
+            if row[2]=="Session":
+                message="Staged session only. Rebuild startup to apply removal."
             if row[3] and (row[5] or row[6]):
+                message += "\nProject"+(" / Compiled" if row[6] else "")
                 message += "\nStatus matches the model ID. Saved edits may need rebuilding."
         self.detail.setToolTip(message)
         self.detail.setText(self.notice+message)

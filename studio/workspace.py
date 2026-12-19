@@ -300,6 +300,9 @@ class Workspace:
                     button(box,"Build startup",lambda:self.stage(False))
                     button(box,"Build startup + launch",lambda:self.stage(True))
             else:
+                self.package_summary=text("")
+                box.addWidget(self.package_summary)
+                button(box,"Refresh session status",self.refresh)
                 box.addWidget(self.installed)
                 self.package_info=text("Select an installed vehicle.")
                 box.addWidget(self.package_info)
@@ -461,6 +464,7 @@ class Workspace:
         if i==9:
             self.console.show()
             self.runner_label.setText(self.runner_summary())
+        if i==10 and not self.proc:self.refresh()
         if i==10 and self.installed.count() and self.installed.currentRow()<0:self.installed.setCurrentRow(0)
 
     def set_lod(self,i):
@@ -558,7 +562,7 @@ class Workspace:
     def home(self):
         self.stack.setCurrentIndex(1)
         self.tools.hide()
-        self.landing.reload()
+        self.refresh()
         self.update_status()
 
     def dragEnterEvent(self, event):

@@ -220,7 +220,7 @@ class BuildConsole:
                 QMessageBox.warning(self,summary,self.log.toPlainText()[-900:])
             else:
                 self.statusBar().showMessage(summary,6000)
-            self.landing.reload()
+            self.refresh()
         self.say(summary + " in " + self.elapsed.text(), level)
         if self.action in ("validate","compile","install") and self.snapshot == json.dumps(self.p, sort_keys=True):
             self.validation_log.setPlainText(summary + "\n" + str(self.output))
@@ -235,5 +235,5 @@ class BuildConsole:
             self.update_status()
         if self.action=="requirements" and self.snapshot!=json.dumps(self.p,sort_keys=True):
             self.requirements.setText("Project changed. Check prerequisites again.")
-        if not code and self.action in ("install", "copy", "remove", "stage", "launch"):
+        if self.stack.currentIndex()!=1 and self.action in ("install", "copy", "remove", "stage", "launch"):
             self.refresh()

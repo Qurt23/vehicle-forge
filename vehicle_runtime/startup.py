@@ -156,5 +156,6 @@ def compile_set(out,profile=None):
     if len(ET.fromstring(xml).find("fileList"))!=7+3*len(packages):raise ValueError("Wrong declaration count")
     (out/"changesets").mkdir()
     (out/"changesets/ccs_core_vehicle_nonrpf.meta").write_bytes(xml)
-    save(out/"index.json",dict(body=checksum,models=[r["modelId"] for r in entries],handlingRevision=2 if handling else None,handling=overrides,handlingDigest=hashlib.sha256(catalog_data).hexdigest() if handling else None))
+    from .package_status import revision
+    save(out/"index.json",dict(body=checksum,revisions={r["modelId"]:revision(r) for r in entries},models=[r["modelId"] for r in entries],handlingRevision=2 if handling else None,handling=overrides,handlingDigest=hashlib.sha256(catalog_data).hexdigest() if handling else None))
     return checksum

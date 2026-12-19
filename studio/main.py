@@ -315,16 +315,25 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         self.say("Ready   •   Private builds stay on this computer. Export contains source assets only.")
 
     def refresh(self):
+        from vehicle_runtime.package_status import snapshot
         self.installed.clear()
+        self.package_states={}
+        self.session_note=""
         try:
             self.packages=list(library.discover(runners.directory(self.runner_key)))
+            self.package_states,note=snapshot(runners.directory(self.runner_key), self.packages)
+            self.session_note=runners.label(self.runner_key)+" · "+note
             self.library_error=""
         except (ValueError,OSError,KeyError) as exc:
             self.packages=[]
             self.library_error="Cannot verify installed library: "+str(exc)
             self.say(self.library_error,"error")
+        removed = set(self.package_states)-{row["modelId"] for row in self.packages}
+        self.package_summary.setText(self.library_error or self.session_note+"".join(
+            "\n"+model+" · "+self.package_states[model] for model in sorted(removed)))
         for row in self.packages:
-            self.installed.addItem(row["modelId"]+"   /   "+row["identity"]["version"])
+            model=row["modelId"]
+            self.installed.addItem(model+"   /   "+row["identity"]["version"]+"\n"+self.package_states[model])
         if self.stack.currentIndex()==1:self.landing.reload()
     def stage(self,launch):
         self.console.show()

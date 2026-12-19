@@ -71,6 +71,9 @@ def launch(key=runners.REFERENCE):
         rows=refresh(base)
         if index["models"]!=sorted(row["modelId"] for row in rows) or index["body"]!=cfg["lastBody"]:
             raise ValueError("Installed set changed. Rebuild startup before launch.")
+        from .package_status import revision, record_launch
+        if "revisions" in index and index["revisions"]!={r["modelId"]:revision(r) for r in rows}:
+            raise ValueError("Package content changed. Rebuild startup before launch.")
         expected={r["modelId"]:r.get("handlingOverrides",{}) for r in rows if r.get("privateHandlingInfo")}
         if (expected and index.get("handlingRevision")!=2) or index.get("handling",{})!=expected or (expected and
                 index.get("handlingDigest")!=hashlib.sha256((provider/"sdk_addons/vehiclehandling.zmt").read_bytes()).hexdigest()):
@@ -96,4 +99,8 @@ def launch(key=runners.REFERENCE):
         with (logs/"studio-session.log").open("wb") as stream:
             child=subprocess.Popen([str(runners.executable(key)),*cfg["arguments"]],
                          cwd=root,env=env,creationflags=subprocess.CREATE_NO_WINDOW,stdout=stream,stderr=subprocess.STDOUT)
+        try:
+            record_launch(base, child.pid, index)
+        except OSError as exc:
+            print("Warning: cannot save session status:",exc)
         return child.pid
