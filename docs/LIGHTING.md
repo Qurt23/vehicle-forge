@@ -213,8 +213,37 @@ removed both corresponding points. The other side, visible LED strips
 and projected cones remained. Restoring size brought both points back.
 This establishes the instance control independently of GPU filtering.
 
-The companion Vise Forge candidate checks the current session manifest,
-excludes catalog vehicles and resolves live group-zero instances on script
-ticks. It does not rewrite fragment LODs, shared templates or shaders.
-This is a runtime dependency. The unilateral experiment alone does not
-verify other lamp groups, every state, reflections or LOD transitions.
+### Development candidate (Vise Forge 500ac67)
+
+The companion script tick requires a complete current session manifest
+matching the installed index. It excludes catalog vehicles and resolves
+live instances on every sweep, without retaining entity or lamp addresses.
+A second unilateral experiment showed that group 1 also carries a front
+pair. Only group 0 and 1 sprite sizes are cleared. Plate and interior
+groups are left alone. No fragment rewrite, shader filter or diagnostic
+runner is needed. This is a runtime dependency, not an export setting.
+Unknown layouts or incomplete sessions disable the adjustment.
+
+On ordinary ABI-1 Vodka 0.7.2, 336 models were valid (327 stock and nine
+imports). All nine spawned and were entered, including a fresh Octavia
+import. All 54 active primary/secondary lamp instances had zero size
+together. With an Audi and Phoenix in the same scene the Audi cycled
+through 0, 4 and 6 active lamps with zero size, while six Phoenix sizes
+stayed at 1. Captures showed retained white LEDs, rear strips and ground
+projection. Emissive geometry can stay visible with projection off.
+Individual LOD transitions, all templates, reflections and hazard states
+have not been independently certified.
+
+The initial per-context scan performed poorly. The bounded version reuses
+checked memory regions only within a sweep and waits at least 32 ms after
+each sweep. Ten sampled runner readings on the porch were 30 FPS and
+33.3 ms for both baseline and final candidate. The baseline had eight
+add-ons and daylight, the candidate nine and night. These capped samples
+are not a controlled GPU benchmark. With both cars present, nine readings
+were 30 FPS and one was 25 FPS (39.7 ms).
+
+Open stability finding: after a stock spawn timeout in a crowded scene,
+a Phoenix request produced a native DOES_ENTITY_EXIST fault at title RVA
+0x437501. A fresh session reproduced a stock spawn timeout but normal
+entry worked and the Phoenix retained its lights. Causality is unresolved.
+Keep this candidate experimental pending review.
