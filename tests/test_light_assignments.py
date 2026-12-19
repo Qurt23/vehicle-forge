@@ -78,3 +78,37 @@ class RearRegions(unittest.TestCase):
             vertices={(pair,v) for v in ids}
             self.assertTrue(seen.isdisjoint(vertices))
             seen.update(vertices)
+
+    def test_rear_atlas_selects_vertical_chips_not_long_housing(self):
+        from unittest.mock import patch
+        from io import BytesIO
+        from PIL import Image
+        from light_assignments import rear_assignments
+        image=Image.new("RGB",(3,1))
+        image.putdata([(190,190,190),(85,85,85),(255,155,0)])
+        data=BytesIO()
+        image.save(data,"PNG")
+        doc=dict(nodes=[dict(mesh=0)],meshes=[dict(primitives=[{}])],materials=[
+            dict(pbrMetallicRoughness=dict(baseColorTexture=dict(index=0))),
+            dict(pbrMetallicRoughness=dict(baseColorFactor=[1,0,0,.4]))])
+        rows=[dict(name="",role="chrome"),dict(name="lens",role="glass")]
+        parts={"0:0:99":(1,[],[99],.25,.56,.98,.12,.1,False)}
+        uv=[]
+        for i,x in enumerate((.2,.8,.2,.8,.2,.8)):
+            start=3*i
+            uv.extend([((i//2+.5)/3,.5)]*3)
+            parts[f"0:0:{start}"]=(0,[],list(range(start,start+3)),x,.56,.97,
+                                    .003 if i<2 else .13,.022,True)
+        with patch("light_assignments.mapped_texture",return_value=data.getvalue()), \
+             patch("glb_geometry.primitive_streams",return_value=(None,None,None,{"TEXCOORD_0":uv})):
+            hits=rear_assignments(None,doc,None,rows,parts,{})
+        self.assertEqual(set(hits),{"0:0:0","0:0:3"})
+        self.assertEqual(hits["0:0:0"][3]["mask"],"Solid")
+
+    def test_static_tail_binding_preserves_anchors_and_manual_overrides(self):
+        from light_assignments import surface_bindings
+        anchors={(1,0):{0:"taillight_l",1:"taillight_r",2:"brakelight_l",3:"taillight_l_glass"}}
+        edits={str(i):((1,0),0,[i],{"role":"tail"}) for i in range(4)}
+        result=surface_bindings(anchors,edits,{"1":edits["1"]})
+        self.assertEqual(result[(1,0)],{1:"taillight_r",2:"brakelight_l",3:"taillight_l_glass"})
+        self.assertEqual(anchors[1,0][0],"taillight_l")

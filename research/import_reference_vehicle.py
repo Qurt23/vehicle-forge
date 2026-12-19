@@ -48,16 +48,16 @@ def main():
             from automotive import plan
             rows=plan(doc,config.get("material_overrides"))
             from vehicle_lighting import summary, bindings
-            from light_assignments import resolve, resolve_auto, apply_edits, manual_bindings
-            edits=resolve(doc,binary,config)
+            from light_assignments import resolve, resolve_auto, apply_edits, manual_bindings, surface_bindings
+            manual=resolve(doc,binary,config)
             rear={}
             candidates,regions,white_leds,led_regions=resolve_auto(source,doc,binary,config,rows,rear)
             print("Rear lamp islands:",len(rear),flush=True)
             # A static emissive shader on an automatic stop lamp would falsely
             # signal braking continuously. Keep its source until state binding
             # is verified. Explicit edits still take precedence.
-            bindings_edits={**rear,**edits}
-            edits={**{k:v for k,v in rear.items() if v[3]["role"]=="tail"},**edits}
+            bindings_edits={**rear,**manual}
+            edits={**{k:v for k,v in rear.items() if v[3]["role"]=="tail"},**manual}
             white_leds.difference_update(idx for _,idx,_,_ in edits.values())
             print(summary(candidates),flush=True)
             manual_bindings(doc,binary,config,bindings_edits,candidates,regions)
@@ -102,7 +102,8 @@ def main():
                 base=compiler.compile(manifest["sourceAppearance"],out,white_leds)
                 build_events.stage(tier + " LOD · Geometry")
                 writer=DrawableWriter(fragment,base)
-                count=writer.replace(doc,binary,config,reference,grid,lamp_map,led_slots)
+                surfaces=surface_bindings(lamp_map,rear,manual)
+                count=writer.replace(doc,binary,config,reference,grid,surfaces,led_slots)
                 if writer.unmatched_windows:
                     from vehicle_glass import WINDOW_BONES
                     names=[WINDOW_BONES.get(child,str(child)) for child in writer.unmatched_windows]

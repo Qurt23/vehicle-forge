@@ -94,3 +94,22 @@ imported geometry showed individual points changing during braking,
 without reliable illumination across the selected surface. That diagnostic
 binding is not used in the compiler. Shared-surface switching, third brake
 activation, lights-off behavior and distant emission remain unverified.
+
+### Rear atlas and binding checks
+
+For neutral rear lamp atlases with red lens evidence, the compiler uses
+the front LED UV coverage test instead of an individual width cutoff.
+Dark backing strips can be wider than every bright vertical segment.
+Selected islands keep the source diffuse texture and a separate emission
+slot. The rear lens heuristic is not proof of function. Check white reverse
+segments on shared atlases, especially where there are no role labels.
+
+In the 1.0.2.1 reference, left stop and position groups under 03b27476
+each had 501 vertices. The vertex-value multisets matched for every
+stream except position, joint and auxiliary slot 17. This does not
+establish a shader switch. A comparison of imported surfaces with
+5a693bbe showed suppressed emission on the tail joint and persistent
+emission on the brake joint after release. Automatic position emitters
+therefore retain the ordinary body binding independently of the rig
+anchors. No extra light sources or brake-intensity override are generated.
+Manual assignments retain the existing joint behavior.

@@ -137,6 +137,11 @@ def mapped_texture(source,doc,blob,ref):
     return image_bytes(source,doc,blob,image)[0]
 
 
+def led_coverage(values):
+    """Use bright neutral texels to select geometry, including narrow chips."""
+    return values.mean()>=32 and (values>=96).mean()>=.1
+
+
 def filter_atlas(source,doc,blob,rows,regions):
     """Measure neutral coverage on each front island in its own UV domain."""
     from complex_drawable import material_uv
@@ -176,7 +181,7 @@ def filter_atlas(source,doc,blob,rows,regions):
                     xy=((uv%1)*mask.size).astype(int)
                     sampled[i,j]=channel[xy[:,1],xy[:,0]]
                 values=sampled[i,j][regions[key][2]]
-                if values.mean()<32 or (values>=96).mean()<.1:
+                if not led_coverage(values):
                     del regions[key]
 
 
@@ -187,6 +192,7 @@ def rear_assignments(source,doc,blob,rows,parts,overrides):
     from PIL import Image
     sampled={}
     found={}
+    coverage={}
     red_lens=False
     for idx,*_ in parts.values():
         if rows[idx]["role"]=="glass":
@@ -216,8 +222,13 @@ def rear_assignments(source,doc,blob,rows,parts,overrides):
                     uv=np.asarray(material_uv(tex,streams)["TEXCOORD_0"])
                 except (KeyError,ValueError):
                     continue
-                with Image.open(BytesIO(mapped_texture(source,doc,blob,ref))) as image:
+                raw=mapped_texture(source,doc,blob,ref)
+                with Image.open(BytesIO(raw)) as image:
                     xy=((uv%1)*image.size).astype(int)
+                    if red_lens and not mask and not any(emit):
+                        from native_materials import led_mask
+                        with Image.open(BytesIO(led_mask(raw))) as neutral:
+                            coverage[i,j]=np.asarray(neutral.getchannel("R"))[xy[:,1],xy[:,0]]
                     pixels=np.asarray(image.convert("RGB"))[xy[:,1],xy[:,0]]/255.
                     sampled[i,j]=np.where(pixels<=.04045,pixels/12.92,((pixels+.055)/1.055)**2.4)
             colors=sampled[i,j][ids]*factor
@@ -227,10 +238,13 @@ def rear_assignments(source,doc,blob,rows,parts,overrides):
         red=(r>.012)&(g<r*.19)&(b<r*.16)
         center=abs(x-.5)<.065
         third=center and y>.72 and w<.45 and h<.10 and w>h
-        strip=(hint and red_lens and not roles and ref and not mask and not any(emit)
-               and y>.45 and z>.83 and w>.055 and h<.14 and w>4*h
-               and colors.mean()>.04 and abs(r.mean()-b.mean())<.05
-               and (colors.max(1)-colors.min(1)).mean()<.055)
+        # Narrow vertical chips are common. Apply the same coverage test as
+        # front LEDs, then use the island as mask, never the entire housing.
+        strip=False
+        if ((i,j) in coverage and hint and not roles and y>.45 and z>.83
+                and h<.14 and max(factor)==min(factor) and min(factor)>.1):
+            values=coverage[i,j][ids]
+            strip=led_coverage(values)
         if not strip and (red.mean()<(.16 if hint or mask else .75) or ((~red)&(colors.max(1)>.25)).mean()>.12):
             continue
         if not hint and not third and not any(emit) and (y<.38 or w<.03):
@@ -245,7 +259,7 @@ def rear_assignments(source,doc,blob,rows,parts,overrides):
     # Require a matching opposite strip or a continuous center bar.
     strips={k:e[3].pop("strip") for k,e in found.items() if "strip" in e[3]}
     for k,(x,y,w,h) in strips.items():
-        if abs(x-.5)>.03 and not any(other!=k and found[other][1]==found[k][1]
+        if abs(x-.5)>w/2 and not any(other!=k and found[other][1]==found[k][1]
                 and abs(x+ox-1)<.025 and abs(y-oy)<.02 and abs(w-ow)<.025
                 for other,(ox,oy,ow,_) in strips.items()):
             del found[k]
@@ -265,6 +279,23 @@ def resolve_auto(source,doc,blob,cfg,rows,rear=None):
     white=white_led_slots(doc,rows,lamps,overrides,front)
     filter_atlas(source,doc,blob,rows,led)
     return lamps,regions,white,led
+
+def surface_bindings(anchors,automatic,manual):
+    """Keep automatic static emitters in body space, without moving lamp anchors.
+
+    The general emission shader loses its output on donor tail joints.
+    Stock glass, stop lamps and explicit user assignments keep their bindings.
+    """
+    result={pair:dict(mapping) for pair,mapping in anchors.items()}
+    for key,(pair,_,ids,item) in automatic.items():
+        if key in manual or item["role"]!="tail":
+            continue
+        mapping=result.get(pair,{})
+        for v in ids:
+            if mapping.get(v) in ("taillight_l","taillight_r"):
+                del mapping[v]
+    return {pair:mapping for pair,mapping in result.items() if mapping}
+
 
 def manual_bindings(doc,blob,cfg,edits,lamps,regions):
     """Replace edited islands in automatic candidates before rigid joint resolution."""
