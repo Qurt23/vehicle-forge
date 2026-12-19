@@ -2,10 +2,15 @@
 
 ## Updating an existing installation
 
-1. Close the game. Update both repositories and rebuild the companion menu using [Vise Forge lighting instructions](https://github.com/zexrox/vise-forge/blob/vise-forge/docs/LIGHTING.md).
-2. Follow [the runner build guide](BUILD.md) in a fresh output directory. An approved pair stays valid only for its original files and location. Review any new hashes using the documented local evaluation flow. Runtime repair does not approve a changed menu.
-3. Select the new paired runner and your authorized resources. Reopen each project, review the lighting assignments, recompile, install and regenerate startup before restarting. No new import is required for unchanged sources.
-4. Check lamps in game. Static emission can remain visible with the headlights off. Native projected light and imported surface intensity are separate.
+1. Update Vehicle Forge and restart Studio. This editor and compiler update does not require replacing an already compatible Vise Forge lighting pair.
+2. If your menu predates paired hazards and per-vehicle corona suppression, follow the [Vise Forge lighting instructions](https://github.com/zexrox/vise-forge/blob/vise-forge/docs/LIGHTING.md) and [runner build guide](BUILD.md). Review new fingerprints through local evaluation. Runtime repair does not approve changed components.
+3. Reopen the existing project, review automatic placements and overrides, then save. Close the runner, recompile, install, regenerate startup and restart. Original source files are still required.
+
+## Native results and limits
+
+Studio and the compiler resolve the same 14 lamp joints independently of surface recognition. Both Audi RS6 comparison builds contained the expected headlamp poses and directions in all three LODs. On Vodka 0.7.2 ABI-1 the owner manually adjusted the RS6 low beams in Studio, recompiled and confirmed the projected light moved in gameplay.
+
+**Low and high beams share the same effective in-game position.** Separate Studio settings and serialized joint transforms do not establish independent native projection origins. Dynamic brake brightness on imported surfaces remains unresolved even when projected light responds. Separate DRL, fog and third brake emitters and individual native light output disabling are unverified. These limits apply to both import workflows.
 
 ## Studio controls
 

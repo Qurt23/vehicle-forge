@@ -57,11 +57,13 @@ For authorized mod inputs, [build the optional CodeWalker helper](docs/GTA-V.md#
 
 [Import steps, shared textures and native test results](docs/GTA-V.md) cover nested packages, missing dictionaries and conversion limits. An isolated native access violation after vehicle contact remains unresolved and could not be reproduced. Full collision stability is unverified.
 
-## Lighting preview
+## Lighting and occupant editing
 
-Open **Vehicle → Lighting** to review detected lamp regions, edit individual surfaces and inspect fitted anchors. Compilation uses the imported geometry and materials to identify front LEDs and rear strips. Existing projects benefit when recompiled. Review ambiguous detections and preserve deliberate color overrides.
+Open **Vehicle → Lighting → Light emitters** to position the 14 native lamp joints even when Studio cannot identify an emissive mesh. Drag a marker, aim a headlamp with the rotation rings or enter exact values. Use **Emissive surfaces** to edit the visible LEDs separately. Reopen existing GLB/glTF or GTA V projects, review automatic placements, save and recompile. No reimport is required.
 
-Update [Vise Forge](https://github.com/zexrox/vise-forge) for paired hazard controls and per-vehicle donor corona suppression. Follow the [lighting update steps](docs/LIGHTING.md#updating-an-existing-installation) before installing. Imported rear emission is static. Dynamic brake intensity and complete LOD behavior are still open under [#14](https://github.com/zexrox/vehicle-forge/issues/14).
+The Audi RS6 low-beam position change was confirmed in gameplay. Low and high beams still share an effective native position despite separate controls. Dynamic brake emission, independent output disabling and separate DRL, fog and center stop emitters remain open under [#14](https://github.com/zexrox/vehicle-forge/issues/14). See [lighting setup and limitations](docs/LIGHTING.md) for the existing Vise Forge pairing requirements.
+
+In **Seats & Occupants**, enable **Show Occupants** to inspect scaled driver and passenger guides through the body as you edit the anchors. See the [workspace guide](docs/WORKSPACE.md).
 
 ## From a project to a package
 
