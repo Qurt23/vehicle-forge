@@ -22,3 +22,23 @@ class WhiteLedTests(unittest.TestCase):
     def test_map_chroma(self):
         self.assertTrue(neutral_map(solid_png([120,120,120,255])))
         self.assertFalse(neutral_map(solid_png([255,30,0,255])))
+
+    def test_shared_front_and_rear(self):
+        from native_materials import front_variants
+        from vehicle_lighting import partition
+        row=dict(name="Shared",role="light",emission=[1,1,1],notes=[])
+        data=dict(materials=[{}],automotive=[row])
+        regions={"0:0:0": (0,"left",[0,1,2])}
+        self.assertFalse(front_variants(data,regions,{"Shared":"light"},set()))
+        white=set()
+        slots=front_variants(data,regions,{},white)
+        self.assertEqual(white,{1})
+        self.assertEqual(partition([0,1,2,3,4,5],slots[0,0],0),{1:[0,1,2],0:[3,4,5]})
+
+    def test_led_mask(self):
+        from native_materials import led_mask
+        from PIL import Image
+        from io import BytesIO
+        for color, expected in [([210,210,210],255),([235,180,140],0),([60,60,60],0)]:
+            with Image.open(BytesIO(led_mask(solid_png(color+[255])))) as im:
+                self.assertEqual(im.getpixel((0,0)),(expected,)*3)

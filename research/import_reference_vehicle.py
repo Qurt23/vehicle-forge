@@ -49,8 +49,9 @@ def main():
             rows=plan(doc,config.get("material_overrides"))
             from vehicle_lighting import detect, summary, bindings
             regions={}
+            led_regions={}
             front_emitters={}
-            candidates=detect(doc,binary,config,regions=regions,front_emitters=front_emitters)
+            candidates=detect(doc,binary,config,regions=regions,front_emitters=front_emitters,led_regions=led_regions)
             print(summary(candidates),flush=True)
             white_leds=white_led_slots(doc,rows,candidates,config.get("material_overrides") or {},front_emitters)
             lamp_map=None
@@ -64,6 +65,8 @@ def main():
                         row["notes"].append(note)
                         print("Warning:",row["name"],note,flush=True)
             manifest["sourceAppearance"]["automotive"]=rows
+            from native_materials import front_variants
+            led_slots=front_variants(manifest["sourceAppearance"],led_regions,config.get("material_overrides") or {},white_leds)
             for name,grid in (("phoenix_hi.zft",0),("phoenix_mid.zft",.025),("phoenix.zft",.08)):
                 from reference_data import reference as load_reference
                 path,reference=load_reference(name)
@@ -87,7 +90,7 @@ def main():
                 base=compiler.compile(manifest["sourceAppearance"],out,white_leds)
                 build_events.stage(tier + " LOD · Geometry")
                 writer=DrawableWriter(fragment,base)
-                count=writer.replace(doc,binary,config,reference,grid,lamp_map)
+                count=writer.replace(doc,binary,config,reference,grid,lamp_map,led_slots)
                 if writer.unmatched_windows:
                     from vehicle_glass import WINDOW_BONES
                     names=[WINDOW_BONES.get(child,str(child)) for child in writer.unmatched_windows]

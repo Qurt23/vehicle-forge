@@ -69,6 +69,52 @@ def neutral_map(data):
         return all(ImageChops.difference(ch,g).getextrema()[1] <= 2 for ch in (r,b))
 
 
+def led_mask(data):
+    """Use bright neutral texels as coverage, never a solid emissive housing."""
+    from io import BytesIO
+    from PIL import Image, ImageChops
+    with Image.open(BytesIO(data)) as im:
+        r,g,b,a = im.convert("RGBA").split()
+    lo = ImageChops.darker(ImageChops.darker(r,g),b)
+    hi = ImageChops.lighter(ImageChops.lighter(r,g),b)
+    neutral = ImageChops.subtract(hi,lo).point(lambda x: max(0,255-12*x))
+    coverage = lo.point(lambda x: min(255,max(0,(x-135)*4)))
+    mask = ImageChops.multiply(ImageChops.multiply(coverage,neutral),a)
+    output=BytesIO()
+    Image.merge("RGB",(mask,mask,mask)).save(output,"PNG")
+    return output.getvalue()
+
+
+def front_variants(appearance, regions, overrides, white_leds):
+    """Local material slots for front islands sharing rear or housing materials."""
+    rows, materials = appearance["automotive"], appearance["materials"]
+    selected, slots = {}, {}
+    has_emitters = bool(white_leds) or any(
+        rows[i]["role"] == "light" and min(rows[i]["emission"]) > 0
+        and len(set(rows[i]["emission"])) == 1 for i,_,_ in regions.values())
+    sides = {}
+    for i,side,_ in regions.values():
+        sides.setdefault(i,set()).add(side)
+    for key,(idx,side,vertices) in regions.items():
+        row, mat = rows[idx], materials[idx]
+        if idx in white_leds or row["name"] in overrides:
+            continue
+        rgb = row["emission"]
+        atlas = (not has_emitters and row["role"] in ("chrome","metal","gloss","matte") and not any(rgb)
+                 and "emissiveTexture" not in mat and "baseColorTexture" in mat.get("pbrMetallicRoughness",{})
+                 and sides[idx] >= {"left","right"})
+        if not atlas and not (row["role"]=="light" and min(rgb)>0 and len(set(rgb))==1):
+            continue
+        if idx not in slots:
+            slot = slots[idx] = len(rows)
+            white_leds.add(slot)
+            materials.append(dict(mat,emissiveFactor=[1.,1.,1.]) if atlas else mat)
+            rows.append(dict(row,role="light",shader="5a693bbe",ledAtlas=atlas,notes=list(row["notes"])))
+        node,prim,_=map(int,key.split(":"))
+        selected.setdefault((node,prim),{}).update(dict.fromkeys(vertices,slots[idx]))
+    return selected
+
+
 class MaterialCompiler:
     def __init__(self,fragment,drawable,work,tool):
         self.f,self.shaders,self.work,self.tool=fragment,drawable["shaders"],work,tool
@@ -170,7 +216,7 @@ class MaterialCompiler:
                     [*(srgb(x) for x in factors[:3]),round(255*factors[3])])
 
             diffuse=colour(pbr.get("baseColorTexture"),rgba)
-            if family=="476ac73a" and index in white_leds:
+            if family=="476ac73a" and index in white_leds and not row.get("ledAtlas"):
                 # The distant template only samples diffuse. Keep the lamp's
                 # luminance detail and alpha, without a second shader correction.
                 mask=material.get("emissiveTexture")
@@ -189,7 +235,7 @@ class MaterialCompiler:
                 data=image(ref,mr,True) if ref else solid_png([*(round(255*x) for x in mr),0,255])
                 bindings["c6f46e79"]=self.texture(data,True,two_channels=True)
             if family=="5a693bbe":
-                data=colour(material.get("emissiveTexture"),[*material["emissiveFactor"],1])
+                data=led_mask(diffuse) if row.get("ledAtlas") else colour(material.get("emissiveTexture"),[*material["emissiveFactor"],1])
                 if index in white_leds and ("emissiveTexture" not in material or neutral_map(data)):
                     # Median linear G/R and G/B of unsaturated white LED pixels
                     # in the 1.0.2.1 night capture. Apply once, after sRGB decode.

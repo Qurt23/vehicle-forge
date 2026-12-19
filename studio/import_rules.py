@@ -208,13 +208,23 @@ def geometry(a):
       "Material plan","glTF PBR","Compare in daylight, shadow and motion")
 def materials(a):
     rows=plan(a.doc,a.p["config"]["material_overrides"])
-    if any(row["role"]=="light" for row in rows):
+    if any(row["role"]=="light" or "baseColorTexture" in row["textures"] for row in rows):
         from vehicle_lighting import detect
-        from native_materials import white_led_slots
+        from native_materials import white_led_slots, front_variants
         front={}
         cfg=a.p["config"]
-        lamps=detect(a.doc,a.blob,cfg,front_emitters=front)
-        for i in white_led_slots(a.doc,rows,lamps,cfg["material_overrides"],front):
+        regions={}
+        lamps=detect(a.doc,a.blob,cfg,front_emitters=front,led_regions=regions)
+        white=white_led_slots(a.doc,rows,lamps,cfg["material_overrides"],front)
+        preview=dict(automotive=list(rows), materials=list(a.doc["materials"]))
+        variants=front_variants(preview,regions,cfg["material_overrides"],white.copy())
+        for node,prim in variants:
+            mesh=a.doc["nodes"][node]["mesh"]
+            i=a.doc["meshes"][mesh]["primitives"][prim]["material"]
+            note="Separate front LED material; neutral highlights only"
+            if note not in rows[i]["notes"]:
+                rows[i]["notes"].append(note)
+        for i in white:
             rows[i]["notes"].append("Front LED candidate; only neutral emission maps receive color correction")
     images=a.doc.get("images",[])
     a.data["source_pbr"]=[{k:m[k] for k in ("name","pbrMetallicRoughness","doubleSided","alphaMode","alphaCutoff","emissiveFactor","extensions","normalTexture","emissiveTexture","occlusionTexture") if k in m} for m in a.doc["materials"]]

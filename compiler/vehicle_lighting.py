@@ -49,7 +49,7 @@ def islands(indices):
     return groups
 
 
-def detect(doc, blob, cfg, include=(), *, regions=None, front_emitters=None):
+def detect(doc, blob, cfg, include=(), *, regions=None, front_emitters=None, led_regions=None):
     nodes = doc["nodes"]
     seen, pieces = set(), []
     emitters = []
@@ -83,7 +83,9 @@ def detect(doc, blob, cfg, include=(), *, regions=None, front_emitters=None):
                 if emission and front_emitters is not None:
                     emitters.append((prim["material"], pts.min(0), pts.max(0)))
                 key = f"{i}:{j}"
-                if key not in include and (EXCLUDE.search(text) or not (
+                atlas = (led_regions is not None and "baseColorTexture" in mat.get("pbrMetallicRoughness", {})
+                         and not text.strip())
+                if key not in include and not atlas and (EXCLUDE.search(text) or not (
                         roles or GENERIC.search(text) or emission)):
                     continue
                 ix = (array(doc, blob, prim["indices"]).reshape(-1)
@@ -115,6 +117,13 @@ def detect(doc, blob, cfg, include=(), *, regions=None, front_emitters=None):
     middle = (upper + lower) / 2
     for key, label, roles, emission, lo, hi, material, ids in pieces:
         side = -1 if hi[0]<middle[0] else 1 if lo[0]>middle[0] else 0
+        # Classify disconnected islands before clustering. A side repeater
+        # on the same atlas can stretch the aggregate past the front fascia.
+        if led_regions is not None and material >= 0:
+            x,y,z = ((lo+hi)/2-lower)/span
+            if (z < .25 and .16 < y < .89 and (hi-lo)[2] < .35*span[2]
+                    and not set(roles)-{"low","high","daytime"}):
+                led_regions[key] = (material, {-1:"left",0:"center",1:"right"}[side], list(ids))
         region = (key.rsplit(":",1)[0], side, (lo[2]+hi[2])/2 < middle[2])
         if region in clusters:
             old, a, b, *_, prev = clusters[region]

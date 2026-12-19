@@ -106,7 +106,7 @@ def material_uv(material, streams):
                                      for u, v in streams[key]])
 
 
-def parts(doc,data,config,reference,grid,lamps=None):
+def parts(doc,data,config,reference,grid,lamps=None,led_slots=None):
     bones={b["name"]:b["index"] for b in reference["drawable"]["skeleton"]}
     wheel_source = config.get("wheel_source", "imported")
     if wheel_source not in ("native", "imported"):
@@ -133,7 +133,8 @@ def parts(doc,data,config,reference,grid,lamps=None):
                 ns.append((a/length,-c/length,b/length))
             if det<0:ix[1::3],ix[2::3]=ix[2::3],ix[1::3]
             lamp = None if corner or not lamps else lamps.get((node,primitive))
-            if grid and not lamp:
+            leds = None if corner or not led_slots else led_slots.get((node,primitive))
+            if grid and not lamp and not leds:
                 representatives={}
                 remap=[representatives.setdefault(tuple(round(a/grid) for a in p),i) for i,p in enumerate(pts)]
                 ix=[v for j in range(0,len(ix),3) for face in [tuple(remap[k] for k in ix[j:j+3])]
@@ -143,13 +144,15 @@ def parts(doc,data,config,reference,grid,lamps=None):
                 component = config["wheels"][corner].get("material_bones", {}).get(str(prim["material"]))
                 if component is not None:
                     binding = component + "_" + corner
-            for joint, faces in partition(ix,lamp,binding).items():
+            groups = partition(ix,lamp,binding)
+            for joint, slot, faces in ((joint, slot, faces) for joint, triangles in groups.items()
+                                       for slot, faces in partition(triangles,leds,prim["material"]).items()):
                 for at in range(0,len(faces),65535):
                     batch=faces[at:at+65535];used=list(dict.fromkeys(batch))
                     local={old:new for new,old in enumerate(used)}
                     yield ([pts[i] for i in used],[ns[i] for i in used],
                            {k:[v[i] for i in used] for k,v in uv.items()},
-                           [local[k] for k in batch],bones[joint],prim["material"])
+                           [local[k] for k in batch],bones[joint],slot)
 
 
 class DrawableWriter:
@@ -262,7 +265,7 @@ class DrawableWriter:
         level=append(f.v,struct.pack("<QHHI",VIRTUAL+table,1,1,0))
         return level,lo,hi,bounds
 
-    def replace(self,doc,data,config,reference,grid,lamps=None):
+    def replace(self,doc,data,config,reference,grid,lamps=None,led_slots=None):
         f=self.f
         self.skeleton_count=len(reference["drawable"]["skeleton"])
         bones={b["name"]:b["index"] for b in reference["drawable"]["skeleton"]}
@@ -273,7 +276,7 @@ class DrawableWriter:
             at=f.draw+80+8*lod
             if struct.unpack_from("<Q",f.v,at)[0]:
                 # Each present native LOD owns its model list and buffer descriptors.
-                items=parts(doc,data,config,reference,grid,lamps)
+                items=parts(doc,data,config,reference,grid,lamps,led_slots)
                 sections,slots=bind_windows(items,f,self.slot_base,bones,windows,self.encode_section)
                 level,lo,hi,bounds=self.level_data(sections)
                 if levels and self.window_slots!=slots:
