@@ -187,6 +187,34 @@ layouts also exist. A nine-entry hash list includes the source headlight,
 stop, indicator and tail archetypes. The list stores references, not
 inline light parameters. No verified link from these vehicle archetypes
 to the observed 672-byte records was found. These offsets must not be
-used to edit a vehicle or shared light data. A scoped correction still
-requires a verified owner-to-sprite submission mapping or an independently
-editable per-vehicle archetype that controls this pass.
+used to edit a vehicle or shared light data.
+
+### Per-instance corona experiment (issue #14, title 1.0.2.1)
+
+A read watchpoint on a tail archetype reached RVA 0x24e865d in the
+classifier at 0x24e8620. The six groups at 0x763b554/558 classify
+archetypes. They are not mutable light definitions. The creation path
+at 0x14ab97 packs the group into bits 22–24 of the key at light +0xa0
+via 0x3d3f130. The bone identifier at +0x110 alone is ambiguous.
+For example, the same rear bone occurred in groups 0 and 3.
+
+On two simultaneous imported vehicles, the ECS handle at entity +0x9c
+resolved component 0x1c (stride 0xf0). Its tagged back-pointer at +8
+matched the entity, with the independent model hash at [entity +0x20]
++0x60. The component holds capacity/count at +0x78/+0x7c and a pointer
+array at +0x80. The 0x130-byte light pool retains stale records after
+freeing. Never identify an owner by scanning for a bone or reusing an
+address from the preceding tick.
+
+0x35cbc20 calls 0x51fcdc0 before batching. The latter rejects nonpositive
+size (+0xa8) or intensity (+0xb4). In an isolated stationary night test,
+setting only size to zero on the two left front instances of one vehicle
+removed both corresponding points. The other side, visible LED strips
+and projected cones remained. Restoring size brought both points back.
+This establishes the instance control independently of GPU filtering.
+
+The companion Vise Forge candidate checks the current session manifest,
+excludes catalog vehicles and resolves live group-zero instances on script
+ticks. It does not rewrite fragment LODs, shared templates or shaders.
+This is a runtime dependency. The unilateral experiment alone does not
+verify other lamp groups, every state, reflections or LOD transitions.
