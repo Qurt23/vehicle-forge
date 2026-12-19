@@ -59,6 +59,7 @@ def run(work):
     stream = io.TextIOWrapper(open(work/"build.log", "ab", buffering=0),
                               encoding="utf8", write_through=True)
     sys.stdout = sys.stderr = stream
+    job = {}
     try:
         job = project.load(work/"job.json")
         action, data = job["action"], job["data"]
@@ -114,10 +115,11 @@ def run(work):
             library.publish(data,base=base)
         elif action in ("stage", "launch"):
             stage("Preparing startup resources")
-            print("Backup:", reference_host.stage(key))
             if action == "launch":
                 stage("Launching host")
-                print("Host PID:", reference_host.launch(key))
+                print("Host PID:", reference_host.launch_prepared(key))
+            else:
+                print("Backup:", reference_host.stage(key))
         else:
             raise ValueError("Unknown job: " + action)
         return 0
@@ -125,5 +127,7 @@ def run(work):
         with (work/"developer.log").open("w",encoding="utf8") as diagnostic:
             traceback.print_exc(file=diagnostic)
         print("Error:",str(exc) or type(exc).__name__)
+        if job.get("action")=="launch":
+            print("Check Runner profiles, Game Data & Resources and the startup status. Close any running game before retrying.")
         print("Developer diagnostics:",work/"developer.log")
         return 1

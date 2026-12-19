@@ -24,6 +24,7 @@ To migrate, select a separate destination and enable **Copy existing library to 
 
 **Installed** is the local library. **Staged** is the provider snapshot prepared for startup. **Active session** means that a Studio-launched process with the recorded creation time is still running with that snapshot. It does not prove native registration, spawning or driving. Externally started sessions have no Studio launch record. Use **Refresh session status** after closing a runner.
 
+**Launch Game** is available beside **Compile + Install** and on the welcome screen. It launches the selected compatible profile using the existing ABI and component checks. If startup revisions differ, Studio stages the installed package set first. An existing runner process blocks a duplicate launch. Unsaved source edits stay open and require confirmation before launching the installed set. No vehicle compilation is performed by Launch Game.
 
 Close the runner before changing packages. Pending install, update and removal compare installed manifests against the staged snapshot, including resource hashes. Rebuild startup and restart to apply changes. Older snapshots without revisions require one rebuild for exact comparison.
 

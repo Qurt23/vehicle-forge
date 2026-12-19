@@ -174,6 +174,7 @@ class Workspace:
         self.install_action=add
         self.tools.widgetForAction(add).setObjectName("install")
         add.setIcon(icon(0xe896,"#132a26"))
+        cmd("Build","Launch Game",self.launch_game,0xe768,project=False,short="Launch Game")
         for a in self.requires:a.setEnabled(False)
         self.split=QSplitter()
         self.vertical=QSplitter(Qt.Vertical)

@@ -59,6 +59,28 @@ def stage(key=runners.REFERENCE):
 if __name__=="__main__":print(stage())
 
 
+def launch_prepared(key=runners.REFERENCE):
+    """Reuse a current startup snapshot and stage pending package changes safely."""
+    from .library import discover
+    from .package_status import revision
+    base = runners.require(key)
+    cfg = load(base/"multi-host.json")
+    idle(cfg)
+    provider = Path(cfg["root"])/cfg["provider"]
+    rows = list(discover(base))
+    try:
+        index = load(provider/"index.json")
+        current = (index["body"] == cfg["lastBody"] and
+                   index["models"] == sorted(row["modelId"] for row in rows) and
+                   index.get("revisions") == {row["modelId"]:revision(row) for row in rows})
+    except (OSError,ValueError,TypeError,KeyError):
+        current = False
+    if not current:
+        print("Startup changes pending. Preparing verified snapshot.",flush=True)
+        stage(key)
+    return launch(key)
+
+
 def launch(key=runners.REFERENCE):
     """Launch a locally configured reference host with the current snapshot."""
     base=runners.require(key)
