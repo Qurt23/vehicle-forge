@@ -746,13 +746,50 @@ class Workspace:
         seconds.setValue(int(self.prefs.value("autosave",120)))
         layout.setRowWrapPolicy(QFormLayout.WrapLongRows)
         layout.addRow("Autosave interval (s)",seconds)
-        layout.addRow("Project folder",text(str(HOME/"Projects")))
+        from project_library import location, configure, migrate
+        try:
+            configured = location(HOME)
+        except (OSError,ValueError,KeyError,TypeError):
+            configured = HOME/"Projects"
+        folder = QLineEdit(str(configured))
+        folder.setReadOnly(True)
+        copy_projects = QCheckBox("Copy existing library to new folder")
+        layout.addRow("Project library",folder)
+        layout.addRow(copy_projects)
+        def select_library(reset=False):
+            path = str(HOME/"Projects") if reset else QFileDialog.getExistingDirectory(d,"Choose project library",folder.text())
+            if path:
+                folder.setText(path)
+        button(layout,"Browse project library…",select_library)
+        button(layout,"Open Library Folder",lambda:os.startfile(str(location(HOME))))
+        button(layout,"Reset to Default",lambda:select_library(True))
         layout.addRow("Reference library",text(str(LIB)))
         button(layout,"Game Data && Resources…",self.prepare_references)
         button(layout,"Runner profiles and compatibility…",self.runner_dialog)
         button(layout,"Restore panel layout",self.restore_layout)
         button(layout,"Save",d.accept,True)
         if d.exec():
+            try:
+                old = configured
+                target = Path(folder.text())
+                if target != old:
+                    if copy_projects.isChecked():
+                        if QMessageBox.question(self,"Copy project library",f"Copy and verify all files from {old} to {target}? Originals will be retained.")!=QMessageBox.Yes:
+                            return
+                        migrate(old,target,HOME)
+                        recent = []
+                        for item in self.recent():
+                            source = Path(item)
+                            recent.append(str(target/source.relative_to(old)) if source.is_relative_to(old) else item)
+                        self.prefs.setValue("recent",recent)
+                        QMessageBox.information(self,"Library copied","The copy was verified and original files were retained. Reopen copied projects from the new library to edit them.")
+                    configure(HOME,target)
+                elif target == configured:
+                    configure(HOME,target)
+                self.landing.reload()
+            except (OSError,ValueError,KeyError) as exc:
+                QMessageBox.warning(self,"Project library",str(exc))
+                return
             self.prefs.setValue("autosave",seconds.value())
             self.backup.start(seconds.value()*1000)
     def guide(self):

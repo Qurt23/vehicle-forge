@@ -351,7 +351,7 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         if QMessageBox.question(self,"Remove local package",model+" — uninstall from Vehicle Forge?")==QMessageBox.Yes:
             self.start_job("remove", model)
     def choose(self,title,mask):
-        return QFileDialog.getOpenFileName(self,title,str(HOME/"Projects"),mask)[0]
+        return QFileDialog.getOpenFileName(self,title,str(project_directory()),mask)[0]
     def open_file(self):
         name=self.choose("Open project","Vehicle (*.vehicle *.vadd *.json)")
         if name:self.open(Path(name))
@@ -495,7 +495,7 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
     def handling_preset(self,write):
         self.sync()
         choose=QFileDialog.getSaveFileName if write else QFileDialog.getOpenFileName
-        path,_=choose(self,"Handling metadata preset",str(HOME/"Projects"),"Handling metadata (*.vhandling)")
+        path,_=choose(self,"Handling metadata preset",str(project_directory()),"Handling metadata (*.vhandling)")
         if not path:return
         base=dict(schema=1,template=self.p["template"],build="1.0.2.1")
         if write:
@@ -733,7 +733,7 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
     def save_file(self,copy=False):
         self.sync()
         if not self.path or copy:
-            path=QFileDialog.getSaveFileName(self,"Save project",str(HOME/"Projects"),"Vehicle (*.vehicle)")[0]
+            path=QFileDialog.getSaveFileName(self,"Save project",str(project_directory()),"Vehicle (*.vehicle)")[0]
             if not path:return
             if copy and Path(path)==self.path:raise ValueError("Select a different file for the duplicate")
             self.path=Path(path)

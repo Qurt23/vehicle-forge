@@ -18,6 +18,10 @@ BUILDS=HOME/"Builds"
 LIB=HOME/"Installed"
 for folder in (HOME/"Projects",BUILDS,LIB):
     folder.mkdir(parents=True,exist_ok=True)
+def project_directory():
+    from project_library import require
+    return require(HOME)
+
 def load(p):
     return json.loads(Path(p).read_text(encoding="utf-8-sig"))
 def save(p,obj):
@@ -272,7 +276,7 @@ def unpack(src):
     with zipfile.ZipFile(src) as z:
         from package_security import check_members
         check_members(z)
-        root=Path(tempfile.mkdtemp(dir=HOME/"Projects"))
+        root=Path(tempfile.mkdtemp(dir=project_directory()))
         try:
             root=root.resolve(strict=True)
             for key in z.namelist():

@@ -34,8 +34,13 @@ def thumbnail(file):
 
 
 def project_paths(recent):
-    root = HOME / "Projects"
-    return dict.fromkeys([*map(Path, recent), *root.glob("*.vehicle"), *root.glob("*/import.vehicle")])
+    from project_library import location
+    try:
+        root = location(HOME)
+        projects = [*root.glob("*.vehicle"), *root.glob("*/*.vehicle"), *root.glob("*/vehicle.json")]
+    except (OSError,ValueError,KeyError,TypeError):
+        projects = []
+    return dict.fromkeys([*map(Path, recent), *projects])
 
 
 def heading(label, role="head"):
@@ -230,6 +235,12 @@ class StudioLibrary(QWidget):
         self.notice = f"Skipped {skipped} unreadable project(s). " if skipped else ""
         for model in sorted(ui.package_states.keys()-installed.keys()-seen):
             self.rows.append((model,model,"Session",None,0,False,model in builds,False))
+        from project_library import location
+        try:
+            if not location(HOME).is_dir():
+                self.notice += "Project library unavailable. Reconnect its drive or change Settings. "
+        except (OSError,ValueError,KeyError) as exc:
+            self.notice += "Project library settings invalid: "+str(exc)+" "
         self.notice += (ui.library_error or ui.session_note)+"\n"
         self.populate()
 
