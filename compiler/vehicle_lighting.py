@@ -256,13 +256,17 @@ def partition(indices, mapping, default):
     return groups
 
 
+def is_lamp_joint(name):
+    return bool(re.fullmatch(r"(?:(?:headlight(?:_hi)?|taillight|brakelight|reversinglight)_[lr]|indicator_[lr][fr])(?:_glass)?",name))
+
+
 def check_lamp_sections(v, group, materials, joints, layout):
     import struct
     from vehicle_glass import is_glass
     active = set()
     for slot, bone in enumerate(joints):
         name, parent, _ = layout[bone]
-        if not re.fullmatch(r"(?:(?:headlight(?:_hi)?|taillight|brakelight|reversinglight)_[lr]|indicator_[lr][fr])(?:_glass)?",name):
+        if not is_lamp_joint(name):
             continue
         cover = name.endswith("_glass")
         if cover and (parent >= len(layout) or layout[parent][0] != name[:-6]):

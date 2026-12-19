@@ -60,6 +60,13 @@ class PanelTests(unittest.TestCase):
         self.assertEqual(sections, {})
         self.assertTrue(all(item[4] == 0 for item in items))
 
+    def test_zero_track_is_a_fit_error(self):
+        for node in self.doc["nodes"]:
+            if node.get("name","").startswith("Wheel"):
+                node["translation"][0] = 0
+        with self.assertRaisesRegex(ValueError,"nonzero track"):
+            self.compile_parts()
+
     def test_nested_instance_does_not_bind_other_users_of_mesh(self):
         # Two instances of the hood with the same material and mesh index.
         self.doc["nodes"].append(dict(name="Fixed",mesh=1))
@@ -93,6 +100,58 @@ class PanelTests(unittest.TestCase):
         self.assertEqual(sections["trunk"],[3])
         self.assertNotEqual(items[3][4],items[2][4])
         self.assertEqual(items[4][4],0)
+
+    def test_lamp_and_led_splits_precede_panel_numbering(self):
+        from import_reference_vehicle import source_keys
+        hood = self.doc["meshes"][1]["primitives"][0]
+        self.doc["meshes"][1]["_source_primitives"] = [2]
+        self.cfg["panels"]["hood"][0]["primitive"] = 2
+        node = next(i for i,n in enumerate(self.doc["nodes"]) if n["name"] == "Hood")
+        self.ref["drawable"]["skeleton"].append(dict(name="taillight_l",index=5))
+        original = drawable.primitive_streams
+
+        def surfaces(doc, data, prim):
+            if prim is not hood:
+                return original(doc, data, prim)
+            return ([(i,0,0) for i in range(9)], [(0,1,0)]*9, None, {}, list(range(9)))
+
+        lights = source_keys(self.doc, {(node,0):dict.fromkeys(range(3),"taillight_l")})
+        leds = source_keys(self.doc, {(node,0):dict.fromkeys(range(3,6),100)})
+        sections = {}
+        with patch.object(drawable, "primitive_streams", side_effect=surfaces):
+            items = list(drawable.parts(self.doc, self.data, self.cfg, self.ref, 0,
+                                        lights, leds, panel_sections=sections))
+        self.assertEqual(items[1][4], 5)
+        self.assertEqual(items[2][5], 100)
+        self.assertEqual(sections["hood"], [2,3])
+        self.assertEqual(sections["trunk"], [4])
+
+    def test_placement_modes_keep_mesh_and_instance_distinct(self):
+        meshes = drawable.scene_instances(self.doc,self.cfg,self.ref)
+        nodes = drawable.scene_instances(self.doc,self.cfg,self.ref,with_nodes=True)
+        tagged = drawable.scene_instances(self.doc,self.cfg,self.ref,with_node=True)
+        self.assertEqual([entry[:3] for entry in tagged], meshes)
+        self.assertEqual([entry[3] for entry in tagged], [entry[0] for entry in nodes])
+        for mesh, _, _, node in tagged:
+            self.assertEqual(self.doc["nodes"][node]["mesh"], mesh)
+
+    def test_sub_grid_trim_stays_with_a_surviving_panel(self):
+        mesh = self.doc["meshes"][1]
+        trim = dict(mesh["primitives"][0])
+        mesh["primitives"].append(trim)
+        self.cfg["panels"]["hood"] = [{"node":"Hood"}]
+        original = drawable.primitive_streams
+
+        def tiny(doc, data, prim):
+            if prim is trim:
+                return ([(0,0,0),(.001,0,0),(0,.001,0)], [(0,0,1)]*3, None, {}, [0,1,2])
+            return original(doc,data,prim)
+
+        with patch.object(drawable,"primitive_streams",side_effect=tiny):
+            items,sections = self.compile_parts(.08)
+        self.assertEqual(sections["hood"],[1,2])
+        self.assertEqual(items[1][4],items[2][4])
+        self.assertEqual(len(items[2][0]),3)
 
     def test_invalid_selections(self):
         nodes,_ = drawable.scene_nodes(self.doc,self.cfg)

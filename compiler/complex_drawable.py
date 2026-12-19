@@ -49,8 +49,12 @@ def scene_instances(doc, config, reference, *, placement_only=False, with_nodes=
     target={k:(x,z,-y) for k,(x,y,z) in mounts.items() if k in anchors}
     def delta(mapping,axis,left,right):
         return sum(mapping[k][axis] for k in left)-sum(mapping[k][axis] for k in right)
-    sx=delta(target,0,("lf","lr"),("rf","rr"))/delta(anchors,0,("lf","lr"),("rf","rr"))
-    sz=delta(target,2,("lf","rf"),("lr","rr"))/delta(anchors,2,("lf","rf"),("lr","rr"))
+    track=delta(anchors,0,("lf","lr"),("rf","rr"))
+    wheelbase=delta(anchors,2,("lf","rf"),("lr","rr"))
+    if not track or not wheelbase:
+        raise ValueError("The wheel anchors need a nonzero track and wheelbase")
+    sx=delta(target,0,("lf","lr"),("rf","rr"))/track
+    sz=delta(target,2,("lf","rf"),("lr","rr"))/wheelbase
     if min(sx,sz)<=0 or not math.isfinite(sx+sz):
         raise ValueError("Check front and left wheel positions. Axles are reversed.")
     scale=(sz,sz,sz) if config.get("uniform_fit") else (sx,abs(sx),sz)
@@ -125,6 +129,8 @@ def parts(doc,data,config,reference,grid,lamps=None,led_slots=None,*,panel_secti
         raise ValueError(f"unknown wheel_source {wheel_source!r}")
     instances=scene_instances(doc,config,reference,with_nodes=True)
     selected=assignments(doc,config,instances)
+    collapsed={}
+    surviving=set()
     section=0
     for node,m,corner in instances:
         if corner and wheel_source == "native":
@@ -152,6 +158,7 @@ def parts(doc,data,config,reference,grid,lamps=None,led_slots=None,*,panel_secti
             if det<0:ix[1::3],ix[2::3]=ix[2::3],ix[1::3]
             lamp = None if corner or not lamps else lamps.get((node,index))
             leds = None if corner or not led_slots else led_slots.get((node,index))
+            source_ix=ix
             if grid and not lamp and not leds:
                 representatives={}
                 remap=[representatives.setdefault(tuple(round(a/grid) for a in p),i) for i,p in enumerate(pts)]
@@ -162,8 +169,12 @@ def parts(doc,data,config,reference,grid,lamps=None,led_slots=None,*,panel_secti
                 binding=JOINTS[role]
                 if binding not in bones:
                     raise ValueError(f"{role} needs joint {binding}")
-                if not ix:
-                    raise ValueError(f"{role} primitive {index} disappeared at LOD grid {grid}")
+                simplified_away=not ix
+                if simplified_away:
+                    # Keep small trim such as a handle attached to its panel.
+                    # A whole panel lost to simplification is still a fit error.
+                    collapsed[role]=index
+                    ix=source_ix
             if corner:
                 component = config["wheels"][corner].get("material_bones", {}).get(str(prim["material"]))
                 if component is not None:
@@ -174,12 +185,18 @@ def parts(doc,data,config,reference,grid,lamps=None,led_slots=None,*,panel_secti
                 for at in range(0,len(faces),65535):
                     batch=faces[at:at+65535];used=list(dict.fromkeys(batch))
                     local={old:new for new,old in enumerate(used)}
-                    if role and joint == binding and panel_sections is not None:
-                        panel_sections.setdefault(role,[]).append(section)
+                    if role and joint == binding:
+                        if not simplified_away:
+                            surviving.add(role)
+                        if panel_sections is not None:
+                            panel_sections.setdefault(role,[]).append(section)
                     section+=1
                     yield ([pts[i] for i in used],[ns[i] for i in used],
                            {k:[v[i] for i in used] for k,v in uv.items()},
                            [local[k] for k in batch],bones[joint],slot)
+    for role,index in collapsed.items():
+        if role not in surviving:
+            raise ValueError(f"{role} primitive {index} disappeared at LOD grid {grid}")
 
 
 class DrawableWriter:

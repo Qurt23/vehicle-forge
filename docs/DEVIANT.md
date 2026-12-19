@@ -1,6 +1,6 @@
 # A second four-wheel donor on 1.0.2.1
 
-Deviant is an experimental template for a fitted, two-door car. Phoenix remains the default. The vehicle class field changes classification only. Open the fitted project to choose its template. Changing the name of a Phoenix template alone leaves the wheelbase, seat positions, glass and hinges wrong.
+Deviant is an experimental template for a fitted, two-door car. Phoenix remains the default. The vehicle class field changes classification only.
 
 ## Reproduce the examples
 
@@ -23,7 +23,20 @@ $pair
 .\tools\Start-Studio.ps1
 ```
 
-Open **forge_kestrel.vehicle** and **forge_kestrel_d.vehicle** in their respective folders. Opening the GLB on its own creates a fresh Phoenix project. Validate and compile each, then use the same isolated runner library for both. The first example uses the standard Kestrel ID. Use a fresh library to avoid replacing an existing Kestrel. Keep the generated files and native resources local.
+Open **forge_kestrel.vehicle** and **forge_kestrel_d.vehicle** in their respective folders. The project files carry the fitted settings. Validate and compile each, then use the same isolated runner library for both. The first example uses the standard Kestrel ID. Use a fresh library to avoid replacing an existing Kestrel. Keep the generated files and native resources local.
+
+## Import another model
+
+1. Prepare the donor resources as described above. Choose **File → New vehicle**, **Import model** or **Auto Import Vehicle**. Select a GLB or glTF source, review the identity and choose **Phoenix** or **Deviant**. Fixed bodies can use Phoenix.
+2. For Deviant, select the two front doors, hood and trunk by mesh instance or source primitive. Split fused surfaces in the source editor first. If wheel detection needs manual correction, open on Phoenix, fit the four native hubs, then choose **Skeleton → Review donor and panels**. A source facing positive Z must be reoriented so the front points toward negative Z.
+3. Studio checks the proposed Deviant fit on a copy. It checks dependencies, panel ownership and hinge positions before applying the choice. Incompatible handling, seating, paint and optional donor exclusions block the change. Review those settings on a copy of the project. Cancelling keeps the current donor. Existing projects keep their saved settings until edited.
+4. Save the project and reopen it. Verify the donor, wheel centers and panel locations in the fitted previews. Check **Vehicle → Lighting** and review [lamp assignments](LIGHTING.md). Compile and check the package before installing into an isolated library. Changing a project does not rebuild the installed package or startup automatically.
+
+### Evidence and limits
+
+The fitted examples use explicit selectors. In the maintainer's [review](https://github.com/zexrox/vehicle-forge/pull/27#pullrequestreview-6424667652), the Audi, Skoda and VW imports drove on Phoenix without automatic panel assignments. The fitted Deviant had no imported lamp primitives. Its inherited lamps alone cannot establish imported lighting behavior.
+
+The example compiler reports hinge gaps of 0.222 and 0.092 vehicle units for the Phoenix hood and trunk, and 0.040 for the Deviant trunk. Review those offsets in motion. A local, manually fitted non-Kestrel coupe on Deviant passed offline checks for all four panels and separate front indicator and tail lamp covers at all four drawable levels. Runtime light response and actual panel clearance need in-game verification. Automatic panel recognition and broader articulation are tracked in [#13](https://github.com/zexrox/vehicle-forge/issues/13).
 
 ### Phoenix hood clearance
 
@@ -46,7 +59,7 @@ Both examples keep native wheels and set `config.retain_donor_windows: true`. Ea
 }
 ```
 
-Selectors name unique mesh instances. Omitting `primitive` assigns all surface primitives of that instance. An explicit primitive is the zero-based source index, including any skipped guides. Ambiguous instances, wheels, conflicting assignments, collapsed sections or implausible hinge locations fail validation. A small nonzero hinge gap can produce a warning. Inspect actual movement and glass clearance in game.
+Selectors name unique mesh instances. Omitting `primitive` assigns all surface primitives of that instance. An explicit primitive is the zero-based source index, including any skipped guides. Lamp and LED splits happen before numbering the final sections. Small details such as handles keep their triangles if simplification would remove them while the panel survives. Ambiguous instances, wheels, conflicting assignments, a fully collapsed panel or implausible hinge locations fail validation. A small nonzero hinge gap can produce a warning. Inspect actual movement and glass clearance in game.
 
 | Dependency | Deviant requirements |
 | --- | --- |

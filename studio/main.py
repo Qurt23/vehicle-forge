@@ -35,6 +35,7 @@ sys.path.insert(0,str(ROOT))
 from vehicle_runtime import library,reference_host,runners
 from viewport import View,scene
 from automotive import ROLES
+from donor_selection import DonorDialog, donor_box
 from PySide6.QtWidgets import *
 from PySide6.QtCore import Qt,QTimer
 from PySide6.QtGui import QColor,QSurfaceFormat,QFont,QShortcut,QKeySequence
@@ -266,9 +267,10 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
                 self.profile_search.textChanged.connect(self.filter_handling)
                 body.addWidget(label("Other coefficients inherit the template. Editable ranges are experimental SDK limits."))
             else:
-                self.template=QComboBox()
-                self.template.addItem("Phoenix   /   1.0.2.1")
+                self.template=donor_box()
+                self.template.activated.connect(self.choose_donor)
                 body.addWidget(self.template)
+                action(body,"Review donor and panels…",self.choose_donor)
                 from startup_family import VEHICLE_CLASSES
                 self.vehicleClass=QComboBox()
                 self.vehicleClass.addItem("Inherit from template",None)
@@ -323,11 +325,11 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
             if not src.is_relative_to(path.parent.resolve()):
                 raise ValueError("Project source must be inside the project directory")
             p["source"]=str(src)
-        self.source_profile=False
+        source_profile=False
         if imported and (HOME/"profiles.json").exists():
             match=load(HOME/"profiles.json").get(digest(src))
             if match:
-                self.source_profile=True
+                source_profile=True
                 p.update(match)
                 self.say("Applied local source profile by SHA-256")
         migrate(p)
@@ -344,32 +346,18 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
             if isinstance(extras,dict):
                 for key in ("author","license"):
                     if not p[key] and isinstance(extras.get(key),str):p[key]=extras[key]
+            dialog=DonorDialog(self,p,doc,data,importing=True)
+            if not dialog.exec():return False
+            p=dialog.selection
+            cfg=p["config"]
         rows=plan(doc,cfg["material_overrides"])
+        self.source_profile=source_profile
         self.path=None if imported else path
         self.p,self.doc,self.data,self.view.rows=p,doc,data,rows
         self.saved=None if imported else json.dumps(p,sort_keys=True)
         if correct_axes(doc,data,cfg):
             self.say("Corrected reversed direction from wheel labels and measured axle positions. Save to keep the correction.")
-        deviant=p["template"]=="deviant"
-        self.template.setItemText(0,p["template"].title()+"   /   1.0.2.1")
-        self.phoenix_handling.setVisible(not deviant)
-        self.clean_components.setEnabled(not deviant)
-        self.apply_seats.setEnabled(not deviant)
-        self.occupant.setEnabled(not deviant)
-        for key,box in self.attachments.items():
-            box.setEnabled(not deviant)
-            box.setChecked(key not in p["fit"].get("omit_visuals",[]))
-        self.edits.clear()
-        self.redos.clear()
-        self.apply_seats.setChecked(cfg.get("apply_seat_anchors",False))
-        self.occupant.setCurrentIndex(1 if p["fit"].get("occupant_layout")=="super_low" else 0)
-        self.load_seats()
-        self.private_info.setChecked(p["fit"].get("private_handling_info",False))
-        for key,(spin,default) in self.coefficients.items():
-            spin.setValue(p["fit"].get("handling_overrides",{}).get(key,default))
-        self.handling.setText("Deviant · Experimental · Private handling with stock settings required"
-                              if deviant else "Template: "+p["template"])
-        self.brakes.setText("Brake scale: "+str(effective_fit(p).get("brake_scale","inherited")))
+        self.load_donor()
         choice=p["fit"].get("vehicle_class")
         index=self.vehicleClass.findData(choice) if choice else 0
         if index<0:raise ValueError("Unknown native vehicle class")
@@ -397,6 +385,48 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         self.remember()
         self.say("Loaded "+src.name+"  /  "+str(len(rows))+" materials")
         return True
+    def load_donor(self):
+        p=self.p
+        cfg=p["config"]
+        deviant=p["template"]=="deviant"
+        self.template.setCurrentIndex(self.template.findData(p["template"]))
+        self.phoenix_handling.setVisible(not deviant)
+        self.clean_components.setEnabled(not deviant)
+        self.apply_seats.setEnabled(not deviant)
+        self.occupant.setEnabled(not deviant)
+        for key,box in self.attachments.items():
+            box.setEnabled(not deviant)
+            box.setChecked(key not in p["fit"].get("omit_visuals",[]))
+        self.edits.clear()
+        self.redos.clear()
+        self.apply_seats.setChecked(cfg.get("apply_seat_anchors",False))
+        self.occupant.setCurrentIndex(1 if p["fit"].get("occupant_layout")=="super_low" else 0)
+        self.load_seats()
+        self.private_info.setChecked(p["fit"].get("private_handling_info",False))
+        for key,(spin,default) in self.coefficients.items():
+            spin.setValue(p["fit"].get("handling_overrides",{}).get(key,default))
+        self.handling.setText("Deviant · Experimental · Private handling with stock settings required"
+                              if deviant else "Template: "+p["template"])
+        self.brakes.setText("Brake scale: "+str(effective_fit(p).get("brake_scale","inherited")))
+
+    def choose_donor(self,*_):
+        if not self.p:
+            self.template.setCurrentIndex(0)
+            return
+        initial=self.template.currentData()
+        self.template.setCurrentIndex(self.template.findData(self.p["template"]))
+        if self.proc:
+            raise ValueError("Wait for the current build to finish")
+        self.sync()
+        dialog=DonorDialog(self,self.p,self.doc,self.data,initial=initial)
+        if not dialog.exec() or dialog.selection==self.p:return
+        self.p=dialog.selection
+        self.load_donor()
+        self.hierarchy(self.doc,self.view.rows)
+        self.preview()
+        self.update_status()
+        self.say("Selected "+self.p["template"].title()+". Save the project to keep this choice.")
+
     def sync(self):
         if not self.p:raise ValueError("Open or import a project first")
         if self.occupant.currentData():self.p["fit"]["occupant_layout"]=self.occupant.currentData()

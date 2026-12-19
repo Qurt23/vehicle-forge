@@ -45,6 +45,8 @@ Auto Import reads supported GLB and glTF meshes. Inspect the inferred orientatio
 
 ## Lighting preview
 
+Phoenix is the default donor. For a fitted two-door import on title 1.0.2.1, follow the [Deviant setup and panel selection guide](docs/DEVIANT.md). Save the project to keep your donor choice.
+
 Open **Vehicle → Lighting** to review detected lamp regions, edit individual surfaces and inspect fitted anchors. Compilation uses the imported geometry and materials to identify front LEDs and rear strips. Existing projects benefit when recompiled. Review ambiguous detections and preserve deliberate color overrides.
 
 Update [Vise Forge](https://github.com/zexrox/vise-forge) for paired hazard controls and per-vehicle donor corona suppression. Follow the [lighting update steps](docs/LIGHTING.md#updating-an-existing-installation) before installing. Imported rear emission is static. Dynamic brake intensity and complete LOD behavior are still open under [#14](https://github.com/zexrox/vehicle-forge/issues/14).

@@ -43,6 +43,7 @@ def rigid_samples(f, lod):
 
 
 def bindings(f, lod, donor, skeleton):
+    from vehicle_lighting import is_lamp_joint
     bones = {b["name"]: b["index"] for b in skeleton}
     samples = list(rigid_samples(f, lod))
     if not samples:
@@ -58,6 +59,13 @@ def bindings(f, lod, donor, skeleton):
         if not selected.any():
             raise ValueError(f"No donor deformation samples for {name} at LOD {lod}")
         result[joint] = points[selected], values[selected]
+    # A lamp surface split out of a panel belongs to the lamp. Only use
+    # records on that exact joint at this level, never the enclosing panel.
+    for name, joint in bones.items():
+        if is_lamp_joint(name):
+            selected = ids == joint
+            if selected.any():
+                result[joint] = points[selected], values[selected]
     return result
 
 

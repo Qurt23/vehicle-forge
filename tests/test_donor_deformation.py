@@ -8,6 +8,17 @@ from donor_deformation import bindings, records, transfer
 
 
 class DonorDeformation(unittest.TestCase):
+    def test_retained_lamp_requires_samples_on_its_own_joint(self):
+        names = ["chassis", "door_dside_f", "door_pside_f", "bonnet_mesh",
+                 "boot_mesh", "indicator_lf", "indicator_lf_glass", "taillight_l"]
+        skeleton = [dict(index=i, name=n) for i,n in enumerate(names)]
+        rows = np.arange(7), np.zeros((7,3)), np.arange(7, dtype="<u8")
+        with patch("donor_deformation.rigid_samples", return_value=[rows]):
+            samples = bindings(None, 0, "phoenix", skeleton)
+        self.assertEqual(transfer(samples, 6, [(0,0,0)]), struct.pack("<Q", 6))
+        with self.assertRaisesRegex(ValueError, "joint 7"):
+            transfer(samples, 7, [(0,0,0)])
+
     def test_nearest_vertex_stays_on_its_own_part_across_batches(self):
         samples = {
             0: (np.array([[0, 0, 0], [0, 2, 3]]), np.array([1, 2], dtype="<u8")),
