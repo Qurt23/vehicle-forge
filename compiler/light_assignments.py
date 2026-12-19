@@ -266,11 +266,11 @@ def rear_assignments(source,doc,blob,rows,parts,overrides):
     return found
 
 
-def resolve_auto(source,doc,blob,cfg,rows,rear=None,midline=None):
+def resolve_auto(source,doc,blob,cfg,rows,rear=None,midline=None, vehicle_bounds=None):
     from vehicle_lighting import detect
     from native_materials import white_led_slots
     regions, front, led = {}, {}, {}
-    lamps=detect(doc,blob,cfg,regions=regions,front_emitters=front,led_regions=led,rear_regions=rear,midline=midline)
+    lamps=detect(doc,blob,cfg,regions=regions,front_emitters=front,led_regions=led,rear_regions=rear,midline=midline,vehicle_bounds=vehicle_bounds)
     overrides=cfg.get("material_overrides") or {}
     if rear is not None:
         selected=rear_assignments(source,doc,blob,rows,rear,overrides)

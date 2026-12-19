@@ -52,7 +52,8 @@ def main():
             manual=resolve(doc,binary,config)
             rear={}
             midline=[]
-            candidates,regions,white_leds,led_regions=resolve_auto(source,doc,binary,config,rows,rear,midline)
+            vehicle_bounds=[]
+            candidates,regions,white_leds,led_regions=resolve_auto(source,doc,binary,config,rows,rear,midline,vehicle_bounds)
             print("Rear lamp islands:",len(rear),flush=True)
             # A static emissive shader on an automatic stop lamp would falsely
             # signal braking continuously. Keep its source until state binding
@@ -92,14 +93,16 @@ def main():
                 lamp_map=selected
                 print(f"{name}: {len(selected)} lamp primitives (state response unverified)",flush=True)
                 fragment=ReferenceFragment(path)
-                from lamp_pose import targets, translate, shared_beam_targets, aim_headlights
+                from lamp_pose import translate, aim_headlights
+                import numpy as np
+                from emitter_layout import layout as emitter_layout, compile_layout
                 from complex_drawable import scene_instances
-                placement=scene_instances(doc,config,reference,placement_only=True)
-                owners={}
-                positions=targets(placement,candidates,regions,lamp_map,config.get("light_positions",{}),owners)
-                positions=shared_beam_targets(positions,candidates,reference["drawable"]["skeleton"])
-                translate(fragment,reference["drawable"]["skeleton"],positions)
-                aim_headlights(fragment,reference["drawable"]["skeleton"],positions,owners,config.get("headlamp_aim",{}))
+                placement=np.asarray(scene_instances(doc,config,reference,placement_only=True))
+                bones=reference["drawable"]["skeleton"]
+                records=emitter_layout(doc,config,candidates,regions,lamp_map,bones,placement,vehicle_bounds)
+                positions,owners,aims=compile_layout(records,config,placement,candidates)
+                translate(fragment,bones,positions)
+                aim_headlights(fragment,bones,positions,owners,aims)
                 print("Positioned lamp assemblies:", ", ".join(sorted(positions)),flush=True)
                 compiler=MaterialCompiler(fragment,reference["drawable"],out/"textures",
                     args.base_color_tools.resolve()/"vehicle-texture-dictionary.exe")

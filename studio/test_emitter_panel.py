@@ -52,6 +52,26 @@ class EmitterTests(unittest.TestCase):
         self.assertEqual(v.selected,"left")
         self.assertFalse(v.allow_pitch)
 
+    def test_all_markers_and_suspend_single_override(self):
+        e,v = self.e,self.v
+        from emitter_layout import JOINTS
+        self.assertEqual({row[0] for row in e.records.values()},set(JOINTS))
+        for key in e.records:
+            e.pick(key)
+            self.assertEqual(v.selected,key)
+            self.assertTrue(e.fields[0].isEnabled())
+            self.assertEqual(e.fields[3].isEnabled(),e.records[key][0].startswith("headlight_"))
+        old = e.read()[0]
+        e.fields[0].setValue(old+.02)
+        e.active.setChecked(False)
+        self.assertFalse(e.fields[0].isEnabled())
+        self.assertAlmostEqual(e.read()[0],old)
+        e.history()
+        self.assertAlmostEqual(e.read()[0],old+.02,places=5)
+        e.history(True)
+        e.active.setChecked(True)
+        self.assertAlmostEqual(e.read()[0],old+.02,places=5)
+
     def test_pick_drag_and_cancel(self):
         v,e = self.v,self.e
         other = e.peer()

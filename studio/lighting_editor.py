@@ -293,8 +293,10 @@ def edit(ui):
                    for k,l in lamps.items() if l!=base.get(k)}
         manual = {k:v["position"] for k,v in changes.items()
                   if k in base and v["position"]!=base[k]["position"]}
+        if not native.isChecked():
+            manual.clear()
         manual.update({k:v for k,v in cfg.get("light_positions",{}).items() if k not in base})
-        if native.isChecked() and manual:
+        if manual:
             cfg["light_positions"] = manual
         else:
             cfg.pop("light_positions",None)

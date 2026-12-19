@@ -45,7 +45,7 @@ class TransformView(View):
         for name,v in self.targets.items():
             g.glColor3f(*((1,.95,.6) if name==self.selected else (.3,1,.9)))
             ring(self.project(v),7)
-        if self.selected in self.targets:
+        if self.selected in self.targets and not getattr(self,"emitter_locked",False):
             v=self.targets[self.selected]
             center=self.project(v)
             for i,color in enumerate(((1,.25,.24),(.22,1,.48),(.27,.57,1))):
@@ -88,10 +88,12 @@ class TransformView(View):
         if getattr(self,"lighting",None) and not getattr(self,"emitter_edit",False) and hasattr(self,"matrix"):
             self.lighting.pick(p,bool(e.modifiers() & Qt.ControlModifier))
             return
-        for name,v in self.targets.items():
-            if np.linalg.norm(p-self.project(v))<9:
-                self.pick(name)
-                return
+        hits = [name for name,v in self.targets.items() if np.linalg.norm(p-self.project(v))<9]
+        if hits:
+            # Cycle coincident lamp joints, including linked low/high beams.
+            cycle = getattr(self,"emitter_edit",False) and self.selected in hits
+            self.pick(hits[(hits.index(self.selected)+1)%len(hits)] if cycle else hits[0])
+            return
         for center,axes,inverse in self.planes:
             if np.linalg.norm(p-center)<6:
                 self.drag=(p,inverse,self.read_value(),axes)
@@ -123,6 +125,10 @@ class TransformView(View):
                 step=self.degrees if i in (3,4) else self.snap
                 if self.selected in ("left","right") and i!=3 and hasattr(self,"seat_units"):
                     step=step*self.seat_units[list(i) if isinstance(i,tuple) else i]
+                if getattr(self,"emitter_edit",False) and i not in (3,4):
+                    fit=self.lighting.emitters.placement
+                    if fit is not None:
+                        step=step/np.linalg.norm(fit[:3,:3],axis=0)[list(i) if isinstance(i,tuple) else i]
                 amount=np.round(amount/step)*step
             value=start.copy()
             value[list(i) if isinstance(i,tuple) else i]+=amount

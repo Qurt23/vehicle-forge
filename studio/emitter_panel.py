@@ -8,7 +8,8 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel,
 from vehicle_scene import affine
 from vehicle_lighting import bindings, fit_emitters, prefer_source_channels
 from light_assignments import resolve, resolve_auto, manual_bindings
-from lamp_pose import targets, shared_beam_targets, beam_rotation
+from lamp_pose import beam_rotation
+from emitter_layout import layout, effective
 
 
 def anchors(host):
@@ -19,8 +20,8 @@ def anchors(host):
     cfg = host.p["config"]
     doc, data = host.doc, host.data
     rows = plan(doc, cfg.get("material_overrides"))
-    rear, middle = {}, []
-    lamps, regions, _, _ = resolve_auto(Path(host.p["source"]), doc, data, cfg, rows, rear, middle)
+    rear, middle, bounds = {}, [], []
+    lamps, regions, _, _ = resolve_auto(Path(host.p["source"]), doc, data, cfg, rows, rear, middle, bounds)
     manual = resolve(doc, data, cfg)
     mid = middle[0] if middle else 0.
     manual_bindings(doc, data, cfg, {**rear, **manual}, lamps, regions, mid)
@@ -38,15 +39,7 @@ def anchors(host):
         if item["role"] == "ignore":
             for vertex in ids:
                 mapping.get(pair, {}).pop(vertex, None)
-    owners = {}
-    points = targets(np.eye(4), lamps, regions, mapping, {}, owners)
-    shared = shared_beam_targets(points, lamps, bones) if bones is not None else points
-    records = {}
-    for name,key in owners.items():
-        high = name.replace("headlight_", "headlight_hi_", 1)
-        combined = high in shared and high not in owners
-        records[key] = (name, lamps[key]["position"], combined)
-    return records, mid, placement
+    return layout(doc,cfg,lamps,regions,mapping,bones,placement,bounds), mid, placement
 
 
 class EmitterPanel(QWidget):
@@ -65,6 +58,9 @@ class EmitterPanel(QWidget):
         self.combo = QComboBox()
         box.addWidget(self.combo)
         self.combo.currentIndexChanged.connect(self.render)
+        self.active = QCheckBox("Enable position and aim overrides")
+        self.active.toggled.connect(self.toggle)
+        box.addWidget(self.active)
         self.mirror = QCheckBox("Mirror edits across vehicle")
         box.addWidget(self.mirror)
         self.fields = []
@@ -95,7 +91,8 @@ class EmitterPanel(QWidget):
         box.addLayout(bar)
         help_text = QLabel("Drag axes or planes. Green ring turns, blue ring tilts. "
                            "Ctrl snaps, Shift fine-tunes, F frames. XYZ uses oriented source units. "
-                           "Save the project and recompile. Cone width and range are guides.")
+                           "Save the project and recompile. Cone width and range are guides. "
+                           "No independent power switch, third stop, DRL or fog joint verified.")
         help_text.setWordWrap(True)
         box.addWidget(help_text)
 
@@ -136,8 +133,8 @@ class EmitterPanel(QWidget):
         self.problem = "No unique lamp joint. Check the surface assignments."
         try:
             self.records,self.mid,self.placement = anchors(h)
-            for k,(name,_,combined) in self.records.items():
-                self.combo.addItem(name+("  ·  low + high" if combined else ""),k)
+            for k,(name,_,link,source) in self.records.items():
+                self.combo.addItem(name+("  ·  linked default" if link else ""),k)
         except (ValueError,KeyError,IndexError,OSError,ZeroDivisionError) as exc:
             self.problem = str(exc)
         self.combo.setCurrentIndex(max(0,self.combo.findData(key)))
@@ -150,7 +147,7 @@ class EmitterPanel(QWidget):
         v = self.view
         self.cancel()
         v.drag = None
-        v.emitter_edit = False
+        v.emitter_edit = v.emitter_locked = False
         for n,value in self.saved.items():
             setattr(v,n,value)
         self.saved = None
@@ -162,8 +159,8 @@ class EmitterPanel(QWidget):
 
     def values(self,key):
         cfg = self.project["config"]
-        pos = cfg.get("light_positions",{}).get(key,self.records[key][1])
-        angles = cfg.get("headlamp_aim",{}).get(key,[0.,0.])
+        pos,aim = effective(self.records,cfg,key)
+        angles = aim if aim is not None else [0.,0.]
         return np.array([*pos,*angles],float)
 
     def read(self):
@@ -182,13 +179,23 @@ class EmitterPanel(QWidget):
         v.selected = key = self.combo.currentData()
         v.targets = {k:self.values(k)[:3]@v.basis-self.origin for k in self.records}
         v.lines = []
-        v.allow_yaw = v.allow_pitch = bool(key and self.records[key][0].startswith("headlight_"))
+        locked = bool(key and self.project["config"].get("inactive_lamp_edits",{}).get(key))
+        v.emitter_locked = locked
+        v.axes,v.planes = [],[]
+        self.active.blockSignals(True)
+        self.active.setEnabled(bool(key))
+        self.active.setChecked(bool(key and not locked))
+        self.active.blockSignals(False)
+        directional = bool(key and self.records[key][0].startswith("headlight_"))
+        v.allow_yaw = v.allow_pitch = directional and not locked
         if not v.allow_yaw:
             v.mode = "move"
         self.reset.setEnabled(bool(key))
         self.mirror.setEnabled(bool(key and self.peer()))
         for i,field in enumerate(self.fields):
-            field.setEnabled(bool(key and (i<3 or v.allow_yaw)))
+            if i<3 and self.placement is not None:
+                field.setSingleStep(.01/np.linalg.norm(self.placement[:3,i]))
+            field.setEnabled(bool(key and not locked and (i<3 or v.allow_yaw)))
             field.blockSignals(True)
             field.setValue(self.read()[i] if key else 0.)
             field.blockSignals(False)
@@ -196,9 +203,13 @@ class EmitterPanel(QWidget):
         if key:
             self.note.setText("Offline • joint availability checked during compilation." if self.placement is None
                               else "Matched native joint • max displacement 0.5 m.")
-            if not v.allow_yaw:
+            source = self.records[key][3]
+            if not locked and any(key in self.project["config"].get(f,{}) for f in ("light_positions","headlamp_aim")):
+                source = "Manual edit • default: "+source
+            self.note.setText(source+" · "+self.note.text())
+            if not directional:
                 self.note.setText(self.note.text()+" Direction editing requires a headlamp.")
-            if v.allow_yaw:
+            if directional:
                 rotation,_ = beam_rotation(*self.read()[3:])
                 circle = np.linspace(0,2*np.pi,33)
                 rays = np.column_stack((.21*np.cos(circle),np.ones(len(circle)),.21*np.sin(circle))) @ rotation
@@ -213,11 +224,28 @@ class EmitterPanel(QWidget):
         v.update()
 
     def snapshot(self):
-        return {name:deepcopy(self.project["config"].get(name,{}))
+        state = {name:deepcopy(self.project["config"].get(name,{}))
                 for name in ("light_positions","headlamp_aim")}
+
+        inactive = self.project["config"].get("inactive_lamp_edits")
+        if inactive:
+            state["inactive_lamp_edits"] = deepcopy(inactive)
+        return state
+
+    def toggle(self,enabled):
+        self.before = self.snapshot()
+        state = deepcopy(self.before)
+        switches = state.setdefault("inactive_lamp_edits",{})
+        if enabled:
+            switches.pop(self.view.selected,None)
+        else:
+            switches[self.view.selected] = True
+        self.apply(state)
+        self.record(None)
 
     def apply(self,state):
         cfg = self.project["config"]
+        cfg.pop("inactive_lamp_edits",None)
         for name,value in state.items():
             if value:
                 cfg[name] = deepcopy(value)
@@ -235,6 +263,8 @@ class EmitterPanel(QWidget):
             self.apply(state)
 
     def write(self,vec,remember=False):
+        if self.view.emitter_locked:
+            return
         if not hasattr(self,"before"):
             self.before = self.snapshot()
             self.initial = self.read()
@@ -246,7 +276,7 @@ class EmitterPanel(QWidget):
             values[3] = (values[3]+180)%360-180
         values[4] = np.clip(values[4],-90,90)
         for k in (key,peer):
-            if k is None:
+            if k is None or state.get("inactive_lamp_edits",{}).get(k):
                 continue
             if k!=key:
                 values[0] = 2*self.mid-values[0]
@@ -288,7 +318,10 @@ class EmitterPanel(QWidget):
     def nudge(self,i,sign):
         if i>=3 and not self.view.allow_yaw:
             return
-        self.set_field(i,self.read()[i]+sign*(self.view.degrees if i>=3 else self.view.snap))
+        step = self.view.degrees if i>=3 else self.view.snap
+        if i<3 and self.placement is not None:
+            step /= np.linalg.norm(self.placement[:3,i])
+        self.set_field(i,self.read()[i]+sign*step)
 
     def reset_selected(self):
         self.before = self.snapshot()

@@ -49,7 +49,7 @@ def islands(indices):
     return groups
 
 
-def detect(doc, blob, cfg, include=(), *, regions=None, front_emitters=None, led_regions=None, rear_regions=None, midline=None):
+def detect(doc, blob, cfg, include=(), *, regions=None, front_emitters=None, led_regions=None, rear_regions=None, midline=None, vehicle_bounds=None):
     nodes = doc["nodes"]
     seen, pieces = set(), []
     emitters = []
@@ -134,6 +134,8 @@ def detect(doc, blob, cfg, include=(), *, regions=None, front_emitters=None, led
     # within the same primitive, side and end. Keep continuous strips intact.
     clusters = {}
     middle = (upper + lower) / 2
+    if vehicle_bounds is not None:
+        vehicle_bounds.extend((lower,upper))
     if midline is not None:
         midline.append(float(middle[0]))
     for key, label, roles, emission, lo, hi, material, ids in pieces:

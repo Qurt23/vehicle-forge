@@ -24,14 +24,20 @@ source units. Ctrl snaps and Shift fine-tunes. On headlamps the green
 ring controls yaw and the blue ring controls pitch. The cone starts at
 the selected anchor. Its width and length are illustrative. **Mirror edits**
 links the opposite side for subsequent edits. Reset, undo and redo work
-on both halves of a mirrored edit. Shared optics use one marker. Distinct
-low and high beam joints can be edited separately, including from the
-list when their markers overlap.
+on both halves of a mirrored edit. Click coincident markers repeatedly to cycle
+through them. A linked high beam follows the low beam until you edit its
+position or aim separately. Reset restores the link.
 
-This mode writes native overrides directly. Save and recompile. Offline
-editing uses the same candidate rules, with donor availability and fit
-limits checked when local references become available. An unmatched
-surface must first be assigned in **Emissive surfaces**.
+The current reference provides 14 joints, including left and right low,
+high, tail, stop and reverse lamps plus four indicators. Selection does
+not require a matching emissive surface. Existing projects resolve saved
+positions first, then unique oriented source joints, detected geometry
+and fitted reference pivots. Offline estimates are provisional until the
+reference is configured. **Enable position and aim overrides** suspends
+or restores edits for one joint without deleting them. It does not
+switch off native lights. Independent power control and separate center
+stop, fog and daytime projectors are unverified. Only headlamps support
+aim. Save and recompile for all three LODs.
 
 **Advanced preview** opens a separate source-space preview for the emissive
 surface editor. Click a marker or select a group in the list. Drag an axis
