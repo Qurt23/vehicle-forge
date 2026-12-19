@@ -49,7 +49,7 @@ def islands(indices):
     return groups
 
 
-def detect(doc, blob, cfg, include=(), *, regions=None, front_emitters=None, led_regions=None):
+def detect(doc, blob, cfg, include=(), *, regions=None, front_emitters=None, led_regions=None, rear_regions=None):
     nodes = doc["nodes"]
     seen, pieces = set(), []
     emitters = []
@@ -85,7 +85,12 @@ def detect(doc, blob, cfg, include=(), *, regions=None, front_emitters=None, led
                 key = f"{i}:{j}"
                 atlas = (led_regions is not None and "baseColorTexture" in mat.get("pbrMetallicRoughness", {})
                          and not EXCLUDE.search(text) and not re.sub(r"node vf [0-9]+", "", text).strip())
-                if key not in include and not atlas and (EXCLUDE.search(text) or not (
+                rear_scan = (rear_regions is not None and "material" in prim and
+                             not EXCLUDE.search(text.replace("light bar","lamp")) and
+                             (emission or roles or GENERIC.search(text) or
+                              "baseColorTexture" in mat.get("pbrMetallicRoughness",{}) or
+                              mat.get("pbrMetallicRoughness",{}).get("baseColorFactor",[0])[0] > .1))
+                if key not in include and not rear_scan and not atlas and (EXCLUDE.search(text) or not (
                         roles or GENERIC.search(text) or emission)):
                     continue
                 ix = (array(doc, blob, prim["indices"]).reshape(-1)
@@ -94,6 +99,11 @@ def detect(doc, blob, cfg, include=(), *, regions=None, front_emitters=None, led
                     raise ValueError(f"Invalid lamp triangles at {key}")
                 for first, ids in islands(ix).items():
                     group = pts[ids]
+                    if rear_scan:
+                        rear_regions[f"{key}:{first}"] = (prim["material"],roles,group.min(0),group.max(0),list(ids),
+                                                          bool(roles or GENERIC.search(text)))
+                    if key not in include and not atlas and (EXCLUDE.search(text) or not (roles or GENERIC.search(text) or emission)):
+                        continue
                     pieces.append((f"{key}:{first}", label.strip(), roles, emission,
                                    group.min(0), group.max(0), prim.get("material", -1), ids))
         for child in node.get("children", []):
@@ -104,6 +114,15 @@ def detect(doc, blob, cfg, include=(), *, regions=None, front_emitters=None, led
     span = upper - lower
     if not np.isfinite(span).all() or min(span) <= 0:
         return {}
+    if rear_regions is not None:
+        for key in list(rear_regions):
+            idx,roles,lo,hi,ids,hint=rear_regions.pop(key)
+            x,y,z=((lo+hi)*.5-lower)/span
+            w,h,d=(hi-lo)/span
+            if ((z>.76 or ("brake" in roles and z>.62 and y>.65)) and .25<y<.97 and h<.26 and d<.24 and
+                    not set(roles)-{"tail","brake"} and (hint or any(doc["materials"][idx].get("emissiveFactor",())) or
+                    (w>.02 and w>h and h<.12 and d<.1))):
+                rear_regions[key]=(idx,roles,ids,x,y,z,w,h,hint)
     if front_emitters is not None:
         # Use the same oriented vehicle space as joint detection. A strip
         # spanning both sides is valid. Never retint a shared rear/interior slot.

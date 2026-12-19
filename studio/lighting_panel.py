@@ -46,6 +46,9 @@ class LightingPanel(QWidget):
         box.addWidget(self.functions)
         self.preview=QCheckBox("Preview assigned surfaces")
         box.addWidget(self.preview)
+        self.braking=QCheckBox("Preview braking (static simulation)")
+        self.braking.toggled.connect(self.highlight)
+        box.addWidget(self.braking)
         label("Studio preview • static emission only. Native switching, damage and overlapping functions are unverified.")
         self.search=QLineEdit()
         self.search.setPlaceholderText("Search meshes, materials or status")
@@ -101,12 +104,13 @@ class LightingPanel(QWidget):
             self.digest=fingerprint(h.doc,h.data)
             self.prims={"%s:%s"%pair:p for pair,p in primitives(h.doc,cfg) if "material" in p}
             self.auto={}
+            self.rear={}
             self.auto_masks={}
             self.island_mask={}
             self.warning=""
             self.islands={}
             try:
-                lamps,_,white,led=resolve_auto(Path(h.p["source"]),h.doc,h.data,cfg,h.view.rows)
+                lamps,_,white,led=resolve_auto(Path(h.p["source"]),h.doc,h.data,cfg,h.view.rows,self.rear)
                 preview=dict(materials=list(h.doc["materials"]),automotive=list(h.view.rows))
                 variants=front_variants(preview,led,cfg.get("material_overrides",{}),white.copy())
                 for key,l in lamps.items():
@@ -115,6 +119,10 @@ class LightingPanel(QWidget):
                     if role=="indicator":role="front" if not l["yaw"] else "rear"
                     if role=="review" and l["material"] in white:role="daytime"
                     self.auto.setdefault(pair,set()).add((role,l["confidence"]))
+                for key,(_,_,_,item) in self.rear.items():
+                    root=key.rsplit(":",1)[0]
+                    self.auto.setdefault(root,set()).discard(("review","low"))
+                    self.auto[root].add((item["role"],item["confidence"]))
                 for pair,indices in variants.items():
                     key="%s:%s"%pair
                     if any(preview["automotive"][slot].get("ledIslands") for slot in set(indices.values())):
@@ -123,6 +131,7 @@ class LightingPanel(QWidget):
                     self.auto[key].discard(("review","low"))
             except (ValueError,KeyError,IndexError,OSError) as exc:
                 self.warning="Auto detection incomplete. "+str(exc)
+            self.rear_roots={k.rsplit(":",1)[0] for k in self.rear}
             self.rebuild()
         self.highlight()
 
@@ -134,6 +143,11 @@ class LightingPanel(QWidget):
         root=":".join(key.split(":")[:2])
         edit=self.changes.get(key,self.changes.get(root))
         if edit:return edit["role"],"Manual" if edit["role"]!="ignore" else "Excluded"
+        if key in self.rear:
+            item=self.rear[key][3]
+            return item["role"],"Auto "+item["confidence"]
+        if key!=root and root in self.rear_roots and root not in self.island_mask:
+            return None,"Unassigned"
         if key!=root and root in self.island_mask and int(key.split(":")[-1]) not in self.island_mask[root]:
             return None,"Unassigned"
         opts=self.auto.get(root,set())
@@ -216,6 +230,8 @@ class LightingPanel(QWidget):
             e=self.changes.get(k,self.changes.get(":".join(k.split(":")[:2]),{}))
             mat=self.host.doc["materials"][self.prims[":".join(k.split(":")[:2])]["material"]]
             factor=mat.get("emissiveFactor",[])
+            if not e and role in ("tail","brake"):
+                e=dict(color=[1.,.004,.001],strength=8 if role=="brake" else 2)
             self.color=e.get("color",factor if any(factor) else [1.,1.,1.])
             strength=mat.get("extensions",{}).get("KHR_materials_emissive_strength",{}).get("emissiveStrength",1)
             self.strength.setValue(e.get("strength",strength if any(factor) else 10))
@@ -334,6 +350,20 @@ class LightingPanel(QWidget):
             key="%s:%s"%pair
             _,_,pts,n,ix=part
             keys=[key]+[k for k in selected|self.changes.keys() if k.startswith(key+":")]
+            if (self.preview.isChecked() and key in self.rear_roots and
+                    key not in self.changes and key not in selected):
+                fs=ix.reshape(-1,3)
+                for function in ("tail","brake"):
+                    if role and role!=function or function=="brake" and not self.braking.isChecked():
+                        continue
+                    ids=[vtx for name,(pair_id,_,vertices,item) in self.rear.items()
+                         if pair_id==pair and item["role"]==function and name not in keys for vtx in vertices]
+                    if ids:
+                        indices=fs[np.isin(fs[:,0],ids)].ravel()
+                        if indices.size:
+                            gain=8 if function=="brake" else 2
+                            self.overlay.append((pts,n,indices,[gain,.004*gain,.001*gain]))
+                if key not in self.island_mask:keys.remove(key)
             for k in keys:
                 r,_=self.state(k)
                 if k not in selected and not (self.preview.isChecked() and r in FUNCTIONS and (not role or role==r)):continue
@@ -350,6 +380,8 @@ class LightingPanel(QWidget):
                     e=self.changes.get(k,{})
                     color=self.color if k in selected else e.get("color",[1,.08,.02] if r in ("brake","tail") else [1,1,1])
                     intensity=self.strength.value() if k in selected else e.get("strength",1)
+                    if r=="brake" and not self.braking.isChecked():
+                        intensity=0
                     rgb=[c*intensity for c in color]
                 if indices.size:self.overlay.append((pts,n,indices,rgb))
         v.update()

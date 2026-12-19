@@ -180,12 +180,88 @@ def filter_atlas(source,doc,blob,rows,regions):
                     del regions[key]
 
 
-def resolve_auto(source,doc,blob,cfg,rows):
+def rear_assignments(source,doc,blob,rows,parts,overrides):
+    """Select red emitters per connected island, never recolor an entire atlas."""
+    from complex_drawable import material_uv
+    from glb_geometry import primitive_streams
+    from PIL import Image
+    sampled={}
+    found={}
+    red_lens=False
+    for idx,*_ in parts.values():
+        if rows[idx]["role"]=="glass":
+            r,g,b=doc["materials"][idx].get("pbrMetallicRoughness",{}).get("baseColorFactor",[1]*4)[:3]
+            if r>.1 and max(g,b)<.15*r:
+                red_lens=True
+                break
+    for key,(idx,roles,ids,x,y,z,w,h,hint) in parts.items():
+        row=rows[idx]
+        if row["name"] in overrides or row["role"] in ("glass","paint","metallic_paint","clearcoat","rubber","interior"):
+            continue
+        i,j,_=map(int,key.split(":"))
+        mat=doc["materials"][idx]
+        pbr=mat.get("pbrMetallicRoughness",{})
+        emit=mat.get("emissiveFactor",[])
+        mask=mat.get("emissiveTexture")
+        ref=mask or pbr.get("baseColorTexture")
+        factor=emit if any(emit) else pbr.get("baseColorFactor",[1]*4)[:3]
+        if not hint and not any(emit) and not ref and row["role"] not in ("light","accent"):
+            continue
+        if ref and (mask or not any(emit)):
+            if (i,j) not in sampled:
+                prim=doc["meshes"][doc["nodes"][i]["mesh"]]["primitives"][j]
+                tex={"emissiveTexture":ref}
+                try:
+                    streams=primitive_streams(doc,blob,prim)[3]
+                    uv=np.asarray(material_uv(tex,streams)["TEXCOORD_0"])
+                except (KeyError,ValueError):
+                    continue
+                with Image.open(BytesIO(mapped_texture(source,doc,blob,ref))) as image:
+                    xy=((uv%1)*image.size).astype(int)
+                    pixels=np.asarray(image.convert("RGB"))[xy[:,1],xy[:,0]]/255.
+                    sampled[i,j]=np.where(pixels<=.04045,pixels/12.92,((pixels+.055)/1.055)**2.4)
+            colors=sampled[i,j][ids]*factor
+        else:
+            colors=np.asarray([factor])
+        r,g,b=colors.T
+        red=(r>.012)&(g<r*.19)&(b<r*.16)
+        center=abs(x-.5)<.065
+        third=center and y>.72 and w<.45 and h<.10 and w>h
+        strip=(hint and red_lens and not roles and ref and not mask and not any(emit)
+               and y>.45 and z>.83 and w>.055 and h<.14 and w>4*h
+               and colors.mean()>.04 and abs(r.mean()-b.mean())<.05
+               and (colors.max(1)-colors.min(1)).mean()<.055)
+        if not strip and (red.mean()<(.16 if hint or mask else .75) or ((~red)&(colors.max(1)>.25)).mean()>.12):
+            continue
+        if not hint and not third and not any(emit) and (y<.38 or w<.03):
+            continue
+        role="brake" if third or "brake" in roles else "tail"
+        item=dict(role=role,color=[1.,.004,.001],strength=8. if role=="brake" else 2.,
+                  mask="Source emission" if mask else "Solid",
+                  confidence="high" if roles or any(emit) else "medium")
+        if strip:
+            item["strip"]=(x,y,w,h)
+        found[key]=((i,j),idx,ids,item)
+    # Require a matching opposite strip or a continuous center bar.
+    strips={k:e[3].pop("strip") for k,e in found.items() if "strip" in e[3]}
+    for k,(x,y,w,h) in strips.items():
+        if abs(x-.5)>.03 and not any(other!=k and found[other][1]==found[k][1]
+                and abs(x+ox-1)<.025 and abs(y-oy)<.02 and abs(w-ow)<.025
+                for other,(ox,oy,ow,_) in strips.items()):
+            del found[k]
+    return found
+
+
+def resolve_auto(source,doc,blob,cfg,rows,rear=None):
     from vehicle_lighting import detect
     from native_materials import white_led_slots
     regions, front, led = {}, {}, {}
-    lamps=detect(doc,blob,cfg,regions=regions,front_emitters=front,led_regions=led)
+    lamps=detect(doc,blob,cfg,regions=regions,front_emitters=front,led_regions=led,rear_regions=rear)
     overrides=cfg.get("material_overrides") or {}
+    if rear is not None:
+        selected=rear_assignments(source,doc,blob,rows,rear,overrides)
+        rear.clear()
+        rear.update(selected)
     white=white_led_slots(doc,rows,lamps,overrides,front)
     filter_atlas(source,doc,blob,rows,led)
     return lamps,regions,white,led

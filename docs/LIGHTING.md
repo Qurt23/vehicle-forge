@@ -72,3 +72,25 @@ on both imports. This tests static appearance, not switching or beam aim.
 The original diffuse atlas is retained. The distant base shader has no
 equivalent emission slot. Inspect false positives and use manual assignments
 for ambiguous geometry.
+
+## Rear surfaces (experimental)
+
+The compiler and Lighting page evaluate rear islands in oriented vehicle
+space. Color factors and UV samples inform the red classification. An
+uncolored strip behind an assembly with red glass is a weaker indication,
+so inspect these suggestions before relying on them. Expand a combined
+mesh to inspect individual assignments. Exclude a false positive, or use
+Restore auto to remove an override. A high center strip is a brake
+candidate, not proof of a separate third brake circuit.
+
+Automatic tail materials emit statically where supported. Automatic brake
+candidates retain source appearance and may bind a unique brake joint.
+Preview braking is a Studio simulation. A manual Brake assignment with
+intensity, tint and mask writes static emission, not a brake switch.
+Do not infer two independent gains from one shared surface.
+
+A split-side test using local native rear shader and joint data on
+imported geometry showed individual points changing during braking,
+without reliable illumination across the selected surface. That diagnostic
+binding is not used in the compiler. Shared-surface switching, third brake
+activation, lights-off behavior and distant emission remain unverified.

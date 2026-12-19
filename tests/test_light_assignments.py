@@ -47,3 +47,34 @@ class LightingEdits(unittest.TestCase):
         for strength in (float("nan"), -1, 101):
             self.edit["strength"]=strength
             with self.assertRaises(ValueError):resolve(self.doc,self.blob,self.cfg)
+
+
+class RearRegions(unittest.TestCase):
+    def test_isolate_red_and_high_center_from_other_lamps(self):
+        from light_assignments import rear_assignments
+        colors=([1,0,0],[1,.5,0],[1,1,1],[1,.01,0])
+        doc=dict(materials=[dict(emissiveFactor=c) for c in colors])
+        rows=[dict(name=str(i),role="light") for i in range(4)]
+        parts={str(i)+":0:0":(i,[],[0,1,2],x,y,.94,.18,.03,False)
+               for i,(x,y) in enumerate(((.2,.54),(.24,.54),(.3,.54),(.5,.8)))}
+        hits=rear_assignments(None,doc,None,rows,parts,{})
+        self.assertEqual({k:v[3]["role"] for k,v in hits.items()},
+                         {"0:0:0":"tail","3:0:0":"brake"})
+        self.assertFalse(rear_assignments(None,doc,None,rows,parts,{"0":"light","3":"light"}))
+
+    def test_rear_islands_do_not_alias_cluster_or_front(self):
+        from light_assignments import resolve_auto
+        import json
+        path=Path(__file__).resolve().parents[1]/"examples/kestrel/kestrel.vehicle"
+        cfg=json.loads(path.read_bytes())["config"]
+        source=path.with_suffix(".glb")
+        doc,blob=read_geometry_source(source)
+        rear={}
+        resolve_auto(source,doc,blob,cfg,plan(doc),rear)
+        self.assertTrue(rear)
+        seen=set()
+        for pair,idx,ids,item in rear.values():
+            self.assertEqual(item["role"],"tail")
+            vertices={(pair,v) for v in ids}
+            self.assertTrue(seen.isdisjoint(vertices))
+            seen.update(vertices)
