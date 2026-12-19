@@ -2,10 +2,15 @@
 
 ## Updating an existing installation
 
-1. Close the game. Update both repositories and rebuild the companion menu using [Vise Forge lighting instructions](https://github.com/zexrox/vise-forge/blob/vise-forge/docs/LIGHTING.md).
-2. Follow [the runner build guide](BUILD.md) in a fresh output directory. An approved pair stays valid only for its original files and location. Review any new hashes using the documented local evaluation flow. Runtime repair does not approve a changed menu.
-3. Select the new paired runner and your authorized resources. Reopen each project, review the lighting assignments, recompile, install and regenerate startup before restarting. No new import is required for unchanged sources.
-4. Check lamps in game. Static emission can remain visible with the headlights off. Native projected light and imported surface intensity are separate.
+1. Update Vehicle Forge and restart Studio. This editor and compiler update does not require replacing an already compatible Vise Forge lighting pair.
+2. If your menu predates paired hazards and per-vehicle corona suppression, follow the [Vise Forge lighting instructions](https://github.com/zexrox/vise-forge/blob/vise-forge/docs/LIGHTING.md) and [runner build guide](BUILD.md). Review new fingerprints through local evaluation. Runtime repair does not approve changed components.
+3. Reopen the existing project, review automatic placements and overrides, then save. Close the runner, recompile, install, regenerate startup and restart. Original source files are still required.
+
+## Native results and limits
+
+Studio and the compiler resolve the same 14 lamp joints independently of surface recognition. Both Audi RS6 comparison builds contained the expected headlamp poses and directions in all three LODs. On Vodka 0.7.2 ABI-1 the owner manually adjusted the RS6 low beams in Studio, recompiled and confirmed the projected light moved in gameplay.
+
+**Low and high beams share the same effective in-game position.** Separate Studio settings and serialized joint transforms do not establish independent native projection origins. Dynamic brake brightness on imported surfaces remains unresolved even when projected light responds. Separate DRL, fog and third brake emitters and individual native light output disabling are unverified. These limits apply to both import workflows.
 
 ## Studio controls
 
@@ -17,24 +22,64 @@ Choose role, tint, intensity and mask, then **Apply to selection** and save.
 **Restore auto** removes the manual edit. Assignments are source-bound;
 review them when replacing geometry. Preview colors are selection aids.
 
-**XYZ anchors** opens a source-space preview. Select a group, drag an axis
+Choose **Light emitters** at the top of Lighting to edit the current
+vehicle directly in the main viewport. Pick a marker or a joint in the
+list. Drag the colored axes or plane handles, or enter XYZ in oriented
+source units. Ctrl snaps and Shift fine-tunes. On headlamps the green
+ring controls yaw and the blue ring controls pitch. The cone starts at
+the selected anchor. Its width and length are illustrative. **Mirror edits**
+links the opposite side for subsequent edits. Reset, undo and redo work
+on both halves of a mirrored edit. Click coincident markers repeatedly to cycle
+through them. A linked high beam follows the low beam until you edit its
+position or aim separately. Reset restores the link.
+
+The current reference provides 14 joints, including left and right low,
+high, tail, stop and reverse lamps plus four indicators. Selection does
+not require a matching emissive surface. Existing projects resolve saved
+positions first, then unique oriented source joints, detected geometry
+and fitted reference pivots. Offline estimates are provisional until the
+reference is configured. **Enable position and aim overrides** suspends
+or restores edits for one joint without deleting them. It does not
+switch off native lights. Independent power control and separate center
+stop, fog and daytime projectors are unverified. Only headlamps support
+aim. Save and recompile for all three LODs.
+
+**Advanced preview** opens a separate source-space preview for the emissive
+surface editor. Click a marker or select a group in the list. Drag an axis
 or the yaw ring, assign a role or include a mesh/material primitive. Mirror
-requires one counterpart. Undo and redo apply inside the dialog. Saving the
-project persists preview overrides. Night darkens the scene and colored rays
-show intended directions. These guides do not simulate photometric output.
+requires one counterpart of the same role at the same end. Undo and redo apply inside the dialog. Saving the
+project persists preview overrides. Night darkens the scene and colored cones
+show intended directions. Filter by low, high, tail or brake to isolate markers. These guides do not simulate photometric output.
 Auto Configure reports candidates and compilation independently analyzes
 the current source. For matched groups the compiler fits lamp anchors
 using the vehicle placement matrix and converts to native X, -Z, Y.
 Enable **Compile manual XYZ** to use adjusted source coordinates. A
 manual displacement may not exceed 0.5 m after fitting. A matched
 emitter takes priority over its cover. Unmatched regions cannot move a
-joint. Role and yaw edits inside the XYZ dialog are preview-only.
+joint. Role in this dialog is a preview label. For a uniquely bound low or high
+beam, check **Compile yaw and pitch for selected headlamp** for each
+desired emitter. Positive yaw aims right, positive pitch aims up. Mirror
+copies this setting and reverses yaw. Save and recompile. Projects with
+only preview angles keep their existing orientation. Adjust XYZ independently.
+If one low beam is identified and there is no separate high beam candidate,
+the corresponding high beam follows its anchor and manual aim where supported.
+Unmatched assignments generate a compiler warning. Other angles remain guides.
+Color, distance, intensity and cone limits have no verified native projector
+mapping. The surface intensity in the main panel controls a different material.
+
+The automatic fit weights triangle centers by their projected area along
+the vehicle length after hierarchy and orientation transforms. Face normals
+are aligned toward the relevant end before averaging for the preview.
+Edge-on or degenerate groups retain the bounds fallback. Both edited
+and automatic islands use the oriented vehicle midline. Dedicated fog,
+daytime and center stop joints are not assumed when the donor lacks them.
 
 The joint translation is computed relative to the donor parent. Local,
 inverse bind and available world transforms move together, including the
-glass child. This moves the rig anchor. Native captures still show an
-offset between the light point and mesh on Kestrel. Do not rely on XYZ
-to aim or move a projected beam.
+glass child. This moves the rig anchor. Manual aim rotates the rigid headlamp and updates the
+glass child and inverse bind pose. Only neutral joint orientations are
+supported. Check the actual beam on the road. The rendered footprint depends
+on terrain and the active low or high beam.
 
 ## What is written
 
@@ -61,8 +106,8 @@ Their state and texture-mask semantics are unresolved. Do not copy arbitrary
 vertices or replace shader IDs in isolation.
 
 Vise Forge exposes group commands in plugins/vise-menu/src/scarlett_runtime.hpp.
-Those commands alone do not describe the vehicle's emitter layout. No
-projector, damage map, or dynamic material transition is authored here.
+Those commands alone do not describe the vehicle's emitter layout. The compiler repositions existing
+headlamp joints. It authors no damage map or dynamic material transition.
 Compare against an unmodified donor at night, including off, low, high,
 brake, reverse, indicators and hazards. Check road illumination separately
 from lens brightness, then repeat at each viewing distance and after damage.

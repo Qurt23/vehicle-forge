@@ -60,7 +60,9 @@ If a window has no unique match, the build warns and keeps the visible geometry 
 
 ![Materials](screens/materials.png)
 
-Open Components to check inherited parts and dependencies. Keep a compatible primary skeleton and inspect wheel, brake and seat anchors relative to the body. Removing a visible part can remove a required association. Use Wheels & Suspension, Advanced / Skeleton and Seats & Occupants for inspection. Independent seat rotation, arbitrary native wheel transformations and animated doors need separate verification.
+Open Components to check inherited parts and dependencies. Keep a compatible primary skeleton and inspect wheel, brake and seat anchors relative to the body. Removing a visible part can remove a required association. Use Wheels & Suspension, Advanced / Skeleton and Seats & Occupants for inspection. Enable **Show Occupants** for driver and passenger guides scaled to the vehicle. They follow anchor movement and rotation through the body. A missing anchor is indicated separately. These are editing guides. Independent native seat rotation, arbitrary native wheel transformations and animated doors need separate verification.
+
+In **Lighting**, use **Emissive surfaces** for visible materials and **Light emitters** for native anchors. Select a marker or list entry, drag an axis or plane, or edit XYZ. Headlamps also support yaw and pitch. Mirror edits only when both sides should change. Use undo, redo or reset to automatic before saving and recompiling. See [native results and limits](LIGHTING.md#native-results-and-limits) for shared beam origins and unverified controls.
 
 ![Components](screens/components.png)
 

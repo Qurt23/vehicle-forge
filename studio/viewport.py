@@ -11,6 +11,8 @@ from vehicle_scene import IDENTITY,affine,compose
 from complex_drawable import scene_instances
 from project import LOCAL,load
 
+OCCUPANT_COLOR=(1,.66,.17)
+
 def array(doc,blob,key):
     a=doc["accessors"][key]
     view=doc["bufferViews"][a["bufferView"]]
@@ -138,6 +140,7 @@ class View(QOpenGLWidget):
         self.update()
 
     def initializeGL(self):
+        self.occupant_width=min(3.,float(glGetFloatv(GL_ALIASED_LINE_WIDTH_RANGE)[1]))
         self.renderer=Preview()
         self.context().aboutToBeDestroyed.connect(self.cleanup)
 
@@ -179,12 +182,19 @@ class View(QOpenGLWidget):
         self.renderer.render(self)
         if self.lines:
             glDisable(GL_DEPTH_TEST)
+            thick=False
             glBegin(GL_LINES)
             for color,a,b in self.lines:
+                if (color==OCCUPANT_COLOR)!=thick:
+                    glEnd()
+                    thick=color==OCCUPANT_COLOR
+                    glLineWidth(self.occupant_width if thick else 1.)
+                    glBegin(GL_LINES)
                 glColor3f(*color)
                 glVertex3f(*a)
                 glVertex3f(*b)
             glEnd()
+            if thick:glLineWidth(1.)
             glEnable(GL_DEPTH_TEST)
     def mousePressEvent(self,e):self.prev=e.position()
     def mouseMoveEvent(self,e):

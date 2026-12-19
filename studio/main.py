@@ -174,16 +174,22 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
                 body=group(5)
                 action(body,"Auto Detect && Fit Wheels",lambda:self.configure_vehicle("wheels"))
                 body=group(4)
+                self.show_occupants=QCheckBox("Show Occupants")
+                self.show_occupants.setChecked(True)
+                self.seat_status=label("")
+                body.addWidget(self.show_occupants)
+                body.addWidget(self.seat_status)
                 action(body,"Auto Fit All Seats",lambda:self.configure_vehicle("seats"))
                 action(body,"Auto Fit Driver Seat · left",lambda:self.configure_vehicle("left"))
                 action(body,"Auto Fit Passenger Seat · right",lambda:self.configure_vehicle("right"))
                 action(body,"Reset to Detected Position",lambda:self.configure_vehicle("detected"))
                 body=group(4,5)
-                self.guides=QCheckBox("Source guides • axles, wheels, occupants")
+                self.guides=QCheckBox("Source guides • axles, wheels, seats")
                 self.guides.toggled.connect(lambda _:self.preview() if self.p else None)
                 body.addWidget(self.guides)
                 import anchor_editor
                 anchor_editor.install(self,body)
+                self.show_occupants.toggled.connect(lambda _:anchor_editor.toggle_occupants(self))
                 body.addWidget(label("Drag XYZ or use arrows • Shift fine / Ctrl coarse • Ctrl+Z undo"))
                 body=group(4)
                 self.occupant=QComboBox()
@@ -655,7 +661,8 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
     def preview(self,*_):
         self.sync()
         self.view.part_keys=[]
-        parts,dims=scene(self.doc,self.data,self.p["config"],self.lod.currentIndex(),keys=self.view.part_keys)
+        self.view.source_bounds=[]
+        parts,dims=scene(self.doc,self.data,self.p["config"],self.lod.currentIndex(),keys=self.view.part_keys,frame=self.view.source_bounds)
         self.view.parts=parts
         self.view.lines=[]
         self.view.targets={}

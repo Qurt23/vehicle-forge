@@ -441,11 +441,14 @@ class Workspace:
             return
         self.heading.setText(PAGES[i])
         self.tabs.setCurrentIndex([0,5,1,2,2,2,3,4,6,7,8,9][i])
+        if i!=11:
+            self.lighting.emitters.stop()
         self.view.lighting=self.lighting if i==11 else None
         if self.p and i==11:
             self.lod.setCurrentIndex(0)
             self.view.focus=None
             self.view.targets={}
+            self.view.lines=[]
             self.lighting.refresh()
         self.view.update()
         if i in (3,4,5):
