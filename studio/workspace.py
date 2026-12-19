@@ -115,6 +115,8 @@ class Workspace:
         from import_dialog import auto_import, diagnostics
         cmd("File","Auto Import Vehicle",lambda:auto_import(self),0xe8b5,"Ctrl+Shift+I",False,"Auto Import Vehicle")
         cmd("File","Import model",self.import_file,None,"Ctrl+I",False)
+        from gta5_import import import_vehicle
+        cmd("File","Import GTA V Vehicle",lambda:import_vehicle(self),project=False)
         cmd("Vehicle","Import diagnostics",lambda:diagnostics(self),0xe9d9,"Ctrl+Shift+D",True,"Diagnostics")
         cmd("File","Duplicate project",lambda:self.save_file(True))
         cmd("File","Export source package",self.export_file)
