@@ -661,10 +661,61 @@ class Workspace:
                     show()
                 except (KeyError,ValueError,OSError) as exc:
                     QMessageBox.warning(d,"Cannot configure runner",str(exc))
+        def prepare_source():
+            import subprocess
+            from tools.runner_architecture import inspect_source
+            from tools.runner_dependencies import selected_spec
+            from vehicle_runtime.local_pairing import RUNNER_PROFILES
+            root = QFileDialog.getExistingDirectory(d, "Select a trusted upstream Git checkout")
+            if not root:
+                return
+            try:
+                profile, revision, present = inspect_source(Path(root))
+                if not profile:
+                    raise ValueError(f"{revision} matches the startup layout but is unlisted. Use --candidate for review only.")
+                spec = selected_spec(Path(root), profile, revision)
+                family = "PascalVODKA" if profile.startswith("pascal") else "VODKA"
+                current = runners.inspect(combo.currentData(), display=True)
+                if (current.get("pairing_status") == "verified" and current.get("dependency_status") == "available"
+                        and current["version"] == RUNNER_PROFILES[profile][2]
+                        and current["name"].lower().startswith(family.lower())):
+                    QMessageBox.information(d, "Existing pair", "This profile already has a verified pair for this release. No rebuild needed.")
+                    return
+                text = (f"{family} {RUNNER_PROFILES[profile][2]} · {revision[:12]}\n"
+                        f"ABI 1 · {'existing bridge' if present else 'patch available'} · source check only\n"
+                        f"{len(spec['shaderFiles'])} shader files · Agility {spec['agilityPackage']}\n"
+                        "Cache · Update host keeps the current same-family session. Other families need a new profile.\n"
+                        "Build a separate host using the selected local evaluation pair's components? "
+                        "Only build trusted sources. Review the new fingerprints in the console. "
+                        "For a first build use docs/BUILD.md.")
+                if QMessageBox.question(d, "Prepare runner", text, QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
+                    return
+                vise = QFileDialog.getExistingDirectory(d, "Select trusted Vise Forge source")
+                if not vise:
+                    return
+                target = HOME / "RunnerBuilds"
+                target.mkdir(exist_ok=True)
+                output = target / (profile + "-" + str(time.time_ns()))
+                python = Path(sys.executable).with_name("python.exe")
+                script = Path(__file__).resolve().parents[1] / "tools/build_runner.py"
+                if not python.is_file() or not script.is_file():
+                    raise ValueError("Use the source checkout with its Python environment. See docs/BUILD.md.")
+                subprocess.Popen([str(python), "-i", str(script), profile, "--upstream", root,
+                                  "--vise", vise, "--reuse-pair", str(runners.executable(combo.currentData()).parent),
+                                  "--local-evaluation", "--output", str(output)],
+                                 cwd=script.parent.parent, creationflags=subprocess.CREATE_NEW_CONSOLE)
+                QMessageBox.information(d, "Local build", f"After approval use Update host for the same family or Add executable for a new profile.\n{output}")
+            except (OSError, KeyError, ValueError, subprocess.CalledProcessError) as exc:
+                QMessageBox.warning(d, "Cannot prepare runner", str(exc))
         def manage(action):
             key=combo.currentData()
             try:
-                if action=="folder":
+                if action=="update":
+                    path = QFileDialog.getOpenFileName(d, "Select approved same-family host", "", "Runner (vodka.exe)")[0]
+                    if path and QMessageBox.question(d, "Update host", "Keep this profile, installed vehicles and upstream-managed cache? Use a new profile for a different GPU or renderer.", QMessageBox.Yes | QMessageBox.No, QMessageBox.No) == QMessageBox.Yes:
+                        runners.update_host(key, path)
+                        select(key)
+                elif action=="folder":
                     folder=QFileDialog.getExistingDirectory(d,"Choose runner directory")
                     if folder:select(runners.add(folder))
                 elif action=="edit":
@@ -709,6 +760,8 @@ class Workspace:
                 button(line,title,lambda a=action:manage(a))
         line=QHBoxLayout()
         box.addLayout(line)
+        button(line,"Prepare source…",prepare_source)
+        button(line,"Update host…",lambda:manage("update"))
         button(line,"Add executable…",add)
         button(line,"Bind isolated game copy…",configure)
         button(line,"Launch runner",lambda:manage("launch"))

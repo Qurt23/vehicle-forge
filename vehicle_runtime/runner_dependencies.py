@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 import stat
 
-from .local_pairing import RUNNER_PROFILES
+from .local_pairing import RUNNER_PROFILES, REVISIONS
 
 INVENTORY = Path(__file__).with_name("runner-dependencies.json")
 MANIFEST = "runner-runtime.json"
@@ -17,6 +17,13 @@ MANIFEST = "runner-runtime.json"
 
 def requirements(runner, revision):
     profiles = json.loads(INVENTORY.read_text(encoding="utf-8"))["profiles"]
+    if runner in REVISIONS["profiles"]:
+        if revision != RUNNER_PROFILES[runner][0]:
+            raise ValueError("Runner runtime profile revision mismatch")
+        base = profiles[RUNNER_PROFILES["vodka-072"][0]]
+        delta = REVISIONS["sets"][REVISIONS["profiles"][runner]["shaders"]]
+        files = (set(base["shaderFiles"]) - set(delta["remove"])) | set(delta["add"])
+        return dict(base, runner=runner, shaderFiles=sorted(files))
     spec = profiles.get(revision)
     if spec and spec["runner"] != runner:
         raise ValueError("Runner runtime profile does not match the selected revision")
@@ -71,7 +78,9 @@ def runtime_errors(folder, spec, revision):
             pass
         errors.append(f"D3D12/{name}")
     manifest = folder / MANIFEST
-    if manifest.exists() or manifest.is_symlink():
+    if revision in {item["revision"] for item in REVISIONS["profiles"].values()} and not manifest.is_file():
+        errors.append(MANIFEST)
+    elif manifest.exists() or manifest.is_symlink():
         try:
             if not ordinary_file(manifest) or manifest.stat().st_size > 256 * 1024:
                 raise ValueError("invalid runtime manifest")

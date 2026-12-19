@@ -147,6 +147,9 @@ def inspect(key, *, display=False):
     local = approval(path, fingerprint) if not spec else None
     if local:
         name = f"{local['runner']} (local evaluation)"
+        if local["runner"].startswith(("pascalvodka-", "vodka-0.")):
+            family = "PascalVODKA" if local["runner"].startswith("pascal") else "VODKA"
+            name = family + " (local evaluation)"
         abi = 1
     recognized=fingerprint in HOSTS or local is not None
     pair,missing=component_pair(fingerprint,{name:path.parent/name for name in COMPONENTS},path)
@@ -242,6 +245,41 @@ def require(key):
     if status["error"]:
         raise ValueError(status["error"])
     return directory(key)
+
+def update_host(key, replacement):
+    """Switch only a bound profile's executable. Keep the upstream cache in place."""
+    from .reference_host import idle
+    from .library import locked
+    if key == REFERENCE:
+        raise ValueError("The reference profile cannot be switched")
+    path = directory(key) / "runner.json"
+    replacement = Path(replacement).resolve(strict=True)
+    with locked():
+        cfg = load(path.parent / "multi-host.json")
+        idle(cfg)
+        before = load(path)
+        old = executable(key).resolve(strict=True)
+        if old == replacement:
+            return
+        if any(other != key and executable(other).resolve() == replacement
+               for other in profiles() if other != REFERENCE):
+            raise ValueError("This runner already has a profile. Select that profile instead.")
+        def family(exe):
+            fingerprint = digest(exe)
+            policy = approval(exe, fingerprint)
+            if policy:
+                return policy["runner"].split("-")[0]
+            return "vodka" if fingerprint == VODKA_NATIVE_HOST else None
+        current = family(old)
+        if current not in ("vodka", "pascalvodka") or family(replacement) != current:
+            raise ValueError("Choose an approved pair of the same family. Other families require a separate profile.")
+        save(path, dict(before, executable=str(replacement), previousExecutable=str(old)))
+        try:
+            require(key)
+        except BaseException:
+            save(path, before)
+            raise
+
 
 def configure(key, title):
     """Bind an isolated test copy. Only a later explicit stage can write to it."""

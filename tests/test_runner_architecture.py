@@ -1,0 +1,70 @@
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from tools.runner_architecture import inspect_source
+from vehicle_runtime import runners
+from vehicle_runtime.local_pairing import RUNNER_PROFILES
+from vehicle_runtime.runner_dependencies import requirements
+
+
+class RunnerArchitecture(unittest.TestCase):
+    def test_inventory_and_family(self):
+        for name, (revision, binary, _) in RUNNER_PROFILES.items():
+            if binary == "vodka":
+                spec = requirements(name, revision)
+                self.assertEqual(name, spec["runner"])
+                self.assertEqual(len(spec["shaderFiles"]), len(set(spec["shaderFiles"])))
+                self.assertTrue(all(".." not in Path(f).parts and not Path(f).is_absolute()
+                                    for f in spec["shaderFiles"]))
+        with self.assertRaises(ValueError):
+            requirements("pascalvodka-0.8.1", RUNNER_PROFILES["vodka-0.8.1"][0])
+
+    def test_pascal_variants_follow_upstream_build(self):
+        for name, count, od in (("pascalvodka-0.7.8", 182, False),
+                                ("pascalvodka-0.8.1", 183, True),
+                                ("pascalvodka-0.9.10", 201, True),
+                                ("vodka-0.8.1", 197, True)):
+            files = requirements(name, RUNNER_PROFILES[name][0])["shaderFiles"]
+            self.assertEqual(len(files), count)
+            self.assertEqual(any(f.startswith("nvidia-od/") for f in files), od)
+            self.assertEqual(any(f.endswith(".miss.dxil") for f in files), name.startswith("pascal"))
+
+    def test_source_callback_must_precede_dll_attachment(self):
+        rev = RUNNER_PROFILES["vodka-0.8.1"][0]
+        run = "spawn_main(dlls, larp_hle::modules::placement::title_thread)"
+        loader = 'pub unsafe fn spawn_main( .name("title-main".into()).spawn(move || { on_start(); dll.attach() self.run_tls_callbacks entry('
+        with patch("tools.runner_architecture.git", side_effect=[rev, loader, run, ""]):
+            self.assertEqual(inspect_source("."), ("vodka-0.8.1", rev, False))
+        with patch("tools.runner_architecture.git", side_effect=[rev, loader.replace("on_start();", ""), run]):
+            with self.assertRaisesRegex(ValueError, "callback"):
+                inspect_source(".")
+
+    def test_update_preserves_cache_and_rolls_back(self):
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work).resolve()
+            first, second = folder / "first.exe", folder / "second.exe"
+            first.touch()
+            second.touch()
+            with patch.object(runners, "HOME", folder), patch("vehicle_runtime.library.locked"), \
+                    patch("vehicle_runtime.reference_host.idle"), patch.object(runners, "approval") as policy:
+                key = runners.add(first)
+                root = runners.directory(key)
+                (root/"multi-host.json").write_text("{}")
+                cache = root.parent/"session/cache/shaders/test"
+                cache.parent.mkdir(parents=True)
+                cache.write_bytes(b"keep")
+                policy.side_effect = [{"runner":"vodka-072"}, {"runner":"pascalvodka-0.9.10"}]
+                with self.assertRaisesRegex(ValueError, "same family"):
+                    runners.update_host(key, second)
+                policy.side_effect = None
+                policy.return_value = {"runner":"vodka-0.8.1"}
+                with patch.object(runners, "require", side_effect=ValueError("broken")):
+                    with self.assertRaisesRegex(ValueError, "broken"):
+                        runners.update_host(key, second)
+                self.assertEqual(runners.executable(key), first)
+                with patch.object(runners, "require"):
+                    runners.update_host(key, second)
+                self.assertEqual(runners.executable(key), second)
+                self.assertEqual(cache.read_bytes(), b"keep")

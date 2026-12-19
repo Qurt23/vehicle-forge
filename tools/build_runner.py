@@ -15,7 +15,8 @@ sys.path.insert(0, str(ROOT))
 from vehicle_runtime.compatibility import BUILD, COMPONENTS, HOSTS, VODKA_NATIVE_HOST, VODKA_NATIVE_PAIR
 from vehicle_runtime.local_pairing import approval, approval_path, RUNNER_PROFILES
 from vehicle_runtime.runner_dependencies import requirements
-from tools.runner_dependencies import stage_runtime
+from tools.runner_dependencies import stage_runtime, selected_spec
+from tools.runner_architecture import inspect_source, verify_bridge, PATCH
 from tools.build_preflight import runner_preflight
 
 
@@ -27,7 +28,7 @@ def digest(path):
 def pairing(output, exe, components, runner, revision, provenance=None, evaluate=False,
             *, upstream=None, runtime_source=None):
     host = digest(exe)
-    if runner == "vodka-072":
+    if runner != "larp-city":
         expected_host, expected = VODKA_NATIVE_HOST, VODKA_NATIVE_PAIR
     else:
         expected_host = next(key for key, value in HOSTS.items() if value == ("Series-X reference", 1))
@@ -35,6 +36,8 @@ def pairing(output, exe, components, runner, revision, provenance=None, evaluate
     actual = {name: digest(components / name) if (components / name).is_file() else None
               for name in expected}
     mismatches = [name for name in expected if actual[name] != expected[name]]
+    if runner not in ("vodka-072", "larp-city"):
+        expected_host = None  # New revisions always require a separate local decision.
     if host != expected_host:
         mismatches.insert(0, exe.name)
     if revision != RUNNER_PROFILES[runner][0]:
@@ -44,10 +47,15 @@ def pairing(output, exe, components, runner, revision, provenance=None, evaluate
               "hostSha256": host, "componentSha256": actual, "mismatches": mismatches,
               "expectedHostSha256": expected_host, "expectedComponentSha256": expected,
               "provenance": provenance}
+    if revision != RUNNER_PROFILES[runner][0]:
+        report.update(runner="unlisted-candidate", runnerVersion="unknown", startupAbi=None)
     (output / "pairing-report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     if mismatches and not evaluate:
         raise ValueError(f"Unreviewed pairing: {', '.join(mismatches)}. See pairing-report.json.")
     if mismatches:
+        if any(value is None for value in actual.values()) or any(
+                actual[name] != expected[name] for name in actual if name.startswith("profiles/")):
+            raise ValueError("Missing component or unverified title profile")
         if not sys.stdin.isatty():
             raise ValueError("Local evaluation approval requires an interactive terminal")
         print(json.dumps(report, indent=2))
@@ -175,10 +183,11 @@ def build_components(output, vise, inputs, profiles):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("runner", choices=RUNNER_PROFILES)
+    parser.add_argument("runner", choices=["auto", *RUNNER_PROFILES])
     parser.add_argument("--upstream", required=True, type=Path, help="Local runner Git checkout")
     parser.add_argument("--vise", required=True, type=Path, help="Local Vise Forge source checkout")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--reuse-pair", type=Path, help="Reuse exact components of an approved local Vodka build")
     mode.add_argument("--components", type=Path, help="Locally built component set")
     mode.add_argument("--native-inputs", type=Path, help="Authorized upstream VISE Git checkout")
     parser.add_argument("--profiles", type=Path, help="Prepared title profile directory for --native-inputs")
@@ -201,6 +210,15 @@ def main():
     upstream = input_directory(args.upstream, "--upstream", "Select the supported upstream runner Git checkout.")
     vise = input_directory(args.vise, "--vise", "Select the Vise Forge source checkout.")
     components = input_directory(args.components, "--components", "Select the complete matching local component set.")
+    reused = None
+    if args.reuse_pair:
+        if not (args.local_evaluation or args.check_prerequisites or args.candidate):
+            parser.error("--reuse-pair needs --local-evaluation for a new build")
+        components = input_directory(args.reuse_pair, "--reuse-pair", "Choose an approved evaluation-pair.")
+        previous = components / "vodka.exe"
+        reused = approval(previous, digest(previous))
+        if not reused or any(digest(components / n) != h for n,h in reused["componentSha256"].items()):
+            raise ValueError("Reused pair must match a local approval and all component fingerprints")
     inputs = input_directory(args.native_inputs, "--native-inputs", "Select the authorized upstream VISE checkout.")
     profiles = input_directory(args.profiles, "--profiles", "Prepare the pinned title profiles with Vise Forge tools/Prepare-Profiles.ps1.")
     if args.check_prerequisites and args.check_patch:
@@ -209,45 +227,81 @@ def main():
         parser.error("--native-inputs requires --profiles")
     if not (components or inputs or args.check_patch or args.repair_runtime):
         parser.error("Choose --components or --native-inputs for a build")
-    if args.local_evaluation and (not inputs or args.check_patch or args.candidate):
-        parser.error("--local-evaluation requires a complete source build using --native-inputs")
+    if args.local_evaluation and (not (inputs or reused) or args.check_patch or args.candidate):
+        parser.error("--local-evaluation requires --native-inputs or --reuse-pair")
     runtime_source = args.runtime_source.resolve(strict=True) if args.runtime_source else None
     if args.repair_runtime and (args.check_patch or args.check_prerequisites or args.candidate or args.local_evaluation or components or inputs):
         parser.error("--repair-runtime is for an existing approved build only")
     output = args.output.resolve()
     if any(path and output.is_relative_to(path) for path in (upstream, vise, components, inputs, profiles, ROOT)):
         raise ValueError("Choose an output directory outside the source and component trees")
-    revision, binary, _ = RUNNER_PROFILES[args.runner]
     if not shutil.which("git"):
         raise ValueError("Git not found on PATH. Install Git for Windows and reopen PowerShell.")
     head = subprocess.check_output(["git", "-C", str(upstream), "rev-parse", "HEAD"], text=True).strip()
+    if not (vise / "adapters/startup/dispatcher.hpp").is_file() or not (vise / "sdk/include/vise.h").is_file():
+        raise ValueError("Select the Vise Forge checkout with the startup dispatcher and SDK headers")
+    installed = False
+    if args.runner != "larp-city":
+        detected, inspected, installed = inspect_source(upstream)
+        if inspected != head:
+            raise ValueError("Runner checkout changed during inspection")
+        if args.runner == "auto":
+            if not detected and not (args.check_patch or args.candidate):
+                raise ValueError("Unknown source revision. Use --check-patch or --candidate for review only.")
+            args.runner = detected or "vodka-072"
+        if detected and args.runner != detected and not (args.check_patch or args.candidate):
+            raise ValueError(f"Use auto or {detected} for this revision")
+        if detected:
+            selected_spec(upstream, detected, head)
+        print(f"{detected or 'Unlisted candidate'} · {head} · title-owner-v1 · "
+              f"{'bridge present' if installed else 'patch available'}")
+        if args.check_patch:
+            print("Source check only. Native ABI, pairing and gameplay require validation.")
+            return
+    elif reused:
+        raise ValueError("Cannot reuse a Vodka component pairing for LARP City")
+    revision, binary, _ = RUNNER_PROFILES[args.runner]
     if head != revision and not (args.check_patch or args.candidate):
         raise ValueError(f"Unsupported runner revision {head}; expected {revision}")
-    if not (vise / "adapters/startup/dispatcher.hpp").is_file() or not (vise / "sdk/include/vise.h").is_file():
-        raise ValueError("Missing Vise Forge startup dispatcher or SDK header. Select the Vise Forge source checkout; see docs/BUILD.md.")
 
+
+    if reused and not (args.check_prerequisites or args.candidate) and reused["upstreamRevision"] == head:
+        from vehicle_runtime.runner_dependencies import runtime_errors
+        if not runtime_errors(components, requirements(args.runner, head), head):
+            print(f"Existing approved pair ready: {previous}. No build needed.")
+            return
     if args.repair_runtime:
         repair_runtime(output, args.runner, revision, binary, upstream, runtime_source)
         return
 
     toolchain = [f"+{args.rust_toolchain}"] if args.rust_toolchain else []
-    expected = VODKA_NATIVE_PAIR if args.runner == "vodka-072" else COMPONENTS
+    expected = COMPONENTS if args.runner == "larp-city" else VODKA_NATIVE_PAIR
+    if reused:
+        expected = reused["componentSha256"]
     if args.check_prerequisites:
         runner_preflight(upstream, vise, components, inputs, profiles, expected, toolchain,
                          candidate=args.candidate)
         return
 
+    print(f"Free space before build: {shutil.disk_usage(output.parent).free:,} bytes. "
+          "Allow several GiB for a fresh Cargo target.")
     output.mkdir()
     source = output / "source"
     subprocess.run(["git", "clone", "--no-local", "--no-checkout", "--", str(upstream), str(source)],
                    check=True)
     subprocess.run(["git", "checkout", "--detach", head], cwd=source, check=True)
     patch = ROOT / "tools/runner-patches" / f"{args.runner}.patch"
-    subprocess.run(["git", "apply", "--check", str(patch)], cwd=source, check=True)
+    if args.runner != "larp-city":
+        patch = PATCH
+    if not installed:
+        subprocess.run(["git", "apply", "--check", str(patch)], cwd=source, check=True)
     if args.check_patch:
         print(f"Patch applies to {head}. ABI and native compatibility still require validation.")
         return
-    subprocess.run(["git", "apply", str(patch)], cwd=source, check=True)
+    if not installed:
+        subprocess.run(["git", "apply", str(patch)], cwd=source, check=True)
+    if args.runner != "larp-city":
+        verify_bridge(source)
     runner_preflight(source, vise, components, inputs, profiles, expected, toolchain,
                      candidate=args.candidate)
     provenance = {
@@ -257,6 +311,9 @@ def main():
         "rustc": version("rustc", *toolchain, "-vV"), "cargo": version("cargo", *toolchain, "-V"),
         "target": TARGET, "profile": "release",
     }
+    if reused:
+        runtime_source = runtime_source or components
+        provenance["reusedFromHost"] = reused["hostSha256"]
     target = output / "target"
     env = dict(os.environ, VISE_STARTUP_SOURCE=str(vise), CARGO_TARGET_DIR=str(target))
     rust_flags = env.get("CARGO_ENCODED_RUSTFLAGS", "").split("\x1f")
@@ -277,6 +334,9 @@ def main():
         provenance["componentTests"] = "Release CTest (both repositories), Vehicle Forge Runtime ABI smoke"
     command("cargo", *toolchain, "build", "--release", "--locked", "--target", TARGET, "-p", "larp",
             "--bin", binary, cwd=source, env=env)
+    if reused and any(digest(components / n) != h for n,h in expected.items()):
+        raise ValueError("Approved components changed during compilation")
+    print("Build bytes:", sum(p.stat().st_size for p in output.rglob("*") if p.is_file()))
     pairing(output, target / TARGET / "release" / f"{binary}.exe", components, args.runner, head,
             provenance, args.local_evaluation, upstream=upstream, runtime_source=runtime_source)
 
