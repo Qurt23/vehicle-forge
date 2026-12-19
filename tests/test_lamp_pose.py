@@ -30,6 +30,24 @@ class LampPoseTests(unittest.TestCase):
         self.lamps["2:0:4"] = {"position":[-.4,.65,-.9]}
         np.testing.assert_allclose(self.resolve()["headlight_l"],[-.5,2.2,.2])
 
+    def test_shared_optic_does_not_override_separate_or_ambiguous_beams(self):
+        from lamp_pose import shared_beam_targets
+        low = {"role":"low", "side":"left"}
+        lamps = {"a":low}
+        bones = [{"name":"headlight_hi_l"}]
+        source = self.resolve()
+        def fit():
+            return shared_beam_targets(source, lamps, bones)
+        np.testing.assert_allclose(fit()["headlight_hi_l"],source["headlight_l"])
+        self.assertNotIn("headlight_hi_l",source)
+        self.assertNotIn("headlight_hi_l",shared_beam_targets(source, lamps, []))
+        lamps["b"] = low
+        self.assertNotIn("headlight_hi_l",fit())
+        lamps["b"] = dict(low, role="high")
+        self.assertNotIn("headlight_hi_l",fit())
+        source["headlight_hi_l"] = np.ones(3)
+        np.testing.assert_array_equal(fit()["headlight_hi_l"],np.ones(3))
+
     def test_invalid_manual_position(self):
         for vec in ([0,0],[1,2,float("nan")],[0,0,100]):
             with self.assertRaises(ValueError):

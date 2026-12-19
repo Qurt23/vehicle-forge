@@ -36,6 +36,21 @@ def targets(placement, lamps, regions, mapping, overrides):
     return found
 
 
+def shared_beam_targets(positions, lamps, bones):
+    """Use a unique combined optical assembly when there is no separate high beam."""
+    from collections import Counter
+    from vehicle_lighting import joint_name
+    names = Counter(b["name"] for b in bones)
+    candidates = Counter(joint_name(lamp) for lamp in lamps.values())
+    result = dict(positions)
+    for side in ("l", "r"):
+        low, high = "headlight_"+side, "headlight_hi_"+side
+        if (low in positions and high not in positions and names[high] == 1
+                and candidates[low] == 1 and not candidates[high]):
+            result[high] = positions[low].copy()
+    return result
+
+
 def translate(fragment, bones, positions):
     if not positions:
         return
