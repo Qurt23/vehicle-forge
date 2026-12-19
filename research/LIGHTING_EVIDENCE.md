@@ -148,3 +148,19 @@ in their two groups. A changing instance count cannot establish a
 material transition. Neither of the generic shader parameter hashes
 for emissiveMultiplier and emissiveColorMultiplier appeared among
 the inspected stock high lamp shader's reflected constants.
+
+### Cover-only negative control
+
+The stock high and medium brake glass children had two cover sections
+with shader 389206d1. The base had one. All used channels 0, 4, 9, 20,
+24–26, 28–31 and 33. The public window shader check expects fa9cc069.
+An isolated test checked the native cover type, bounds, stream widths
+and parent instead for those sections. It was removed after testing.
+
+With a sampled stock cover on the synthetic rear surface, mean display
+red in an 8 by 32 pixel left lamp crop at 640 by 360 was 11.1 while
+braking and 2.6 after release with headlights on (2424/2481), 10.5 and
+0.6 with headlights off (2650/2706). The lamp remained nearly black
+while the ground lit up. This is compatible with reflection and does
+not prove state-dependent self-emission. Neither a cover substitution
+nor a generic emission multiplier is a verified stop-light mapping.
