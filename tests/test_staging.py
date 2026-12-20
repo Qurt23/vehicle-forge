@@ -45,6 +45,9 @@ class StartupStaging(unittest.TestCase):
                                         environment=dict(VISE_NOTIFY_ONLY="1"),
                                         lastBody=hashlib.sha256(b"old").hexdigest()))
         self.profile_before = self.profile.read_bytes()
+        self.existing_backup = self.home / "restore-existing"
+        self.existing_backup.mkdir()
+        (self.existing_backup / "marker").write_bytes(b"previous backup")
         self.enterContext(patch.dict(runners.HOSTS, {project.digest(exe): ("fixture", 1)}))
         self.enterContext(patch.multiple(runners, TITLE=project.digest(title), COMPONENTS={}))
         self.enterContext(patch.multiple(reference_host, ENTRY=4, STORED=len(self.previous)))
@@ -60,6 +63,7 @@ class StartupStaging(unittest.TestCase):
 
     def assert_clean(self):
         self.assertEqual(self.original.read_bytes(), self.source)
+        self.assertEqual((self.existing_backup / "marker").read_bytes(), b"previous backup")
         self.assertEqual(set(self.provider.parent.glob(".vehicles-*")), {self.other})
         self.assertEqual((self.other / "marker").read_bytes(), b"unrelated")
 
@@ -107,6 +111,41 @@ class StartupStaging(unittest.TestCase):
         with patch.object(Path, "rename", fail), self.assertRaisesRegex(PermissionError, "provider"):
             reference_host.stage()
         self.assert_restored()
+
+    def test_interrupt_after_provider_moves(self):
+        rename = Path.rename
+        for phase, same_volume in (("old", True), ("new", True), ("old", False), ("new", False)):
+            with self.subTest(phase=phase, same_volume=same_volume):
+                def interrupt(path, target):
+                    result = rename(path, target)
+                    if (phase == "old" and path == self.provider and (target.name == "provider" or target.name.startswith(".previous-"))
+                            or phase == "new" and path.name.startswith(".vehicles-") and target == self.provider):
+                        raise KeyboardInterrupt()
+                    return result
+
+                with (patch.object(Path, "rename", interrupt),
+                      patch.object(reference_host, "same_volume", return_value=same_volume),
+                      self.assertRaises(KeyboardInterrupt)):
+                    reference_host.stage()
+                self.assert_restored()
+        self.test_success_retains_backup()
+
+    def test_interrupt_after_profile_replace(self):
+        # Preserve even noncanonical JSON formatting byte-for-byte.
+        self.profile.write_bytes(self.profile_before + b"\n ")
+        self.profile_before = self.profile.read_bytes()
+        replace = Path.replace
+
+        def interrupt(path, target):
+            result = replace(path, target)
+            if path == self.profile.with_suffix(".json.tmp") and target == self.profile:
+                raise KeyboardInterrupt()
+            return result
+
+        with patch.object(Path, "replace", interrupt), self.assertRaises(KeyboardInterrupt):
+            reference_host.stage()
+        self.assert_restored()
+        self.test_success_retains_backup()
 
     def test_archive_flush_failure(self):
         writes = []
@@ -159,7 +198,7 @@ class StartupStaging(unittest.TestCase):
 
     def test_hard_link_rejected_before_compilation(self):
         (self.home / "link").hardlink_to(self.private)
-        with self.assertRaisesRegex(ValueError, "dedicated unlinked"):
+        with self.assertRaisesRegex(ValueError, "separate writable test copy"):
             reference_host.stage()
         self.compile.assert_not_called()
         self.assert_restored()

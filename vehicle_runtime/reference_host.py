@@ -24,6 +24,7 @@ def stage(key=runners.REFERENCE):
     base=runners.require(key)
     path=base/"multi-host.json"
     cfg=load(path)
+    previous_profile=path.read_bytes()
     root=Path(cfg["root"]).resolve(strict=True)
     target=(root/cfg["provider"]).resolve()
     archive=runners.isolated_archive(cfg["privateArchive"],environment(HOME)["archive"])
@@ -55,7 +56,7 @@ def stage(key=runners.REFERENCE):
             if len(previous)!=STORED or hashlib.sha256(zlib.decompress(previous)).hexdigest()!=cfg["lastBody"]:
                 raise ValueError("Unknown private host state")
             (backup/"previous.deflate").write_bytes(previous)
-            save(backup/"profile.json",cfg)
+            (backup/"profile.json").write_bytes(previous_profile)
             new=(work/"startup.deflate").read_bytes()
             if len(new)!=STORED:raise ValueError("Invalid startup resource size")
 
@@ -65,16 +66,38 @@ def stage(key=runners.REFERENCE):
                 f.flush()
                 os.fsync(f.fileno())
 
+            def restore_provider():
+                if rollback.exists():
+                    rollback.rename(target)
+
+            def undo_new_provider():
+                if not work.exists() and target.exists():
+                    target.rename(work)
+
+            def restore_profile():
+                if path.read_bytes() != previous_profile:
+                    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as stream:
+                        restored=Path(stream.name)
+                        stream.write(previous_profile)
+                        stream.flush()
+                    try:
+                        restored.replace(path)
+                    finally:
+                        restored.unlink(missing_ok=True)
+
+            # Register conditional recovery before each mutation. A signal can
+            # arrive after the filesystem operation but before Python returns.
             if target.exists():
-                prior=target.rename(rollback)
-                transaction.callback(prior.rename,target)
+                transaction.callback(restore_provider)
+                target.rename(rollback)
+            transaction.callback(undo_new_provider)
             work.rename(target)
-            transaction.callback(target.rename,work)
             if new!=previous:
                 transaction.callback(write_payload,previous)
                 write_payload(new)
             f.seek(ENTRY)
             if f.read(STORED)!=new:raise IOError("Private readback failed")
+            transaction.callback(restore_profile)
             save(path,dict(cfg,lastBody=checksum))
             transaction.pop_all()
             if rollback.parent != backup and rollback.exists():
