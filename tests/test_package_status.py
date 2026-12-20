@@ -16,7 +16,7 @@ def fixture(root, model="example"):
         files[path.name] = project.digest(path)
     (root/"startup.body").write_bytes(b"fixture")
     row = dict(modelId=model,modelHash=project.model_hash(model),version=1,build="1.0.2.1",
-               donor="phoenix",componentCatalog={"binding":"startup"},files=files,
+               donor="phoenix",componentCatalog=dict(binding="startup",profile="phoenix",variants=1),files=files,
                startupBody=project.digest(root/"startup.body"),
                identity=dict(manufacturer="Example",name="A",version="1.0.0"))
     project.save(root/"package.json",row)

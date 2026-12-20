@@ -117,7 +117,7 @@ def update(ui,refresh=False):
         from complex_drawable import scene_instances
         if reference_data.settings().is_file():
             try:
-                ref=reference_data.reference()[1]
+                ref=reference_data.reference(cfg.get("donor","phoenix")+".zft")[1]
                 placement=scene_instances(ui.doc,cfg,ref,placement_only=True)
                 factors=np.diag(placement)[:3]
                 if np.isfinite(factors).all() and (factors>0).all():

@@ -8,7 +8,7 @@ Copyright © 2026 zexrox. See the [GNU GPL version 3](LICENSE) and
 [third-party notices](THIRD_PARTY_NOTICES.md) for separately licensed components.
 Vise Forge is a separate MIT-licensed project.
 
-[First project](docs/GETTING_STARTED.md) · [Build](docs/BUILD.md) · [Architecture](docs/ARCHITECTURE.md) · [Contribute](CONTRIBUTING.md)
+[Quick Start](docs/QUICK_START.md) · [First project](docs/GETTING_STARTED.md) · [Build](docs/BUILD.md) · [Architecture](docs/ARCHITECTURE.md) · [Contribute](CONTRIBUTING.md)
 
 [Roadmap](ROADMAP.md) · [Issues](https://github.com/zexrox/vehicle-forge/issues) · [P0 issues](https://github.com/zexrox/vehicle-forge/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22priority%3A%20P0%22) · [Good first issues](https://github.com/zexrox/vehicle-forge/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22)
 
@@ -35,7 +35,7 @@ Open PowerShell in your Vehicle Forge source checkout.
 
 The launcher reuses a healthy project environment or selects the newest compatible stable interpreter and installs hash-pinned runtime wheels into a private checkout environment. Keep other Python versions installed. To choose a specific executable use `./tools/Start-Studio.ps1 -Python "C:\Python314\python.exe"`. See [startup troubleshooting](docs/BUILD.md#studio-interpreter-selection-and-recovery). The source repository includes the launcher and synthetic Kestrel project. Qt, Python, the Microsoft runtime and wheels come from their own distributors. Native package compilation and game launch also require the local prerequisites in the [build guide](docs/BUILD.md).
 
-**Workspace and game launch.** Choose **Settings → Workspace** to store projects, packages, prepared resources and build data together on a local drive. Existing custom locations stay active until you switch. After **Save**, choose **Copy existing data** for a verified copy or **Use without copying** to start empty. For a manually relocated folder, choose **Open existing workspace**. Use **Launch Game** beside Compile + Install or on the welcome screen to prepare pending startup changes and start the selected compatible runner. See the [workspace guide](docs/WORKSPACE.md#workspace-location). If a drive is missing or files were moved back to AppData, use [Settings → Reset Studio Configuration](docs/WORKSPACE.md#recover-settings-or-a-missing-workspace).
+**Workspace and game launch.** Choose **Settings → Workspace** to store projects, packages, prepared resources and build data together on a local drive. Existing custom locations stay active until you switch. After **Save**, choose **Copy existing data** for a verified copy or **Use without copying** to start empty. For a manually relocated folder, choose **Open existing workspace**. After a successful copy, Studio offers optional removal of verified obsolete copies. Use **Launch Game** beside Compile + Install or on the welcome screen to prepare pending startup changes and start the selected compatible runner. See the [workspace guide](docs/WORKSPACE.md#workspace-location). If a drive is missing or files were moved back to AppData, use [Settings → Reset Studio Configuration](docs/WORKSPACE.md#recover-settings-or-a-missing-workspace).
 
 **Package status.** Open [Vehicle library or Package Manager](docs/WORKSPACE.md#package-status-and-install-review) to see pending changes for the selected runner. Compile + install and copying an installed package both show a read-only review before changing the library.
 
@@ -44,6 +44,8 @@ The launcher reuses a healthy project environment or selects the newest compatib
 With an empty library, select **Explore the Kestrel example**. You can also choose **Open Kestrel when finished** in **Local setup** or open [kestrel.vehicle](examples/kestrel/kestrel.vehicle) directly. Orbit the model and run **Validate project**. Save a copy before making changes. No game data is needed for offline editing and source validation.
 
 ## Working in Studio
+
+Phoenix is the default donor. Select **Deviant · Experimental** for compatible fitted two-door vehicles during import or under **Advanced / Skeleton → Review donor and panels**. Studio prepares missing donor resources automatically from the authorized GameData. Save the project to keep your donor choice. See the [Deviant setup and panel selection guide](docs/DEVIANT.md) for fit restrictions and validation evidence.
 
 Drop one model, project, source package or supported mod archive onto Studio, or choose **File > Auto Import Vehicle**. The [vehicle library](docs/WORKSPACE.md#vehicle-library) lets you search recent projects, distinguish installed packages from editable sources and reopen a project for compilation.
 
@@ -63,7 +65,7 @@ For authorized mod inputs, [build the optional CodeWalker helper](docs/GTA-V.md#
 
 ## Lighting and occupant editing
 
-Open **Vehicle → Lighting → Light emitters** to position the 14 native lamp joints even when Studio cannot identify an emissive mesh. Drag a marker, aim a headlamp with the rotation rings or enter exact values. Use **Emissive surfaces** to edit the visible LEDs separately. Reopen existing GLB/glTF or GTA V projects, review automatic placements, save and recompile. No reimport is required.
+Open **Vehicle → Lighting → Light emitters** to position the 14 Phoenix or 10 Deviant native lamp joints even when Studio cannot identify an emissive mesh. Drag a marker, aim a headlamp with the rotation rings or enter exact values. Use **Emissive surfaces** to edit the visible LEDs separately. Reopen existing GLB/glTF or GTA V projects, review automatic placements, save and recompile. No reimport is required.
 
 The Audi RS6 low-beam position change was confirmed in gameplay. Low and high beams still share an effective native position despite separate controls. Dynamic brake emission, independent output disabling and separate DRL, fog and center stop emitters remain open under [#14](https://github.com/zexrox/vehicle-forge/issues/14). See [lighting setup and limitations](docs/LIGHTING.md) for the existing Vise Forge pairing requirements.
 
@@ -114,7 +116,7 @@ The direct path uses the helper you build with Vehicle Forge. A separate SixNG i
 | VODKA 0.7.3–0.7.6 | Experimental, Cargo checks only |
 | PascalVODKA and LARP City | Experimental. PascalVODKA 0.9.10 built and paired, GTX hardware untested |
 
-Open **Settings → Runner profiles and compatibility**. Select a detected installation or use **Select runner folder**, then select GameData and click **Prepare**. A stock runner can continue without an existing Forge integration. Studio obtains the compatible build prerequisites or shows the missing requirements, requests explicit approval of new local components, and prepares the game view. Click **Finish** on **Ready** to save without starting the game. A manual version stays selected while browsing. Resolve conflicts with **Use detected version** or select a matching executable before installing or launching. Studio remembers that profile for **Compile + Install** and **Launch Game**. Unknown executables stay unverified even when a target version is suggested. See the [Studio instructions](docs/WORKSPACE.md#runner-selection) and [full compatibility matrix](docs/RUNNER_PROFILES.md).
+Open **Settings → Runner profiles and compatibility**. Select a detected installation or use **Select runner folder**, then select GameData and click **Prepare**. A stock runner can continue without an existing Forge integration. Studio obtains the compatible build prerequisites or shows the missing requirements, requests explicit approval of new local components, and prepares the game view. Click **Finish** on **Ready** to save without starting the game. A manual version stays selected while browsing. Resolve conflicts with **Use detected version** or select a matching executable before installing or launching. Studio remembers that profile for **Compile + Install** and **Launch Game**. Unknown executables stay unverified even when a target version is suggested. New VODKA/PascalVODKA source builds can read unchanged original GameData directly and redirect only the private startup archive (4.47 GiB) into the workspace. Separate drives and filesystems can be used without hardlinks. The independent Windows VM completed setup, compilation, installation, startup staging and restart using a read-only VirtualBox share. Full in-world gameplay on the new overlay path is pending. See the [Studio instructions](docs/WORKSPACE.md#runner-selection) and [full compatibility matrix](docs/RUNNER_PROFILES.md).
 
 Native startup requires a verified ABI-1 adapter. The stock Vodka executable does not provide the early startup notification. See the [release notes](docs/RELEASE.md) for the acceptance scope.
 

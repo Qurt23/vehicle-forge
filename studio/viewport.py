@@ -31,7 +31,8 @@ class Parts(list):
 def scene(doc,blob,cfg,tier, *, frame=None, keys=None):
     items=[]
     if tier:
-        ref=reference_data.reference()[1]
+        from donor_profiles import require
+        ref=reference_data.reference(require(cfg.get("donor","phoenix"))+".zft")[1]
         items=scene_instances(doc,cfg,ref)
     else:
         def visit(i,parent,seen):

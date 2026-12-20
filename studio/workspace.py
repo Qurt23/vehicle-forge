@@ -853,28 +853,9 @@ class Workspace:
         show(self)
     def wizard(self):
         src=self.choose("Choose a model","glTF (*.glb *.gltf)")
-        if not src:return
-        d=QDialog(self)
-        d.setWindowTitle("Create vehicle")
-        f=QFormLayout(d)
-        import project
-        p=project.new(Path(src))
-        name=QLineEdit(p["name"])
-        model=QLineEdit(p["model"])
-        make=QLineEdit(p['manufacturer'])
-        f.addRow("Display name",name)
-        f.addRow("Manufacturer",make)
-        f.addRow("Model ID",model)
-        f.addRow("Native template",QLabel("Phoenix · 1.0.2.1"))
-        doc,_=read_geometry_source(Path(src))
-        f.addRow(text(f"{len(doc['meshes'])} meshes · {len(doc.get('materials',[]))} materials"))
-        button(f,"Review setup",d.accept,True)
-        if not d.exec():return
-        self.open(Path(src))
-        if not self.p or Path(self.p["source"])!=Path(src):return
-        self.change_identity({key:field.text() for key,field in [("model",model),("name",name),("manufacturer",make)] if field.isModified()})
-        self.sync()
-        self.auto_dialog()
+        if src and self.open(Path(src)):
+            self.auto_dialog()
+
     def lighting_dialog(self):
         from lighting_editor import edit
         self.sync()
@@ -891,6 +872,7 @@ class Workspace:
         layout.addWidget(text("Select operations. Existing seats are retained. Wheel anchors require confirmation."))
         choices={}
         for key,label in [("wheels","Detect and fit wheel anchors"),("seats","Estimate missing seats"),("lights","Detect light groups"),("brakes","Apply native brake profile"),("clean","Exclude optional donor visuals")]:
+            if key=="clean" and self.p["template"]!="phoenix":continue
             box=QCheckBox(label)
             box.setChecked(key in ("seats","wheels","lights"))
             layout.addWidget(box)

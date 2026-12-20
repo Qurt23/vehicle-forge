@@ -78,18 +78,17 @@ def extract(path):
                 drawable=dict(skeleton=bones,shaders=shaders),wheel_mounts=wheels)
 
 import json
-import os
 import tempfile
 from pathlib import Path
 
 import workspace_paths
 from game_resources import cache_path as settings
 
-def generate(folder):
-    source = Path(folder).resolve(strict=True)
+def donor_records(source, donor):
+    from donor_profiles import TIERS
     records = {}
-    for suffix in ("", "_hi", "_mid"):
-        name = "phoenix"+suffix+".zft"
+    for suffix in TIERS:
+        name = donor+suffix+".zft"
         path = source/name
         if not path.is_file() or path.resolve().parent != source or path.stat().st_size > 512*1024**2:
             raise ValueError(f"Missing, linked or oversized reference file {name}")
@@ -97,7 +96,14 @@ def generate(folder):
     layouts = [[(b["name"],b["parent"]) for b in item["drawable"]["skeleton"]]
                for item in records.values()]
     if layouts[1:] != layouts[:1]*2:
-        raise ValueError("Reference skeletons differ between detail levels")
+        raise ValueError(f"Reference skeletons differ between detail levels for {donor}")
+    return records
+
+def generate(folder):
+    source = Path(folder).resolve(strict=True)
+    records = donor_records(source, "phoenix")
+    if (source/"deviant.zft").is_file():
+        records.update(donor_records(source, "deviant"))
     return dict(schema=1,build="1.0.2.1",source=str(source),records=records)
 
 def validated_input(path, expected, label):
@@ -275,7 +281,7 @@ def prepared_cache(home, profile, source_inputs, catalog_bytes, xml_bytes, names
         return None
 
 
-def prepare(title, catalog, changeset, *, profile=None, allow_partial=False, reuse=False, progress=lambda message:None):
+def prepare(title, catalog, changeset, *, profile=None, allow_partial=False, reuse=False, donor="phoenix", progress=lambda message:None):
     from local_game_resources import LocalGameResources
     import zlib
     title = Path(title).resolve(strict=True)
@@ -286,6 +292,15 @@ def prepare(title, catalog, changeset, *, profile=None, allow_partial=False, reu
     import shutil
     layout = json.loads(Path(__file__).with_name("streams.json").read_text())
     from game_resources import home, write_json, check_output
+    from donor_profiles import require
+    require(donor)
+    # Keep a previously prepared additional donor available on rescans.
+    try:
+        prior=json.loads(settings(home(),row=profile).read_text(encoding="utf-8"))
+        include_deviant=donor=="deviant" or "deviant.zft" in prior.get("records",{})
+    except (OSError,ValueError,TypeError,AttributeError):
+        include_deviant=donor=="deviant"
+    layout={name:spec for name,spec in layout.items() if include_deviant or not name.startswith("deviant")}
     if (not catalog or not changeset) and (not allow_partial or profile is None):
         raise ValueError("Full preparation requires the component catalog and startup XML.")
     if profile is not None and any(Path(profile.get(k,"")).resolve() != Path(value).resolve()
@@ -346,13 +361,38 @@ def reference(name="phoenix.zft"):
     if not settings().is_file():
         raise ValueError("Open Vehicle Forge > Original game files & resources to select local fragments.")
     obj = json.loads(settings().read_text(encoding="utf8"))
-    if obj.get("schema")!=1 or obj.get("build")!="1.0.2.1" or name not in obj["records"]:
+    if obj.get("schema")!=1 or obj.get("build")!="1.0.2.1":
         raise ValueError("Unsupported reference schema. Prepare references again.")
+    if name not in obj["records"]:
+        raise ValueError(f"Missing local reference {name}. Select its donor in Studio or scan and prepare again.")
     path = Path(obj["source"])/name
     data = obj["records"][name]
-    if path.stat().st_size>512*1024**2 or json.loads(json.dumps(extract(path),allow_nan=False))!=data:
+    if (not path.is_file() or path.is_symlink() or path.stat().st_size>512*1024**2
+            or json.loads(json.dumps(extract(path),allow_nan=False))!=data):
         raise ValueError(f"Reference data changed for {name}. Prepare references again.")
     return path,data
+
+def ensure_donor(donor):
+    """Prepare extra reference tiers on demand, retaining the previous cache on failure."""
+    from donor_profiles import TIERS, require, info_path
+    from game_resources import read
+    if require(donor)=="phoenix":
+        return
+    index_path=settings()
+    if not index_path.is_file():
+        raise ValueError("Set up Original game files & resources before selecting Deviant.")
+    index=json.loads(index_path.read_text(encoding="utf-8"))
+    folder=Path(index["source"])
+    if all(donor+suffix+".zft" in index["records"] for suffix in TIERS) and info_path(folder,donor).is_file():
+        return
+    data=read()
+    profile=data["profiles"].get(data["active"])
+    if profile is not None:
+        prepare(profile["title"],profile["catalog"],profile["changeset"],profile=profile,
+                allow_partial=True,reuse=True,donor=donor)
+    else:
+        prepare(index["title"],folder/"catalog.pso",folder/"changeset.meta",reuse=True,donor=donor)
+
 
 def stock_index(archive):
     from late_vehicle_package import directory,system,string_bytes,u,BASE_SHA

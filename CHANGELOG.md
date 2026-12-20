@@ -1,8 +1,14 @@
 # Changelog
 
-## Unreleased · Studio storage and runner selection
+## Unreleased · Guided setup, independent storage and experimental Deviant donor
 
-- Choose a single [workspace](docs/WORKSPACE.md#workspace-location) for projects, builds, installed packages, references and recovery data. Optional migration verifies copies before switching and retains the originals.
+- Four-step Runner Setup Wizard detects runner folders, prepares missing tools, ABI-1 integration and runtime dependencies, and saves the ready configuration without launching the game.
+- Integrated local resource preparation builds and reuses the SixNG helper, validates META/XML and prepares donor references from the authorized title.
+- New runner builds use early startup archive redirection across filesystems. Only the private 4.47 GiB packs.rpf is copied; unchanged GameData is read directly with original file protection.
+- Standalone source ZIP setup, secure scoped Git trust, reset/recovery, actionable diagnostics and a [beginner Quick Start](docs/QUICK_START.md). Independent Windows VM setup, installation and startup staging passed using a read-only GameData share; new overlay gameplay remains pending.
+- Experimental [Deviant donor](docs/DEVIANT.md) selectable in Studio, with automatic local reference preparation, explicit moving panels, donor-aware materials, lighting, handling and mixed startup registration. Contributor and combined compiler evidence is documented separately from native acceptance.
+
+- Choose a single [workspace](docs/WORKSPACE.md#workspace-location) for projects, builds, installed packages, references and recovery data. Optional migration verifies copies before switching and offers explicit cleanup of obsolete copies while protecting original game files.
 - Studio remembers the manual runner target and shows conflicts with the selected executable. Missing runner and isolated game bindings now have specific recovery instructions.
 - [Runner compatibility](docs/RUNNER_PROFILES.md) covers VODKA 0.7.2 through 0.8.1 and experimental PascalVODKA. Gameplay was validated on 0.7.2 and 0.8.1. Other revisions have narrower evidence.
 - Startup staging detects changed package stores. A cross-drive switch keeps the live VFS swap on the runner volume.

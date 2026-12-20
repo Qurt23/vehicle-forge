@@ -37,7 +37,7 @@ through the existing measured streams in levels.rpf and packs.rpf, all 327
 stock identities, and the verified handling catalog from data.rpf. It uses
 targeted reads and the existing SixNG TOC and decoding implementation only for
 the known stock changeset. It retains the strict title, archive and decoded
-resource checks. Supported access is limited to these verified resource paths.
+resource checks. Supported access is limited to these verified resource paths. Phoenix is prepared by default. When a compatible Deviant fit is selected or compiled, Studio automatically prepares its additional verified reference tiers and vehicle information using the same provider. Existing complete donor resources can be reused.
 
 The integrated protected reader requires Windows x64, AVX2, the matching
 1.0.2.1 title executable and the exact supported common.rpf fingerprint.
