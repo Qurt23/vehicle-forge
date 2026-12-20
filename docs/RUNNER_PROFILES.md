@@ -19,8 +19,9 @@ python tools/build_runner.py auto --upstream C:\Forge\runner --vise C:\Forge\vis
 python tools/build_runner.py auto --upstream C:\Forge\runner --vise C:\Forge\vise-forge --output C:\Forge\next --reuse-pair C:\Forge\previous\evaluation-pair --local-evaluation
 ```
 
-Studio's runner dialog offers **Prepare source** with the selected local
-evaluation pair. Review the build report and type the exact host hash in
+Studio's [runner dialog](WORKSPACE.md#runner-selection) offers **Prepare source**.
+It prefers the selected local evaluation pair, then the active or another
+verified local evaluation pair, or prompts for the source inputs. Review the build report and type the exact host hash in
 the terminal. A different host always requires its own approval. For
 an already approved binary use **Add executable**. Use **Update host**
 on a bound, idle profile to switch to an approved host of the same family.

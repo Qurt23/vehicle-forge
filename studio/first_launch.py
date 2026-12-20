@@ -59,7 +59,7 @@ def setup(window):
     refresh()
     native.addStretch()
     profiles = page("Check the runner and Vise Forge",
-                    "Choose LARP City or Vodka 0.7.2 to check the executable, adapter and plugins. "
+                    "Choose VODKA, PascalVODKA or LARP City to check the executable, adapter and plugins. "
                     "Launching requires an isolated profile with validated components.")
     state = QLabel(window.runner_summary())
     state.setTextFormat(Qt.PlainText)

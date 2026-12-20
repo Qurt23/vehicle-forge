@@ -114,6 +114,10 @@ def add(path):
                 return key
     key=hashlib.sha256(str(path).casefold().encode()).hexdigest()[:24]
     root=directory(key)
+    # A same-family upgrade keeps the profile ID of the previous executable.
+    while (root/"runner.json").exists():
+        key=hashlib.sha256((key+str(path).casefold()).encode()).hexdigest()[:24]
+        root=directory(key)
     (root/"Installed").mkdir(parents=True,exist_ok=True)
     if (root/"inactive.json").exists():
         (root/"inactive.json").replace(root/"runner.json")
@@ -121,7 +125,7 @@ def add(path):
         save(root/"runner.json",dict(version=1,executable=str(path)))
     return key
 
-def detect():
+def detect(*, auto_select=True):
     candidates=[Path.home()/"Downloads/VODKA/vodka.exe", HOME/"Vodka072/bin/vodka.exe"]
     if os.getenv("APPDATA"):
         try:
@@ -131,11 +135,37 @@ def detect():
                 candidates.append(configured)
         except (OSError,ValueError,TypeError,KeyError):
             pass
-    for path in candidates:
-        if path.is_file() and path.suffix.lower()==".exe":
-            key=hashlib.sha256(str(path.resolve()).casefold().encode()).hexdigest()[:24]
+    for folder in (HOME/"RunnerBuilds", HOME.parent/"Vodka", HOME.parent/"PascalVodka"):
+        try:
+            for pattern in ("*/evaluation-pair/vodka.exe", "*/verified-pair/vodka.exe",
+                            "*/vodka.exe", "vodka.exe"):
+                candidates.extend(folder.glob(pattern))
+        except OSError:
+            continue
+    for path in dict.fromkeys(candidates):
+        try:
+            if not path.is_file() or path.suffix.lower()!=".exe":
+                continue
+            resolved = path.resolve()
+            if str(resolved).startswith(chr(92)*2):
+                continue
+            key=hashlib.sha256(str(resolved).casefold().encode()).hexdigest()[:24]
             if not (directory(key)/"inactive.json").exists():
-                add(path)
+                add(resolved)
+        except (OSError, ValueError, KeyError):
+            continue
+    if auto_select and not (HOME/"active-runner.json").exists():
+        from .runner_selection import preferred
+        rows = {}
+        for key in profiles():
+            try:
+                rows[key] = inspect(key, display=True)
+            except (OSError, ValueError, KeyError):
+                continue
+        selected = preferred(rows)
+        if selected and not (HOME/"multi-host.json").exists():
+            save(HOME/"active-runner.json", dict(profile=selected))
+
 
 def inspect(key, *, display=False):
     root=directory(key)
@@ -227,6 +257,8 @@ def inspect(key, *, display=False):
             dependency_status = "no-profile"
     pairing_status = "not-authorized" if not abi else "mismatch" if missing else "verified"
     return dict(name="LARP City" if name=="Series-X reference" else name,abi=abi,game=game,path=str(path),missing=missing,error=error,
+        profile_id=local["runner"] if local else ("vodka-072" if name.startswith("Vodka") else
+                   "larp-city" if recognized else None),
         recognized=recognized,pairing_status=pairing_status,
         dependency_status=dependency_status,runtime_missing=runtime_missing,runtime_recovery=runtime_recovery,
         sha256=fingerprint,version=spec.version if spec else RUNNER_PROFILES[local["runner"]][2] if local else "unknown",
