@@ -16,7 +16,7 @@ class EmitterTests(unittest.TestCase):
         with patch("main.runners.detect"):
             self.host = h = Studio()
         h.setAttribute(Qt.WA_DontShowOnScreen)
-        h.open(Path(__file__).resolve().parents[1]/"examples/kestrel/kestrel.vehicle")
+        h.open(Path(__file__).resolve().parents[1]/"examples/kiri86/kiri86.vehicle")
         h.navigate(11)
         self.v = h.view
         self.e = h.lighting.emitters
@@ -52,6 +52,16 @@ class EmitterTests(unittest.TestCase):
         self.assertEqual(v.selected,"left")
         self.assertFalse(v.allow_pitch)
 
+    def test_emitter_uses_selected_donor_reference(self):
+        import emitter_panel
+        self.host.p["config"]["donor"] = "deviant"
+        with patch("reference_data.settings") as settings, patch(
+                "reference_data.reference",side_effect=ValueError("missing donor")) as ref:
+            settings.return_value.is_file.return_value = True
+            with self.assertRaisesRegex(ValueError,"missing donor"):
+                emitter_panel.anchors(self.host)
+            ref.assert_called_once_with("deviant.zft")
+
     def test_all_markers_and_suspend_single_override(self):
         e,v = self.e,self.v
         from emitter_layout import JOINTS
@@ -86,7 +96,7 @@ class EmitterTests(unittest.TestCase):
         v.axes=[(0,c,np.array([72.,0.]),np.array([200.,0.]))]
         v.mousePressEvent(event(QEvent.MouseButtonPress,*(c+[25,0])))
         v.mouseMoveEvent(event(QEvent.MouseMove,*(c+[35,0])))
-        self.assertAlmostEqual(e.fields[0].value(),e.records[other][1][0]+.05)
+        self.assertEqual(e.fields[0].value(),round(e.records[other][1][0]+.05,e.fields[0].decimals()))
         np.testing.assert_allclose(v.lines[-1][1],v.targets[other])
         v.finish(True)
         self.assertFalse(e.snapshot()["light_positions"])

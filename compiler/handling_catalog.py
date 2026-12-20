@@ -77,7 +77,7 @@ def validate(values,private):
     return values
 
 
-def extend(stock,names,overrides=None,source="phoenix"):
+def extend(stock,names,overrides=None,*,donors=None):
     names=tuple(names)
     overrides=overrides or {}
     if set(overrides).difference(names):
@@ -91,18 +91,25 @@ def extend(stock,names,overrides=None,source="phoenix"):
         raise ValueError('Unexpected root handling array')
     keys=[struct.unpack_from('<I',profiles,i*72+8)[0] for i in range(count)]
     table=bytearray(refs[:count*8])
-    families=source if isinstance(source,dict) else {name:source for name in names}
-    if set(families)!=set(names):raise ValueError('Incomplete handling donor mapping')
+    if donors is None:
+        donors = dict.fromkeys(names,"phoenix")
     for name in sorted(names):
-        source=families[name]
-        if source not in ('phoenix','schafter3','italirsx'):raise ValueError('Unsupported handling donor')
-        donor=keys.index(hash32(source))*72
+        from donor_profiles import require
+        profile=require(donors.get(name))
+        if profile=="deviant" and overrides.get(name):
+            raise ValueError("Deviant requires its stock handling settings")
         expected=set(STRIDES)
-        if source=='schafter3':expected.remove(20)
+        if profile=="schafter3":
+            expected.remove(20)
         size=len(expected)
-        defaults={'fMass':2250.,'fSteeringLock':.725,'fBrakeForce':.405}
-        if source=="italirsx":defaults=dict(fMass=1770.,fSteeringLock=.71,fBrakeForce=.515,fEngineInertia=.1)
+        defaults={
+            "schafter3":dict(fMass=2250.,fSteeringLock=.725,fBrakeForce=.405),
+            "italirsx":dict(fMass=1770.,fSteeringLock=.71,fBrakeForce=.515,fEngineInertia=.1),
+        }.get(profile)
         values=validate(overrides.get(name,{}),True)
+        if defaults is not None and set(values)-defaults.keys():
+            raise ValueError("Unverified handling override for "+profile)
+        donor=keys.index(hash32(profile))*72
         key=hash32(name)
         if not key or key in keys:
             raise ValueError('Handling profile collision: '+name)
@@ -141,9 +148,7 @@ def extend(stock,names,overrides=None,source="phoenix"):
                             struct.pack_into("<f",pool,axle_start+offset,value)
             for field,value in values.items():
                 target,offset,default,_,_=FIELDS[field]
-                if source != "phoenix" and index == target:
-                    if field not in defaults:
-                        raise ValueError(f"Unverified {source} override: {field}")
+                if defaults is not None and index == target:
                     default = defaults[field]
                 if index==target:
                     if block[start+offset:start+offset+4]!=struct.pack("<f",default):

@@ -28,6 +28,53 @@ class WorkspaceStorage(unittest.TestCase):
         self.enterContext(patch.object(game_resources,"home",return_value=self.home))
         self.row = fixture(self.profile/"Installed/example")
 
+    def test_new_runtime_index_uses_selected_workspace(self):
+        storage.activate(self.home,self.dest,action="create")
+        library.refresh(self.profile)
+        output=packages.runtime_data(self.profile)
+        self.assertEqual(output,self.dest/"RunnerSessions"/("a"*24)/"VehicleForge")
+        self.assertTrue((output/"addons.tsv").is_file())
+        self.assertTrue((output/"catalog.json").is_file())
+        self.assertFalse((self.profile/"addons.tsv").exists())
+
+    def test_cleanup_removes_only_identical_copies_after_activation(self):
+        original=self.home/"Projects/car.glb"
+        original.write_bytes(b"fixture model")
+        changed=self.home/"Projects/changed.glb"
+        changed.write_bytes(b"keep")
+        unrelated=self.home/"unrelated.txt"
+        unrelated.write_bytes(b"keep")
+        maps=storage.activate(self.home,self.dest,action="move")
+        with patch.object(storage,"cleanup_idle"):
+            candidates=storage.cleanup_candidates(self.home,self.home,self.dest,maps)
+            self.assertIn(original,[row[0] for row in candidates])
+            changed.write_bytes(b"new edit")
+            removed,reclaimed,skipped=storage.remove_verified_copies(self.home,self.home,self.dest,candidates)
+        self.assertGreaterEqual(removed,1)
+        self.assertGreaterEqual(reclaimed,len(b"fixture model"))
+        self.assertIn(changed,skipped)
+        self.assertFalse(original.exists())
+        self.assertTrue(unrelated.is_file())
+        self.assertEqual((self.dest/"Projects/car.glb").read_bytes(),b"fixture model")
+        self.assertEqual(changed.read_bytes(),b"new edit")
+
+    def test_cleanup_retains_original_game_data_inside_moved_root(self):
+        source=self.home/"GameData"/"original"
+        source.mkdir(parents=True)
+        archive=source/"packs.rpf"
+        archive.write_bytes(b"original fixture")
+        game_resources.write_json(self.home/"GameData"/"profiles-v1.json",{
+            "schema":1,"active":"game", "profiles":{"game":{
+                "build":game_resources.BUILD,"directory":str(source),"title":"",
+                "catalog":"","changeset":"","vise":""}}})
+        maps=storage.activate(self.home,self.dest,action="move")
+        self.assertFalse((self.dest/"GameData"/"original"/"packs.rpf").exists())
+        with patch.object(storage,"cleanup_idle"):
+            candidates=storage.cleanup_candidates(self.home,self.home,self.dest,maps)
+            self.assertNotIn(archive,[row[0] for row in candidates])
+            storage.remove_verified_copies(self.home,self.home,self.dest,candidates)
+        self.assertEqual(archive.read_bytes(),b"original fixture")
+
     def test_legacy_sources_profiles_recovery_and_cache(self):
         projects = self.base/"old projects"
         packages_dir = self.base/"old output"
@@ -102,6 +149,65 @@ class WorkspaceStorage(unittest.TestCase):
             self.assertEqual(paths.location(self.home),self.home)
             self.assertEqual(list(library.discover(self.profile)),[self.row])
             self.assertEqual(list(self.dest.iterdir()),[])
+
+    def test_nested_move_manual_relocation_and_reopen(self):
+        src = self.home/"Projects/car.glb"
+        src.write_bytes(b"fixture")
+        project.save(src.with_suffix(".vehicle"),dict(source=str(src)))
+        target = self.dest/"車 1"/"nested"
+        storage.activate(self.home,target,action="move")
+        relocated = self.base/"moved"
+        target.rename(relocated)
+        storage.activate(self.home,relocated,action="open")
+        self.assertEqual(paths.root(self.home),relocated)
+        self.assertEqual(list(library.discover(self.profile)),[self.row])
+        file = relocated/"Projects/car.vehicle"
+        self.assertEqual(project.load(file)["source"],str(file.with_suffix(".glb")))
+        self.assertEqual(project.load(next(file.parent.glob("*.before-move-*")))["source"],
+                         str(target/"Projects/car.glb"))
+        storage.activate(self.home,self.home)
+        storage.activate(self.home,relocated,action="open")
+        self.assertEqual(paths.root(self.home),relocated)
+
+    def test_unmarked_legacy_and_restored_settings(self):
+        import shutil
+        for name in ("Projects","Builds","Installed","Runners"):
+            shutil.copytree(self.home/name,self.dest/name)
+        storage.activate(self.home,self.dest,action="open")
+        self.assertEqual(packages.installed(self.profile),self.dest/"Runners"/self.profile.parent.name/"VehicleForge/Installed")
+        self.assertEqual(list(library.discover(self.profile)),[self.row])
+        storage.activate(self.home,self.home)
+        storage.activate(self.home,self.dest)
+        self.assertEqual(list(library.discover(self.profile)),[self.row])
+
+    def test_reject_partial_or_unrelated_destination(self):
+        (self.dest/"personal").write_bytes(b"keep")
+        for action in ("create","move","open"):
+            with self.assertRaises(ValueError):
+                storage.activate(self.home,self.dest,action=action)
+        (self.dest/".vf-copy-interrupted").mkdir()
+        with self.assertRaisesRegex(ValueError,"Incomplete migration"):
+            storage.activate(self.home,self.dest)
+        self.assertEqual((self.dest/"personal").read_bytes(),b"keep")
+        self.assertEqual(paths.root(self.home),self.home)
+
+    def test_metadata_rollback_on_settings_write_failure(self):
+        target = self.base/"target"
+        src = self.home/"Projects/car.vehicle"
+        project.save(src,dict(source=str(src.with_suffix(".glb"))))
+        storage.activate(self.home,self.dest,action="move")
+        self.dest.rename(target)
+        f = target/"Projects/car.vehicle"
+        original = f.read_bytes()
+        write = storage.atomic_json
+        def fail(path,data):
+            if path.name==paths.SETTINGS:
+                raise PermissionError()
+            write(path,data)
+        with patch.object(storage,"atomic_json",side_effect=fail), self.assertRaises(PermissionError):
+            storage.activate(self.home,target,action="open")
+        self.assertEqual(f.read_bytes(),original)
+        self.assertEqual(paths.location(self.home),self.dest)
 
     def test_cross_volume_vfs_rollback(self):
         import hashlib

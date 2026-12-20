@@ -24,7 +24,7 @@ class RunnerProfiles(unittest.TestCase):
         self.root=runners.directory(self.key)
 
     def test_empty_setup_offers_runner_selection(self):
-        with self.assertRaisesRegex(ValueError, "Add executable.*Set active runner"):
+        with self.assertRaisesRegex(ValueError, "Select runner folder.*Prepare modded game environment"):
             runners.require(runners.REFERENCE)
 
     def test_filename_does_not_authorize_execution(self):
@@ -50,8 +50,8 @@ class RunnerProfiles(unittest.TestCase):
                 "scope": "local-native-evaluation",
             }), encoding="utf-8")
             with patch.dict(runners.COMPONENTS, pair):
-                self.assertEqual(runners.inspect(self.key)["error"], "No isolated native game profile")
-                with self.assertRaisesRegex(ValueError, "Bind isolated game copy.*packs.rpf"):
+                self.assertEqual(runners.inspect(self.key)["error"], "No modded game environment configured")
+                with self.assertRaisesRegex(ValueError, "Prepare modded game environment.*packs.rpf"):
                     runners.require(self.key)
                 (self.exe.parent / "vise_core.dll").write_bytes(b"modified")
                 self.assertIn("vise_core.dll", runners.inspect(self.key)["missing"])
@@ -192,7 +192,7 @@ class RunnerProfiles(unittest.TestCase):
             source.parent.mkdir()
             source.write_bytes(b"fixture")
             with patch.object(runners,"COMPONENTS",{}), patch.object(runners,"environment",return_value={"archive":str(source)}):
-                with self.assertRaisesRegex(ValueError,"game profile"):
+                with self.assertRaisesRegex(ValueError,"modded game environment"):
                     runners.require(self.key)
                 base=self.root.parent/"session"
                 base.mkdir()
@@ -216,11 +216,11 @@ class RunnerProfiles(unittest.TestCase):
             path.parent.mkdir(parents=True)
             path.write_bytes(b"same bytes")
         self.assertEqual(runners.isolated_archive(candidate,source),candidate)
-        with self.assertRaisesRegex(ValueError,"dedicated unlinked"):
+        with self.assertRaisesRegex(ValueError,"separate writable test copy"):
             runners.isolated_archive(source,source)
         candidate.unlink()
         candidate.hardlink_to(source)
-        with self.assertRaisesRegex(ValueError,"dedicated unlinked"):
+        with self.assertRaisesRegex(ValueError,"separate writable test copy"):
             runners.isolated_archive(candidate,source)
 
     def test_manifest_versions_and_capabilities(self):
@@ -238,6 +238,7 @@ class RunnerProfiles(unittest.TestCase):
     def test_retire_and_restore(self):
         runners.rename(self.key,"Development")
         marker=self.root/"Installed"/"keep"
+        marker.parent.mkdir(exist_ok=True)
         marker.write_bytes(b"keep")
         runners.retire(self.key)
         self.assertNotIn(self.key,runners.profiles())
@@ -248,7 +249,7 @@ class RunnerProfiles(unittest.TestCase):
     def test_duplicate_identity(self):
         for name in ("left","right"):
             folder=self.root/"Installed"/name
-            folder.mkdir()
+            folder.mkdir(parents=True)
             (folder/"package.json").touch()
         def fake(folder):
             return dict(modelId=folder.name,modelHash="0"*16)

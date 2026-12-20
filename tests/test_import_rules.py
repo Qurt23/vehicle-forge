@@ -39,6 +39,51 @@ class ImportRules(unittest.TestCase):
         del p["config"]["wheel_source"]
         self.assertNotIn("orient_right_wheels", project.effective_fit(p))
 
+    def test_visual_cleanup_is_phoenix_only(self):
+        from main import Studio
+        from unittest.mock import Mock
+        for donor in ("phoenix", "deviant"):
+            a=sample()
+            a.p["template"]=donor
+            box=Mock()
+            ui=SimpleNamespace(p=a.p, attachments={"part":box}, say=Mock())
+            Studio.clean_donor(ui)
+            parts(a)
+            self.assertEqual(any(r["component"]=="Donor" for r in a.rows), donor=="phoenix")
+            if donor=="phoenix":
+                box.setChecked.assert_called_once_with(False)
+            else:
+                box.setChecked.assert_not_called()
+
+    def test_offline_reference_hubs_survive_missing_donor(self):
+        from fit_scene import auto_fit
+        from import_rules import analyze
+        path = project.ROOT / "examples/kiri86/kiri86.glb"
+        doc, blob = project.read_geometry_source(path)
+        p = project.new(path)
+        p["config"].update(auto_fit(doc, blob, p["config"]))
+        with patch("reference_data.reference", side_effect=ValueError("Prepare donor resources")):
+            report = analyze(p, doc, blob)
+        measured = report["measurements"]
+        self.assertEqual(set(measured["wheels"]), {"lf", "rf", "lr", "rr"})
+        self.assertEqual(measured["separate_wheel_roots"], 4)
+        self.assertAlmostEqual(measured["fit"]["axles"][0], 2.459, places=3)
+        self.assertNotIn("score", measured["fit"])
+        self.assertTrue(any(i["severity"] == "Blocking" and "Prepare donor" in i["cause"]
+                            for i in report["issues"]))
+
+    def test_fit_names_the_active_donor(self):
+        a=sample()
+        a.p["template"]="deviant"
+        mounts=[{"bone":"wheel_"+k,"centre":[x,-z,0]}
+                for k,x,z in (("lf",-1,-2),("rf",1,-2),("lr",-1,2),("rr",1,2))]
+        a.scene["wheels"]={m["bone"][6:]:dict(center=[x,0,-y],radius=1,node=k)
+                           for k,m in enumerate(mounts) for x,y,_ in [m["centre"]]}
+        with patch("import_rules.reference_data.reference",return_value=(None,{"wheel_mounts":mounts})) as ref:
+            fit(a)
+        ref.assert_called_once_with("deviant.zft")
+        self.assertTrue(any(r["component"].startswith("Deviant") for r in a.rows))
+
     def test_fit(self):
         a=sample()
         mounts={k:[x,0,z] for k,x,z in (("lf",-1,-2),("rf",1,-2),("lr",-1,2),("rr",1,2))}

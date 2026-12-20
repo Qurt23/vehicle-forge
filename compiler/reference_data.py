@@ -42,9 +42,11 @@ def extract(path):
     # repeated body transforms by matching the entire four-wheel sequence.
     rows = np.frombuffer(data, "<f4").reshape(-1,4)[:,:3]
     coords = np.array([w["centre"] for w in wheels])
-    candidates = np.flatnonzero(np.all(np.isclose(rows,coords[0],rtol=0,atol=2e-6),axis=1))
+    # Only the two measured extra families need more wheel pivot rounding tolerance.
+    wheel_atol={"schafter3":3e-6,"italirsx":1e-5}.get(path.stem.split("_")[0],2e-6)
+    candidates = np.flatnonzero(np.all(np.isclose(rows,coords[0],rtol=0,atol=wheel_atol),axis=1))
     candidates = [i for i in candidates if i>=3 and i+24<len(rows)
-                  and np.allclose(rows[i:i+25:8],coords,rtol=0,atol=2e-6)
+                  and np.allclose(rows[i:i+25:8],coords,rtol=0,atol=wheel_atol)
                   and all(np.allclose(rows[k-3:k] @ rows[k-3:k].T,np.eye(3),atol=1e-4)
                           for k in range(i,i+25,8))]
     if len(candidates)!=1:
@@ -78,18 +80,17 @@ def extract(path):
                 drawable=dict(skeleton=bones,shaders=shaders),wheel_mounts=wheels)
 
 import json
-import os
 import tempfile
 from pathlib import Path
 
 import workspace_paths
 from game_resources import cache_path as settings
 
-def generate(folder):
-    source = Path(folder).resolve(strict=True)
+def donor_records(source, donor):
+    from donor_profiles import TIERS
     records = {}
-    for suffix in ("", "_hi", "_mid"):
-        name = "phoenix"+suffix+".zft"
+    for suffix in TIERS:
+        name = donor+suffix+".zft"
         path = source/name
         if not path.is_file() or path.resolve().parent != source or path.stat().st_size > 512*1024**2:
             raise ValueError(f"Missing, linked or oversized reference file {name}")
@@ -97,7 +98,16 @@ def generate(folder):
     layouts = [[(b["name"],b["parent"]) for b in item["drawable"]["skeleton"]]
                for item in records.values()]
     if layouts[1:] != layouts[:1]*2:
-        raise ValueError("Reference skeletons differ between detail levels")
+        raise ValueError(f"Reference skeletons differ between detail levels for {donor}")
+    return records
+
+def generate(folder):
+    source = Path(folder).resolve(strict=True)
+    records = donor_records(source, "phoenix")
+    from donor_profiles import PINS
+    for donor in PINS:
+        if donor!="phoenix" and (source/(donor+".zft")).is_file():
+            records.update(donor_records(source, donor))
     return dict(schema=1,build="1.0.2.1",source=str(source),records=records)
 
 def validated_input(path, expected, label):
@@ -218,7 +228,15 @@ def environment(home, *, compile_only=False):
         raise ValueError("Run Vehicle Forge > Local setup before compiling.")
     obj = json.loads(active.read_text(encoding="utf-8"))
     if obj.get("schema") != 1 or obj.get("build") != "1.0.2.1":
-        raise ValueError("Incompatible reference cache. Regenerate in Game Data & Resources.")
+        raise ValueError("Incompatible reference cache. Regenerate in Original game files & resources.")
+    if "sourceInputs" in obj:
+        from local_game_resources import LocalGameResources
+        try:
+            current=LocalGameResources(obj["title"],home=home).snapshot()
+        except (OSError,ValueError) as exc:
+            raise ValueError("Original game files are no longer available. Reconnect their drive or prepare resources again.") from exc
+        if current!=obj["sourceInputs"]:
+            raise ValueError("Original game files changed. Run Scan and prepare to verify the resources again.")
     folder = Path(obj["source"]).resolve(strict=True)
     if folder.parent != (workspace_paths.root(home)/"References").resolve(strict=True):
         raise ValueError("Invalid local reference location")
@@ -227,7 +245,7 @@ def environment(home, *, compile_only=False):
                if not (compile_only and file=="changeset.meta") and not (folder/file).is_file()]
     if missing:
         raise ValueError("Reference tiers prepared. Native setup still requires " +
-                         " and ".join(missing) + ". Rescan the authorized game data folder.")
+                         " and ".join(missing) + ". Rescan the authorized original game files.")
     validated_input(folder/"catalog.pso", catalog_checksums().values(), "component catalog")
     if not compile_only:
         validated_changeset(folder/"changeset.meta")
@@ -235,29 +253,75 @@ def environment(home, *, compile_only=False):
     tools = Path(getattr(sys,"_MEIPASS",Path(__file__).resolve().parents[1]))/"tools"
     if not (tools/"vehicle-texture-dictionary.exe").is_file():
         raise ValueError("Build the texture encoder in tools before compiling")
-    return dict(tools=str(tools),archive=str(Path(obj["title"]).parent/"packs.rpf"),
+    return dict(tools=str(tools),title=obj["title"],archive=str(Path(obj["title"]).parent/"packs.rpf"),
                 catalog=str(folder/"catalog.pso"),changeset=None if compile_only else str(folder/"changeset.meta"))
 
-def prepare(title, catalog, changeset, *, profile=None, allow_partial=False):
-    from vehicle_runtime.compatibility import TITLE
+def file_digest(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream,"sha256").hexdigest()
+
+
+def prepared_cache(home, profile, source_inputs, catalog_bytes, xml_bytes, names):
+    """Reuse only an unchanged source snapshot whose generated bytes still match."""
+    try:
+        index=json.loads(settings(home,row=profile).read_text(encoding="utf-8"))
+        folder=Path(index["source"]).resolve(strict=True)
+        if (index.get("schema")!=1 or index.get("build")!="1.0.2.1"
+                or index.get("sourceInputs")!=source_inputs or folder.parent!=(workspace_paths.root(home)/"References").resolve()):
+            return None
+        expected=set(names)
+        for name,value in (("catalog.pso",catalog_bytes),("changeset.meta",xml_bytes)):
+            if value is not None:
+                expected.add(name)
+                if (folder/name).read_bytes()!=value:
+                    return None
+        fingerprints=index.get("preparedFiles",{})
+        if set(fingerprints)!=expected or any(file_digest(folder/name)!=value for name,value in fingerprints.items()):
+            return None
+        if len(set(index["stock"]))!=327:
+            return None
+        return index
+    except (OSError,ValueError,TypeError,KeyError):
+        return None
+
+
+def prepare(title, catalog, changeset, *, profile=None, allow_partial=False, reuse=False, donor="phoenix", progress=lambda message:None):
+    from local_game_resources import LocalGameResources
+    import zlib
     title = Path(title).resolve(strict=True)
-    with title.open("rb") as stream:
-        if hashlib.file_digest(stream, "sha256").hexdigest()!=TITLE:
-            raise ValueError("Expected the supported 1.0.2.1 title build")
+    provider=LocalGameResources(title)
+    provider.verify_title()
+    before=provider.snapshot()
     from resource_packer import ResourcePacker
     import shutil
     layout = json.loads(Path(__file__).with_name("streams.json").read_text())
     from game_resources import home, write_json, check_output
+    from donor_profiles import require
+    require(donor)
+    # Keep a previously prepared additional donor available on rescans.
+    try:
+        prior=json.loads(settings(home(),row=profile).read_text(encoding="utf-8"))
+        records=prior.get("records",{})
+    except (OSError,ValueError,TypeError,AttributeError):
+        records={}
+    from donor_profiles import PINS
+    excluded=tuple(d for d in PINS if d not in ("phoenix",donor) and d+".zft" not in records)
+    layout={name:spec for name,spec in layout.items() if not name.startswith(excluded)}
     if (not catalog or not changeset) and (not allow_partial or profile is None):
         raise ValueError("Full preparation requires the component catalog and startup XML.")
     if profile is not None and any(Path(profile.get(k,"")).resolve() != Path(value).resolve()
                                    for k,value in (("title",title),("catalog",catalog),("changeset",changeset))):
-        raise ValueError("Profile paths changed. Reopen Game Data & Resources.")
+        raise ValueError("Profile paths changed. Reopen Original game files & resources.")
     for name in ("packs.rpf", "levels.rpf"):
         if not (title.parent/name).is_file():
             raise ValueError(f"Missing {name} beside the selected title.")
     catalog_bytes = validated_input(catalog, catalog_checksums().values(), "component catalog") if catalog else None
     xml_bytes = validated_changeset(changeset) if changeset else None
+    if reuse:
+        existing=prepared_cache(home(),profile,before,catalog_bytes,xml_bytes,layout)
+        if existing and existing.get("handlingReady") and provider.cached_handling() is not None:
+            progress("Existing vehicle data verified.")
+            return
     root = workspace_paths.root(home())/"References"
     check_output(root)
     root.mkdir(exist_ok=True,parents=True)
@@ -266,7 +330,7 @@ def prepare(title, catalog, changeset, *, profile=None, allow_partial=False):
         for name, spec in layout.items():
             if Path(name).name != name or spec["archive"] not in {"levels.rpf","packs.rpf"}:
                 raise ValueError("Invalid local resource profile")
-            _, sections = ResourcePacker.extract_streams(title.parent/spec["archive"],spec)
+            sections = provider.reference_sections(name,spec)
             if name.endswith(".zft"):
                 payload = ResourcePacker.stored_vehicle_fragment(
                     b"".join(sections[:2]), b"".join(sections[2:]))
@@ -278,9 +342,22 @@ def prepare(title, catalog, changeset, *, profile=None, allow_partial=False):
         if xml_bytes:
             (folder/"changeset.meta").write_bytes(xml_bytes)
         result = generate(folder)
-        result["stock"] = stock_index(title.parent/"packs.rpf")
+        result["stock"] = provider.stock_identities()
         result["title"] = str(title)
+        progress("Verifying handling resources…")
+        try:
+            provider.handling()
+        except (OSError,ValueError,zlib.error) as exc:
+            result["handlingReady"]=False
+            result["handlingError"]=str(exc)
+        else:
+            result["handlingReady"]=True
+        if provider.snapshot()!=before:
+            raise ValueError("Original game files changed during preparation. Retry with unchanged files.")
+        result["sourceInputs"]=before
+        result["preparedFiles"]={path.name:file_digest(path) for path in folder.iterdir() if path.is_file()}
         result["startupInputsComplete"] = bool(catalog_bytes and xml_bytes)
+        progress("Verifying required files…")
         write_json(settings(row=profile), result)
     except BaseException:
         shutil.rmtree(folder)
@@ -288,15 +365,40 @@ def prepare(title, catalog, changeset, *, profile=None, allow_partial=False):
 
 def reference(name="phoenix.zft"):
     if not settings().is_file():
-        raise ValueError("Open Vehicle Forge > Game Data & Resources to select local fragments.")
+        raise ValueError("Open Vehicle Forge > Original game files & resources to select local fragments.")
     obj = json.loads(settings().read_text(encoding="utf8"))
-    if obj.get("schema")!=1 or obj.get("build")!="1.0.2.1" or name not in obj["records"]:
+    if obj.get("schema")!=1 or obj.get("build")!="1.0.2.1":
         raise ValueError("Unsupported reference schema. Prepare references again.")
+    if name not in obj["records"]:
+        raise ValueError(f"Missing local reference {name}. Select its donor in Studio or scan and prepare again.")
     path = Path(obj["source"])/name
     data = obj["records"][name]
-    if path.stat().st_size>512*1024**2 or json.loads(json.dumps(extract(path),allow_nan=False))!=data:
+    if (not path.is_file() or path.is_symlink() or path.stat().st_size>512*1024**2
+            or json.loads(json.dumps(extract(path),allow_nan=False))!=data):
         raise ValueError(f"Reference data changed for {name}. Prepare references again.")
     return path,data
+
+def ensure_donor(donor):
+    """Prepare extra reference tiers on demand, retaining the previous cache on failure."""
+    from donor_profiles import TIERS, require, info_path
+    from game_resources import read
+    if require(donor)=="phoenix":
+        return
+    index_path=settings()
+    if not index_path.is_file():
+        raise ValueError("Set up Original game files & resources before selecting an additional donor.")
+    index=json.loads(index_path.read_text(encoding="utf-8"))
+    folder=Path(index["source"])
+    if all(donor+suffix+".zft" in index["records"] for suffix in TIERS) and info_path(folder,donor).is_file():
+        return
+    data=read()
+    profile=data["profiles"].get(data["active"])
+    if profile is not None:
+        prepare(profile["title"],profile["catalog"],profile["changeset"],profile=profile,
+                allow_partial=True,reuse=True,donor=donor)
+    else:
+        prepare(index["title"],folder/"catalog.pso",folder/"changeset.meta",reuse=True,donor=donor)
+
 
 def stock_index(archive):
     from late_vehicle_package import directory,system,string_bytes,u,BASE_SHA
@@ -318,6 +420,16 @@ def stock_index(archive):
     if len(names)!=327 or len(set(names))!=327:
         raise ValueError("Invalid vehicle identity count")
     return names
+def handling_ready(home):
+    from local_game_resources import LocalGameResources
+    obj=json.loads(settings(home).read_text(encoding="utf-8"))
+    if not obj.get("handlingReady"):
+        raise ValueError(obj.get("handlingError") or "Existing vehicle data needs one verification with the current resource reader. Run Scan and prepare.")
+    if LocalGameResources(obj["title"],home=home).cached_handling() is None:
+        raise ValueError("The verified handling resource is missing or changed. Run Scan and prepare.")
+    return True
+
+
 def stock_ids(home):
     config = settings(home)
     if config.exists():

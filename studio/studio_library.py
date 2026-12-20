@@ -67,7 +67,7 @@ class StudioLibrary(QWidget):
         title.addWidget(heading("Vehicle Forge", "hero"))
         title.addWidget(text("Create native GTA VI vehicles from GLB, glTF and GTA V mods."))
         header.addLayout(title, 1)
-        for label, fn, glyph in [("Launch Game", ui.launch_game, 0xe768), ("Guide", ui.guide, 0xe82d), ("Settings", ui.settings_dialog, 0xe713)]:
+        for label, fn, glyph in [("Launch Game", ui.launch_game, 0xe768), ("Quick Start", ui.guide, 0xe82d), ("Settings", ui.settings_dialog, 0xe713)]:
             button(header, label, fn).setIcon(icon(glyph))
         outer.addLayout(header)
         body = QHBoxLayout()
@@ -108,7 +108,7 @@ class StudioLibrary(QWidget):
         body.addLayout(area, 1)
         self.title = heading("Vehicle library")
         area.addWidget(self.title)
-        self.example_path = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1]))/"examples/kestrel/kestrel.vehicle"
+        self.example_path = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1]))/"examples/kiri86/kiri86.vehicle"
         self.preview = None
         self.area = area
         line = QHBoxLayout()
@@ -135,7 +135,7 @@ class StudioLibrary(QWidget):
         for i in (1, 2):
             h.setSectionResizeMode(i, QHeaderView.ResizeToContents)
         area.addWidget(self.list, 1)
-        self.example = button(area, "Explore the Kestrel example", self.open_example)
+        self.example = button(area, "Explore the Kiri '86 example", self.open_example)
         self.example.setIcon(icon(0xe804))
         self.detail = text("")
         self.detail.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
@@ -180,7 +180,7 @@ class StudioLibrary(QWidget):
         if self.preview is not None:
             self.preview.setVisible(available)
         self.example.setVisible(available)
-        self.title.setText("Forge Kestrel   /   Example project" if available else "Vehicle library")
+        self.title.setText("Kiri '86   /   Example project" if available else "Vehicle library")
         for control in (self.list, self.query, self.filter, self.order, self.folder, self.remove, self.compile, self.open):
             control.setVisible(not available)
 
@@ -243,7 +243,8 @@ class StudioLibrary(QWidget):
             self.rows.append((model,model,"Session",None,0,False,model in builds,False))
         from project_library import location
         try:
-            if not location(HOME).is_dir():
+            path = location(HOME)
+            if not path.is_dir() and (path != HOME/"Projects" or path.exists()):
                 self.notice += "Project library unavailable. Reconnect its drive or change Settings. "
         except (OSError,ValueError,KeyError) as exc:
             self.notice += "Project library settings invalid: "+str(exc)+" "
@@ -266,7 +267,10 @@ class StudioLibrary(QWidget):
             state = self.ui.package_states.get(model,"Compiled" if compiled else "Project")
             item = QTreeWidgetItem([name+"\n"+model, kind, state])
             item.setData(0, Qt.UserRole, row)
-            image = thumbnail(file) if file else None
+            try:
+                image = thumbnail(file) if file else None
+            except (OSError,ValueError,KeyError,TypeError):
+                image = None
             if image and not image.is_file():
                 image = file.with_suffix(".png")
             item.setIcon(0, QIcon(str(image)) if image and image.is_file() else icon(0xe804, "#64d9c2"))

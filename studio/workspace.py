@@ -104,6 +104,38 @@ QPlainTextEdit#log{font:9pt 'Consolas';background:#10161b}
 QStatusBar::item{border:0}
 """
 
+def workspace_choice(parent, target, existing):
+    dialog = QDialog(parent)
+    dialog.setWindowTitle("Change workspace")
+    dialog.setObjectName("workspaceConfirmation")
+    dialog.resize(480, 200)
+    layout = QVBoxLayout(dialog)
+    layout.setSpacing(12)
+    path = text(str(target))
+    path.setTextInteractionFlags(Qt.TextSelectableByMouse)
+    layout.addWidget(path)
+    options = []
+    def option(mode, title, explanation):
+        control = button(layout, title, lambda: dialog.done(options.index(mode)+1), not options)
+        control.setObjectName("workspace_"+mode)
+        control.setAutoDefault(False)
+        options.append(mode)
+        layout.addWidget(text(explanation))
+    if existing:
+        option("open", "Open existing workspace",
+               "Reuse the files here without copying. Studio backs up any path metadata it updates.")
+    else:
+        option("move", "Copy existing data",
+               "Copy and verify projects, builds and resources before switching. Originals stay in place.")
+        option("create", "Use without copying",
+               "Start empty here. Your current workspace stays available.")
+    cancel = button(layout, "Cancel", dialog.reject)
+    cancel.setDefault(True)
+    cancel.setFocus()
+    result = dialog.exec()
+    return options[result-1] if result else None
+
+
 class Workspace:
     def shell(self,root,col):
         self.prefs=(QSettings(str(HOME/"verify.ini"), QSettings.IniFormat)
@@ -163,7 +195,7 @@ class Workspace:
         cmd("View","Viewport only",self.full_view,None,"F11")
         cmd("View","Restore layout",self.restore_layout)
         cmd("View","Output panel",self.toggle_console,None,"Ctrl+J")
-        cmd("Help","Vehicle Forge guide",self.guide,project=False)
+        cmd("Help","Quick Start Guide",self.guide,project=False)
         cmd("Help","GTA V import guide",lambda:os.startfile("https://github.com/zexrox/vehicle-forge/blob/main/docs/GTA-V.md"),project=False)
         spacer=QWidget()
         spacer.setStyleSheet("background:transparent")
@@ -284,7 +316,7 @@ class Workspace:
                 self.requirements=text("Native prerequisites have not been checked.")
                 box.addWidget(self.requirements)
                 button(box,"Check build prerequisites",lambda:self.start_job("requirements"))
-                button(box,"Game Data && Resources…",self.prepare_references)
+                button(box,"Original game files && resources…",self.prepare_references)
                 self.runner_label=text(self.runner_summary())
                 self.runner_label.setWordWrap(True)
                 box.addWidget(self.runner_label)
@@ -522,7 +554,10 @@ class Workspace:
             self.ready_snapshot=None
             self.requirements.setText("Project changed. Recheck prerequisites.")
         if state!=self.clean_state:self.validation="Unchecked"
-        status="Installed" if (self.package_library()/self.p["model"]/"package.json").is_file() else "Local project"
+        try:
+            status="Installed" if (self.package_library()/self.p["model"]/"package.json").is_file() else "Local project"
+        except (OSError,ValueError,KeyError,TypeError):
+            status="Storage unavailable"
         self.status.setText("    ·    ".join([self.p["model"],"Modified" if changed else "Saved",self.lod.currentText(),self.validation,status]))
         self.build_state.setText("Project: "+self.validation+"   ·   "+status+
                                  "\nCompile checks local prerequisites before geometry processing.")
@@ -615,274 +650,18 @@ class Workspace:
     def runner_dialog(self):
         if self.proc:
             raise ValueError("Wait for the current job before changing runners")
-        d=QDialog(self)
-        from vehicle_runtime.runner_selection import versions, description, preferred, version_hint
-        from vehicle_runtime.local_pairing import approval
-        d.setWindowTitle("Runner profiles — VODKA / PascalVODKA / LARP City")
-        d.setMinimumWidth(580)
-        box=QVBoxLayout(d)
-        box.addWidget(QLabel("Runner version · build target"))
-        version=QComboBox()
-        version.setObjectName("runnerVersion")
-        for item in versions():
-            version.addItem(description(item), item)
-        box.addWidget(version)
-        box.addWidget(QLabel("Installed profile · select an executable or prepare a source checkout"))
-        combo=QComboBox()
-        combo.setObjectName("runnerProfile")
-        box.addWidget(combo)
-        rows={}
-        manual=runners.saved_target(self.runner_key)
-        warning=QLabel()
-        warning.setWordWrap(True)
-        warning.setTextFormat(Qt.PlainText)
-        box.addWidget(warning)
-        def accept_detected():
-            nonlocal manual
-            manual=None
-            show()
-        accept=button(box,"Use detected version",accept_detected)
-        status=QLabel()
-        status.setTextFormat(Qt.PlainText)
-        status.setWordWrap(True)
-        status.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        status.setAlignment(Qt.AlignTop)
-        details=QScrollArea()
-        details.setWidgetResizable(True)
-        details.setWidget(status)
-        details.setMinimumHeight(300)
-        box.addWidget(details)
-        d.resize(760,560)
-        def select(key):
-            rows.clear()
-            with QSignalBlocker(combo):
-                combo.clear()
-                for k in runners.profiles():
-                    try:
-                        info=rows[k]=runners.inspect(k, display=True)
-                        name=info["name"]+" · "+info["version"]
-                        label=runners.label(k)
-                    except (OSError,KeyError,ValueError):
-                        if k == runners.REFERENCE and not (HOME/"multi-host.json").exists():
-                            name,label="Local library","No runner configured"
-                        else:
-                            name,label="Unavailable",k[:8]
-                    combo.addItem(name+" · "+label,k)
-                combo.setCurrentIndex(combo.findData(key))
-            show()
-        def choose_version():
-            nonlocal manual
-            manual=version.currentData()
-            if combo.currentData() in rows:
-                show()
-                return
-            matches={k:s for k,s in rows.items() if s["profile_id"]==version.currentData()}
-            key=preferred(matches) or next((k for k,s in matches.items() if not s["error"]), next(iter(matches),None))
-            with QSignalBlocker(combo):
-                combo.setCurrentIndex(combo.findData(key) if key else -1)
-            show()
-        def show():
-            k=combo.currentData()
-            warning.clear()
-            accept.hide()
-            if manual:
-                with QSignalBlocker(version):
-                    version.setCurrentIndex(max(0, version.findData(manual)))
-            for control in profile_controls:
-                control.setEnabled(bool(k))
-            if not k:
-                status.setText("No installation selected. The target version is unverified. Add an executable or choose Prepare source.")
-                return
-            try:
-                s=runners.inspect(k, display=True)
-                rows[k]=s
-                with QSignalBlocker(version):
-                    version.setCurrentIndex(max(0, version.findData(manual or s["profile_id"])))
-                if manual and manual!=s["profile_id"]:
-                    launch.setEnabled(False)
-                    if s["profile_id"]:
-                        warning.setText("Target conflict. Detected "+description(s["profile_id"])+
-                                        ". Keep the target for configuration or use the detected version. Installation and launch are blocked.")
-                        accept.show()
-                    else:
-                        warning.setText("Unverified executable. The selected build target is for configuration only.")
-                elif not s["abi"]:
-                    launch.setEnabled(False)
-                prepare.setEnabled(version.currentData()!="larp-city")
-                evidence=("Release evidence · "+description(s["profile_id"]) if s["profile_id"] else
-                          version_hint(s["path"],s["sha256"]))
-                try:
-                    packages=", ".join(r["modelId"] for r in library.discover(runners.directory(k)))
-                except (OSError,KeyError,ValueError) as exc:
-                    packages="Unavailable · "+str(exc)
-                status.setText("\n".join([s["path"],evidence,format_status(s),
-                    "Vise Forge · "+s["vise"]+"    Runtime component · "+s["runtime"],
-                    "Capabilities · "+(", ".join(s["capabilities"]) or "none"),
-                    s["limitations"],
-                    "Library · "+(packages or "empty")]))
-            except FileNotFoundError:
-                with QSignalBlocker(version):
-                    version.setCurrentIndex(max(0,version.findData(manual)))
-                status.setText(unavailable_status("No local runner configured. The suggested version is unverified."))
-            except (OSError,KeyError,ValueError) as exc:
-                status.setText(unavailable_status(str(exc)))
-        def add():
-            path=QFileDialog.getOpenFileName(d,"Select runner executable","","Windows programs (*.exe)")[0]
-            if path:
-                try:select(runners.add(path))
-                except (ValueError,OSError) as exc:QMessageBox.warning(d,"Cannot add profile",str(exc))
-        def configure():
-            path=QFileDialog.getOpenFileName(d,"Authorized isolated test copy only","","Game executable (*.exe)")[0]
-            if path:
-                try:
-                    runners.configure(combo.currentData(),path)
-                    show()
-                except (KeyError,ValueError,OSError) as exc:
-                    QMessageBox.warning(d,"Cannot configure runner",str(exc))
-        def prepare_source():
-            import subprocess
-            from tools.runner_architecture import inspect_source
-            from tools.runner_dependencies import selected_spec
-            from vehicle_runtime.local_pairing import RUNNER_PROFILES
-            root = QFileDialog.getExistingDirectory(d, "Select a trusted upstream Git checkout")
-            if not root:
-                return
-            try:
-                profile, revision, present = inspect_source(Path(root))
-                if not profile:
-                    raise ValueError(f"{revision} matches the startup layout but is unlisted. Use --candidate for review only.")
-                spec = selected_spec(Path(root), profile, revision)
-                family = "PascalVODKA" if profile.startswith("pascal") else "VODKA"
-                if version.currentData() != profile:
-                    raise ValueError(f"Checkout is {family} {RUNNER_PROFILES[profile][2]}. Select its matching version first.")
-                current = rows.get(combo.currentData(), {})
-                if (current.get("pairing_status") == "verified" and current.get("dependency_status") == "available"
-                        and current.get("profile_id") == profile):
-                    QMessageBox.information(d, "Existing pair", "This profile already has a verified pair for this release. No rebuild needed.")
-                    return
-                text = (f"{family} {RUNNER_PROFILES[profile][2]} · {revision[:12]}\n"
-                        f"ABI 1 · {'existing bridge' if present else 'patch available'} · source check only\n"
-                        f"{len(spec['shaderFiles'])} shader files · Agility {spec['agilityPackage']}\n"
-                        "Cache · Update host keeps the current same-family session. Other families need a new profile.\n"
-                        "Build a separate host? Studio can reuse an approved local component set. "
-                        "Only build trusted sources. Review the new fingerprints in the console. "
-                        "For a first build use docs/BUILD.md.")
-                if QMessageBox.question(d, "Prepare runner", text, QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
-                    return
-                vise = QFileDialog.getExistingDirectory(d, "Select trusted Vise Forge source")
-                if not vise:
-                    return
-                build_args=[]
-                for key in dict.fromkeys((combo.currentData(),self.runner_key,*rows)):
-                    info=rows.get(key)
-                    if info and info["pairing_status"]=="verified" and approval(Path(info["path"]),info["sha256"]):
-                        build_args=["--reuse-pair",str(Path(info["path"]).parent)]
-                        break
-                if not build_args:
-                    inputs=QFileDialog.getExistingDirectory(d,"Select authorized upstream VISE checkout")
-                    if not inputs:return
-                    profiles=QFileDialog.getExistingDirectory(d,"Select prepared title profiles (two JSON files)")
-                    if not profiles:return
-                    build_args=["--native-inputs",inputs,"--profiles",profiles]
-                target = workspace_paths.root(HOME) / "RunnerBuilds"
-                target.mkdir(exist_ok=True)
-                output = target / (profile + "-" + str(time.time_ns()))
-                python = Path(sys.executable).with_name("python.exe")
-                script = Path(__file__).resolve().parents[1] / "tools/build_runner.py"
-                if not python.is_file() or not script.is_file():
-                    raise ValueError("Use the source checkout with its Python environment. See docs/BUILD.md.")
-                subprocess.Popen([str(python), "-i", str(script), profile, "--upstream", root,
-                                  "--vise", vise, *build_args,
-                                  "--local-evaluation", "--output", str(output)],
-                                 cwd=script.parent.parent, creationflags=subprocess.CREATE_NEW_CONSOLE)
-                QMessageBox.information(d, "Local build", f"After approval use Update host for the same family or Add executable for a new profile.\n{output}")
-            except (OSError, KeyError, ValueError, subprocess.CalledProcessError) as exc:
-                QMessageBox.warning(d, "Cannot prepare runner", str(exc))
-        def manage(action):
-            key=combo.currentData()
-            try:
-                if action=="update":
-                    path = QFileDialog.getOpenFileName(d, "Select approved same-family host", "", "Runner (vodka.exe)")[0]
-                    if path and QMessageBox.question(d, "Update host", "Keep this profile, installed vehicles and upstream-managed cache? Use a new profile for a different GPU or renderer.", QMessageBox.Yes | QMessageBox.No, QMessageBox.No) == QMessageBox.Yes:
-                        runners.update_host(key, path)
-                        select(key)
-                elif action=="folder":
-                    folder=QFileDialog.getExistingDirectory(d,"Choose runner directory")
-                    if folder:select(runners.add(folder))
-                elif action=="edit":
-                    name,ok=QInputDialog.getText(d,"Edit profile","Profile name",text=runners.label(key))
-                    if ok:
-                        runners.rename(key,name)
-                        select(key)
-                elif action=="remove":
-                    if QMessageBox.question(d,"Remove profile","Hide this profile? Files and packages will be retained. Add the executable again to restore it.")==QMessageBox.Yes:
-                        runners.retire(key)
-                        select(self.runner_key)
-                elif action=="open":
-                    os.startfile(runners.executable(key).parent)
-                elif action=="check":
-                    show()
-                    QMessageBox.information(d,"Integration diagnostics",runners.diagnostics(key))
-                elif action=="launch":
-                    actual=runners.inspect(key)
-                    if manual and manual!=actual["profile_id"]:
-                        raise ValueError("Choose a matching runner before launch.")
-                    runners.require(key)
-                    d.done(2)
-                else:
-                    from vehicle_runtime.integration import change
-                    folder=runners.executable(key).parent
-                    component_source=None
-                    if action=="repair":
-                        component_source=QFileDialog.getExistingDirectory(d,"Select the verified component set")
-                        if not component_source:
-                            return
-                    prompt="Restore the previous components" if action=="restore" else "Install or replace VISE components and runtime"
-                    if QMessageBox.question(d,"Confirm integration change",f"{prompt} in {folder}? Existing files will be backed up. This does not add a startup adapter to a stock runner.",QMessageBox.Yes|QMessageBox.No,QMessageBox.No)==QMessageBox.Yes:
-                        result=change(key,restore=action=="restore",component_source=component_source)
-                        show()
-                        QMessageBox.information(d,"Integration",result)
-            except (OSError,ValueError,KeyError) as exc:
-                QMessageBox.warning(d,"Runner profiles",str(exc))
-        profile_controls=[]
-        combo.currentIndexChanged.connect(show)
-        version.currentIndexChanged.connect(choose_version)
-        # Re-selecting the suggested version is also an explicit choice.
-        version.activated.connect(lambda:choose_version() if manual!=version.currentData() else None)
-        for group in ((("Add directory…","folder"),("Edit profile","edit"),("Remove profile","remove"),("Open directory","open")),
-                      (("Check integration / diagnostics","check"),("Install / repair Vise Forge","repair"),("Restore backup","restore"))):
-            line=QHBoxLayout()
-            box.addLayout(line)
-            for title,action in group:
-                control=button(line,title,lambda a=action:manage(a))
-                if action!="folder":profile_controls.append(control)
-        line=QHBoxLayout()
-        box.addLayout(line)
-        def rescan():
-            runners.detect(auto_select=False)
-            select(self.runner_key)
-        button(line,"Rescan",rescan)
-        prepare=button(line,"Prepare source…",prepare_source)
-        version.currentIndexChanged.connect(lambda:prepare.setEnabled(version.currentData()!="larp-city"))
-        profile_controls.append(button(line,"Update host…",lambda:manage("update")))
-        button(line,"Add executable…",add)
-        line=QHBoxLayout()
-        box.addLayout(line)
-        profile_controls.append(button(line,"Bind isolated game copy…",configure))
-        launch=button(line,"Launch runner",lambda:manage("launch"))
-        profile_controls.append(launch)
-        profile_controls.append(button(line,"Set active runner",d.accept,True))
-        select(self.runner_key)
-        if combo.currentIndex()<0:choose_version()
-        if d.exec() and combo.currentData():
-            key=combo.currentData()
-            save(HOME/"active-runner.json",dict(profile=key,target=manual))
+        from runner_setup import RunnerSetup
+        d=RunnerSetup(self,HOME)
+        if d.exec() and d.key:
+            key=d.key
+            save(HOME/"active-runner.json",dict(profile=key,target=d.manual))
             self.runner_key=key
             self.requirements.setText("Runner changed. Check prerequisites again.")
             self.runner_label.setText(self.runner_summary())
             self.refresh()
             self.update_status()
-            if d.result()==2:self.stage(True)
+            return d.result()==2
+        return False
 
     def copy_package(self):
         choices={}
@@ -898,6 +677,45 @@ class Workspace:
             record=choices[label]
             self.start_job("copy",record)
 
+    def refresh_storage(self, mappings=()):
+        if mappings:
+            from workspace_storage import redirect
+            recent=self.prefs.value("recent",[],type=list)
+            self.prefs.setValue("recent",[redirect(p,mappings) for p in recent])
+            if self.p and self.path and not self.path.exists():
+                moved=Path(redirect(str(self.path),mappings))
+                if moved.is_file():
+                    self.path=moved
+                    self.p["source"]=redirect(self.p["source"],mappings)
+                    if self.saved:
+                        saved=json.loads(self.saved)
+                        saved["source"]=redirect(saved["source"],mappings)
+                        self.saved=json.dumps(saved,sort_keys=True)
+        self.ready_snapshot=None
+        self.requirements.setText("Storage changed. Check prerequisites again.")
+        self.runner_label.setText(self.runner_summary())
+        self.refresh()
+        self.landing.reload()
+        self.update_status()
+
+    def recovery_dialog(self, settings):
+        from studio_recovery import Recovery
+        if self.proc:
+            QMessageBox.warning(settings,"Studio busy","Finish the current job before resetting Studio.")
+            return
+        dialog=Recovery(settings,HOME,self.prefs)
+        if not dialog.exec():
+            return
+        settings.reject()
+        if dialog.bindings.isChecked():
+            self.runner_key=runners.REFERENCE
+        self.backup.start(120000)
+        self.restore_layout()
+        self.refresh_storage(dialog.mappings)
+        self.home()
+        from first_launch import setup
+        QTimer.singleShot(0,lambda:setup(self))
+
     def settings_dialog(self):
         d=QDialog(self)
         d.setWindowTitle("Vehicle Forge settings")
@@ -910,11 +728,24 @@ class Workspace:
         layout.addRow("Autosave interval (s)",seconds)
         import workspace_storage
         from project_library import location
-        state = workspace_paths.state(HOME)
-        current = workspace_paths.location(HOME)
+        try:
+            state = workspace_paths.state(HOME)
+            current = workspace_paths.location(HOME)
+            workspace_paths.root(HOME)
+            package_storage.builds(HOME)
+            unavailable = not location(HOME).is_dir() and location(HOME)!=HOME/"Projects"
+        except (OSError,ValueError,TypeError,KeyError):
+            from studio_recovery import selection
+            state=selection(HOME)
+            current=Path(state["locations"].get(state["active"],HOME))
+            unavailable=True
         layout.addRow(text("WORKSPACE"))
         layout.addRow("Active workspace",text(str(current)))
-        if current == HOME:
+        reset=button(layout,"Reset Studio Configuration…",lambda:self.recovery_dialog(d))
+        if unavailable:
+            layout.addRow(text("Storage unavailable. Reconnect the drive, open a relocated workspace or reset Studio to restore AppData."))
+            reset.setObjectName("primary")
+        if current == HOME and not unavailable:
             layout.addRow("Projects",text(str(location(HOME))))
             layout.addRow("Compiled packages",text(str(package_storage.location(HOME))))
         folder = QComboBox()
@@ -929,83 +760,102 @@ class Workspace:
             folder.setCurrentText(label)
         for previous in [HOME,*state["locations"].values(),current]:
             select(previous)
+        folder.setEditable(True)
+        folder.setInsertPolicy(QComboBox.NoInsert)
+        folder.setCompleter(None)
+        folder.setSizePolicy(QSizePolicy.Expanding,QSizePolicy.Fixed)
         controls=QHBoxLayout()
         layout.addRow(controls)
         def browse():
-            path=QFileDialog.getExistingDirectory(d,"Choose an empty workspace folder",folder.currentText())
+            path=QFileDialog.getExistingDirectory(d,"Choose workspace folder",folder.currentText())
             if path:select(Path(path))
         def reveal():
             try:os.startfile(package_storage.check_folder(Path(folder.currentText())))
-            except (OSError,ValueError) as exc:QMessageBox.warning(d,"Workspace",str(exc))
+            except (OSError,ValueError) as exc:QMessageBox.warning(d,"Workspace",workspace_storage.message(exc))
         button(controls,"Browse…",browse)
         button(controls,"Open Workspace Folder",reveal)
         button(controls,"Reset to Default",lambda:select(HOME))
-        copy=QCheckBox("Copy and verify current workspace into the new folder")
-        layout.addRow(copy)
         note=text("")
         layout.addRow(note)
+        button(layout,"Original game files && resources…",self.prepare_references)
+        initial_seconds=seconds.value()
+        def configure_runner():
+            if self.runner_dialog() and Path(folder.currentText().strip())==current and seconds.value()==initial_seconds:
+                d.reject()
+        button(layout,"Runner profiles and compatibility…",configure_runner)
+        button(layout,"Restore panel layout",self.restore_layout)
+        save_button=button(layout,"Save",d.accept,True)
+
         def update():
-            existing=folder.currentText() in [str(HOME),*state["locations"].values()]
-            copy.setEnabled(not existing)
-            if existing:copy.setChecked(False)
-            note.setText("Reopen the selected workspace with its existing projects and installations."
-                         if existing else "Without copying, the new workspace starts empty. Select the previous location here to reopen its data.")
-            folder.setToolTip(folder.currentText())
+            target=Path(folder.currentText().strip())
+            folder.setToolTip(str(target))
+            try:
+                kind,_=workspace_storage.destination(HOME,target,state)
+                error=""
+            except (OSError,ValueError) as exc:
+                kind,error="invalid",workspace_storage.message(exc)
+            save_button.setEnabled(not error or target==current)
+            note.setText(error or ("Existing workspace. Save to open it without copying."
+                         if kind=="open" else "Save to copy your current data or start empty."))
+            note.setVisible(bool(error) or target!=current)
         folder.currentTextChanged.connect(update)
         update()
-        button(layout,"Game Data && Resources…",self.prepare_references)
-        button(layout,"Runner profiles and compatibility…",self.runner_dialog)
-        button(layout,"Restore panel layout",self.restore_layout)
-        button(layout,"Save",d.accept,True)
-        if d.exec():
+        while d.exec():
             try:
-                target = Path(folder.currentText())
+                target = Path(folder.currentText().strip())
                 if target != current:
                     if self.proc:raise ValueError("Finish the current job before switching workspaces.")
-                    def confirm(required,free):
-                        action = (f"Copy and verify {required:,} bytes? Available space: {free:,} bytes."
-                                  if copy.isChecked() else "Start a new empty workspace without copying?")
-                        return QMessageBox.question(self,"Change workspace",
-                            f"{action}\n{target}\nOriginal files remain at their current locations. Open projects keep their current paths until reopened.",
-                            QMessageBox.Yes|QMessageBox.No,QMessageBox.No)==QMessageBox.Yes
-                    mappings=workspace_storage.activate(HOME,target,migrate=copy.isChecked(),confirm=confirm)
-                    if mappings is None:return
-                    if mappings:
-                        recent=self.prefs.value("recent",[],type=list)
-                        self.prefs.setValue("recent",[workspace_storage.redirect(p,mappings) for p in recent])
-                    self.refresh()
-                self.landing.reload()
-            except (OSError,ValueError,KeyError) as exc:
-                QMessageBox.warning(self,"Storage settings",str(exc))
-                return
+                    kind,_=workspace_storage.destination(HOME,target,workspace_paths.state(HOME))
+                    mode=workspace_choice(self,target,kind=="open")
+                    if mode is None:
+                        return
+                    mappings=workspace_storage.activate(HOME,target,action=mode)
+                    self.refresh_storage(mappings)
+                    if mode=="move" and mappings:
+                        self.offer_workspace_cleanup(current,target,mappings)
+                else:
+                    self.landing.reload()
+            except (OSError,ValueError,KeyError,TypeError) as exc:
+                QMessageBox.warning(self,"Storage settings",workspace_storage.message(exc))
+                update()
+                continue
             self.prefs.setValue("autosave",seconds.value())
             self.backup.start(seconds.value()*1000)
+            break
+    def offer_workspace_cleanup(self,prior,target,mappings):
+        import workspace_storage
+        try:
+            candidates=workspace_storage.cleanup_candidates(HOME,prior,target,mappings,editing=bool(self.p))
+        except (OSError,ValueError,KeyError) as exc:
+            QMessageBox.information(self,"Workspace copied", "The new workspace is active. Original files were retained.\n"+str(exc))
+            return
+        if not candidates:
+            return
+        size=sum(row[2] for row in candidates)
+        dialog=QMessageBox(self)
+        dialog.setWindowTitle("Remove obsolete workspace copies?")
+        dialog.setText(f"The new workspace is active. {len(candidates)} identical files remain in the previous workspace ({size/1024**2:,.1f} MiB).")
+        dialog.setInformativeText("Only the listed, verified copies can be removed. Existing runner installations, original game files and modified files are retained.")
+        dialog.setDetailedText("\n".join(str(row[0]) for row in candidates))
+        remove=dialog.addButton("Remove verified copies",QMessageBox.DestructiveRole)
+        keep=dialog.addButton("Keep originals",QMessageBox.RejectRole)
+        dialog.setDefaultButton(keep)
+        dialog.exec()
+        if dialog.clickedButton()==remove:
+            try:
+                removed,reclaimed,skipped=workspace_storage.remove_verified_copies(HOME,prior,target,candidates)
+                QMessageBox.information(self,"Workspace cleanup",f"Removed {removed} files ({reclaimed/1024**2:,.1f} MiB). {len(skipped)} changed or inaccessible files were kept.")
+            except (OSError,ValueError,KeyError) as exc:
+                QMessageBox.warning(self,"Workspace cleanup",str(exc))
+
     def guide(self):
-        QMessageBox.information(self,"Vehicle Forge guide","Choose GLB / glTF or GTA V Vehicle (experimental) from File, or drop a model or mod archive here. Confirm its identity and inspect the wheel roots. Check fitted geometry before enabling native seat bases. Validate, compile and install between sessions. Build startup before launching.\n\nOrbit with left drag, pan with right drag, zoom with the wheel. Select a seat or wheel and drag a colored handle. Ctrl snaps, Shift fine-tunes. F frames the anchor. F11 hides panels. Ctrl+J opens output.\n\nOnly export source assets you have permission to share.")
+        from quick_start import show
+        show(self)
     def wizard(self):
         src=self.choose("Choose a model","glTF (*.glb *.gltf)")
-        if not src:return
-        d=QDialog(self)
-        d.setWindowTitle("Create vehicle")
-        f=QFormLayout(d)
-        import project
-        p=project.new(Path(src))
-        name=QLineEdit(p["name"])
-        model=QLineEdit(p["model"])
-        make=QLineEdit(p['manufacturer'])
-        f.addRow("Display name",name)
-        f.addRow("Manufacturer",make)
-        f.addRow("Model ID",model)
-        f.addRow("Native template",QLabel("Phoenix · 1.0.2.1"))
-        doc,_=read_geometry_source(Path(src))
-        f.addRow(text(f"{len(doc['meshes'])} meshes · {len(doc.get('materials',[]))} materials"))
-        button(f,"Review setup",d.accept,True)
-        if not d.exec():return
-        self.open(Path(src))
-        if not self.p or Path(self.p["source"])!=Path(src):return
-        self.change_identity({key:field.text() for key,field in [("model",model),("name",name),("manufacturer",make)] if field.isModified()})
-        self.sync()
-        self.auto_dialog()
+        if src and self.open(Path(src)):
+            self.auto_dialog()
+
     def lighting_dialog(self):
         from lighting_editor import edit
         self.sync()
@@ -1022,6 +872,7 @@ class Workspace:
         layout.addWidget(text("Select operations. Existing seats are retained. Wheel anchors require confirmation."))
         choices={}
         for key,label in [("wheels","Detect and fit wheel anchors"),("seats","Estimate missing seats"),("lights","Detect light groups"),("brakes","Apply native brake profile"),("clean","Exclude optional donor visuals")]:
+            if key=="clean" and self.p["template"]!="phoenix":continue
             box=QCheckBox(label)
             box.setChecked(key in ("seats","wheels","lights"))
             layout.addWidget(box)

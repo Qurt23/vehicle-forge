@@ -128,12 +128,24 @@ class RunnerDependencies(unittest.TestCase):
                                      self.revision, runtime_source=self.runtime_source)
             with (
                 patch.object(build_runner, "VODKA_NATIVE_HOST", "different"),
-                patch("sys.stdin.isatty", return_value=True),
+                patch("sys.stdin.isatty", return_value=False),
+                patch("builtins.input", return_value="declined"),
+            ):
+                with self.assertRaisesRegex(ValueError,"interactive terminal"):
+                    build_runner.pairing(self.root,self.exe,components,"vodka-072",self.revision,evaluate=True,
+                                         runtime_source=self.runtime_source)
+                with self.assertRaisesRegex(ValueError,"was not approved"):
+                    build_runner.pairing(self.root,self.exe,components,"vodka-072",self.revision,evaluate=True,
+                                         runtime_source=self.runtime_source,approval_stdin=True)
+                self.assertFalse((self.root/"evaluation-pair").exists())
+            with (
+                patch.object(build_runner, "VODKA_NATIVE_HOST", "different"),
+                patch("sys.stdin.isatty", return_value=False),
                 patch("builtins.input", return_value=host),
             ):
                 build_runner.pairing(self.root, self.exe, components, "vodka-072",
                                      self.revision, evaluate=True,
-                                     runtime_source=self.runtime_source)
+                                     runtime_source=self.runtime_source,approval_stdin=True)
         for folder in ("verified-pair", "evaluation-pair"):
             pair = self.root / folder
             self.assertEqual((pair / self.exe.name).read_bytes(), self.exe.read_bytes())

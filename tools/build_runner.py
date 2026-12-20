@@ -16,8 +16,10 @@ from vehicle_runtime.compatibility import BUILD, COMPONENTS, HOSTS, VODKA_NATIVE
 from vehicle_runtime.local_pairing import approval, approval_path, RUNNER_PROFILES
 from vehicle_runtime.runner_dependencies import requirements
 from tools.runner_dependencies import stage_runtime, selected_spec
-from tools.runner_architecture import inspect_source, verify_bridge, PATCH
+from tools.runner_architecture import inspect_source, verify_bridge, PATCH, OVERLAY_PATCH
 from tools.build_preflight import runner_preflight
+from tools.managed_git import managed_environment, new_clone_environment, explain_git_error, apply_process_environment
+from vehicle_runtime.filesystem import require_build_volume
 
 
 def digest(path):
@@ -26,7 +28,7 @@ def digest(path):
 
 
 def pairing(output, exe, components, runner, revision, provenance=None, evaluate=False,
-            *, upstream=None, runtime_source=None):
+            *, upstream=None, runtime_source=None, approval_stdin=False):
     host = digest(exe)
     if runner != "larp-city":
         expected_host, expected = VODKA_NATIVE_HOST, VODKA_NATIVE_PAIR
@@ -47,6 +49,10 @@ def pairing(output, exe, components, runner, revision, provenance=None, evaluate
               "hostSha256": host, "componentSha256": actual, "mismatches": mismatches,
               "expectedHostSha256": expected_host, "expectedComponentSha256": expected,
               "provenance": provenance}
+    if provenance and provenance.get("startupArchiveOverlay") == 1:
+        if b"VEHICLE_FORGE_STARTUP_ARCHIVE_OVERLAY_V1 active" not in exe.read_bytes():
+            raise ValueError("Built runner lacks the startup archive overlay capability")
+        report["startupArchiveOverlay"] = 1
     if revision != RUNNER_PROFILES[runner][0]:
         report.update(runner="unlisted-candidate", runnerVersion="unknown", startupAbi=None)
     (output / "pairing-report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
@@ -56,7 +62,7 @@ def pairing(output, exe, components, runner, revision, provenance=None, evaluate
         if any(value is None for value in actual.values()) or any(
                 actual[name] != expected[name] for name in actual if name.startswith("profiles/")):
             raise ValueError("Missing component or unverified title profile")
-        if not sys.stdin.isatty():
+        if not sys.stdin.isatty() and not approval_stdin:
             raise ValueError("Local evaluation approval requires an interactive terminal")
         print(json.dumps(report, indent=2))
         if input("Review the build and hashes above. Type the full host SHA-256 to authorize local native evaluation: ").strip() != host:
@@ -94,7 +100,8 @@ def repair_runtime(output, runner, revision, binary, upstream, runtime_source):
     if report["runner"] != runner or report["upstreamRevision"] != revision:
         raise ValueError("Existing build report does not match the selected runner revision")
     source = output / "source"
-    if version("git", "-C", str(source), "rev-parse", "HEAD") != revision:
+    if version("git","-C",str(source),"rev-parse","HEAD",
+               env=managed_environment((source,)))!=revision:
         raise ValueError("Existing build source does not match the selected revision")
     destination = output / ("evaluation-pair" if report["mismatches"] else "verified-pair")
     exe = destination / (binary + ".exe")
@@ -129,7 +136,17 @@ def version(*args, **kwargs):
     return subprocess.check_output(args, text=True, **kwargs).strip()
 
 
-def source_state(path):
+def source_state(path, *, source_snapshot=False):
+    if source_snapshot and not (path / ".git").exists():
+        # A GitHub source ZIP contains no Git metadata. Record the actual native
+        # input files instead of inventing a checkout revision or skipping provenance.
+        files=("CMakeLists.txt","runtime.cpp","registry.cpp","probe.cpp",
+               "vehicle_lifecycle.hpp","vehicle_lifecycle_test.cpp",
+               "tools/build_runner.py","tools/build_preflight.py",
+               "tools/runner_architecture.py","tools/runner_dependencies.py",
+               "tools/setup_sources.py","tools/managed_git.py","vehicle_runtime/filesystem.py")
+        return {"commit": None, "distribution": "source snapshot",
+                "nativeInputSha256": {name: digest(path / name) for name in files}}
     changes = subprocess.check_output(["git", "-C", str(path), "diff", "--binary", "HEAD"])
     return {
         "commit": version("git", "-C", str(path), "rev-parse", "HEAD"),
@@ -143,7 +160,9 @@ def build_components(output, vise, inputs, profiles):
         if name.startswith("profiles/") and digest(profiles / Path(name).name) != COMPONENTS[name]:
             raise ValueError(f"Unverified title profile: {name}")
     vise_source = output / "vise-source"
-    command("git", "clone", "--no-local", "--", str(vise), str(vise_source))
+    command("git", "clone", "--no-local", "--no-checkout", "--", str(vise), str(vise_source))
+    apply_process_environment(new_clone_environment(vise_source,str(vise),os.environ,record=True))
+    command("git","checkout","--detach","HEAD",cwd=vise_source)
     command(sys.executable, str(vise_source / "tools/Prepare-NativeHeaders.py"), str(inputs),
             cwd=vise_source)
     test_profiles = output / "test-profiles"
@@ -196,10 +215,13 @@ def main():
     parser.add_argument("--check-prerequisites", action="store_true", help="Report native build prerequisites without building or launching")
     parser.add_argument("--check-patch", action="store_true", help="Check a newer revision without building it")
     parser.add_argument("--candidate", action="store_true", help="Build an unlisted revision for review only")
+    parser.add_argument("--approval-stdin", action="store_true", help="Studio explicitly confirms the displayed build report over stdin")
     parser.add_argument("--local-evaluation", action="store_true", help="Offer explicit local approval after building and testing both components")
     parser.add_argument("--rust-toolchain", help="Explicit rustup toolchain, for example 1.100.0")
     parser.add_argument("--output", required=True, type=Path, help="A new local build directory")
     args = parser.parse_args()
+    if args.approval_stdin and not args.local_evaluation:
+        parser.error("--approval-stdin requires --local-evaluation")
     def input_directory(path, flag, action):
         if path is None:
             return None
@@ -237,7 +259,12 @@ def main():
         raise ValueError("Choose an output directory outside the source and component trees")
     if not shutil.which("git"):
         raise ValueError("Git not found on PATH. Install Git for Windows and reopen PowerShell.")
-    head = subprocess.check_output(["git", "-C", str(upstream), "rev-parse", "HEAD"], text=True).strip()
+    require_build_volume(output.parent)
+    apply_process_environment(managed_environment((upstream,vise,inputs)))
+    try:
+        head = subprocess.check_output(["git", "-C", str(upstream), "rev-parse", "HEAD"], text=True,stderr=subprocess.PIPE).strip()
+    except subprocess.CalledProcessError as exc:
+        raise ValueError(explain_git_error(exc.stderr or "")+"\n"+(exc.stderr or "")) from exc
     if not (vise / "adapters/startup/dispatcher.hpp").is_file() or not (vise / "sdk/include/vise.h").is_file():
         raise ValueError("Select the Vise Forge checkout with the startup dispatcher and SDK headers")
     installed = False
@@ -265,7 +292,7 @@ def main():
         raise ValueError(f"Unsupported runner revision {head}; expected {revision}")
 
 
-    if reused and not (args.check_prerequisites or args.candidate) and reused["upstreamRevision"] == head:
+    if reused and reused.get("startupArchiveOverlay")==1 and not (args.check_prerequisites or args.candidate) and reused["upstreamRevision"] == head:
         from vehicle_runtime.runner_dependencies import runtime_errors
         if not runtime_errors(components, requirements(args.runner, head), head):
             print(f"Existing approved pair ready: {previous}. No build needed.")
@@ -289,6 +316,7 @@ def main():
     source = output / "source"
     subprocess.run(["git", "clone", "--no-local", "--no-checkout", "--", str(upstream), str(source)],
                    check=True)
+    apply_process_environment(new_clone_environment(source,str(upstream),os.environ,record=True))
     subprocess.run(["git", "checkout", "--detach", head], cwd=source, check=True)
     patch = ROOT / "tools/runner-patches" / f"{args.runner}.patch"
     if args.runner != "larp-city":
@@ -301,16 +329,21 @@ def main():
     if not installed:
         subprocess.run(["git", "apply", str(patch)], cwd=source, check=True)
     if args.runner != "larp-city":
+        subprocess.run(["git", "apply", "--check", str(OVERLAY_PATCH)], cwd=source, check=True)
+        subprocess.run(["git", "apply", str(OVERLAY_PATCH)], cwd=source, check=True)
         verify_bridge(source)
     runner_preflight(source, vise, components, inputs, profiles, expected, toolchain,
                      candidate=args.candidate)
+    print("@@prepare tools", flush=True)
     provenance = {
-        "vehicleForgeSource": source_state(ROOT),
+        "vehicleForgeSource": source_state(ROOT, source_snapshot=True),
         "viseForgeSource": source_state(vise),
         "patchSha256": digest(patch), "cargoLockSha256": digest(source / "Cargo.lock"),
         "rustc": version("rustc", *toolchain, "-vV"), "cargo": version("cargo", *toolchain, "-V"),
         "target": TARGET, "profile": "release",
     }
+    if args.runner != "larp-city":
+        provenance.update(startupArchiveOverlay=1, overlayPatchSha256=digest(OVERLAY_PATCH))
     if reused:
         runtime_source = runtime_source or components
         provenance["reusedFromHost"] = reused["hostSha256"]
@@ -328,17 +361,21 @@ def main():
     if inputs:
         components = build_components(output, vise, inputs, profiles)
         vise_build_source = output / "vise-source"
+        env=managed_environment((vise_build_source,),env)
         env["VISE_STARTUP_SOURCE"] = str(vise_build_source)
         provenance["viseForgeBuiltRevision"] = version("git", "-C", str(vise_build_source), "rev-parse", "HEAD")
         provenance["cmake"] = version("cmake", "--version")
         provenance["componentTests"] = "Release CTest (both repositories), Vehicle Forge Runtime ABI smoke"
+    print("@@prepare components", flush=True)
     command("cargo", *toolchain, "build", "--release", "--locked", "--target", TARGET, "-p", "larp",
             "--bin", binary, cwd=source, env=env)
     if reused and any(digest(components / n) != h for n,h in expected.items()):
         raise ValueError("Approved components changed during compilation")
+    print("@@prepare host", flush=True)
     print("Build bytes:", sum(p.stat().st_size for p in output.rglob("*") if p.is_file()))
     pairing(output, target / TARGET / "release" / f"{binary}.exe", components, args.runner, head,
-            provenance, args.local_evaluation, upstream=upstream, runtime_source=runtime_source)
+            provenance, args.local_evaluation, upstream=upstream, runtime_source=runtime_source,
+            approval_stdin=args.approval_stdin)
 
 
 if __name__ == "__main__":

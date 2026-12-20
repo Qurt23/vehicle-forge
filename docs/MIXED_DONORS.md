@@ -1,44 +1,21 @@
-# Mixed-donor startup on title 1.0.2.1
+# Experimental Schafter3 and Itali RSX profiles
 
-This experimental path is for developers with locally built, donor-matched packages.
-Studio still defaults to Phoenix. Changing a class or renaming the donor in a
-manifest cannot convert a skeleton or its collision and animation data.
+For title 1.0.2.1. Phoenix remains the default. Deviant keeps its existing moving-panel and retained-glass requirements.
 
-## Inputs
+## Try a mixed set
 
-Use the normal verified Phoenix reference setup. For each additional donor, set
-the following variable to the path of its local component catalog file before
-starting the process that reviews or stages packages.
+1. Prepare an authorized local title in Studio. Start with a separate test workspace.
+2. Import a fixed-body model with native wheels. Choose **Schafter3** or **Itali RSX** in the donor selector. Studio prepares missing tiers on demand and retains previously prepared families. Use distinct, non-stock model IDs.
+3. Keep independent handling enabled. Start without handling overrides. Remove incompatible panel assignments, retained donor glass, seat offsets and Phoenix attachment filters before switching. Rebuild all three tiers.
+4. Compile each project and check the window warnings. An unmatched pane has no breakable glass. Install both packages into the same test profile. Inspect the startup index for the expected model-to-donor mapping.
+5. In a fresh game session verify both vehicles, their original donors and stock Phoenix. Check seating, wheel direction, collisions, lamps, glass, damage and handling separately.
 
-| Donor | Catalog variable | Handling |
-| --- | --- | --- |
-| phoenix | Existing reference catalog | Stock or private |
-| schafter3 | VEHICLE_FORGE_SCHAFTER3_CATALOG | Private |
-| italirsx | VEHICLE_FORGE_ITALIRSX_CATALOG | Private |
+## Implementation
 
-The catalog must match the pinned digest for that donor. Only select a donor
-after preparing matching fragment tiers, vehicle info and catalog locally.
-Pass the donor identifier as the keyword argument `donor` to
-`research/startup_package.py`'s `build` function, supply `info` and `catalog`,
-and enable `private_handling_info` in the fit settings. The paths above stay
-local. Packages carry the donor ID and the matching startup component profile.
+The startup compiler uses the existing per-model donor map. Schafter3 has seven handling children and Itali RSX has eight. The handling writer checks the source coefficients before applying per-model changes. The component linker checks donor-specific root, part and slot counts. Itali RSX shifts pool indices after the fourth pool and has a shorter linked directory. Each additional catalog is read from the matching local levels archive once per donor per compilation and checked against its pinned digest. No external catalog variables are needed.
 
-## Validation
+Studio uses a fixed body for the two additional profiles. Animated custom packages from earlier experiments require a separate port with explicit panel ownership. Do not remove panel validation to load an old build. Donor selection alone does not validate occupant fit, gameplay or the maximum number of simultaneous add-ons.
 
-1. Use an isolated profile and stage each package alone. Check the model ID,
-   component profile and private handling dependency.
-2. Stage both packages together. Compare each model's hull reference, occupant
-   layout and handling row with the corresponding single-package result.
-   Check that a missing or mismatched catalog fails before staging.
-3. In an authorized gameplay session check stock vehicles, spawn and enter each
-   add-on, then exercise steering, lights, hinges, impacts and wheel contact.
-   These checks are still required for native qualification.
+## Rollback
 
-The merge uses a model-to-donor map. A shared catalog is read once per donor
-during startup assembly. Startup storage and existing resource limits still
-apply. The isolated resolver and handling tests cover three donors. Full
-three-donor startup and gameplay remain unverified.
-
-For rollback remove the extra packages from the isolated profile and restage
-the Phoenix-only set before switching back to an older compiler. No change
-to the session index, runner ABI or VFS interface is required.
+Remove the extra packages from the test profile, rebuild the remaining set on the new version and switch back to the previous checkout. Keep the source projects. Older versions can reject the new donor IDs. There is no package version, runner ABI or VISE change.

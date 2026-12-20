@@ -20,6 +20,11 @@ def config(home):
         generation = ".vf-installed-"+key
         stores = {name: str(folder/generation/name)
                   for name in selection.get("stores", {}).get(key, [])}
+        for name in selection.get("legacy", {}).get(key, []):
+            if name not in stores:
+                raise ValueError("Invalid legacy package store")
+            base = folder.parent if name == "reference" else folder.parent/"Runners"/name/"VehicleForge"
+            stores[name] = str(base/"Installed")
         return dict(schema=1, directory=str(folder), generation=generation, stores=stores)
     try:
         data = json.loads((home/SETTINGS).read_text(encoding="utf-8"))
@@ -70,9 +75,16 @@ def builds(home, *, write=False):
         path = Path(data["directory"]) if data else home/"Builds"
         if data:
             check_folder(path/data["generation"])
+        elif not path.exists():
+            from .library import ordinary_path
+            ordinary_path(path,missing=True)
+            if not write:
+                return path  # A fresh default library has no generated output yet.
+            path.mkdir()
         return check_folder(path, write=write)
     except (OSError, ValueError, KeyError, TypeError) as exc:
-        raise ValueError(f"Compiled packages unavailable: {exc}. Reconnect the drive or change Settings > Workspace.") from exc
+        reason = "check the folder and write permissions" if isinstance(exc, OSError) else str(exc)
+        raise ValueError(f"Compiled packages unavailable: {reason}. Reconnect the drive or change Settings > Workspace.") from exc
 
 
 def profile(base):
@@ -81,14 +93,34 @@ def profile(base):
     return base, "reference"
 
 
+def runtime_data(base):
+    """Generated runtime catalog under the currently selected workspace."""
+    import workspace_paths
+    home,key=profile(base)
+    root=workspace_paths.root(home)
+    if root==home:
+        return base
+    return root/"RunnerSessions"/key/"VehicleForge"
+
+
 def installed(base, *, checked=True):
     home, key = profile(base)
     data = config(home)
     if not data:
+        import workspace_paths
+        selection = workspace_paths.state(home)
+        returned = selection.get("returned")
+        if returned and key in selection.get("returnedStores",[]):
+            store = home/"Builds"/(".vf-installed-"+returned)/key
+            if checked:
+                check_folder(store)
+            return store
         return base/"Installed"
     root = Path(data["directory"])/data["generation"]
     path = Path(data["stores"].get(key, root/key))
     if checked:
+        import workspace_paths
+        workspace_paths.root(home)  # Check the selected volume before creating a new store.
         # A newly registered runner has no package directory yet. Never
         # recreate a missing known store or substitute an empty library.
         if key not in data["stores"]:

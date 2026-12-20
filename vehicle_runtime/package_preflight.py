@@ -3,7 +3,6 @@ import re
 from project import HOME, load, model_hash
 from reference_data import stock_ids
 from . import library, runners
-from .donor_profiles import compatible, resolve
 from .package_status import revision
 
 
@@ -21,6 +20,7 @@ def manifest(path):
 def inspect_package(source, base, expected, stock, profile=None):
     from native_preflight import check_package
     from metadata_control import hash32
+    from donor_profiles import PINS, check_inputs
     if not re.fullmatch("[a-z][a-z0-9_]{1,47}",expected):
         raise ValueError("Invalid project model ID")
     errors, warnings, notes = [], [], []
@@ -66,10 +66,8 @@ def inspect_package(source, base, expected, stock, profile=None):
                 errors.append(f"{label}: unsupported package version. Recompile for version 1.")
             if row.get("build") != runners.BUILD:
                 errors.append(f"{label}: incompatible title build. Recompile for {runners.BUILD}.")
-            if not compatible(row):
+            if row.get("donor") not in PINS or (row.get("componentCatalog") or {}).get("binding")!="startup":
                 errors.append(f"{label}: incompatible donor or missing startup component catalog. Recompile.")
-            elif not replacing and row.get("donor") != "phoenix":
-                resolve([row], None)
             identity=row.get("identity")
             if not isinstance(identity,dict) or not all(isinstance(identity.get(k),str) and identity[k].strip()
                                                       for k in ("name","version")):
@@ -91,8 +89,11 @@ def inspect_package(source, base, expected, stock, profile=None):
                     errors.append(f"{label}: missing {name}. Restore the complete package.")
             checked = library.check_build(path)
             if incoming:
+                if checked.get("retainDonorWindows"):
+                    from reference_data import environment
+                    check_inputs(checked["donor"],environment(HOME,compile_only=True)["archive"])
                 check_package(path,model)
-                notes.append(f"{model} Ã‚Â· {identity['name']} Ã‚Â· {identity['version']} Ã‚Â· {row['modelHash']}")
+                notes.append(f"{model} · {identity['name']} · {identity['version']} · {row['modelHash']}")
                 revisions[".incoming"] = revision(checked)
             else:
                 revisions[path.name] = revision(checked)

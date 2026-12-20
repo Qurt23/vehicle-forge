@@ -4,7 +4,9 @@ The Developer Preview exposes a local project format and an internal worker prot
 
 ## Example project
 
-Start from [Kestrel](../examples/kestrel/kestrel.vehicle). Schema 1 uses a source path relative to the project file. Resolve that path before passing the project to the worker. Use a distinct lower-case model identifier, a display name and a three-part version. The template is inherited locally. See studio/project.py for validation and studio/package_security.py for exchange limits.
+Start from [Kiri ’86](../examples/kiri86/kiri86.vehicle). Schema 1 uses a source path relative to the project file. Resolve that path before passing the project to the worker. Use a distinct lower-case model identifier, a display name and a three-part version. The template is inherited locally. See studio/project.py for validation and studio/package_security.py for exchange limits.
+
+For opt-in donor preparation, panel assignments and the synthetic donor test fixtures, see [Deviant on 1.0.2.1](DEVIANT.md).
 
 ## Source validation from Python
 
@@ -16,7 +18,7 @@ from pathlib import Path
 sys.path.insert(0, "studio")
 import project
 
-path = Path("examples/kestrel/kestrel.vehicle").resolve()
+path = Path("examples/kiri86/kiri86.vehicle").resolve()
 data = json.loads(path.read_text(encoding="utf-8"))
 data["source"] = str(path.parent / data["source"])
 candidate, rows = project.validate_with_output(data, source_only=True)

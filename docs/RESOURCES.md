@@ -21,17 +21,41 @@ Use **Local setup → Game Data & Resources** or **Settings → Game Data & Reso
 
 Exposed files can be anywhere under the selected folder. Matching by exact size and SHA-256 works with arbitrary provider filenames. For a formatting-only export, use **ccs_core_vehicle_nonrpf.meta** or **ccs_core_vehicle_nonrpf.xml**, including inside a provider ZIP, or select it under **Advanced**. Studio caps these XML reads at 16 KiB, rejects DTDs and XML extensions and compares the complete parsed document to the pinned canonical SHA-256. Provider ZIPs must be ordinary unencrypted exports. Studio never extracts archive paths and never opens encrypted members. Limits are 64 MiB per ZIP, 4096 entries and a 32 MiB read budget for candidate entries per ZIP. Nested archives are unsupported. Verified inputs are cached in GameData/VerifiedInputs outside the checkout.
 
-**Prepare directly from GameData.** On Windows x64 with AVX2, build the local
-Vehicle Forge helper using [the Windows build guide](BUILD.md). Keep the
-verified 1.0.2.1 title executable and matching original `common.rpf` in the
-selected GameData tree alongside the other required archives. Confirm
-authorized processing when running **Scan and prepare**. The integrated
-SixNG reader verifies the full title and common archive fingerprints before
-processing row 173, then verifies the decoded XML fingerprint before caching.
-It uses the archive cipher routines from the locally supplied title in the
-helper process. The title is never launched by Scan and prepare. Clear archive
-inputs remain supported. An authorized loose or indexed export remains
-available when the direct path cannot be used.
+**Automatic local preparation.** Choose the authorized original game directory
+in Step 2 of the Runner Setup Wizard. Studio first identifies the compatible
+title and required archive files. It checks the locally built helper's
+resource-reader capability rather than merely checking its filename. If the
+helper is missing or outdated, Studio offers any missing official development
+tools and builds the helper locally. Helper build files are stored under
+the active workspace's `ToolBuilds` directory. No separate SixNG installation
+or manual XML export is normally required.
+
+The shared `LocalGameResources` provider reads the supported 1.0.2.1 resources
+on demand: the stock META/XML from common.rpf, the verified component catalog
+prefix from levels.rpf, the three donor fragment tiers and vehicle information
+through the existing measured streams in levels.rpf and packs.rpf, all 327
+stock identities, and the verified handling catalog from data.rpf. It uses
+targeted reads and the existing SixNG TOC and decoding implementation only for
+the known stock changeset. It retains the strict title, archive and decoded
+resource checks. Supported access is limited to these verified resource paths. Phoenix is prepared by default. When a compatible Deviant fit is selected or compiled, Studio automatically prepares its additional verified reference tiers and vehicle information using the same provider. Existing complete donor resources can be reused.
+
+The integrated protected reader requires Windows x64, AVX2, the matching
+1.0.2.1 title executable and the exact supported common.rpf fingerprint.
+An independently verified clear archive or an authorized existing META/XML
+file remains available under Advanced if protected reading cannot work.
+The runner version is independent of the title build. No game executable is
+launched during resource preparation.
+
+Generated inputs and provenance records are stored in the workspace
+`GameData/VerifiedInputs` directory, with prepared vehicle references in
+`References`. Archive-derived cache records identify the original files
+and their size, modification and file identity metadata; a changed file
+invalidates that prepared cache and triggers targeted revalidation. Cached
+payloads retain their existing content fingerprint checks. Independently
+supplied verified exports remain valid fallback inputs. Older prepared
+resource indexes receive a one-time verification when using the updated
+wizard. Full setup additionally checks the verified stock handling resource;
+offline editing and supported partial compile preparation remain available.
 
 ### SixNG as an external preparation tool
 

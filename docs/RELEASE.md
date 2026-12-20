@@ -8,6 +8,10 @@
 
 The historical console reference profile identifies LARP City. Existing profile keys and user labels stay valid. A family name alone does not grant startup capabilities. Check the exact host fingerprint, adapter ABI 1, title build 1.0.2.1 and component fingerprints. The recognized stock Vodka executable lacks synchronous notification. Its adapter-enabled variant is part of the same family.
 
+## Kiri ’86 reference vehicle
+
+The new bundled example was imported through Studio, compiled and installed on the isolated VODKA 0.8.1 ABI-1 setup using authorized title 1.0.2.1 resources. Both the original import and configured project compiled successfully. The native startup mounted the five example resources and a separate handling catalog entry. All 331 model hashes (327 stock and four add-ons) were valid before and after the controlled follow-up drive. Spawn, entry, driving, stationary exit, re-entry and environmental headlight projection were observed. One earlier mixed-vehicle session ended with an access violation at `0x2215c35` after driving and an exit input. The controlled follow-up did not reproduce it; its cause is unconfirmed and may be runner-related. Collision stability, wheel animation, multiple concurrent instances, complete native light states and LOD transitions remain unverified. See [the example evaluation](../examples/kiri86/README.md).
+
 ## Local preparation
 
 Select an authorized local title build 1.0.2.1 with matching `common.rpf`, `levels.rpf` and `packs.rpf`. Independent handling also requires the matching `data.rpf`. Build the local helper and confirm authorized processing in **Scan and prepare**. The integrated SixNG code reads and verifies the startup XML directly. The compiler prepares the verified component catalog prefix. Existing authorized XML and indexed exports remain supported. Prepare the external VISE headers and profiles for the native build and use an isolated runner setup. See [resource preparation](RESOURCES.md).

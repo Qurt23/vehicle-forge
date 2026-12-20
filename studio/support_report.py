@@ -26,7 +26,7 @@ def summarize(host, lines, issues=()):
                 break
     return json.dumps({
         "schema": 1, "editor": "0.1.0-dev.1", "target": "1.0.2.1",
-        "runner": known(host.get("name"), ("LARP City", "Vodka 0.7.2 stock", "Vodka 0.7.2 experimental")),
+        "runner": known(host.get("name"), ("LARP City", "Vodka 0.7.2 stock", "Vodka 0.8.1 stock", "Vodka 0.7.2 experimental")),
         "version": known(host.get("version"), ("1.2.5 local", "0.7.2")),
         "adapter": known(host.get("abi"), (0, 1)),
         "compatible": bool(host) and host.get("error") == "",

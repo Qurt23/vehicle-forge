@@ -1,20 +1,20 @@
-# Try Kestrel
+# Try Kiri ’86
 
 Before preparing resources, choose **Settings → Workspace** if you want to use another drive. See [workspace location and migration](WORKSPACE.md#workspace-location). Existing installations keep their current paths until you choose to switch.
 
 ## Offline editor checklist
 
 - [ ] Follow the [Windows build guide](BUILD.md) and run `./tools/Start-Studio.ps1 -VerifyOffline`. The check opens the bundled example offscreen and exits successfully without GameData.
-- [ ] Run `./tools/Start-Studio.ps1`. Select **Explore the Kestrel example** in an empty library or open [kestrel.vehicle](../examples/kestrel/kestrel.vehicle) beside its GLB. The vehicle appears in Material Preview.
+- [ ] Run `./tools/Start-Studio.ps1`. Select **Explore the Kiri '86 example** in an empty library or open [kiri86.vehicle](../examples/kiri86/kiri86.vehicle) beside its GLB. The vehicle appears in Material Preview.
 - [ ] Run **Validate project**. Source validation works without a runner. Use **File → Duplicate project** before editing the example.
 
-Compare **Material Preview**, **Solid** and **Wireframe** below the vehicle. See the [Studio guide](WORKSPACE.md) for drag-and-drop import and library management. The editable source contains 23 meshes and six materials. The four named wheel roots contain hub children. Expect front and rear axles at Z −1.36 and +1.36 metres. The example uses an independent engine inertia value of 0.3. Rebuild the model with Python and examples/kestrel/generate.py.
+Compare **Material Preview**, **Solid** and **Wireframe** below the vehicle. See the [Studio guide](WORKSPACE.md) for drag-and-drop import and library management. The original GLB contains 30 meshes, eight materials and 13 images. Auto Import detects four named wheel roots, estimates a 2.459 m wheelbase and 1.422 m tracks, and rotates the model into the expected orientation. The saved example uses Phoenix, native wheels, estimated seat guides and a separate engine-inertia value of 0.3. Review the [asset attribution and import findings](../examples/kiri86/README.md).
 
 ## Native setup checklist
 
-- [ ] Follow the [native build instructions](BUILD.md) and build the encoder with `./tools/Start-Studio.ps1 -BuildEncoder`. Studio should open with the encoder installed.
-- [ ] In **Game Data & Resources**, select your authorized game directory and run **Scan and prepare**. Confirm processing only if authorized. Check for three reference tiers, the stock identity index, component catalog and startup changeset. See [resource troubleshooting](RESOURCES.md) for missing inputs.
-- [ ] Select an approved ABI-1 pair in **Settings → Runner profiles and compatibility**. Use **Add executable** if missing, then **Bind isolated game copy** and **Set active runner**. Check [runner compatibility](RUNNER_PROFILES.md) and verify that the profile is ready for startup.
+- [ ] Open **Settings → Runner profiles and compatibility** and select your runner folder. Studio identifies the executable and shows its version and preparation status.
+- [ ] Continue to **Original game files**, select your authorized game directory and confirm processing. Studio prepares the local reader and required resources automatically. Wait for **Resources ready**. See [resource troubleshooting](RESOURCES.md) for missing inputs.
+- [ ] Click **Continue → Prepare**. Studio checks tools, prepares missing runner components and the compact modded game environment, and asks for approval of the exact local pairing if needed. Click **Finish** when ready. See the [Quick Start Guide](QUICK_START.md) and [runner compatibility](RUNNER_PROFILES.md).
 - [ ] Open a vehicle. In **Build & Install**, run **Check build prerequisites**, then **Compile + install**. Review the package preflight and confirm installation. The installed model should appear in that profile.
 - [ ] With the game closed, click **Launch Game**. Studio prepares pending startup changes and starts the selected runner. Check the vehicle list in Vise Forge. Keep the original game installation untouched. Only export authorized source packages. Do not share generated native output.
 

@@ -10,13 +10,13 @@ Use stable standard CPython 3.12 through 3.15 for Windows x64. Start at the repo
 ./tools/Start-Studio.ps1 -BuildEncoder
 ~~~
 
-Close the editor before rebuilding. The final command compiles the encoder with the Cargo lockfile, copies it to tools and opens Studio. Dependency resolution may require network access. The Developer Preview is source only. Keep the local build output on your machine.
+For first-time users, Scan and prepare in Studio offers the official tool installers and builds the missing local helper after authorization. The command above is also available for manual development builds. Close the editor before manually rebuilding. The final command compiles the encoder with the Cargo lockfile, copies it to tools and opens Studio. Dependency resolution may require network access. The Developer Preview is source only. A source ZIP does not require Git metadata for Vehicle Forge itself; the build report records SHA-256 fingerprints of its native build inputs. The upstream runner and Vise Forge still require Git checkouts for revision validation. Keep the local build output on your machine.
 
 ### Existing installations
 
-Keep your workspace, runner and approval files in place. Start the updated checkout with the same launcher. Existing project and build locations remain available in the default workspace. For another drive, choose **Settings → Workspace** and confirm **Copy and verify** before switching. Reopen copied projects before editing.
+Keep your workspace, runner and approval files in place. Start the updated checkout with the same launcher. Existing project and build locations remain available in the default workspace. For another drive, select a destination in **Settings → Workspace**, click **Save**, then **Copy existing data**. If the files have already been moved, use **Open existing workspace** instead. Reopen copied projects before editing.
 
-Use the [runner selector](RUNNER_PROFILES.md) to check the installed executable. An unchanged verified pair needs no rebuild. If the game is unbound, prepare the authorized resources and use **Bind isolated game copy**. Follow the [offline or native checklist](GETTING_STARTED.md) for the expected results.
+Use the [runner selector](RUNNER_PROFILES.md) to check the installed executable. An unchanged verified pair needs no rebuild. If the game is unbound, prepare the authorized resources and use **Prepare** in the Runner Setup Wizard. Follow the [offline or native checklist](GETTING_STARTED.md) for the expected results.
 
 ### Windows path-length workaround
 
@@ -230,3 +230,6 @@ Use the [official Microsoft x64 runtime](https://learn.microsoft.com/en-us/cpp/w
 The locked wheels, including [PySide6 Essentials](https://pypi.org/project/PySide6-Essentials/6.12.1/) and [Shiboken6](https://pypi.org/project/shiboken6/6.12.1/), are installed directly from PyPI. For a disconnected machine use -WheelDirectory with wheels previously downloaded using the runtime lock. Keep the venv and wheel cache out of source archives. See the [Qt binding license information](https://doc.qt.io/qtforpython-6/licenses.html) for the separately installed packages. A standalone DLL bundle is a separate build output.
 
 For native resource compilation, install [Rust](https://rustup.rs/) and the [Visual Studio C++ Build Tools](https://visualstudio.microsoft.com/downloads/), then run ./tools/Start-Studio.ps1 -BuildEncoder once. It builds the existing locked encoder locally. Use Game Data & Resources afterward for the authorized original resources. The launcher starts Studio.
+
+
+For source builds on exFAT, let Studio create its managed checkouts. It uses exact repository-scoped Git trust only for validated locally recorded clones and keeps ordinary Git ownership checks for other repositories. A manually provided unowned checkout can be moved to an owned NTFS location or replaced with a new managed checkout in Studio. FAT32 workspaces are rejected before native preparation because of the per-file size limit.

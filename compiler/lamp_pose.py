@@ -77,10 +77,10 @@ def translate(fragment, bones, positions):
     for b in bones:
         i, parent, name = b["index"], b["parent"], b["name"]
         if name in positions:
-            if parent is None or parent in offsets:
+            if parent is None:
                 raise ValueError("Unsupported lamp hierarchy")
             delta = positions[name] - np.asarray(b["pivot"])
-            local_delta = delta @ np.linalg.inv(matrix(bones[parent])[:3,:3])
+            local_delta = (delta - offsets.get(parent, 0)) @ np.linalg.inv(matrix(bones[parent])[:3,:3])
             shift(descriptors+80*i+16,b["translation"],local_delta)
             shift(local+64*i+48,b["translation"],local_delta)
         elif parent in offsets:

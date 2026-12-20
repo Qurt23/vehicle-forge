@@ -14,7 +14,7 @@ class LightingPanelTests(unittest.TestCase):
         with patch("main.runners.detect"):
             host=Studio()
         host.setAttribute(Qt.WA_DontShowOnScreen)
-        host.open(Path(__file__).resolve().parents[1]/"examples/kestrel/kestrel.vehicle")
+        host.open(Path(__file__).resolve().parents[1]/"tests/fixtures/panel_vehicle/panel_vehicle.vehicle")
         host.navigate(11)
         panel=host.lighting
         self.assertIs(host.view.lighting,panel)

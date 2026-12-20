@@ -3,31 +3,25 @@ import hashlib
 import struct
 import zlib
 from late_vehicle_package import hash32
+from donor_profiles import PINS, require
 
-DIGEST="b557fd1a32d332aa91acda45444fd41a4e16cbb54eba9a70c1bfd16eebdd0daa"
-
-def profile(source):
-    if source=='italirsx':return 176295952,'4eae3f94d281bf9b751f73891b6f5bc3ea8d41160650c6801b7d257a76b49eaf'
-    if source=='schafter3':return 193450000,'66befbc8db9b81ebe26ab6fddbca1b4d02c5fa8a83aa33cd3c4c6df086b1970e'
-    if source=='phoenix':return 190263312,DIGEST
-    raise ValueError('Unknown handling donor')
-
-def clone(archive, model,source='phoenix'):
-    offset, expected_digest = profile(source)
+def clone(archive, model, profile="phoenix"):
+    offset,size={"phoenix":(190263312,2415),"deviant":(170303504,2406),
+                 "schafter3":(193450000,2414),"italirsx":(176295952,2418)}[require(profile)]
     with archive.open("rb") as stream:
         stream.seek(offset)
-        data=bytearray(zlib.decompress(stream.read(65536)))
-    if hashlib.sha256(data).hexdigest()!=expected_digest:
+        data=bytearray(zlib.decompress(stream.read(size)))
+    if hashlib.sha256(data).hexdigest()!=PINS[profile][4]:
         raise ValueError("Unsupported local donor handlinginfo resource")
     key=hash32(model)
-    if not key or key==hash32(source):
+    if not key or key in {hash32(name) for name in PINS}:
         raise ValueError("Reserved handling ID")
     # Two 528-byte groups, 16 controls and sixteen 32-byte slots per group.
     # Single occupied slot. Preserve the linked 0x103 map and all value bytes.
     start=14976
-    slot=start+16+528*((hash32(source)>>7)&1)
+    slot=start+528*((hash32(profile)>>7)&1)+16
     entry=data[slot:slot+32]
-    if struct.unpack_from("<I",entry)[0]!=hash32(source):
+    if struct.unpack_from("<I",entry)[0]!=hash32(profile):
         raise ValueError("Unexpected donor handling ID")
     data[start:start+1056]=(bytes([128])*16+bytes(512))*2
     group=start+528*((key>>7)&1)
@@ -38,10 +32,10 @@ def clone(archive, model,source='phoenix'):
 
 
 
-def inspect_private(resource, model,source="phoenix"):
+def inspect_private(resource, model, profile="phoenix"):
     """Prove an identity-only clone still has every donor link and secondary byte."""
     key=hash32(model)
-    if not key or key==hash32(source):
+    if not key or key in {hash32(name) for name in PINS}:
         raise ValueError("Reserved handling ID")
     data=bytearray(resource[16:])
     if len(data)!=17840 or resource[:16]!=struct.pack("<4s4BII",b"RSC8",3,31,0,0,len(data),3):
@@ -58,12 +52,12 @@ def inspect_private(resource, model,source="phoenix"):
     data[group+16:group+48]=bytes(32)
     if data[start:start+1056]!=(bytes([128])*16+bytes(512))*2:
         raise ValueError("Unexpected additional handling entry")
-    donor=hash32(source)
+    donor=hash32(require(profile))
     slot=start+528*((donor>>7)&1)
     data[slot]=donor&127
     struct.pack_into("<I",entry,0,donor)
     data[slot+16:slot+48]=entry
-    if hashlib.sha256(data).hexdigest()!=profile(source)[1]:
+    if hashlib.sha256(data).hexdigest()!=PINS[profile][4]:
         raise ValueError("Handling clone differs from the verified linked donor data")
     return key
 

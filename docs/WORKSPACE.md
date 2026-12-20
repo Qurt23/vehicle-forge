@@ -2,11 +2,11 @@
 
 The screenshots come from the synthetic example running in the editor. They depict the source viewport and local diagnostics. No gameplay capture is included.
 
-![Studio welcome with the original Kestrel example](screens/welcome.png)
+![Studio welcome with the Kiri ’86 example](screens/welcome.png)
 
 ## Vehicle library
 
-An empty library offers an interactive Kestrel example. Choose **Open project** for existing work, **Create new vehicle** for guided model setup or either dedicated import button. **File > Welcome** returns to the library. **Resume editing** takes you back to your current project.
+An empty library offers an interactive Kiri ’86 example. Choose **Open project** for existing work, **Create new vehicle** for guided model setup or either dedicated import button. **File > Welcome** returns to the library. **Resume editing** takes you back to your current project.
 
 Search by name, ID or source. Filter for recent projects, installed vehicles, GLB/glTF, GTA V or compiled packages. Sort by modification time, name or source. Saved projects can have a local thumbnail. Older conversions may show GTA V without an edition.
 
@@ -18,12 +18,25 @@ Search by name, ID or source. Filter for recent projects, installed vehicles, GL
 
 Studio uses `%LOCALAPPDATA%\VehicleForge` for local application data, including the Qt shader cache in `cache\qtshadercache-*`. On startup, Studio moves recognized shader cache directories or nonconflicting cache files from the former `%LOCALAPPDATA%\Vehicle Forge\cache` location. Existing destination files, linked folders, locked files and unrelated data are retained. Empty legacy directories are removed when possible. Qt may regenerate missing cache entries as needed. Shader caching stays enabled, and existing Studio settings and configured project library locations continue to work.
 
+### Recover settings or a missing workspace
+
+Moving files in Explorer does not change Studio's saved paths. If you moved the entire workspace back to `%LOCALAPPDATA%\VehicleForge`, choose **Settings → Workspace → Reset to Default → Save → Open existing workspace**. Studio checks for a returned installation folder and repairs managed project sources and resource paths when it finds the corresponding local files. Keep the hidden installation folders inside Builds. Do not mix multiple workspaces in one folder.
+
+For a fresh configuration, choose **Settings → Reset Studio Configuration**. This works even when the previous drive is missing. Select a managed folder to inspect its location or open it. Review the file list before **Reset and reopen setup**.
+
+- Preferences, recent files and panel layout reset. **Restore default workspace and library locations** also clears saved external workspace choices and legacy project and package locations. External workspaces stay intact and can be reopened later.
+- **Reset runner selection and remove local game bindings** is optional. Close runners first. Studio preserves the runner installations, approved fingerprints, projects, packages, prepared resources and original game files. Prepare or select the modded game environment before launching.
+- Optional cleanup permanently removes only the listed generated Qt shader files and temporary Studio job files. It does not recursively delete folders or touch runner pipeline caches. Locked or changed files are skipped.
+- Settings backups are private and stored under `%LOCALAPPDATA%\VehicleForge\ResetBackups`. Changed project and reference metadata is backed up beside the originals. Do not share backups. Reopen projects from the library after recovery.
+
 ### Workspace location
 
-Go to **Settings → Workspace**. The active location is shown above the folder selector. Choose **Browse…**, select an empty writable local folder (for example `D:\VehicleForge`), then **Save**. **Open Workspace Folder** opens the selected folder. Use a dedicated folder outside a Git checkout, your game and any existing library. Close the game and finish other Studio jobs before switching.
+Go to **Settings → Workspace**. Type a full local folder path or use **Browse…**. Close the game and finish other Studio jobs before switching. Click **Save** to see the actions available for that folder. **Cancel** leaves the current settings and files unchanged.
 
-- **Copy and verify** displays the source size and free space before copying. Allow extra space for filesystem overhead and rewritten indexes. Studio verifies files and installed manifests before activating the destination. Originals stay intact. If a copy fails, the old selection remains active. After a power loss, use an empty folder for a retry and inspect any incomplete destination separately.
-- **Without copying**, a new folder starts empty and needs its own resource preparation. Select the previous entry to reopen its data. **Reset to Default** restores the original AppData workspace, including any previous custom project or package locations. Switching back does not synchronize later edits or merge libraries.
+- **Use without copying** initializes an empty or missing folder, including nested directories. Prepare resources before building there.
+- **Copy existing data** copies and verifies the managed files and installed packages before switching. Studio checks free space before copying. Originals remain intact. If interrupted, the previous selection remains active. Leave the incomplete folder untouched and retry in another empty folder.
+- **Open existing workspace** selects a previously used folder or a manually moved workspace root containing **Projects** and **Builds**. Keep the hidden installation directories inside Builds. Studio reuses files in place and backs up changed path metadata beside the originals. Do not select the Projects subfolder. Two copies of the same workspace with the same installation ID cannot both be active profiles. For a separate copy use **Copy existing data** with an empty folder.
+- Studio stores the selection in `%LOCALAPPDATA%\VehicleForge\workspace-v1.json`, outside the installation. Keep this file when updating or reinstalling. **Reset to Default** explicitly selects the AppData workspace with its original library and package settings. Switching does not merge or synchronize files.
 - Open projects retain their current paths. Reopen migrated projects from the library before editing. External GLB, glTF and game inputs stay where they were. Keep them accessible. Recent files can include external projects.
 - If the drive disconnects, reconnect it or explicitly select another saved workspace. Studio never substitutes an empty default for missing storage. **Launch Game** restages changed package sets before launching. Switching does not compile vehicles.
 
@@ -34,7 +47,8 @@ Go to **Settings → Workspace**. The active location is shown above the folder 
 | `GameData`, `References`, `Compression` | Local resource profiles, prepared inputs, reference data and startup compression cache |
 | `Jobs`, `Logs`, `error.log` | Job files, build and Studio session diagnostics |
 | `Thumbnails`, `Recovery`, `restore-*` | Previews, autosaves and startup rollback copies |
-| `RunnerBuilds` | New local runner builds. Existing runner installations remain at their registered paths. |
+| `RunnerSources`, `ToolBuilds` | Managed source checkouts and local helper build output. New preparation uses the active workspace. Existing source and tool build folders remain available at their former paths during a workspace copy. |
+| `RunnerBuilds` | New local runner builds. Existing runner builds, game bindings and approvals stay at their registered paths during a workspace copy. If you manually move a runner executable too, select it again and verify the new path. Path-bound approvals cannot be transferred. |
 
 Some folders appear only after first use. Legacy installs keep their existing layout until copied. Keep the workspace private. Generated files may contain game resources or local paths.
 
@@ -52,11 +66,11 @@ Close the runner before changing packages. Pending install, update and removal c
 
 Drop one local file or an extracted mod directory onto Studio. Projects and source packages open directly. GLB/glTF drops start import diagnostics. ZIP, RAR, readable RPF and mod directories use the [experimental GTA V reader](GTA-V.md). Select the vehicle and edition, then check the conversion messages. **File > Import GLB / glTF** opens a model directly without the optional reader.
 
-Open examples/kestrel/kestrel.vehicle or select the sample during Local setup. To author a new vehicle, start with Auto Import Vehicle. Use glTF 2.0 surfaces with valid position accessors. For external glTF keep the single buffer and supported textures beneath the model file's directory. Local relative URIs can use spaces encoded as %20 and dot segments that stay inside that directory. Move or re-export dependencies into the model directory if they are outside it or reachable only via a symlink or junction. Export uncompressed triangles when the source depends on unavailable extensions. Retain the source separately before repair.
+Open examples/kiri86/kiri86.vehicle or select the sample during Local setup. To author a new vehicle, start with Auto Import Vehicle. Use glTF 2.0 surfaces with valid position accessors. For external glTF keep the single buffer and supported textures beneath the model file's directory. Local relative URIs can use spaces encoded as %20 and dot segments that stay inside that directory. Move or re-export dependencies into the model directory if they are outside it or reachable only via a symlink or junction. Export uncompressed triangles when the source depends on unavailable extensions. Retain the source separately before repair.
 
 Drag in the viewport to orbit, scroll to zoom and use **Reset** to recover framing. Use the hierarchy to isolate body parts. Check forward direction using wheel labels and the measured axles. An automatic correction requires sufficient evidence. If labels disagree, assign corners and review the result. Inspect the dimensions in source units before interpreting physical size.
 
-![Kestrel editor](screens/editor.png)
+![Kiri ’86 editor](screens/editor.png)
 
 ## Viewport modes
 
@@ -126,12 +140,24 @@ Use **Tools > Validate project** for offline checks. Under **Build & Install**, 
 
 ### Runner selection
 
-1. Open **Settings → Runner profiles and compatibility**. Studio checks the configured VODKA launcher, local VODKA and PascalVODKA version folders, managed builds and existing profiles. Use **Rescan** after installing a build, or **Add executable** for an installation elsewhere.
+After selecting a runner and original game files, click **Prepare** in step 3. Studio installs missing integration components and shows the additional storage requirement before preparing the modded game environment. New supported runner builds redirect the early startup request for `packs.rpf` to a separate verified copy under the workspace's `GameEnvironments` directory. All other game files are read directly from the original directory. This works independently of whether the source and workspace share a drive or support hardlinks. The workspace must support a file of approximately 4.47 GiB.
+
+The native startup archive is opened before the Vise Forge in-game VFS is active. The runner's automated source preparation therefore applies a small early filesystem adapter extension alongside ABI-1. Only the exact package-root `packs.rpf` request is redirected. Studio verifies the exact pairing, checks the private archive, and holds read-only protection of original files through the runner's lifetime. If a filesystem cannot supply the necessary protection at launch, Studio reports the failure and leaves the original files unchanged.
+
+Existing verified bindings and cached resources remain usable. A compatible legacy hardlinked environment can still be opened; use **Use compact game view** with a newly prepared overlay-capable host to switch while retaining the old binding and its existing runner session. Studio never duplicates all GameData. For an existing isolated installation use **Advanced options → Use existing isolated game**.
+
+A failed preparation leaves the previous binding active. A complete unbound private archive can be verified and reused on retry. Interrupted setup may leave a temporary directory. Click **Finish** to return to Studio and **Launch Game** when ready to test.
+
+After workspace migration, Studio offers optional removal of byte-identical verified copies of managed files from the previous workspace, reporting the exact paths and storage recovery. Changed files, unrelated data, original game files, existing runner installations and sessions are retained. The default action keeps the originals. No cleanup occurs before activation succeeds.
+
+The VODKA 0.8.1 overlay build was compiled and locally paired. Cross-drive physical preparation copied exactly 4,798,213,264 bytes; Kestrel compiled, installed and mounted on the title thread. Repeated preparation required zero archive bytes and startup regeneration verified the same snapshot. In a separate Windows VM, Studio used a read-only VirtualBox share without hardlinks, built the runner and components from public sources, reached Finish, compiled and installed Kestrel, verified the startup snapshot and retained the configuration on restart after a ZIP update. Game launch in the VM was not tested. Physical driving and stock-model checks were deferred during that setup test. A subsequent Kiri ’86 session on the same VODKA 0.8.1 overlay build verified spawning, driving, exit, re-entry and all 327 original models. See [the Kiri evaluation](../examples/kiri86/README.md) for the unresolved isolated access violation and remaining test limits.
+
+1. Open **Settings → Runner profiles and compatibility**. Studio checks the configured VODKA launcher, local VODKA and PascalVODKA version folders, managed builds and existing profiles. Use **Rescan** after installing a build, or **Select runner folder** for an installation elsewhere.
 2. Select **Runner version** to find a matching profile. The validation level describes evidence for the release. **Installed profile** identifies the concrete executable and its own checks. Choosing a target does not approve any binary. When the version is inconclusive, Studio suggests the newest listed standard VODKA target. File version and build report hints remain unverified.
-   A manual target stays selected when browsing or changing executables. If a verified executable belongs to a different release or family, **Use detected version** adopts its target. **Set active runner** can also save the conflicting choice for configuration only. Installation and launch stay blocked until the mismatch is resolved. The game title build is checked separately.
-3. For an absent version use **Prepare source** and select its trusted Git checkout and Vise Forge source. Studio can reuse previously approved local components. Otherwise select the authorized upstream VISE checkout and prepared title profiles. Install the [build prerequisites](BUILD.md) first. Review the build fingerprints in the approval console and confirm only the exact build you trust. No shell commands are needed to select an installed pair.
-4. Use **Update host** on the existing bound profile to keep its installed packages and session for a compatible same-family update. For a separate installation use **Add executable** and **Bind isolated game copy**. Separate profiles have independent installed sets. Switching does not move projects, change the library location or copy packages.
-5. Click **Set active runner**. Both **Compile + Install** and **Launch Game** use this saved choice. Without a saved selection or existing reference configuration, Studio prefers the newest ready standard VODKA release, then a complete pair needing a game binding. Experimental PascalVODKA requires manual selection.
+   A manual target stays selected when browsing or changing executables. If a verified executable belongs to a different release or family, **Use detected version** adopts its target. **Save for setup only** remembers unverified builds. A verified mismatch blocks activation. For a raw build or moved copy, [select the approved staged installation](RUNNER_PROFILES.md#if-the-executable-is-unverified). The game title build is checked separately.
+3. Click **Prepare**. Studio checks local prerequisites, reuses approved builds, or obtains the supported public runner and Vise Forge sources. For a first build, authorize the official VISE source inputs. If tools or inputs are missing, Studio gives recovery instructions. Review the completed build in Studio and explicitly approve the exact local pairing. The setup continues to the compact game environment. For an offline setup, **Advanced options → Choose local build sources** allows existing authorized checkouts. No terminal commands are needed for routine preparation.
+4. Use **Update host** on the existing bound profile to keep its installed packages and session for a compatible same-family update. For a separate installation use **Select runner folder** and **Prepare Game Environment**. Separate profiles have independent installed sets. Switching does not move projects, change the library location or copy packages.
+5. On **Ready**, click **Finish** to save and return to Studio without starting the game. Both **Compile + Install** and **Launch Game** use this saved choice. Without a saved selection or existing reference configuration, Studio prefers the newest ready standard VODKA release, then a complete pair needing a game binding. Experimental PascalVODKA requires manual selection.
 
 See the [version matrix and update procedure](RUNNER_PROFILES.md). Studio shows the detected runner and version, title build, startup ABI, exact component pairing, runtime dependency availability and overall native add-on readiness separately. Follow the recovery instructions for each blocked check. Unknown hosts and recognized ABI-0 hosts cannot start native add-ons; use the supported ABI-1 build and pairing workflow in [BUILD.md](BUILD.md). Use Install / repair Vise Forge for a mismatched component set and the documented --repair-runtime command for missing Vodka runtime files. An unconfigured runner is expected offline. Passing runner preflight does not establish native gameplay or package registration.
 
@@ -144,3 +170,6 @@ See the [version matrix and update procedure](RUNNER_PROFILES.md). Studio shows 
 Use Vehicle Forge → Preview support report. Review the JSON before saving a new file. Only known host labels, adapter state, issue levels and fixed event categories can appear. Custom names, raw messages, paths, credentials and model data are omitted. Classification by keyword can be approximate. Add the precise synthetic reproduction steps by hand. Raw build logs remain private.
 
 For setup and recovery see [resource preparation](RESOURCES.md) and [release notes](RELEASE.md).
+
+
+On first startup Studio creates only application settings and lightweight runner profile metadata. Default Projects, Builds and Installed folders are initialized when needed. A custom workspace receives all new projects, packages, prepared resources, runner builds, and Studio job output. New runner sessions store their data and cache under RunnerSessions in that workspace. Previously bound runner sessions retain their validated paths and caches; changing workspace does not duplicate or move them. The compact modded game environment must be on the original game files volume so its protected shared references work.

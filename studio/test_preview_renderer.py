@@ -39,7 +39,7 @@ class PreviewTests(unittest.TestCase):
                 decode(root/"x.gltf",{},b"",{"uri":"%2e%2e/file.png"},256)
 
     def test_mirrored_instances_keep_primitive_assignments(self):
-        doc,blob = main.read_geometry_source(main.ROOT/"examples/kestrel/kestrel.glb")
+        doc,blob = main.read_geometry_source(main.ROOT/"tests/fixtures/panel_vehicle/panel_vehicle.glb")
         doc["nodes"] = [{"mesh":0},{"mesh":0,"scale":[-1,1,1]}]
         doc["scenes"] = [{"nodes":[0,1]}]
         doc["scene"] = 0

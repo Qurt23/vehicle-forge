@@ -29,7 +29,7 @@ def anchors(host):
     lamps = prefer_source_channels(doc, lamps, regions, manual, cfg.get("material_overrides") or {})
     placement = None
     if reference_data.settings().is_file():
-        _, ref = reference_data.reference()
+        _, ref = reference_data.reference(cfg.get("donor","phoenix")+".zft")
         bones = ref["drawable"]["skeleton"]
         placement = np.asarray(scene_instances(doc, cfg, ref, placement_only=True))
     else:

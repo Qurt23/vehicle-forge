@@ -1,16 +1,25 @@
 """Source inspection only. Never infer executable trust from tags or source layout."""
 import re
+import shutil
 import subprocess
 from pathlib import Path
 
 from vehicle_runtime.local_pairing import RUNNER_PROFILES
 
 PATCH = Path(__file__).parent / "runner-patches/vodka-072.patch"
+OVERLAY_PATCH = PATCH.with_name("startup-archive-overlay.patch")
 
 
 def git(root, *args):
-    return subprocess.check_output(["git", "-C", str(root), *args], text=True,
-                                   encoding="utf-8", stderr=subprocess.PIPE).strip()
+    from tools.setup_sources import build_environment
+    from tools.managed_git import managed_environment, explain_git_error
+    env=managed_environment((root,),build_environment())
+    git_path=shutil.which("git",path=env["PATH"]) or "git"
+    try:
+        return subprocess.check_output([git_path, "-C", str(root), *args], text=True,
+                                       encoding="utf-8", stderr=subprocess.PIPE,env=env).strip()
+    except subprocess.CalledProcessError as exc:
+        raise ValueError(explain_git_error(exc.stderr or "")+"\n"+(exc.stderr or "")) from exc
 
 
 def inspect_source(root):
@@ -34,6 +43,10 @@ def inspect_source(root):
         git(root, "apply", "--check", *(["--reverse"] if installed else []), str(PATCH))
     except subprocess.CalledProcessError as exc:
         raise ValueError("ABI-1 patch context changed or partially installed. Use a clean checkout and review the diff. " + exc.stderr) from exc
+    try:
+        git(root,"apply","--check",str(OVERLAY_PATCH))
+    except ValueError:
+        git(root,"apply","--reverse","--check",str(OVERLAY_PATCH))
     return key, revision, installed
 
 

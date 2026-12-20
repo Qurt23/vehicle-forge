@@ -8,7 +8,6 @@ from metadata_control import ENTRY,STORED,hash32
 from metadata_append import BASE_SHA,pad_deflate
 from startup_family import extend
 from component_catalog import link_donor_info
-from .donor_profiles import resolve
 from .library import discover, installed
 from .package_storage import storage_id
 
@@ -25,7 +24,6 @@ def compile_set(out,profile=None):
     env=environment(HOME)
     stock,packed=original(env)
     entries=sorted(discover(profile),key=lambda m:m["modelId"])
-    families, catalogs = resolve(entries, env["catalog"])
     identities={s.zfill(16) for s in stock_ids(HOME)}
     if len(identities)!=327:raise ValueError("Invalid local stock index")
     filters={m["modelId"]:m.get("omitVisuals",[]) for m in entries}
@@ -50,19 +48,22 @@ def compile_set(out,profile=None):
             key=hash32(token)
             if key in words:raise ValueError("Duplicate vehicle text hash")
             if texts[key]:words[key]=(token,texts[key])
-    (out/"vehicles.lang").write_bytes("".join(f"{token}\t{value}\n" for token,value in words.values()).encode())
+    labels_data="".join(f"{token}\t{value}\n" for token,value in words.values()).encode()
     handling=set()
     overrides={}
     packages=[]
     resources=[]
+    catalogs={}
     target=out/"sdk_addons"
-    target.mkdir(parents=True)
+    from donor_profiles import package_profile,check_inputs
+    donors={r["modelId"]:package_profile(r) for r in entries}
+    for donor in {r["donor"] for r in entries if r.get("retainDonorWindows")}:
+        check_inputs(donor,env["archive"])
+    staged={}
+    catalog_data=None
     for row in entries:
-        name=row['modelId']
-        donor=row['donor']
-        catalog=catalogs[donor]
-        if row["build"]!="1.0.2.1" or row["version"]!=1 or row["componentCatalog"].get("profile")!=donor:
-            raise ValueError("Incompatible package: "+name)
+        name=row["modelId"]
+        donor=donors[name]
         source=installed(profile)/name
         # Older installations may pass their original file hashes but still
         # carry an undersized transform palette. Reject before staging.
@@ -95,10 +96,18 @@ def compile_set(out,profile=None):
                 if any(fn(section)[0]!=stem for fn in (name_fields,drawable_name_field)):
                     raise ValueError("Internal fragment name mismatch: "+stem)
             elif stem==info and hashval!=row["infoKey"]:raise ValueError("Wrong linked info key")
-            (target/filename).write_bytes(data)
-            if digest(target/filename)!=row["files"][filename]:raise ValueError("Changed package during staging")
+            staged[filename]=(source/filename,row["files"][filename])
+            if hashlib.sha256(data).hexdigest()!=row["files"][filename]:raise ValueError("Changed package during staging")
             resources.append((filename,hashval))
-        linked=link_donor_info(data,catalog,name,donor)
+        if row.get("retainDonorWindows"):
+            from startup_package import info_resource
+            from donor_profiles import info_path
+            if data!=info_resource(info_path(Path(env["catalog"]).parent,donor).read_bytes(),name,donor):
+                raise ValueError("Wrong vehicle info clone for "+donor)
+        from component_catalog import donor_catalog
+        if donor not in catalogs:
+            catalogs[donor]=donor_catalog(donor,Path(env["archive"]),Path(env["catalog"]))
+        linked=link_donor_info(data,catalogs[donor],name,donor)
         from native_materials import srgb
         colors=[r["linear"][:3] for r in row.get("materials",[]) if r.get("nativePart")==36]
         rgb=row.get("paintRGB",[srgb(c) for c in colors[0]] if colors else None)
@@ -114,7 +123,7 @@ def compile_set(out,profile=None):
             if hashlib.sha256(old).hexdigest()!=row["startupBody"]:
                 raise ValueError("Unknown legacy handling metadata: "+name)
         packages.append((name,info,linked,rgb))
-    body=stock if not packages else extend(stock,packages[0][0],donor=families,localized=localized,years=years,handling=handling,layouts=layouts,filters=filters,own_body=True,early_info=packages[0][2],_packages=packages,classes=classes)
+    body=stock if not packages else extend(stock,packages[0][0],donor=donors,localized=localized,years=years,handling=handling,layouts=layouts,filters=filters,own_body=True,early_info=packages[0][2],_packages=packages,classes=classes)
     from handling_info import validate_binding,validate_presets
     for name,*_ in packages:
         validate_binding(body,name,name in handling)
@@ -135,8 +144,6 @@ def compile_set(out,profile=None):
     decoder=zlib.decompressobj()
     if len(packed)!=STORED or decoder.decompress(packed)!=body or not decoder.eof or decoder.unused_data:
         raise ValueError("Startup compression readback failed")
-    (out/"startup.deflate").write_bytes(packed)
-    (out/"resources.tsv").write_text("".join(f"{n}\t{h}\n" for n,h in resources),encoding="ascii")
     base=validated_changeset(env["changeset"])
     tree=ET.fromstring(base)
     listing=tree.find("fileList")
@@ -144,14 +151,13 @@ def compile_set(out,profile=None):
         raise ValueError("Expected unmodified stock changeset")
     if handling:
         import handling_catalog
-        source=Path(env["archive"]).with_name("data.rpf")
-        catalog_data=handling_catalog.extend(handling_catalog.original(source),handling,overrides,{name:families[name] for name in handling})
+        from local_game_resources import LocalGameResources
+        catalog_data=handling_catalog.extend(LocalGameResources(env["title"],home=HOME).handling(),handling,overrides,donors=donors)
         original_path=b"$(target)/data/vehiclehandling"
         if base.count(original_path)!=1 or not any(
             x.findtext("fileType")=="HANDLING_FILE" and
             x.findtext("filename")==original_path.decode() for x in listing):
             raise ValueError("Missing stock HANDLING_FILE declaration")
-        (target/"vehiclehandling.zmt").write_bytes(catalog_data)
         base=base.replace(original_path,b"common:/sdk_addons/vehiclehandling")
     declarations=[]
     for n,h in resources:
@@ -159,9 +165,20 @@ def compile_set(out,profile=None):
             declarations.append(f"<Item><filename>common:/sdk_addons/{n}</filename><fileType>STREAMING_FILE</fileType></Item>".encode())
     xml=base.replace(b"</fileList>",b"\n".join(declarations)+b"</fileList>")
     if len(ET.fromstring(xml).find("fileList"))!=7+3*len(packages):raise ValueError("Wrong declaration count")
+    # No package or startup output until the whole mixed set validates.
+    target.mkdir(parents=True)
+    for filename,(src,digest_expected) in staged.items():
+        shutil.copyfile(src,target/filename)
+        if digest(target/filename)!=digest_expected:
+            raise ValueError("Package changed during copy: "+filename)
+    if catalog_data is not None:
+        (target/"vehiclehandling.zmt").write_bytes(catalog_data)
+    (out/"vehicles.lang").write_bytes(labels_data)
+    (out/"startup.deflate").write_bytes(packed)
+    (out/"resources.tsv").write_text("".join(f"{n}\t{h}\n" for n,h in resources),encoding="ascii")
     (out/"changesets").mkdir()
     (out/"changesets/ccs_core_vehicle_nonrpf.meta").write_bytes(xml)
     from .package_status import revision
     staged_files={p.relative_to(out).as_posix():digest(p) for p in out.rglob("*") if p.is_file()}
-    save(out/"index.json",dict(packageStore=storage_id(profile),stagedFiles=staged_files,body=checksum,revisions={r["modelId"]:revision(r) for r in entries},models=[r["modelId"] for r in entries],handlingRevision=2 if handling else None,handling=overrides,handlingDigest=hashlib.sha256(catalog_data).hexdigest() if handling else None))
+    save(out/"index.json",dict(donors=donors,packageStore=storage_id(profile),stagedFiles=staged_files,body=checksum,revisions={r["modelId"]:revision(r) for r in entries},models=[r["modelId"] for r in entries],handlingRevision=2 if handling else None,handling=overrides,handlingDigest=hashlib.sha256(catalog_data).hexdigest() if handling else None))
     return checksum

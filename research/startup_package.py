@@ -19,10 +19,11 @@ def info_resource(body,model,donor="phoenix"):
     return struct.pack("<4s4BII",b"RSC8",3,31,0,0,len(payload),3)+payload
 
 def build(source,archive,model,info=None,catalog=None,*,fit=None,donor="phoenix"):
-    if donor not in ("phoenix", "schafter3", "italirsx"):
-        raise ValueError("Unsupported registration donor")
-    if donor != "phoenix" and (info is None or catalog is None or not (fit or {}).get("private_handling_info")):
-        raise ValueError("Additional donors require vehicle info, component catalog and private handling")
+    from donor_profiles import require
+    require(donor)
+    if donor in ("schafter3","italirsx") and (info is None or catalog is None
+            or (fit or {}).get("private_handling_info") is not True):
+        raise ValueError("Additional donors require local vehicle info, catalog and private handling")
     if not model.isascii() or not model.isidentifier() or model.lower()!=model:
         raise ValueError("invalid model id")
     paint=(fit or {}).get("paint")
@@ -98,8 +99,8 @@ def build(source,archive,model,info=None,catalog=None,*,fit=None,donor="phoenix"
     early_info=None
     if catalog is not None:
         if key is None:raise ValueError("component catalog requires vehicle info")
-        from component_catalog import link_donor_info
-        early_info=link_donor_info(files[key+".zmt"],catalog.read_bytes(),model,donor)
+        from component_catalog import link_donor_info, donor_catalog
+        early_info=link_donor_info(files[key+".zmt"],donor_catalog(donor,archive,catalog),model,donor)
     if paint:
         files[key+".zmt"]=paint_info(files[key+".zmt"])
     choice=(fit or {}).get("vehicle_class")
@@ -113,9 +114,25 @@ def build(source,archive,model,info=None,catalog=None,*,fit=None,donor="phoenix"
     localized={model:fit["native_labels"]} if fit and "native_labels" in fit else {}
     table=extend(stock,model,donor=donor,localized=localized,years=years,handling={model} if independent else set(),layouts={model:layout},filters={model:exclude},classes={model:choice},vehicle_info=key,own_body=catalog is not None,early_info=early_info,paint_rgb=rgb)
     manifest=dict(version=1,build="1.0.2.1",modelId=model,modelHash=f"{identity(model):016x}",
-                  donor=donor,infoKey=f"{hash32(key or 'phoenix/vehicleinfostr'):08x}",
+                  donor=donor,infoKey=f"{hash32(key or donor+'/vehicleinfostr'):08x}",
                   files={k:hashlib.sha256(v).hexdigest() for k,v in files.items()},
                   startupBody=hashlib.sha256(table).hexdigest())
+    if (source/"import.json").is_file():
+        imported=json.loads((source/"import.json").read_bytes())
+        if imported.get("reference","Phoenix").lower()!=donor:
+            raise ValueError("Import and startup donor disagree")
+        if imported.get("configuration",{}).get("retain_donor_windows"):
+            manifest["retainDonorWindows"]=True
+        roles=imported.get("configuration",{}).get("panels",{})
+        if roles:
+            panels={}
+            for suffix in ("","_hi","_mid"):
+                name=model+suffix+".zft"
+                sections=imported["tiers"][name].get("panelSections",{})
+                if sections.keys()!=roles.keys():
+                    raise ValueError(f"Missing or inconsistent panel assignments in {name}")
+                panels[name]=sections
+            manifest["panelSections"]=panels
     if localized:manifest["labelVersion"]=1
     if years:manifest["modelYear"]=years[model]
     if independent:manifest.update(privateHandlingInfo=True,handlingRevision=2)

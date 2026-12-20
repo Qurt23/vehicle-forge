@@ -45,6 +45,9 @@ def review_install(work, key, source, model):
     base = runners.directory(key)
     if key != runners.REFERENCE:
         info = runners.inspect(key)
+        conflict = runners.target_conflict(key, info)
+        if conflict:
+            raise ValueError(conflict)
         if not info["abi"] or info["missing"] or info["game"]=="unknown":
             raise ValueError(info["error"])
     if (base/"multi-host.json").exists():
@@ -88,7 +91,8 @@ def run(work):
         build_events.on_stage = lambda name: print("@@stage " + name)
         stage = build_events.stage
         if action == "requirements":
-            project.native_build_inputs()
+            project.native_build_inputs(data.get("template","phoenix"),
+                                        retained=data.get("config",{}).get("retain_donor_windows",False))
             project.validate_with_output(data)
             print("Compiler inputs and project checked. Installation requires a compatible runner.")
         elif action == "validate":
@@ -132,6 +136,6 @@ def run(work):
             traceback.print_exc(file=diagnostic)
         print("Error:",str(exc) or type(exc).__name__)
         if job.get("action")=="launch":
-            print("Check Runner profiles, Game Data & Resources and the startup status. Close any running game before retrying.")
+            print("Check Runner profiles, Original game files & resources and the startup status. Close any running game before retrying.")
         print("Developer diagnostics:",work/"developer.log")
         return 1

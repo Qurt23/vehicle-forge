@@ -35,6 +35,69 @@ def preferred(rows):
     return min(candidates)[2] if candidates else None
 
 
+def executable_architecture(path):
+    """Read the PE machine ID without loading the executable."""
+    try:
+        import struct
+        with Path(path).open("rb") as stream:
+            header=stream.read(64)
+            if len(header)!=64 or header[:2]!=b"MZ":
+                return None
+            stream.seek(struct.unpack_from("<I",header,60)[0])
+            pe=stream.read(6)
+            if len(pe)!=6 or pe[:4]!=b"PE\0\0":
+                return None
+            return {0x8664:"x64",0x14c:"x86",0xaa64:"ARM64"}.get(struct.unpack_from("<H",pe,4)[0])
+    except (OSError,ValueError):
+        return None
+
+
+def folder_candidates(folder):
+    """Find reviewed host fingerprints and path-bound approvals in local folders."""
+    from . import runners, library
+    folder=Path(folder).resolve(strict=True)
+    library.ordinary_path(folder)
+    found=[]
+    hints=[]
+    for base,dirs,files in os.walk(folder,followlinks=False):
+        root=Path(base)
+        # Exclude repository internals, generated dependency objects, and runtime cache trees.
+        dirs[:]=[d for d in dirs if d.casefold() not in (".git","deps","incremental","cache","node_modules",".venv")
+                 and not (root/d).is_symlink() and not (root/d).is_junction()]
+        for name in files:
+            path=root/name
+            if path.suffix.casefold()!=".exe" or path.is_symlink() or executable_architecture(path)!="x64":
+                continue
+            try:
+                library.ordinary_path(path)
+                fingerprint=runners.digest(path)
+                if fingerprint in runners.HOSTS or runners.approval(path,fingerprint):
+                    found.append(path)
+                else:
+                    staged=runners.staged_match(path,fingerprint,None)
+                    if staged and staged.is_relative_to(folder):
+                        found.append(staged)
+                    elif (name.casefold() in ("vodka.exe","larp.exe","pascalvodka.exe")
+                          or version_hint(path,fingerprint).startswith("Unverified build report")):
+                        hints.append(path)
+            except (OSError,ValueError,KeyError):
+                continue
+    return list(dict.fromkeys(found)),list(dict.fromkeys(hints))
+
+
+def preferred_in_folder(rows, manual=None):
+    """Prefer a verified family/version, preserving explicit target intent."""
+    order={key:i for i,key in enumerate(versions())}
+    def rank(item):
+        key,row=item
+        profile=row.get("profile_id")
+        return (bool(manual and profile!=manual),
+                not (row.get("abi")==1 and row.get("pairing_status")=="verified"
+                     and row.get("dependency_status") in ("available","no-profile")),
+                order.get(profile,len(order)),bool(row.get("error")),key)
+    return min(rows.items(),key=rank)[0] if rows else None
+
+
 def version_hint(path, fingerprint):
     """Read only, never execute a binary to discover its version."""
     path = Path(path)

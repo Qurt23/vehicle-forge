@@ -83,6 +83,27 @@ class BuildConsole:
         self.start_job("validate")
 
     def start_job(self, action, data=None):
+        if action in ("install","launch") and not self.proc:
+            from vehicle_runtime import runners
+            try:
+                runners.require(self.runner_key)
+                info=runners.inspect(self.runner_key,display=True)
+                conflict=runners.target_conflict(self.runner_key,info)
+                if conflict:
+                    raise ValueError(conflict)
+            except (OSError,ValueError,KeyError) as exc:
+                if QMessageBox.question(self,"Runner setup",
+                        str(exc)+"\n\nOpen Runner setup to prepare the game environment or resolve prerequisites?",
+                        QMessageBox.Yes|QMessageBox.Cancel,QMessageBox.Cancel)==QMessageBox.Yes:
+                    self.runner_dialog()
+                    try:
+                        runners.require(self.runner_key)
+                        if runners.target_conflict(self.runner_key,runners.inspect(self.runner_key,display=True)):
+                            return
+                    except (OSError,ValueError,KeyError):
+                        return
+                else:
+                    return
         self.console.show()
         self.console.setCurrentIndex(0)
         if self.proc:

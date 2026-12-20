@@ -24,9 +24,9 @@ def format_status(info):
     }.get(game, game)
     lines.append("Detected game title build · " + title)
     if game == "unconfigured":
-        actions.append("Use Bind isolated game copy to select an authorized matching title.")
+        actions.append("Open Runner Setup and prepare the modded game environment.")
     elif game == "unavailable":
-        actions.append("Check the configured isolated game and profile paths.")
+        actions.append("Check the configured modded game environment and profile.")
     elif game == "unknown":
         actions.append(f"Select the supported title build {BUILD} in an isolated runner profile.")
 

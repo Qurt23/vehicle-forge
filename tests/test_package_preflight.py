@@ -44,6 +44,25 @@ class PackagePreflight(unittest.TestCase):
         self.assertFalse(second["errors"])
         self.assertIn("Confirm replacement"," ".join(second["notes"]))
 
+    def test_deviant_review_checks_dependencies_before_install(self):
+        from test_donor_profiles import candidate
+        model = self.row["modelId"]
+        row = self.row | candidate() | dict(modelId=model,modelHash=self.row["modelHash"])
+        resource = self.source/(model+"_handlinginfo.zmt")
+        resource.write_bytes(b"private handling fixture")
+        row["files"][resource.name] = project.digest(resource)
+        project.save(self.source/"package.json",row)
+        with patch("reference_data.environment",return_value={"archive":"fixture"}), patch(
+                "donor_profiles.check_inputs") as check_inputs:
+            report = self.report()
+            self.assertFalse(report["errors"])
+            check_inputs.assert_called_once_with("deviant","fixture")
+            check_inputs.side_effect = ValueError("Missing Deviant archive")
+            self.assertIn("Missing Deviant archive"," ".join(self.report()["errors"]))
+            check_inputs.side_effect = None
+            library.publish(model,self.source,self.base,reviewed=report["revisions"])
+            self.assertEqual(next(library.discover(self.base))["donor"],"deviant")
+
     def test_aggregate(self):
         fixture(self.base/"Installed"/"other")
         self.row.update(version=7,build="unknown",componentCatalog={})

@@ -45,8 +45,10 @@ def selected_spec(source, runner, revision):
             or any(checksum.upper() not in script.upper() for checksum in spec["agilityFiles"].values())):
         raise ValueError("Upstream Agility installer differs from the selected runtime profile")
     # Do not execute a modified downloader when repairing an existing build.
+    from tools.managed_git import managed_environment
     original = subprocess.check_output(
-        ["git", "-C", str(source), "show", f"{revision}:scripts/get-runtimes.ps1"])
+        ["git", "-C", str(source), "show", f"{revision}:scripts/get-runtimes.ps1"],
+        env=managed_environment((source,)))
     if installer.read_bytes().replace(b"\r\n", b"\n") != original.replace(b"\r\n", b"\n"):
         raise ValueError("Restore the upstream runtime downloader at the selected revision")
     return spec

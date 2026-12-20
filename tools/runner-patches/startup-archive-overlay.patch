@@ -1,0 +1,77 @@
+--- a/crates/larp-hle/src/modules/files.rs
++++ b/crates/larp-hle/src/modules/files.rs
+@@ -40,6 +40,46 @@
+ /// Mounted drives: upper-case letter and host root (UTF-16, no trailing
+ /// separator, no NUL).
+ static DRIVES: Mutex<Vec<(u16, Vec<u16>)>> = Mutex::new(Vec::new());
++
++// Vehicle Forge's optional, private startup archive. Installed before title imports run.
++static STARTUP_ARCHIVE: std::sync::OnceLock<Vec<u16>> = std::sync::OnceLock::new();
++
++pub fn configure_startup_archive(title_dir: &Path) -> std::io::Result<()> {
++    let Some(path) = std::env::var_os("VEHICLE_FORGE_STARTUP_ARCHIVE") else {
++        return Ok(());
++    };
++    let path = std::path::PathBuf::from(path);
++    let invalid = || std::io::Error::new(std::io::ErrorKind::InvalidInput,
++        "Vehicle Forge requires a separate private packs.rpf");
++    if !path.is_absolute() || path.file_name().and_then(|n| n.to_str()) != Some("packs.rpf") {
++        return Err(invalid());
++    }
++    let archive = path.canonicalize()?;
++    let original = title_dir.join("packs.rpf").canonicalize()?;
++    if archive == original || archive.parent() == original.parent() ||
++        !archive.is_file() || archive.metadata()?.len() != original.metadata()?.len() {
++        return Err(invalid());
++    }
++    let wide = archive.as_os_str().encode_wide().chain([0]).collect();
++    STARTUP_ARCHIVE.set(wide).map_err(|_| invalid())?;
++    eprintln!("VEHICLE_FORGE_STARTUP_ARCHIVE_OVERLAY_V1 active");
++    Ok(())
++}
++
++/// Resolve an exact package-root name, including case and ordinary path components.
++fn is_startup_archive(tail: &[u16]) -> bool {
++    let dot = b'.' as u16;
++    let mut parts = Vec::new();
++    for component in tail.split(|c| SEPARATORS.contains(c)) {
++        match component {
++            [] => {},
++            [d] if *d == dot => {},
++            [d,e] if [*d,*e] == [dot;2] => { parts.pop(); },
++            _ => parts.push(component),
++        }
++    }
++    parts.len() == 1 && String::from_utf16_lossy(parts[0]).eq_ignore_ascii_case("packs.rpf")
++}
+ 
+ fn drives() -> MutexGuard<'static, Vec<(u16, Vec<u16>)>> {
+     DRIVES.lock().unwrap_or_else(|e| e.into_inner())
+@@ -153,6 +193,17 @@
+     let drives = drives();
+     let (_, root) = drives.iter().find(|(l, _)| *l == letter)?;
+     let tail = &rest[2..];
++    if letter == u16::from(b'G') {
++        if let Some(archive) = STARTUP_ARCHIVE.get() {
++            if is_startup_archive(tail) {
++                return Some(archive.clone());
++            }
++            // Correct UNC/verbatim translation and confine package-relative paths to G:.
++            let mut out = verbatim(root, tail);
++            out.push(0);
++            return Some(out);
++        }
++    }
+     if prefix.is_empty() && root.len() + tail.len() >= LONG {
+         let mut out = verbatim(root, tail);
+         out.push(0);
+--- a/apps/larp/src/run.rs
++++ b/apps/larp/src/run.rs
+@@ -109,6 +109,7 @@
+     );
+     // The console's fixed drives: the package as `G:`, temporary files `T:`.
+     larp_hle::modules::files::mount_at('G', title_dir);
++    larp_hle::modules::files::configure_startup_archive(title_dir)?;
+     let temp = cfg.data_subdir(&format!("{:08X}/temp", title.id))?;
+     larp_hle::modules::files::mount_at('T', &temp);
+     larp_hle::runtime::set_title(larp_hle::runtime::Title { storage, ..title });

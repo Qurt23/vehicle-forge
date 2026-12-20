@@ -24,3 +24,7 @@ terms and bootloader exception. Package license files and upstream copyright
 notices govern the corresponding dependencies.
 
 The adapted meshlet encoder retains the [OpenRage MIT notice](compiler/OpenRage-LICENSE.txt). The Rust encoder pins or-io in compiler/texture_dictionary/Cargo.toml. Review the complete lockfile and upstream third-party notices for bundled dependencies. The Python entry points depend on Qt for Python, Shiboken, PyOpenGL, NumPy, Pillow, mmh3, zstandard, zopfli and PyInstaller. Preserve component terms. Before binary redistribution, audit each Qt module, supply applicable license texts and corresponding sources, ensure replacement of shared libraries, and review bundled codecs and the bootloader. Binary clearance is pending.
+
+## Kiri ’86 reference vehicle
+
+`examples/kiri86/kiri86.glb` is the original model and its embedded textures by Daniel Zhabotinsky, [Kiri ’86 – Low poly model](https://sketchfab.com/3d-models/kiri-86-low-poly-model-5c17c582ef9549798f694b660feea42a), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). This asset retains its own license alongside the GPL-3.0-only SDK. The GLB is unchanged; the accompanying Studio project contains Vehicle Forge configuration. Native conversion modifies the representation locally. See [asset attribution](examples/kiri86/README.md).

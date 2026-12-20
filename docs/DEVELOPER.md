@@ -1,6 +1,6 @@
 # First change in Vehicle Forge
 
-Choose this repository for editor logic, import, native linking or runtime state. Choose Vise Forge for the in-game menu, optional host adapter and VFS. Start with [the pinned Windows environment](BUILD.md). Launch the environment interpreter with studio/main.py. Open Kestrel and run Validate project. The [tour](WORKSPACE.md) identifies the expected offline result.
+Choose this repository for editor logic, import, native linking or runtime state. Choose Vise Forge for the in-game menu, optional host adapter and VFS. Start with [the pinned Windows environment](BUILD.md). Launch the environment interpreter with studio/main.py. Open Kiri ’86 and run Validate project. The [tour](WORKSPACE.md) identifies the expected offline result.
 
 ## Small test-driven change
 

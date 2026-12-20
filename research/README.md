@@ -15,7 +15,7 @@ From the repository root with the documented Python environment:
 ~~~powershell
 .venv/Scripts/python -m pip install trimesh scipy
 .venv/Scripts/python research/palette_fixtures.py path/to/new-fixture-folder
-.venv/Scripts/python research/compare_snapshots.py baseline.json experiment.json --model forge_kestrel
+.venv/Scripts/python research/compare_snapshots.py baseline.json experiment.json --model kiri_86_low_poly_model
 .venv/Scripts/python research/attachment_layout.py path/to/local-attachment.zft
 ~~~
 

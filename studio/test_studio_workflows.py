@@ -63,12 +63,12 @@ class StudioWorkflows(unittest.TestCase):
             try:
                 ui.resize(1024, 640)
                 self.assertTrue(ui.tools.isHidden())
-                source = Path(__file__).resolve().parents[1]/"examples/kestrel/kestrel.vehicle"
+                source = Path(__file__).resolve().parents[1]/"examples/kiri86/kiri86.vehicle"
                 self.assertTrue(ui.open(source))
                 self.assertEqual(main.json.dumps(ui.p, sort_keys=True), ui.saved)
                 ui.fields["author"].setText("Example")
                 ui.home()
-                ui.landing.query.setText("forge_kestrel")
+                ui.landing.query.setText("kiri_86_low_poly_model")
                 self.assertEqual(ui.landing.list.topLevelItemCount(), 1)
                 ui.landing.filter.setCurrentIndex(4)
                 self.assertFalse(ui.landing.open.isEnabled())
