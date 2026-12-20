@@ -13,7 +13,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QTextCharFormat, QTextCursor
 from PySide6.QtWidgets import (QApplication, QCheckBox, QFileDialog, QHBoxLayout,
     QLabel, QMessageBox, QProgressBar, QPushButton, QVBoxLayout, QWidget)
-from project import BUILDS, HOME, save, load
+from project import workspace_paths, HOME, save, load, package_storage
 
 TITLES = {"requirements":"Build readiness", "copy":"Install existing package", "validate":"Validation", "compile":"Compile", "install":"Compile + install",
           "remove":"Uninstall", "stage":"Startup build", "launch":"Build + launch"}
@@ -52,7 +52,7 @@ class BuildConsole:
         return panel
 
     def export_log(self):
-        name = QFileDialog.getSaveFileName(self, "Export build output", str(HOME/"build.log"),
+        name = QFileDialog.getSaveFileName(self, "Export build output", str(workspace_paths.location(HOME)/"build.log"),
                                            "Log files (*.log *.txt)")[0]
         if name:
             Path(name).write_text(self.log.toPlainText(), encoding="utf8")
@@ -95,7 +95,17 @@ class BuildConsole:
             self.ready_snapshot=None
             self.requirements.setText("Checking project and compiler inputs…")
         self.snapshot = json.dumps(data, sort_keys=True)
-        self.work = Path(tempfile.mkdtemp(dir=BUILDS))
+        try:
+            if action in ("compile","install"):
+                root=package_storage.builds(HOME,write=True)
+            else:
+                root=workspace_paths.root(HOME)/"Jobs"
+                root.mkdir(exist_ok=True)
+            self.work = Path(tempfile.mkdtemp(dir=root))
+        except (OSError,ValueError) as exc:
+            self.say(str(exc),"error")
+            QMessageBox.warning(self,"Build directory",str(exc))
+            return
         save(self.work/"job.json", dict(action=action, data=data, runner=self.runner_key))
         self.output = self.work/"build.log"
         self.action = action

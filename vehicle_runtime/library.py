@@ -1,5 +1,6 @@
 """Private local installation catalog. Nothing here writes into a game directory."""
 from project import *
+from .package_storage import installed
 from contextlib import contextmanager
 import msvcrt
 import stat
@@ -45,7 +46,7 @@ def check_build(path):
 def discover(base=None):
     base=base or HOME
     hashes=set()
-    for path in (base/"Installed").glob("*/package.json"):
+    for path in installed(base).glob("*/package.json"):
         if path.parent.name.startswith("."):continue
         row=check_build(path.parent)
         if path.parent.name!=row["modelId"]:raise ValueError("Invalid installation folder")
@@ -67,9 +68,9 @@ def locked():
 
 def publish(model,source=None,base=None,*,reviewed=None):
     base=base or HOME
-    folder=base/"Installed"
     if not re.fullmatch("[a-z][a-z0-9_]{1,47}",model):raise ValueError("Bad model ID")
     with locked():
+        folder=installed(base)
         target=folder/model
         backup=folder/(".previous-"+model)
         ordinary_path(target, missing=True)

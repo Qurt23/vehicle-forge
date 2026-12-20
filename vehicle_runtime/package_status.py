@@ -79,6 +79,9 @@ def snapshot(base, rows):
             index = load(provider/"index.json")
             if index["body"] != cfg["lastBody"]:
                 raise ValueError("Startup snapshot mismatch")
+            from .package_storage import storage_id
+            if index.get("packageStore") != storage_id(base):
+                raise ValueError("Package storage changed")
             staged = unpack(index)
             note = "Startup staged. Launch to use staged packages."
         except (OSError, ValueError, TypeError, KeyError, AttributeError):

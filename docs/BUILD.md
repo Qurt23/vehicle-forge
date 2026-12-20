@@ -1,5 +1,7 @@
 # Windows build
 
+Studio uses the [active workspace](WORKSPACE.md#workspace-location) for managed build output. Choose it before preparing references or building a runner in Studio. The source checkout, Python environment, external toolchains and existing runner installations keep their own paths.
+
 Use stable standard CPython 3.12 through 3.15 for Windows x64. Start at the repository root in PowerShell. Native builds also require MSVC with the C++ workload, CMake, Git and Rust with Cargo.
 
 ~~~powershell
@@ -9,6 +11,12 @@ Use stable standard CPython 3.12 through 3.15 for Windows x64. Start at the repo
 ~~~
 
 Close the editor before rebuilding. The final command compiles the encoder with the Cargo lockfile, copies it to tools and opens Studio. Dependency resolution may require network access. The Developer Preview is source only. Keep the local build output on your machine.
+
+### Existing installations
+
+Keep your workspace, runner and approval files in place. Start the updated checkout with the same launcher. Existing project and build locations remain available in the default workspace. For another drive, choose **Settings → Workspace** and confirm **Copy and verify** before switching. Reopen copied projects before editing.
+
+Use the [runner selector](RUNNER_PROFILES.md) to check the installed executable. An unchanged verified pair needs no rebuild. If the game is unbound, prepare the authorized resources and use **Bind isolated game copy**. Follow the [offline or native checklist](GETTING_STARTED.md) for the expected results.
 
 ### Windows path-length workaround
 

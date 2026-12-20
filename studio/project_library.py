@@ -8,6 +8,10 @@ import stat
 
 def location(home):
     from project import load
+    import workspace_paths
+    root = workspace_paths.root(home)
+    if root != home:
+        return root/"Projects"
     settings = home/"project-library.json"
     return Path(load(settings)["directory"]) if settings.exists() else home/"Projects"
 
@@ -23,6 +27,10 @@ def validate(path, home):
         reserved = (home/name).resolve()
         if path.is_relative_to(reserved) or reserved.is_relative_to(path) and path == home:
             raise ValueError("Choose a separate project directory outside native resources.")
+    from vehicle_runtime import package_storage
+    packages = package_storage.location(home)
+    if path.is_relative_to(packages) or packages.is_relative_to(path):
+        raise ValueError("Keep projects and compiled packages in separate directories.")
     with tempfile.NamedTemporaryFile(dir=path):
         pass
     if shutil.disk_usage(path).free <= 0:
@@ -34,7 +42,7 @@ def require(home):
     try:
         return validate(location(home),home)
     except (OSError,ValueError,KeyError) as exc:
-        raise ValueError(f"Project library unavailable: {exc}. Reconnect the drive or change Settings > Project library.") from exc
+        raise ValueError(f"Project library unavailable: {exc}. Reconnect the drive or change Settings > Workspace.") from exc
 
 
 def fingerprint(file):

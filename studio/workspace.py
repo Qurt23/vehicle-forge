@@ -4,7 +4,7 @@ from pathlib import Path
 from PySide6.QtWidgets import *
 from PySide6.QtGui import QAction,QColor,QIcon,QPixmap,QPainter,QFont,QKeySequence,QShortcut
 from PySide6.QtCore import Qt,QSize,QTimer,QSettings,QSignalBlocker
-from project import HOME, BUILDS, LIB, load, save, model_hash, read_geometry_source
+from project import HOME, workspace_paths, package_storage, load, save, model_hash, read_geometry_source
 from vehicle_runtime import library, runners
 from runner_status import format_status, unavailable_status
 
@@ -159,7 +159,7 @@ class Workspace:
         cmd("Vehicle","Lighting...",lambda:self.navigate(11))
         cmd("Vehicle","Inspect handling",lambda:self.navigate(7))
         cmd("Tools","Validate project",self.validate_async,0xe73e,"F7",short="Validate")
-        cmd("Tools","Open build directory",lambda:os.startfile(BUILDS),project=False)
+        cmd("Tools","Open build directory",self.open_builds,project=False)
         cmd("View","Viewport only",self.full_view,None,"F11")
         cmd("View","Restore layout",self.restore_layout)
         cmd("View","Output panel",self.toggle_console,None,"Ctrl+J")
@@ -294,7 +294,7 @@ class Workspace:
                 button(box,"Compile vehicle",lambda:self.build(False))
                 button(box,"Compile + install",lambda:self.build(True),True)
                 button(box,"Export source package",self.export_file)
-                button(box,"Open build directory",lambda:os.startfile(BUILDS))
+                button(box,"Open build directory",self.open_builds)
                 button(box,"Show output",lambda:self.console.setVisible(True))
                 if (HOME/"multi-host.json").is_file():
                     box.addWidget(text("ISOLATED HOST   /   BETWEEN SESSIONS"))
@@ -545,8 +545,12 @@ class Workspace:
         try:self.sync()
         except ValueError:return
         if json.dumps(self.p,sort_keys=True)==self.saved:return
-        folder=HOME/"Recovery"
-        folder.mkdir(exist_ok=True)
+        try:
+            folder=workspace_paths.root(HOME)/"Recovery"
+            folder.mkdir(exist_ok=True)
+        except (OSError,ValueError) as exc:
+            self.say("Autosave unavailable: "+str(exc),"warning")
+            return
         dest=folder/(model_hash(self.p["model"]) + ".vehicle")
         temp=dest.with_suffix(".tmp")
         save(temp,self.p)
@@ -587,16 +591,24 @@ class Workspace:
             QTimer.singleShot(0, lambda:auto_import(self,path))
 
     def recover(self):
-        path=QFileDialog.getOpenFileName(self,"Recover project",str(HOME/"Recovery"),"Autosaves (*.vehicle)")[0]
+        path=QFileDialog.getOpenFileName(self,"Recover project",str(workspace_paths.root(HOME)/"Recovery"),"Autosaves (*.vehicle)")[0]
         if path:
             self.open(Path(path))
             if self.path==Path(path):self.path=self.saved=None
+    def open_builds(self):
+        try:
+            os.startfile(package_storage.builds(HOME))
+        except (ValueError,OSError) as exc:
+            QMessageBox.warning(self,"Compiled packages",str(exc))
+
     def package_library(self):
-        return runners.directory(self.runner_key)/"Installed"
+        return package_storage.installed(runners.directory(self.runner_key),checked=False)
 
     def runner_summary(self):
         try:
-            return format_status(runners.inspect(self.runner_key, display=True))
+            info=runners.inspect(self.runner_key, display=True)
+            conflict=runners.target_conflict(self.runner_key,info)
+            return format_status(dict(info,error=conflict) if conflict else info)
         except (OSError,ValueError,KeyError) as exc:
             return unavailable_status("No local runner configured" if isinstance(exc, FileNotFoundError) else str(exc))
 
@@ -620,6 +632,16 @@ class Workspace:
         combo.setObjectName("runnerProfile")
         box.addWidget(combo)
         rows={}
+        manual=runners.saved_target(self.runner_key)
+        warning=QLabel()
+        warning.setWordWrap(True)
+        warning.setTextFormat(Qt.PlainText)
+        box.addWidget(warning)
+        def accept_detected():
+            nonlocal manual
+            manual=None
+            show()
+        accept=button(box,"Use detected version",accept_detected)
         status=QLabel()
         status.setTextFormat(Qt.PlainText)
         status.setWordWrap(True)
@@ -649,6 +671,11 @@ class Workspace:
                 combo.setCurrentIndex(combo.findData(key))
             show()
         def choose_version():
+            nonlocal manual
+            manual=version.currentData()
+            if combo.currentData() in rows:
+                show()
+                return
             matches={k:s for k,s in rows.items() if s["profile_id"]==version.currentData()}
             key=preferred(matches) or next((k for k,s in matches.items() if not s["error"]), next(iter(matches),None))
             with QSignalBlocker(combo):
@@ -656,6 +683,11 @@ class Workspace:
             show()
         def show():
             k=combo.currentData()
+            warning.clear()
+            accept.hide()
+            if manual:
+                with QSignalBlocker(version):
+                    version.setCurrentIndex(max(0, version.findData(manual)))
             for control in profile_controls:
                 control.setEnabled(bool(k))
             if not k:
@@ -665,7 +697,17 @@ class Workspace:
                 s=runners.inspect(k, display=True)
                 rows[k]=s
                 with QSignalBlocker(version):
-                    version.setCurrentIndex(max(0, version.findData(s["profile_id"])))
+                    version.setCurrentIndex(max(0, version.findData(manual or s["profile_id"])))
+                if manual and manual!=s["profile_id"]:
+                    launch.setEnabled(False)
+                    if s["profile_id"]:
+                        warning.setText("Target conflict. Detected "+description(s["profile_id"])+
+                                        ". Keep the target for configuration or use the detected version. Installation and launch are blocked.")
+                        accept.show()
+                    else:
+                        warning.setText("Unverified executable. The selected build target is for configuration only.")
+                elif not s["abi"]:
+                    launch.setEnabled(False)
                 prepare.setEnabled(version.currentData()!="larp-city")
                 evidence=("Release evidence · "+description(s["profile_id"]) if s["profile_id"] else
                           version_hint(s["path"],s["sha256"]))
@@ -680,7 +722,7 @@ class Workspace:
                     "Library · "+(packages or "empty")]))
             except FileNotFoundError:
                 with QSignalBlocker(version):
-                    version.setCurrentIndex(0)
+                    version.setCurrentIndex(max(0,version.findData(manual)))
                 status.setText(unavailable_status("No local runner configured. The suggested version is unverified."))
             except (OSError,KeyError,ValueError) as exc:
                 status.setText(unavailable_status(str(exc)))
@@ -742,7 +784,7 @@ class Workspace:
                     profiles=QFileDialog.getExistingDirectory(d,"Select prepared title profiles (two JSON files)")
                     if not profiles:return
                     build_args=["--native-inputs",inputs,"--profiles",profiles]
-                target = HOME / "RunnerBuilds"
+                target = workspace_paths.root(HOME) / "RunnerBuilds"
                 target.mkdir(exist_ok=True)
                 output = target / (profile + "-" + str(time.time_ns()))
                 python = Path(sys.executable).with_name("python.exe")
@@ -782,6 +824,9 @@ class Workspace:
                     show()
                     QMessageBox.information(d,"Integration diagnostics",runners.diagnostics(key))
                 elif action=="launch":
+                    actual=runners.inspect(key)
+                    if manual and manual!=actual["profile_id"]:
+                        raise ValueError("Choose a matching runner before launch.")
                     runners.require(key)
                     d.done(2)
                 else:
@@ -802,6 +847,8 @@ class Workspace:
         profile_controls=[]
         combo.currentIndexChanged.connect(show)
         version.currentIndexChanged.connect(choose_version)
+        # Re-selecting the suggested version is also an explicit choice.
+        version.activated.connect(lambda:choose_version() if manual!=version.currentData() else None)
         for group in ((("Add directory…","folder"),("Edit profile","edit"),("Remove profile","remove"),("Open directory","open")),
                       (("Check integration / diagnostics","check"),("Install / repair Vise Forge","repair"),("Restore backup","restore"))):
             line=QHBoxLayout()
@@ -822,13 +869,14 @@ class Workspace:
         line=QHBoxLayout()
         box.addLayout(line)
         profile_controls.append(button(line,"Bind isolated game copy…",configure))
-        profile_controls.append(button(line,"Launch runner",lambda:manage("launch")))
+        launch=button(line,"Launch runner",lambda:manage("launch"))
+        profile_controls.append(launch)
         profile_controls.append(button(line,"Set active runner",d.accept,True))
         select(self.runner_key)
         if combo.currentIndex()<0:choose_version()
         if d.exec() and combo.currentData():
             key=combo.currentData()
-            save(HOME/"active-runner.json",dict(profile=key))
+            save(HOME/"active-runner.json",dict(profile=key,target=manual))
             self.runner_key=key
             self.requirements.setText("Runner changed. Check prerequisites again.")
             self.runner_label.setText(self.runner_summary())
@@ -840,7 +888,7 @@ class Workspace:
         choices={}
         for key in runners.profiles():
             if key==self.runner_key:continue
-            for path in (runners.directory(key)/"Installed").glob("*"):
+            for path in package_storage.installed(runners.directory(key)).glob("*"):
                 if not path.is_dir() or path.name.startswith("."):continue
                 model=path.name
                 choices[model+" · "+key[:8]]=dict(model=model, **{"from":key})
@@ -860,49 +908,75 @@ class Workspace:
         seconds.setValue(int(self.prefs.value("autosave",120)))
         layout.setRowWrapPolicy(QFormLayout.WrapLongRows)
         layout.addRow("Autosave interval (s)",seconds)
-        from project_library import location, configure, migrate
-        try:
-            configured = location(HOME)
-        except (OSError,ValueError,KeyError,TypeError):
-            configured = HOME/"Projects"
-        folder = QLineEdit(str(configured))
-        folder.setReadOnly(True)
-        copy_projects = QCheckBox("Copy existing library to new folder")
-        layout.addRow("Project library",folder)
-        layout.addRow(copy_projects)
-        def select_library(reset=False):
-            path = str(HOME/"Projects") if reset else QFileDialog.getExistingDirectory(d,"Choose project library",folder.text())
-            if path:
-                folder.setText(path)
-        button(layout,"Browse project library…",select_library)
-        button(layout,"Open Library Folder",lambda:os.startfile(str(location(HOME))))
-        button(layout,"Reset to Default",lambda:select_library(True))
-        layout.addRow("Reference library",text(str(LIB)))
+        import workspace_storage
+        from project_library import location
+        state = workspace_paths.state(HOME)
+        current = workspace_paths.location(HOME)
+        layout.addRow(text("WORKSPACE"))
+        layout.addRow("Active workspace",text(str(current)))
+        if current == HOME:
+            layout.addRow("Projects",text(str(location(HOME))))
+            layout.addRow("Compiled packages",text(str(package_storage.location(HOME))))
+        folder = QComboBox()
+        folder.setObjectName("workspaceLocation")
+        folder.setMinimumContentsLength(32)
+        folder.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        layout.addRow("Workspace location", folder)
+        def select(path):
+            label = str(path)
+            if folder.findText(label)<0:
+                folder.addItem(label)
+            folder.setCurrentText(label)
+        for previous in [HOME,*state["locations"].values(),current]:
+            select(previous)
+        controls=QHBoxLayout()
+        layout.addRow(controls)
+        def browse():
+            path=QFileDialog.getExistingDirectory(d,"Choose an empty workspace folder",folder.currentText())
+            if path:select(Path(path))
+        def reveal():
+            try:os.startfile(package_storage.check_folder(Path(folder.currentText())))
+            except (OSError,ValueError) as exc:QMessageBox.warning(d,"Workspace",str(exc))
+        button(controls,"Browse…",browse)
+        button(controls,"Open Workspace Folder",reveal)
+        button(controls,"Reset to Default",lambda:select(HOME))
+        copy=QCheckBox("Copy and verify current workspace into the new folder")
+        layout.addRow(copy)
+        note=text("")
+        layout.addRow(note)
+        def update():
+            existing=folder.currentText() in [str(HOME),*state["locations"].values()]
+            copy.setEnabled(not existing)
+            if existing:copy.setChecked(False)
+            note.setText("Reopen the selected workspace with its existing projects and installations."
+                         if existing else "Without copying, the new workspace starts empty. Select the previous location here to reopen its data.")
+            folder.setToolTip(folder.currentText())
+        folder.currentTextChanged.connect(update)
+        update()
         button(layout,"Game Data && Resources…",self.prepare_references)
         button(layout,"Runner profiles and compatibility…",self.runner_dialog)
         button(layout,"Restore panel layout",self.restore_layout)
         button(layout,"Save",d.accept,True)
         if d.exec():
             try:
-                old = configured
-                target = Path(folder.text())
-                if target != old:
-                    if copy_projects.isChecked():
-                        if QMessageBox.question(self,"Copy project library",f"Copy and verify all files from {old} to {target}? Originals will be retained.")!=QMessageBox.Yes:
-                            return
-                        migrate(old,target,HOME)
-                        recent = []
-                        for item in self.recent():
-                            source = Path(item)
-                            recent.append(str(target/source.relative_to(old)) if source.is_relative_to(old) else item)
-                        self.prefs.setValue("recent",recent)
-                        QMessageBox.information(self,"Library copied","The copy was verified and original files were retained. Reopen copied projects from the new library to edit them.")
-                    configure(HOME,target)
-                elif target == configured:
-                    configure(HOME,target)
+                target = Path(folder.currentText())
+                if target != current:
+                    if self.proc:raise ValueError("Finish the current job before switching workspaces.")
+                    def confirm(required,free):
+                        action = (f"Copy and verify {required:,} bytes? Available space: {free:,} bytes."
+                                  if copy.isChecked() else "Start a new empty workspace without copying?")
+                        return QMessageBox.question(self,"Change workspace",
+                            f"{action}\n{target}\nOriginal files remain at their current locations. Open projects keep their current paths until reopened.",
+                            QMessageBox.Yes|QMessageBox.No,QMessageBox.No)==QMessageBox.Yes
+                    mappings=workspace_storage.activate(HOME,target,migrate=copy.isChecked(),confirm=confirm)
+                    if mappings is None:return
+                    if mappings:
+                        recent=self.prefs.value("recent",[],type=list)
+                        self.prefs.setValue("recent",[workspace_storage.redirect(p,mappings) for p in recent])
+                    self.refresh()
                 self.landing.reload()
             except (OSError,ValueError,KeyError) as exc:
-                QMessageBox.warning(self,"Project library",str(exc))
+                QMessageBox.warning(self,"Storage settings",str(exc))
                 return
             self.prefs.setValue("autosave",seconds.value())
             self.backup.start(seconds.value()*1000)

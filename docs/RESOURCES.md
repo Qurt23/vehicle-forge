@@ -107,7 +107,7 @@ Offline features include editing GLB/glTF projects, materials, component assignm
 
 ## Shared local format
 
-The active selector lives in %LOCALAPPDATA%/VehicleForge/GameData/profiles-v1.json. The UTF-8 object has integer schema 1, active (a profile name or an empty string) and profiles (a dictionary keyed by name). Each profile has build set to 1.0.2.1, and directory, title, catalog, changeset and vise. Each path is an absolute local path or an empty string. The build field identifies the target contract. It does not certify the selected executable. Cache indexes live in GameData/reference-*.json and reconstructed data lives in VehicleForge/References. The legacy reference-v1.json is used until the first named configuration is saved. Neither profiles nor caches belong in Git, a source exchange or a binary distribution.
+The active resource selector lives in `GameData/profiles-v1.json` under the [current workspace](WORKSPACE.md#workspace-location), which defaults to `%LOCALAPPDATA%/VehicleForge`. The UTF-8 object has integer schema 1, active (a profile name or an empty string) and profiles (a dictionary keyed by name). Each profile has build set to 1.0.2.1, and directory, title, catalog, changeset and vise. Each path is an absolute local path or an empty string. The build field identifies the target contract. It does not certify the selected executable. Cache indexes live in GameData/reference-*.json and reconstructed data lives in `References/` inside that workspace. The legacy reference-v1.json is used until the first named configuration is saved. Neither profiles nor caches belong in Git, a source exchange or a binary distribution.
 
 ## Vise Forge
 

@@ -10,7 +10,7 @@ from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QTreeWidget,
     QTreeWidgetItem, QHeaderView, QLineEdit, QComboBox, QMessageBox, QSizePolicy, QScrollArea)
 
-from project import HOME, BUILDS, load
+from project import workspace_paths, HOME, package_storage, load
 from vehicle_runtime import library
 from workspace import text, button, icon
 
@@ -30,7 +30,7 @@ def describe(p):
 
 def thumbnail(file):
     digest = sha256(str(file.absolute()).casefold().encode()).hexdigest()
-    return HOME / "Thumbnails" / (digest+".png")
+    return workspace_paths.location(HOME) / "Thumbnails" / (digest+".png")
 
 
 def project_paths(recent):
@@ -195,7 +195,13 @@ class StudioLibrary(QWidget):
         self.rows = []
         installed = {r["modelId"]:r for r in ui.packages}
         builds = {}
-        for file in BUILDS.glob("*/native/package.json"):
+        package_notice = ""
+        try:
+            manifests = list(package_storage.builds(HOME).glob("*/native/package.json"))
+        except (ValueError,OSError) as exc:
+            manifests = []
+            package_notice = str(exc)+" "
+        for file in manifests:
             try:
                 model = load(file)["modelId"]
                 if isinstance(model,str) and (model not in builds or file.stat().st_mtime > builds[model].stat().st_mtime):
@@ -241,6 +247,7 @@ class StudioLibrary(QWidget):
                 self.notice += "Project library unavailable. Reconnect its drive or change Settings. "
         except (OSError,ValueError,KeyError) as exc:
             self.notice += "Project library settings invalid: "+str(exc)+" "
+        self.notice += package_notice
         self.notice += (ui.library_error or ui.session_note)+"\n"
         self.populate()
 

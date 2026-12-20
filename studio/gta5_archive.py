@@ -106,7 +106,10 @@ def discover(source):
                             raise ValueError("ZIP entry too large")
                         add(prefix+safe(item.filename), archive.read(item), depth+1)
         elif suffix == ".rar":
-            with tempfile.TemporaryDirectory() as folder:
+            from project import HOME, workspace_paths
+            jobs = workspace_paths.root(HOME)/"Jobs"
+            jobs.mkdir(exist_ok=True)
+            with tempfile.TemporaryDirectory(dir=jobs) as folder:
                 path = Path(folder)/"input.rar"
                 path.write_bytes(data)
                 for entry in rar(path).decode("utf8").splitlines():

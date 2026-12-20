@@ -39,7 +39,7 @@ def inspect_package(source, base, expected, stock, profile=None):
             warnings.append("Library only. Bind an isolated title before staging.")
         elif profile["error"]:
             errors.append(profile["error"]+" Check Runner profiles.")
-    folder = base/"Installed"
+    folder = library.installed(base)
     library.ordinary_path(folder)
     if not folder.is_dir():
         raise ValueError("Missing library. Configure the selected runner profile.")

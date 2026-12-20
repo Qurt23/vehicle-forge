@@ -75,6 +75,22 @@ def active():
         raise ValueError("Selected runner profile was removed")
     return key
 
+def saved_target(key):
+    path = HOME/"active-runner.json"
+    if path.exists():
+        data = load(path)
+        if data.get("profile") == key:
+            return data.get("target")
+    return None
+
+
+def target_conflict(key, info):
+    target = saved_target(key)
+    if target and target != info.get("profile_id"):
+        return f"Saved build target {target} does not match the verified executable. Choose a matching executable or accept the detected version in Runner profiles."
+    return ""
+
+
 def executable(key):
     root=directory(key)
     if key==REFERENCE:
@@ -135,7 +151,15 @@ def detect(*, auto_select=True):
                 candidates.append(configured)
         except (OSError,ValueError,TypeError,KeyError):
             pass
-    for folder in (HOME/"RunnerBuilds", HOME.parent/"Vodka", HOME.parent/"PascalVodka"):
+    import workspace_paths
+    roots = [HOME/"RunnerBuilds", HOME.parent/"Vodka", HOME.parent/"PascalVodka"]
+    try:
+        extra = workspace_paths.root(HOME)/"RunnerBuilds"
+        if extra not in roots:
+            roots.append(extra)
+    except (OSError,ValueError):
+        pass  # Existing profiles must remain selectable with an offline workspace.
+    for folder in roots:
         try:
             for pattern in ("*/evaluation-pair/vodka.exe", "*/verified-pair/vodka.exe",
                             "*/vodka.exe", "vodka.exe"):
@@ -269,11 +293,19 @@ def inspect(key, *, display=False):
         vise="missing or incompatible" if any("vise" in f or "xinput" in f for f in missing) else pair.get("vise_core.dll","")[:12])
 
 def diagnostics(key):
+    from .package_storage import installed
     info=inspect(key, display=True)
-    return json.dumps(dict(info,profile=label(key),library=str(directory(key)/"Installed")),indent=2)
+    return json.dumps(dict(info,profile=label(key),library=str(installed(directory(key)))),indent=2)
 
 def require(key):
+    if key == REFERENCE and not (directory(key)/"multi-host.json").is_file():
+        raise ValueError("No runner configured. Open Settings > Runner profiles and compatibility, "
+                         "choose Add executable, then Set active runner.")
     status=inspect(key)
+    if status["error"] == "No isolated native game profile":
+        raise ValueError("No isolated native game profile. Prepare Game Data & Resources, then open "
+                         "Settings > Runner profiles and compatibility > Bind isolated game copy. "
+                         "Choose the game executable in a separate copy with its own packs.rpf.")
     if status["error"]:
         raise ValueError(status["error"])
     return directory(key)

@@ -65,6 +65,10 @@ def run(work):
         action, data = job["action"], job["data"]
         key = job.get("runner", runners.REFERENCE)
         base = runners.directory(key)
+        if action in ("install", "copy", "stage", "launch") and runners.saved_target(key):
+            conflict = runners.target_conflict(key, runners.inspect(key, display=True))
+            if conflict:
+                raise ValueError(conflict)
         if action in ("install", "copy", "remove"):
             if action == "install":
                 from runner_status import format_status, unavailable_status
@@ -109,7 +113,7 @@ def run(work):
             if source==base or not re.fullmatch("[a-z][a-z0-9_]{1,47}",model):
                 raise ValueError("Choose another profile and a valid model")
             stage("Package validation")
-            review_install(work,key,source/"Installed"/model,model)
+            review_install(work,key,library.installed(source)/model,model)
         elif action == "remove":
             stage("Uninstalling " + data)
             library.publish(data,base=base)

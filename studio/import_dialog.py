@@ -6,7 +6,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QDialog,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,QTreeWidget,
     QTreeWidgetItem,QFileDialog,QMessageBox,QHeaderView)
-from project import HOME,preflight
+from project import HOME,preflight,workspace_paths
 from import_rules import analyze,apply_verified
 
 
@@ -163,7 +163,7 @@ def diagnostics(ui, fresh=False):
     def export_details():
         path, _ = QFileDialog.getSaveFileName(
             window, "Save detailed diagnostics locally",
-            str(HOME / (ui.p["model"] + "-diagnostics.json")), "JSON (*.json)",
+            str(workspace_paths.location(HOME) / (ui.p["model"] + "-diagnostics.json")), "JSON (*.json)",
             options=QFileDialog.Option.DontConfirmOverwrite)
         if not path:
             return

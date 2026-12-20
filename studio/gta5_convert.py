@@ -117,7 +117,7 @@ def convert(files, key, destination):
     reader = Path(__file__).resolve().parents[1]/"tools/gta5/bin/Release/net8.0/Read.dll"
     if not reader.is_file():
         raise ValueError("Build the optional GTA V reader first. See docs/GTA-V.md.")
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(dir=Path(destination).parent) as tmp:
         folder = Path(tmp)
         for filename, data in parts.items():
             (folder/filename).write_bytes(data)

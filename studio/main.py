@@ -772,11 +772,12 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
             from studio_library import thumbnail
             image=thumbnail(self.path)
             try:
+                workspace_paths.root(HOME)
                 image.parent.mkdir(exist_ok=True)
                 preview=self.view.grabFramebuffer().scaled(240,150,Qt.KeepAspectRatio,Qt.SmoothTransformation)
                 if not preview.save(str(image)):
                     self.say("Could not save local preview.","warning")
-            except OSError as exc:
+            except (ValueError,OSError) as exc:
                 self.say("Local preview: "+str(exc),"warning")
     def check(self):
         self.sync()
@@ -793,7 +794,7 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
     def export_file(self):
         self.check()
         if QMessageBox.question(self,"Source distribution","Confirm you have permission to share the source geometry and images.")!=QMessageBox.Yes:return
-        name=QFileDialog.getSaveFileName(self,"Export source package",str(HOME/(self.p["model"]+".vadd")),"Add-on (*.vadd)")[0]
+        name=QFileDialog.getSaveFileName(self,"Export source package",str(workspace_paths.location(HOME)/(self.p["model"]+".vadd")),"Add-on (*.vadd)")[0]
         if name:export(self.p,Path(name));self.say("Exported "+name)
     def confirm_leave(self):
         try:
@@ -852,7 +853,11 @@ if __name__=="__main__":
         ui.console.setCurrentWidget(ui.validation_log)
         ui.validation_log.appendPlainText(str(value))
         ui.say("Error   /   "+str(value))
-        with (HOME/"error.log").open("a",encoding="utf8") as f:traceback.print_exception(kind,value,tb,file=f)
+        try:
+            with (workspace_paths.root(HOME)/"error.log").open("a",encoding="utf8") as f:
+                traceback.print_exception(kind,value,tb,file=f)
+        except (ValueError, OSError):
+            pass  # The console still shows errors when storage is disconnected.
     sys.excepthook=error
     ui.show()
     if sys.argv[1:]==["--launch-active"]:

@@ -21,6 +21,9 @@ class LaunchPrepared(unittest.TestCase):
                 save(provider/"index.json",dict(body="abc",models=["example"],revisions={"example":revision(row)}))
                 self.assertEqual(host.launch_prepared("profile"),42)
                 stage.assert_not_called()
+                with patch.object(host,"storage_id",return_value="new-store"):
+                    self.assertEqual(host.launch_prepared("profile"),42)
+                    stage.assert_called_once_with("profile")
                 launch.reset_mock()
                 idle.side_effect=ValueError("Close the test host first")
                 with self.assertRaises(ValueError):
