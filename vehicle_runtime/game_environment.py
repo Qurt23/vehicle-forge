@@ -1,6 +1,7 @@
 """Prepare an independent title directory for the existing ABI-1 binding."""
 from pathlib import Path
 import tempfile
+import stat
 
 import workspace_paths
 from project import digest
@@ -100,5 +101,10 @@ def prepare(home,key,progress=lambda message: None):
                 ensure_idle(key)
                 stage.rename(destination)
         ensure_idle(key)
+        archive=destination/"packs.rpf"
+        runners.isolated_archive(archive,title.parent/"packs.rpf")
+        archive.chmod(archive.stat().st_mode | stat.S_IWRITE)
+        with archive.open("r+b"):
+            pass
         progress("Verifying and binding the isolated environment")
         runners.configure(key,destination/title.name)
