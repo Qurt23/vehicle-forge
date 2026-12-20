@@ -12,8 +12,10 @@ __pycache__/
 *.rpf
 *.vadd
 *.vehicle
+!examples/kiri86/kiri86.vehicle
 !examples/kestrel/kestrel.vehicle
 *.glb
+!examples/kiri86/kiri86.glb
 !examples/kestrel/kestrel.glb
 *.gltf
 *.pso
@@ -29,3 +31,6 @@ reference-*.json
 multi-host.json
 1.0.2.1.json
 natives.1.0.2.1.json
+
+!tests/fixtures/panel_vehicle/panel_vehicle.vehicle
+!tests/fixtures/panel_vehicle/panel_vehicle.glb

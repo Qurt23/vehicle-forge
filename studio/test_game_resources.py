@@ -332,10 +332,9 @@ class Profiles(unittest.TestCase):
             res.save("Unsafe", {})
 
     def test_offline_export(self):
-        example = Path(__file__).resolve().parents[1]/"examples/kestrel/kestrel.vehicle"
+        example = Path(__file__).resolve().parents[1]/"examples/kiri86/kiri86.vehicle"
         data = json.loads(example.read_text())
         data["source"] = str(example.with_suffix(".glb"))
-        data["license"] = "synthetic fixture"
         with patch.object(project,"HOME",res.home()), patch.object(project,"LIB",self.root/"Installed"):
             project.export(data, self.root/"source.vadd")
             self.assertTrue((self.root/"source.vadd").is_file())

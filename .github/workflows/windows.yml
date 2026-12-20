@@ -45,8 +45,8 @@ jobs:
           python-version: "3.12"
       - run: "python -m pip install --require-hashes --only-binary=:all: -r studio/windows-py312.lock"
       - run: python tools/regression.py
-      - run: python examples/kestrel/generate.py
-      - run: git diff --exit-code -- examples/kestrel/kestrel.glb
+      - run: python tests/fixtures/panel_vehicle/generate.py
+      - run: git diff --exit-code -- tests/fixtures/panel_vehicle/panel_vehicle.glb
       - run: cargo build --locked --release --manifest-path compiler/texture_dictionary/Cargo.toml --bin vehicle-texture-dictionary
       - name: Check patch whitespace and tracked inputs
         shell: pwsh

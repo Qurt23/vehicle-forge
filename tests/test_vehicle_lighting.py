@@ -107,8 +107,8 @@ class LightingTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"cover parent"):
             check_lamp_sections(b"",0,0,[1],[("chassis",65535,0),("headlight_l_glass",0,1)])
 
-    def test_kestrel(self):
-        path=Path(__file__).resolve().parents[1]/"examples/kestrel/kestrel.glb"
+    def test_panel_fixture(self):
+        path=Path(__file__).resolve().parents[1]/"tests/fixtures/panel_vehicle/panel_vehicle.glb"
         lamps=detect(*read_geometry_source(path),dict(orientation=[0,0,0,1]))
         self.assertEqual(sorted(joint_name(l) for l in lamps.values()),
                          ["headlight_l","headlight_r","taillight_l","taillight_r"])

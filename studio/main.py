@@ -877,13 +877,13 @@ if __name__=="__main__":
         from PySide6.QtCore import Qt
         ui.setAttribute(Qt.WA_DontShowOnScreen)
         ui.show()
-        example=Path(getattr(sys,"_MEIPASS",ROOT))/"examples/kestrel/kestrel.vehicle"
+        example=Path(getattr(sys,"_MEIPASS",ROOT))/"examples/kiri86/kiri86.vehicle"
         ui.open(example)
         ui.check()
         for page in (0,2,3,7,9,11):
             ui.navigate(page)
             app.processEvents()
-        ready=(ui.p["model"]=="forge_kestrel" and ui.validation=="Validated"
+        ready=(ui.p["model"]=="kiri_86_low_poly_model" and ui.validation=="Validated"
                and ui.lighting.tree_items and ui.tabs.tabText(ui.tabs.currentIndex())=="Lighting"
                and ui.view.isValid() and not ui.view.grabFramebuffer().isNull())
         ui.hide()

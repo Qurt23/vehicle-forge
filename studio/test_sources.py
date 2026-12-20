@@ -10,7 +10,7 @@ from reference_data import validated_input
 from native_preflight import verify_pose
 import numpy as np
 
-MODEL = Path(__file__).resolve().parents[1]/"examples/kestrel/kestrel.glb"
+MODEL = Path(__file__).resolve().parents[1]/"tests/fixtures/panel_vehicle/panel_vehicle.glb"
 
 class SourceTests(unittest.TestCase):
     def test_synthetic(self):
@@ -18,6 +18,25 @@ class SourceTests(unittest.TestCase):
         self.assertEqual(len(doc["materials"]), 6)
         self.assertEqual(len(doc["meshes"]), 23)
         self.assertEqual(set(project.detect_wheels(doc)["wheels"]), {"lf","rf","lr","rr"})
+
+    def test_reference_vehicle_import(self):
+        from fit_scene import auto_fit, inspect_scene
+        example = project.ROOT / "examples/kiri86/kiri86.vehicle"
+        source = example.with_suffix(".glb")
+        doc, blob = project.read_geometry_source(source)
+        self.assertEqual(len(doc["meshes"]), 30)
+        self.assertEqual(len(doc["materials"]), 8)
+        self.assertEqual(len(doc["images"]), 13)
+        self.assertIn("CC-BY-4.0", doc["asset"]["extras"]["license"])
+        imported = project.new(source)
+        imported["config"].update(auto_fit(doc, blob, imported["config"]))
+        self.assertEqual(set(imported["config"]["wheels"]), {"lf", "rf", "lr", "rr"})
+        _, rows, _ = project.preflight(imported, source_only=True)
+        self.assertEqual(len(rows), 8)
+        saved = project.load(example)
+        saved["source"] = str(source)
+        self.assertEqual(len(project.validate(saved, source_only=True)), 8)
+        self.assertTrue(saved["fit"]["private_handling_info"])
 
     def test_untrusted_path(self):
         with self.assertRaises(ValueError):

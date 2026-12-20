@@ -41,7 +41,7 @@ def apply_verified(p, doc, blob):
     return changes
 
 
-def dimensions(scene, mounts):
+def dimensions(scene, mounts=None):
     wheels=scene["wheels"]
     out={"source_extent":(np.array(scene["bounds"][1])-scene["bounds"][0]).tolist()}
     if len(wheels)!=4:return out
@@ -49,6 +49,8 @@ def dimensions(scene, mounts):
         return [sum(points[k][2] for k in ("lr","rr"))/2-sum(points[k][2] for k in ("lf","rf"))/2,
                 points["rf"][0]-points["lf"][0],points["rr"][0]-points["lr"][0]]
     raw=spans({k:w["center"] for k,w in wheels.items()})
+    out["axles"]=raw
+    if mounts is None:return out
     target=spans(mounts)
     if min(raw)<=0 or min(target)<=0:return out
     scales=np.array(target)/raw
@@ -75,11 +77,8 @@ class Analysis:
 @rule("fit.axes","Fit","Measure wheelbase and tracks against mount pivots","Review fit before changing anchors",
       "Native wheel mounts","Individual or merged tires","Inspect wheels under steering and suspension travel")
 def fit(a):
-    from donor_profiles import require
-    ref=reference_data.reference(require(a.p["template"])+".zft")[1]
-    mounts={m["bone"][6:]:(x,z,-y) for m in ref["wheel_mounts"] for x,y,z in [m["centre"]]}
-    d=dimensions(a.scene,mounts)
-    a.data["fit"]=d
+    # Report measured source hubs even when local donor resources are unavailable.
+    a.data["fit"]=dimensions(a.scene)
     method=a.scene.get("method")
     if a.scene.get("ground_planes"):
         a.issue("Info","Ground plane","Transparent ground quad excluded from vehicle dimensions","Check fitted preview against original.")
@@ -102,6 +101,11 @@ def fit(a):
         gap=(w["center"][1]-w["radius"]-a.scene["bounds"][0][1])/w["radius"]
         if abs(gap)>.15:
             a.issue("Warning",k,"Tire bottom differs from source floor by over 15% of radius","Check ground contact and suspension travel.","Medium",("anchor",k),5)
+    from donor_profiles import require
+    ref=reference_data.reference(require(a.p["template"])+".zft")[1]
+    mounts={m["bone"][6:]:(x,z,-y) for m in ref["wheel_mounts"] for x,y,z in [m["centre"]]}
+    d=dimensions(a.scene,mounts)
+    a.data["fit"]=d
     if "score" not in d:
         a.issue("Warning","Wheel geometry","Four measurable hubs unavailable","Review manual anchors and orientation","Medium",page=5)
         return

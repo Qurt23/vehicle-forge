@@ -108,7 +108,7 @@ class StudioLibrary(QWidget):
         body.addLayout(area, 1)
         self.title = heading("Vehicle library")
         area.addWidget(self.title)
-        self.example_path = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1]))/"examples/kestrel/kestrel.vehicle"
+        self.example_path = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1]))/"examples/kiri86/kiri86.vehicle"
         self.preview = None
         self.area = area
         line = QHBoxLayout()
@@ -135,7 +135,7 @@ class StudioLibrary(QWidget):
         for i in (1, 2):
             h.setSectionResizeMode(i, QHeaderView.ResizeToContents)
         area.addWidget(self.list, 1)
-        self.example = button(area, "Explore the Kestrel example", self.open_example)
+        self.example = button(area, "Explore the Kiri '86 example", self.open_example)
         self.example.setIcon(icon(0xe804))
         self.detail = text("")
         self.detail.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
@@ -180,7 +180,7 @@ class StudioLibrary(QWidget):
         if self.preview is not None:
             self.preview.setVisible(available)
         self.example.setVisible(available)
-        self.title.setText("Forge Kestrel   /   Example project" if available else "Vehicle library")
+        self.title.setText("Kiri '86   /   Example project" if available else "Vehicle library")
         for control in (self.list, self.query, self.filter, self.order, self.folder, self.remove, self.compile, self.open):
             control.setVisible(not available)
 

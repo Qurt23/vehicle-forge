@@ -1,4 +1,4 @@
-"""Build the original Kestrel training model with the Python standard library."""
+"""Build the original panel fixture training model with the Python standard library."""
 import json
 import math
 from pathlib import Path
@@ -81,4 +81,4 @@ if __name__ == "__main__":
             wheel = len(doc["nodes"])-1
             part("Hub"+end+side,[sign*.117,0,0],[.02,.41,.41],3,24)
             doc["nodes"][wheel]["children"]=[doc["scenes"][0]["nodes"].pop()]
-    write(folder/"kestrel.glb")
+    write(folder/"panel_vehicle.glb")

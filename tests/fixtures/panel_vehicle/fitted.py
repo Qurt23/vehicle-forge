@@ -1,4 +1,4 @@
-"""Generate one private Kestrel fitted to a prepared 1.0.2.1 reference."""
+"""Generate one private panel fixture fitted to a prepared 1.0.2.1 reference."""
 import argparse
 import json
 import math
@@ -6,11 +6,11 @@ from pathlib import Path
 import sys
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[1]
+ROOT = HERE.parents[2]
 if __name__ == "__main__":
     sys.path[:0] = [str(ROOT / p) for p in ("compiler", "research", "studio", ".")]
 
-from examples.kestrel.generate import doc, part, write
+from tests.fixtures.panel_vehicle.generate import doc, part, write
 from donor_profiles import pinned_reference, require
 from game_resources import check_output
 from reference_data import ensure_donor, reference
@@ -76,10 +76,10 @@ def shell(donor, ref):
 
 def fitted_project(donor):
     require(donor)
-    model = "forge_kestrel_d" if donor == "deviant" else "forge_kestrel"
-    project = json.loads((HERE/"kestrel.vehicle").read_bytes())
+    model = "fixture_panel_vehicle_d" if donor == "deviant" else "fixture_panel_vehicle"
+    project = json.loads((HERE/"panel_vehicle.vehicle").read_bytes())
     project.update(source=model+".glb", model=model, template=donor,
-                   name="Kestrel "+donor.title())
+                   name="panel fixture "+donor.title())
     if donor == "deviant":
         project["fit"] = {"private_handling_info": True}
     else:

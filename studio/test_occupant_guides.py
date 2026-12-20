@@ -33,7 +33,7 @@ class OccupantGuides(unittest.TestCase):
         with patch("main.runners.detect"):
             host=Studio()
         host.setAttribute(Qt.WA_DontShowOnScreen)
-        host.open(Path(__file__).resolve().parents[1]/"examples/kestrel/kestrel.vehicle")
+        host.open(Path(__file__).resolve().parents[1]/"examples/kiri86/kiri86.vehicle")
         cfg=host.p["config"]
         cfg["seat_preview"]={side:dict(position=[x,.45,0],yaw=0)
                              for side,x in (("left",-.4),("right",.4))}

@@ -55,6 +55,23 @@ class ImportRules(unittest.TestCase):
             else:
                 box.setChecked.assert_not_called()
 
+    def test_offline_reference_hubs_survive_missing_donor(self):
+        from fit_scene import auto_fit
+        from import_rules import analyze
+        path = project.ROOT / "examples/kiri86/kiri86.glb"
+        doc, blob = project.read_geometry_source(path)
+        p = project.new(path)
+        p["config"].update(auto_fit(doc, blob, p["config"]))
+        with patch("reference_data.reference", side_effect=ValueError("Prepare donor resources")):
+            report = analyze(p, doc, blob)
+        measured = report["measurements"]
+        self.assertEqual(set(measured["wheels"]), {"lf", "rf", "lr", "rr"})
+        self.assertEqual(measured["separate_wheel_roots"], 4)
+        self.assertAlmostEqual(measured["fit"]["axles"][0], 2.459, places=3)
+        self.assertNotIn("score", measured["fit"])
+        self.assertTrue(any(i["severity"] == "Blocking" and "Prepare donor" in i["cause"]
+                            for i in report["issues"]))
+
     def test_fit_names_the_active_donor(self):
         a=sample()
         a.p["template"]="deviant"

@@ -11,7 +11,7 @@ import project
 from donor_selection import candidate, DonorDialog
 
 
-EXAMPLE = project.ROOT / "examples/kestrel/kestrel.vehicle"
+EXAMPLE = project.ROOT / "tests/fixtures/panel_vehicle/panel_vehicle.vehicle"
 PANELS = {role: [{"node": node}] for role, node in (
     ("door_left", "DoorLeft"), ("door_right", "DoorRight"),
     ("hood", "Hood"), ("trunk", "Deck"))}

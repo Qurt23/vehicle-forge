@@ -9,7 +9,7 @@ import base64
 
 class LightingEdits(unittest.TestCase):
     def setUp(self):
-        self.doc,self.blob=read_geometry_source(Path(__file__).resolve().parents[1]/"examples/kestrel/kestrel.glb")
+        self.doc,self.blob=read_geometry_source(Path(__file__).resolve().parents[1]/"tests/fixtures/panel_vehicle/panel_vehicle.glb")
         self.edit=dict(role="daytime",mask="Solid",color=[1.,.5,.1],strength=3.)
         self.cfg=dict(lighting=dict(version=1,source=fingerprint(self.doc,self.blob),
                                     changes={"8:0":self.edit}))
@@ -65,7 +65,7 @@ class RearRegions(unittest.TestCase):
     def test_rear_islands_do_not_alias_cluster_or_front(self):
         from light_assignments import resolve_auto
         import json
-        path=Path(__file__).resolve().parents[1]/"examples/kestrel/kestrel.vehicle"
+        path=Path(__file__).resolve().parents[1]/"tests/fixtures/panel_vehicle/panel_vehicle.vehicle"
         cfg=json.loads(path.read_bytes())["config"]
         source=path.with_suffix(".glb")
         doc,blob=read_geometry_source(source)

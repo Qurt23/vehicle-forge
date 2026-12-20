@@ -1,0 +1,177 @@
+{
+  "schema": 1,
+  "source": "kiri86.glb",
+  "name": "Kiri '86",
+  "manufacturer": "",
+  "model": "kiri_86_low_poly_model",
+  "category": "Sedan",
+  "author": "Daniel Zhabotinsky (https://sketchfab.com/DanielZhabotinsky)",
+  "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+  "version": "1.0.0",
+  "description": "Reference vehicle by Daniel Zhabotinsky, CC BY 4.0. Original source GLB unchanged.",
+  "template": "phoenix",
+  "config": {
+    "orientation": [
+      0.0,
+      0.7071067811865476,
+      0.0,
+      0.7071067811865476
+    ],
+    "wheels": {
+      "lf": {
+        "node": "kiri86_Wheel_FL",
+        "point": [
+          8.645269855556137e-08,
+          -1.0013919665860732e-06,
+          3.5274078147295995e-06
+        ]
+      },
+      "lr": {
+        "node": "kiri86_Wheel_RL",
+        "point": [
+          8.645269899965058e-08,
+          -1.001391966662618e-06,
+          3.5274078153957333e-06
+        ]
+      },
+      "rr": {
+        "node": "kiri86_Wheel_RR",
+        "point": [
+          8.662890693678094e-08,
+          -1.0014750038559502e-06,
+          3.523839097185899e-06
+        ]
+      },
+      "rf": {
+        "node": "kiri86_Wheel_FR",
+        "point": [
+          8.662890782495936e-08,
+          -1.0014750038560586e-06,
+          3.523839097185899e-06
+        ]
+      }
+    },
+    "wheel_source": "native",
+    "material_overrides": {},
+    "wheel_measurements": {
+      "lf": {
+        "node": "kiri86_Wheel_FL",
+        "point": [
+          8.645269855556137e-08,
+          -1.0013919665860732e-06,
+          3.5274078147295995e-06
+        ],
+        "center": [
+          -0.7104847888247967,
+          0.2864605880365507,
+          -1.323211367438017
+        ],
+        "radius": 0.2857868932756606,
+        "width": 0.19089481629944205
+      },
+      "lr": {
+        "node": "kiri86_Wheel_RL",
+        "point": [
+          8.645269899965058e-08,
+          -1.001391966662618e-06,
+          3.5274078153957333e-06
+        ],
+        "center": [
+          -0.7104850272432617,
+          0.28646058827403276,
+          1.1356695338986533
+        ],
+        "radius": 0.2857868932756606,
+        "width": 0.19089481629944205
+      },
+      "rr": {
+        "node": "kiri86_Wheel_RR",
+        "point": [
+          8.662890693678094e-08,
+          -1.0014750038559502e-06,
+          3.523839097185899e-06
+        ],
+        "center": [
+          0.7111070972148539,
+          0.28504606375239505,
+          1.1356695340289158
+        ],
+        "radius": 0.28578689580829875,
+        "width": 0.19089485387754135
+      },
+      "rf": {
+        "node": "kiri86_Wheel_FR",
+        "point": [
+          8.662890782495936e-08,
+          -1.0014750038560586e-06,
+          3.523839097185899e-06
+        ],
+        "center": [
+          0.7111070972148533,
+          0.28504606375239505,
+          -1.3232113673077546
+        ],
+        "radius": 0.28578689580829875,
+        "width": 0.19089485387754146
+      }
+    },
+    "recovery_method": "individual hubs",
+    "anchor_only": [],
+    "ground_planes": [],
+    "uniform_fit": true,
+    "wheel_meshes": [],
+    "import_mode": "auto",
+    "seat_preview": {
+      "left": {
+        "position": [
+          -0.33361523853173325,
+          0.4215444181999399,
+          0.12158668843373771
+        ],
+        "yaw": 0.0,
+        "confidence": "Estimated \u00b7 body bounds, native seating retained"
+      },
+      "right": {
+        "position": [
+          0.3353859965614969,
+          0.4215444181999399,
+          0.12158668843373771
+        ],
+        "yaw": 0.0,
+        "confidence": "Estimated \u00b7 body bounds, native seating retained"
+      }
+    }
+  },
+  "fit": {
+    "omit_visuals": [
+      "bonnet_mu_01b",
+      "bonnet_mu_01c",
+      "intakes_filter_01",
+      "intakes_manifold_01",
+      "aerial_lr_mnt_02",
+      "aerial_lr_mnt_04",
+      "aerial_lr_mnt_05",
+      "aerial_lr_mnt_06_x2",
+      "lights_roof_offr_bar_med_mnt_x1",
+      "lights_roof_offr_bar_xsml_mnt_x2"
+    ],
+    "brake_scale": 0.4,
+    "orient_right_wheels": true,
+    "private_handling_info": true,
+    "handling_overrides": {
+      "fEngineInertia": 0.3
+    }
+  },
+  "identityOrigins": {
+    "author": "Imported / asset.extras",
+    "license": "Imported / asset.extras",
+    "manufacturer": "User",
+    "modelName": "User",
+    "name": "User",
+    "model": "Inferred / display name",
+    "category": "User"
+  },
+  "modelName": "Kiri '86",
+  "modelYear": "",
+  "variant": ""
+}

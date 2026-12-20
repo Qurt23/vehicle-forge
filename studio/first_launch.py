@@ -55,11 +55,11 @@ def setup(window):
             wizard.accept()
     control.clicked.connect(configure)
     native.addWidget(control)
-    example=QCheckBox("Open the Kestrel example when finished")
+    example=QCheckBox("Open the Kiri '86 example when finished")
     native.addWidget(example)
     native.addStretch()
     result=wizard.exec()
     window.prefs.setValue("setupCompleted",True)
     if result==QWizard.Accepted and example.isChecked():
         root=Path(getattr(sys,"_MEIPASS",Path(__file__).resolve().parents[1]))
-        window.open(root/"examples/kestrel/kestrel.vehicle")
+        window.open(root/"examples/kiri86/kiri86.vehicle")

@@ -1,4 +1,4 @@
-"""Panel selection, fit and encoding using only the original Kestrel fixture."""
+"""Panel selection, fit and encoding using only the original panel fixture."""
 import json
 from pathlib import Path
 import struct
@@ -11,17 +11,17 @@ from panels import JOINTS, alignment, assignments, section_owners
 from position_buffer import encode_positions, position_bounds
 
 
-EXAMPLE = Path(__file__).resolve().parents[1]/"examples/kestrel"
+EXAMPLE = Path(__file__).resolve().parents[1]/"tests/fixtures/panel_vehicle"
 
 
 class PanelTests(unittest.TestCase):
     def setUp(self):
-        self.cfg = json.loads((EXAMPLE/"kestrel.vehicle").read_bytes())["config"]
+        self.cfg = json.loads((EXAMPLE/"panel_vehicle.vehicle").read_bytes())["config"]
         self.cfg["panels"] = {
             "door_left": [{"node": "DoorLeft"}], "door_right": [{"node": "DoorRight"}],
             "hood": [{"node": "Hood", "primitive": 0}], "trunk": [{"node": "Deck", "primitive": 0}],
         }
-        self.doc, self.data = read_geometry_source(EXAMPLE/"kestrel.glb")
+        self.doc, self.data = read_geometry_source(EXAMPLE/"panel_vehicle.glb")
         # Identity fit with synthetic mount centres in target coordinates.
         skeleton = [dict(name=name, index=i) for i, name in enumerate(["chassis", *JOINTS.values()])]
         mounts = []
@@ -37,7 +37,7 @@ class PanelTests(unittest.TestCase):
                                     panel_sections=sections))
         return items, sections
 
-    def test_kestrel_owners_and_hinge_edges(self):
+    def test_panel_fixture_owners_and_hinge_edges(self):
         pivots = dict(hood=(0,.605,.84), trunk=(0,-.865,.82),
                       door_left=(-.81,.61,.67), door_right=(.81,.61,.67))
         for grid in (0, .025, .08):
