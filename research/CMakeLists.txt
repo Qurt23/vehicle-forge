@@ -9,3 +9,8 @@ add_library(handling_observer MODULE handling_observer.cpp)
 target_include_directories(handling_observer PRIVATE "${VISE_INCLUDE_DIR}")
 target_compile_features(handling_observer PRIVATE cxx_std_20)
 set_target_properties(handling_observer PROPERTIES PREFIX "" SUFFIX ".asi")
+
+add_library(occupant_pose_observer MODULE occupant_pose_observer.cpp)
+target_include_directories(occupant_pose_observer PRIVATE "${VISE_INCLUDE_DIR}")
+target_compile_features(occupant_pose_observer PRIVATE cxx_std_20)
+set_target_properties(occupant_pose_observer PROPERTIES PREFIX "" SUFFIX ".asi")

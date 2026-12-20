@@ -8,6 +8,7 @@ These tools are separate from Studio compilation, startup assembly and the valid
 | `compare_snapshots.py` | Compare complete local registry snapshots by model hash and type. Accepts the historical JSON shape with `profileMatched`, `layoutReadable`, `bansheePresent`, `readFailures`, and `vehicles` entries containing `hash` and `type`. A successful comparison represents exactly one added vehicle identity. It does not collect native memory or prove entry and driving. |
 | `reference_body.py` | Historical rigid body fitting utility. Its Python API `prepare_body` accepts an original vehicle model, a caller-supplied wheel-mount mapping and explicit vertex and index budgets. It returns glTF structures and buffer bytes in memory for offline comparison. |
 | `attachment_layout.py` | Inspect an already exported loose stored version 0x62 fragment using the layout from the reference attachment and damage-panel experiments. Reports page and LOD geometry counts and checks buffer bounds. Takes no archive and writes no resource. |
+| `occupant_pose_observer.cpp`, `occupant_pose_readback.py` | Read-only native occupant joint capture and exact source-space readback. See [occupant positioning research](OCCUPANT_POSITIONING.md). |
 | `handling_observer.cpp` | Optional Vise SDK plugin that records model identity, position and velocity in the local Vise log while seated. Provides motion samples for comparative runs. It does not read live handling coefficients. |
 
 From the repository root with the documented Python environment:
@@ -30,6 +31,10 @@ cmake --build build/handling-observer --config Release
 ~~~
 
 To opt in, place only the generated `handling_observer.asi` in the plugins folder of an authorized isolated Vise Forge session before launch. Stop the runner before adding or removing it. It makes no input, model request, seat change or entity modification. It does not replace any paired component. The log can identify models and in-game positions, so review it before sharing. This experimental target is outside the public gameplay acceptance.
+
+## Build the occupant pose observer
+
+Use the same SDK and CMake configuration as the handling observer. Build the optional `occupant_pose_observer` target, then load it only in an authorized isolated runner using the existing Vise plugin mechanism. It reports vehicle-local data in the local Vise log. Remove the optional plugin after closing the runner when the investigation is finished. Capture files are local and must not be committed. See [native occupant positioning research](OCCUPANT_POSITIONING.md) for the observed limitations.
 
 ## Restored historical experiments
 

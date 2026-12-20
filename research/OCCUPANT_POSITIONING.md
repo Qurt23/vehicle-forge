@@ -1,0 +1,34 @@
+# Native occupant positioning research
+
+This local investigation separates the editable vehicle coordinates, native bind pose, and the animated occupant pose. No vehicle or donor-specific compensation is enabled by these research tools.
+
+## Existing behavior
+
+- `studio/fit_scene.py::guides` constructs a fixed human illustration from an anchor, a yaw and estimated source units. It is not a pose sampled from the game. A hand that appears to touch an imported wheel in this illustration does not establish a native IK result.
+- `compiler/complex_drawable.py::scene_instances` computes the actual axle-based source fitting transform. `compiler/seat_group.py::anchor_offsets` uses that transform to map the editable anchor to vehicle space, then the existing experimental compiler translates a seat-base leaf. The occupant marker, moving hierarchy, layout and steering controls can have different native transforms. The current seat writer assumes a pinned resource layout and is not a donor-independent skeleton writer.
+- `research/startup_package.py` prepares native fragments and inherits a vehicle layout unless a supported alternative is explicitly selected. `compiler/complex_drawable.py::parts` normally binds unassigned interior geometry to the chassis. The steering-wheel joint remains in the donor skeleton regardless of the location of a visible imported wheel.
+
+## Read-only native evidence
+
+The optional `occupant_pose_observer` uses the existing Vise SDK invocation interface and the previously validated bone lookup, world-position and world-to-vehicle-coordinate natives. It captures named body joints, both front occupant slots, the seat/steering hierarchy and vehicle speed. Missing joints are recorded as `null`. No tasks, animation, IK, model or transforms are changed. The existing runner component fingerprints remain verified; the observer is a separate opt-in research plugin.
+
+In the isolated VODKA 0.8.1 session the same player was sampled in the Kiri and an existing Deviant-based test add-on. The Kiri package was restored to its earlier saved seat-base-only configuration before the test. The later experimental compensation and steering changes are preserved on a separate local branch and are not active here.
+
+- During the Kiri idle capture, 24 of 25 requested occupant position observations were available, including both hands and feet; `SKEL_Neck_1` was unavailable under that name. The driver root matched the live driver marker. From initial entry to stable seated animation its height changed by approximately 0.075 m, while the steering joint also moved. The right-hand distance to the native steering center varied from approximately 0.16 to 0.42 m even at zero speed. A constant seated mannequin cannot reproduce these distinct observed animation states.
+- In a stable Deviant sample the driver marker was about 0.032 m forward, while the pelvis was about 0.10 m behind the vehicle origin. In a stable Kiri sample the corresponding values were about -0.173 m and -0.148 m. These relative offsets differ between the tested native layouts; using a shared fixed correction would be unjustified. Entry/exit samples are excluded from neutral-pose comparisons.
+- The Kiri source steering mesh bounds and native joint readback placed the visible wheel center approximately 0.24 m farther forward than the inherited steering joint. This establishes a distinct steering-anchor mismatch in that validation case. It does not establish the full native hand IK target contract or justify changing every imported steering mesh.
+
+The full captured coordinates and images are local diagnostics and are not committed. These samples cover stationary driver poses on two add-on donors. Passenger poses, stock vehicle comparison, moving/turning phases and other characters have not been accepted. World bone rotation natives are declared in the Vise headers, but their exact invocation contract has not been validated in this experiment; joint positions alone describe the sampled skeleton segments, not the complete bone rotation matrices, finger pose or animation blending state.
+
+## Source-space readback
+
+`occupant_pose_readback.py` calculates the inverse of the actual fitted placement, converts native vehicle axes back to oriented source axes and carries missing observations through unchanged. The model identifier must match the selected project. A round-trip numerical check on captured Kiri joints recovered every available native position through the actual geometry-fit matrix. A separate local Studio viewport experiment rendered the measured frame rather than the synthetic guide; two captured hand poses were visibly different. This proves a measured-pose preview can work without empirical offsets. Matching model ID alone is insufficient to identify a specific compiled revision; a future integrated capture must associate a sample with the exact installed package, source digest, fitting transform, title/runner and occupant/seat state.
+
+## Architecture for an accurate implementation
+
+1. Record actual native joint positions (and verified bone rotations when available), seat markers, steering targets, occupant identity, animation/steering state and package provenance in a local capture. Map those observations into editable source coordinates using the actual compiler placement, not a scale estimate or an invented posture.
+2. Show that frame explicitly as a measured native pose. When no matching capture exists, label an offline guide as estimated or unavailable. For edits made since a capture, show the requested anchor separately and identify animated pose predictions as unverified. Invalidate outdated capture associations whenever source geometry, donor/layout, configuration or package identity changes.
+3. Generalize the native compiler from fixed offsets to validated skeleton resource pointers and bind/inverse-bind transformations. Resolve semantic seat and steering targets from the chosen layout and imported component geometry, preserving hierarchy and sharing. Verify every written tier and run controlled native readback before claiming seat, yaw or steering correspondence. The existing donor-specific seat writer is not evidence that these transformations are universally supported.
+4. Driving animation and IK select and move the hands, pelvis, feet and torso over time. A static bind-pose change cannot ensure the same hand contact in every frame or force an idle animation to hold the wheel. The solver must determine the actual native target and layout contracts, prove compatible wheel positioning and articulated movement, and distinguish between a recorded pose, a requested position and a prediction. No native IK overrides or gameplay scripts are used here.
+
+Do not treat this diagnostic as a completed native seating or steering fix.

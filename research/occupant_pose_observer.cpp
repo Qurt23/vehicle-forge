@@ -1,0 +1,113 @@
+// Local experimental capture of actual native skeleton joint positions.
+// This observer never sets tasks, transforms, animations or IK targets.
+#include <vise_game.hpp>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <mutex>
+#include <string>
+
+namespace {
+using Clock = std::chrono::steady_clock;
+using namespace vise::natives;
+std::mutex callback_mutex;
+const vise_host_api_v1* api{};
+vise_handle_t token{};
+Clock::time_point next;
+uint64_t sample{};
+vise_str_view_t view(const char* x) { return {x, std::strlen(x)}; }
+
+constexpr const char* occupant_bones[] = {
+    "SKEL_Pelvis", "SKEL_Spine_Root", "SKEL_Spine0", "SKEL_Spine1",
+    "SKEL_Spine2", "SKEL_Spine3", "SKEL_Neck_1", "SKEL_Head",
+    "SKEL_L_Clavicle", "SKEL_L_UpperArm", "SKEL_L_Forearm", "SKEL_L_Hand",
+    "SKEL_R_Clavicle", "SKEL_R_UpperArm", "SKEL_R_Forearm", "SKEL_R_Hand",
+    "SKEL_L_Thigh", "SKEL_L_Calf", "SKEL_L_Foot", "SKEL_L_Toe0",
+    "SKEL_R_Thigh", "SKEL_R_Calf", "SKEL_R_Foot", "SKEL_R_Toe0"
+};
+constexpr const char* vehicle_bones[] = {
+    "seat_dside_f", "seat_pside_f", "seat_base_lf", "seat_base_rf",
+    "seat_base_lf_mover", "seat_base_rf_mover", "seat_back_lf", "seat_back_rf",
+    "steer_parent", "steer_reach_mover", "steer_rake_mover", "steeringcolumn", "steeringwheel"
+};
+
+void append_point(std::string& line, const char* name, const std::optional<vise::Vec3>& position) {
+    if (line.back() != '{') line += ',';
+    line += '"'; line += name; line += "\":";
+    if (!position || !std::isfinite(position->x) || !std::isfinite(position->y) || !std::isfinite(position->z)) {
+        line += "null";
+        return;
+    }
+    char coords[128];
+    std::snprintf(coords, sizeof(coords), "[%.7g,%.7g,%.7g]", position->x, position->y, position->z);
+    line += coords;
+}
+
+std::optional<vise::Vec3> local_point(const vise::game::NativeInvoker& inv,
+                                      vise::NativeHandle car, vise::Vec3 world) {
+    return inv.try_call<vise::Vec3>(ENTITY::GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS,car,world);
+}
+
+std::optional<vise::Vec3> bone_point(const vise::game::NativeInvoker& inv,
+                                     vise::NativeHandle car, vise::NativeHandle entity, const char* name) {
+    const auto index = inv.try_call<int32_t>(ENTITY::GET_ENTITY_BONE_INDEX_BY_NAME,entity,vise::game::joaat32(name));
+    if (!index || *index < 0) return std::nullopt;
+    const auto position = inv.try_call<vise::Vec3>(ENTITY::GET_WORLD_POSITION_OF_ENTITY_BONE,entity,*index);
+    return position ? local_point(inv,car,*position) : std::nullopt;
+}
+
+void VISE_CALL observe(void*,double) {
+    std::lock_guard lock(callback_mutex);
+    if (!api) return;
+    const auto now = Clock::now();
+    if (now < next) return;
+    next = now + std::chrono::seconds(1);
+    const vise::game::NativeInvoker inv(api);
+    if (!inv.ready()) return;
+    const auto player = vise::game::Player::local(api);
+    const auto car = player.current_vehicle(false);
+    if (!car.valid() || !car.exists()) return;
+    char header[256];
+    std::snprintf(header,sizeof(header),"[occupant-pose] {\"sample\":%llu,\"vehicle\":\"%016llx\",\"speed\":%.5g,\"vehicleJoints\":{",
+                  static_cast<unsigned long long>(++sample), static_cast<unsigned long long>(car.model_hash()), car.speed());
+    std::string line(header);
+    for (const char* name : vehicle_bones) append_point(line,name,bone_point(inv,car.handle(),car.handle(),name));
+    line += "},\"occupants\":{";
+    for (const int seat : {-1,0}) {
+        if (seat == 0) line += ',';
+        line += seat == -1 ? "\"driver\":" : "\"passenger\":";
+        const auto handle = inv.try_call<vise::NativeHandle>(VEHICLE::GET_PED_IN_VEHICLE_SEAT,car.handle(),static_cast<int32_t>(seat));
+        if (!handle || !handle->valid()) { line += "null"; continue; }
+        const vise::game::Ped ped(inv,*handle);
+        if (!ped.exists()) { line += "null"; continue; }
+        char model[96];
+        std::snprintf(model,sizeof(model),"{\"model\":\"%016llx\",\"joints\":{",static_cast<unsigned long long>(ped.model_hash()));
+        line += model;
+        const auto origin = inv.try_call<vise::Vec3>(ENTITY::GET_ENTITY_COORDS,*handle,true);
+        append_point(line,"origin",origin ? local_point(inv,car.handle(),*origin) : std::nullopt);
+        for (const char* name : occupant_bones) append_point(line,name,bone_point(inv,car.handle(),*handle,name));
+        line += "}}";
+    }
+    line += "}}";
+    api->log(api->ctx,VISE_LOG_INFO,view(line.c_str()));
+}
+}
+VISE_PLUGIN_ENTRY(const vise_host_api_v1* host,vise_plugin_info_v1* info) {
+    if (!vise_host_compatible(host)) return VISE_ERR_ABI_MISMATCH;
+    if (!info || !host->register_tick || !host->unregister_tick || !host->log) return VISE_ERR_INVALID_ARG;
+    {
+        std::lock_guard lock(callback_mutex);
+        if (api) return VISE_ERR_ALREADY_REGISTERED;
+        sample=0; next={}; api=host;
+    }
+    *info={sizeof(*info),VISE_ABI_MAJOR,VISE_ABI_MINOR,view("occupant-pose-observer"),view("1"),view("Occupant pose observer")};
+    const auto result=host->register_tick(host->ctx,observe,nullptr,&token);
+    if (result!=VISE_OK) { std::lock_guard lock(callback_mutex); api=nullptr; }
+    return result;
+}
+VISE_PLUGIN_SHUTDOWN(const vise_host_api_v1*) {
+    const vise_host_api_v1* host;
+    { std::lock_guard lock(callback_mutex); host=api; api=nullptr; }
+    if (host) host->unregister_tick(host->ctx,token);
+}
