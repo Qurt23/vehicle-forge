@@ -298,7 +298,14 @@ def diagnostics(key):
     return json.dumps(dict(info,profile=label(key),library=str(installed(directory(key)))),indent=2)
 
 def require(key):
+    if key == REFERENCE and not (directory(key)/"multi-host.json").is_file():
+        raise ValueError("No runner configured. Open Settings > Runner profiles and compatibility, "
+                         "choose Add executable, then Set active runner.")
     status=inspect(key)
+    if status["error"] == "No isolated native game profile":
+        raise ValueError("No isolated native game profile. Prepare Game Data & Resources, then open "
+                         "Settings > Runner profiles and compatibility > Bind isolated game copy. "
+                         "Choose the game executable in a separate copy with its own packs.rpf.")
     if status["error"]:
         raise ValueError(status["error"])
     return directory(key)
