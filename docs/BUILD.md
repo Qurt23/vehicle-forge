@@ -102,6 +102,9 @@ components using the build steps above.
 | `larp-city` | [LARP City](https://github.com/larpcity/larp) | `cb5d7f63daea6511946979887c7ffceb70fa6669` |
 | `vodka-072` | [Vodka](https://git.gtahub.st/skuza/vodka) | `eeb86aeed707beb080e1be68b2aec411ac8d9cbd` |
 
+For VODKA 0.7.2–0.8.1 and PascalVODKA use the [runner matrix and upgrade guide](RUNNER_PROFILES.md).
+The original pinned selectors above remain available.
+
 From the Vehicle Forge checkout, run this with paths to your local checkouts,
 component folder, and a new build directory outside those trees.
 
@@ -185,12 +188,11 @@ pairing report or moving the files does not carry the approval with them.
 Remove the printed approval file to revoke it. Native evaluation is separate
 from the build tests and from the shared reviewed pairings.
 
-For a newer upstream revision, use `--check-patch` to check the patch against a
-separate clone. Use `--candidate` with the normal build arguments to build an
+For a newer upstream revision, use `auto` with `--check-patch` on a clean VODKA checkout. Use `--candidate` with the normal build arguments to build an
 unlisted revision for review. A candidate does not qualify for local approval.
 Review the host's synchronous owner-thread event before changeset jobs,
-update the versioned profile and patch for the exact revision in
-`vehicle_runtime/local_pairing.py` and `tools/runner-patches/`, then repeat
+record the exact revision and shader inventory in
+`vehicle_runtime/runner-revisions.json`, then repeat
 the build, ABI tests and isolated native validation. Vodka commit `6a4f304`
 passed the patch applicability check. Native support for that commit is
 unverified. The LARP City upstream URL currently reports a takedown, so its
