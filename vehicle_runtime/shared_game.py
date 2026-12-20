@@ -65,6 +65,7 @@ def supervise(source,view,command,status,overlay=False):
     from .game_environment import validate_view,validate_overlay
     validate=validate_overlay if overlay else validate_view
     from project import save
+    published=False
     try:
         active=guard_job()
         paths=validate(source,view)
@@ -73,10 +74,12 @@ def supervise(source,view,command,status,overlay=False):
             child=subprocess.Popen(command,startupinfo=startup,close_fds=True,
                                    creationflags=subprocess.CREATE_NO_WINDOW,stdout=sys.stdout,stderr=subprocess.STDOUT)
             save(status,{"pid":child.pid})
+            published=True
             while active()>1:
                 time.sleep(0.25)
     except Exception as exc:
-        save(status,{"error":str(exc)})
+        if not published:
+            save(status,{"error":str(exc)})
         raise
 
 
@@ -92,32 +95,31 @@ def launch_shared(config,source,command,**kwargs):
     (validate_overlay if overlay else validate_view)(source,view)
     # The guard is independent of the short-lived Studio build worker.
     folder=Path(kwargs["cwd"])/"logs"
-    fd,name=tempfile.mkstemp(prefix="game-guard-",suffix=".json",dir=folder)
-    os.close(fd)
-    status=Path(name)
-    root=Path(__file__).resolve().parents[1]
-    args=[str(source),str(view),command,str(status),overlay]
-    bootstrap=("import sys,json;from pathlib import Path;"
-               "sys.path[:0]=[sys.argv[1],sys.argv[1]+'/studio',sys.argv[1]+'/compiler'];"
-               "from vehicle_runtime.shared_game import supervise;"
-               "s,v,c,p,o=json.loads(sys.argv[2]);supervise(Path(s),Path(v),c,Path(p),o)")
-    guard=subprocess.Popen([sys.executable,"-c",bootstrap,str(root),json.dumps(args)],
-                           **kwargs)
-    try:
-        for _ in range(200):
-            try:
-                result=json.loads(status.read_text(encoding="utf-8"))
-            except (OSError,ValueError):
-                if guard.poll() is not None:
-                    raise ValueError("Shared GameData guard exited before launch. See runner log.")
-                time.sleep(0.1)
-                continue
-            if "error" in result:
-                raise ValueError(result["error"])
-            return SimpleNamespace(pid=result["pid"],supervisor=guard)
-        raise ValueError("Shared GameData guard did not finish setup. Close other game tools and retry.")
-    except BaseException:
-        guard.terminate()
-        raise
-    finally:
-        status.unlink(missing_ok=True)
+    # Reserve a private directory, not an empty status file. On Windows,
+    # polling an existing file can deny the child's atomic replacement.
+    with tempfile.TemporaryDirectory(prefix="game-guard-",dir=folder) as handshake:
+        status=Path(handshake)/"status.json"
+        root=Path(__file__).resolve().parents[1]
+        args=[str(source),str(view),command,str(status),overlay]
+        bootstrap=("import sys,json;from pathlib import Path;"
+                   "sys.path[:0]=[sys.argv[1],sys.argv[1]+'/studio',sys.argv[1]+'/compiler'];"
+                   "from vehicle_runtime.shared_game import supervise;"
+                   "s,v,c,p,o=json.loads(sys.argv[2]);supervise(Path(s),Path(v),c,Path(p),o)")
+        guard=subprocess.Popen([sys.executable,"-c",bootstrap,str(root),json.dumps(args)],
+                               **kwargs)
+        try:
+            for _ in range(200):
+                try:
+                    result=json.loads(status.read_text(encoding="utf-8"))
+                except (OSError,ValueError):
+                    if guard.poll() is not None:
+                        raise ValueError("Shared GameData guard exited before launch. See runner log.")
+                    time.sleep(0.1)
+                    continue
+                if "error" in result:
+                    raise ValueError(result["error"])
+                return SimpleNamespace(pid=result["pid"],supervisor=guard)
+            raise ValueError("Shared GameData guard did not finish setup. Close other game tools and retry.")
+        except BaseException:
+            guard.terminate()
+            raise

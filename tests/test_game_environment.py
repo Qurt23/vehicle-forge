@@ -123,6 +123,26 @@ class GameEnvironmentTests(unittest.TestCase):
         else:
             self.fail("Guard did not release locks after descendants exited")
 
+    def test_guard_publishes_to_an_initially_absent_status_file(self):
+        import json
+        from unittest.mock import Mock
+        from vehicle_runtime.shared_game import launch_shared
+        env.prepare(self.home,self.key)
+        (self.home/"logs").mkdir()
+        config=dict(arguments=["run",str(self.dest/"game_scarlett_master.exe")])
+        guard=Mock()
+        def launch(command, **kwargs):
+            status=Path(json.loads(command[-1])[3])
+            self.assertTrue(status.parent.is_dir())
+            self.assertFalse(status.exists())
+            save(status,{"pid":123})
+            return guard
+        with patch("vehicle_runtime.shared_game.subprocess.Popen",side_effect=launch):
+            result=launch_shared(config,self.source,["fixture"],cwd=self.home)
+        self.assertEqual(result.pid,123)
+        self.assertIs(result.supervisor,guard)
+        self.assertFalse(list((self.home/"logs").iterdir()))
+
     def test_interruption_storage_and_retry(self):
         for fault in (patch.object(env,"copy_verified",side_effect=OSError("interrupted")),
                       patch.object(env,"check_folder",side_effect=ValueError("insufficient space")),
