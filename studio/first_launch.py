@@ -60,7 +60,7 @@ def setup(window):
     native.addStretch()
     profiles = page("Check the runner and Vise Forge",
                     "Choose VODKA, PascalVODKA or LARP City to check the executable, adapter and plugins. "
-                    "Launching requires an isolated profile with validated components.")
+                    "Studio can prepare an isolated game environment for a verified runner. Finish returns to Studio.")
     state = QLabel(window.runner_summary())
     state.setTextFormat(Qt.PlainText)
     state.setWordWrap(True)
@@ -69,7 +69,7 @@ def setup(window):
             wizard.accept()
             return
         state.setText(window.runner_summary())
-    control = QPushButton("Runner profiles")
+    control = QPushButton("Prepare Game Environment")
     control.clicked.connect(select)
     profiles.addWidget(control)
     from PySide6.QtWidgets import QScrollArea

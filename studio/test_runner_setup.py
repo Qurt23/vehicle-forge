@@ -87,6 +87,30 @@ class RunnerSetupTests(unittest.TestCase):
             next(a for a in restarted.menus["Build"].actions() if a.text()=="Launch Game").trigger()
             job.assert_called_once_with("launch")
 
+    def test_prepare_environment_action(self):
+        from vehicle_runtime import game_environment
+        key=self.install()
+        (runners.directory(key)/"multi-host.json").unlink()
+        self.rows[key]["error"]="No isolated native game profile"
+        self.host.runner_key=key
+        d=self.dialog()
+        d.advance()
+        self.assertEqual(d.page,setup.DATA)
+        self.assertEqual(d.next.text(),"Prepare Game Environment")
+        def bind(*args):
+            save(runners.directory(key)/"multi-host.json",dict(arguments=["run","game.exe"]))
+            self.rows[key]["error"]=""
+        with patch.object(game_environment,"plan",return_value=(self.root/"game.exe",self.root/"copy",0)), \
+                patch.object(game_environment,"prepare",side_effect=bind) as prep, \
+                patch.object(QMessageBox,"question",return_value=QMessageBox.Yes):
+            d.next.click()
+            for _ in range(100):
+                if d.worker is None:break
+                QTest.qWait(20)
+            prep.assert_called_once()
+            self.assertEqual(d.page,setup.READY)
+            self.assertTrue(d.finish.isEnabled())
+
     def test_ready_skips_setup_and_missing_resources_return_to_data(self):
         self.host.runner_key = self.install()
         d = self.dialog()

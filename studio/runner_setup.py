@@ -5,7 +5,7 @@ import subprocess
 import sys
 import time
 
-from PySide6.QtCore import Qt, QSignalBlocker, QTimer
+from PySide6.QtCore import Qt, QSignalBlocker, QTimer, Signal
 from PySide6.QtWidgets import (QComboBox, QDialog, QFileDialog, QFrame, QGridLayout,
     QHBoxLayout, QInputDialog, QLabel, QMessageBox, QProgressBar, QPushButton,
     QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
@@ -88,6 +88,7 @@ class PathLabel(QLabel):
 
 
 class RunnerSetup(QDialog):
+    preparation_progress = Signal(str)
     def __init__(self, studio, home):
         super().__init__(studio)
         self.studio, self.home = studio, home
@@ -179,6 +180,10 @@ class RunnerSetup(QDialog):
             control.clicked.connect(lambda _,a=action:self.manage(a))
             self.maintenance[action] = control
             grid.addWidget(control,i//2,i%2)
+        self.manual_binding = QPushButton("Use existing isolated game…")
+        self.manual_binding.clicked.connect(self.bind_existing)
+        grid.addWidget(self.manual_binding,6,0,1,2)
+        self.preparation_progress.connect(lambda message:self.hint.setText(message))
         self.data_button = QPushButton("Game Data && Resources…")
         self.data_button.clicked.connect(lambda:self.open_data())
         grid.addWidget(self.data_button,4,0,1,2)
@@ -336,6 +341,7 @@ class RunnerSetup(QDialog):
                 except ERRORS:
                     binding = "Unreadable binding"
         self.task = task_for(row, binding)
+        self.manual_binding.setEnabled(self.task=="bind" and not self.data_error and not conflict)
         self.ready = known and not conflict and not self.data_error and self.task=="ready"
         if conflict or not known:
             self.page = SELECT
@@ -421,19 +427,19 @@ class RunnerSetup(QDialog):
                 warning = self.data_error
                 title = "Choose GameData…"
             elif self.task=="bind":
-                title = "Bind isolated game copy…"
-                hint = "Select the game executable in a separate copy with its own packs.rpf."
+                title = "Prepare Game Environment"
+                hint = "Studio prepares a separate game environment from your configured GameData."
         elif self.page==PREPARE:
             hint = "Only missing components need preparation."
             values = [("Runner",release),("Startup","ABI 1 verified" if known else "Unavailable"),
                       ("Vise Forge","Verified pair" if row["pairing_status"]=="verified" else "Requires attention"),
                       ("Runtime",row["dependency_status"].replace("-"," ").capitalize())]
             title = {"repair":"Prepare Vise Forge…","runtime":"Prepare runtime…",
-                     "check":"Check again","bind":"Bind isolated game copy…",
+                     "check":"Check again","bind":"Prepare Game Environment",
                      "ready":"Continue","source":"Prepare source…"}[self.task]
             warning = {"repair":"Choose a folder containing the matching verified component set.",
                        "runtime":"Restore missing runtime files from this runner’s original build.",
-                       "bind":"Select the executable of your isolated game copy.",
+                       "bind":"Prepare a private game environment from your selected GameData.",
                        "check":row["error"] or row["runtime_recovery"]}.get(self.task,"")
         else:
             hint = "This installation is active." if self.key==self.studio.runner_key else "Finish to use this runner in Studio."
@@ -468,13 +474,7 @@ class RunnerSetup(QDialog):
         elif self.page==DATA and self.task!="bind":
             self.goto(READY if self.ready else PREPARE)
         elif self.task=="bind":
-            path=QFileDialog.getOpenFileName(self,"Select the isolated game executable","","Windows programs (*.exe)")[0]
-            if path:
-                try:
-                    runners.configure(self.key,path)
-                    self.refresh_status()
-                except ERRORS as exc:
-                    QMessageBox.warning(self,"Cannot bind game copy",str(exc))
+            self.prepare_environment()
         elif self.task=="runtime":
             self.repair_runtime()
         elif self.task=="repair":
@@ -483,6 +483,53 @@ class RunnerSetup(QDialog):
             self.prepare_source()
         else:
             self.refresh_status()
+
+    def bind_existing(self):
+        if not self.key or self.data_error or self.task!="bind":
+            QMessageBox.warning(self,"Game environment","Select a verified runner and prepare GameData first.")
+            return
+        path=QFileDialog.getOpenFileName(self,"Select the isolated game executable","","Windows programs (*.exe)")[0]
+        if path:
+            try:
+                from vehicle_runtime.game_environment import ensure_idle
+                ensure_idle(self.key)
+                runners.configure(self.key,path)
+                self.refresh_status()
+            except ERRORS as exc:
+                QMessageBox.warning(self,"Cannot bind game copy",str(exc))
+
+    def prepare_environment(self):
+        from vehicle_runtime import game_environment
+        try:
+            title,destination,required=game_environment.plan(self.home,self.key)
+            import shutil
+            available=shutil.disk_usage(destination.parent if destination.parent.is_dir() else workspace_paths.root(self.home)).free
+            if required>available:
+                raise ValueError(f"Need {required/1024**3:.2f} GiB, only {available/1024**3:.2f} GiB available. Choose a workspace on a larger drive or use an existing isolated game.")
+            if QMessageBox.question(self,"Prepare Game Environment",
+                    f"Use your authorized game installation at {title.parent}?\n"
+                    f"Private copy: {destination}\n"
+                    f"Additional space: {required/1024**3:.2f} GiB. Available: {available/1024**3:.2f} GiB. "
+                    "The original game and existing runner caches stay intact.",
+                    QMessageBox.Yes|QMessageBox.Cancel,QMessageBox.Cancel)!=QMessageBox.Yes:
+                return
+            key=self.key
+            self.set_busy("Preparing isolated game environment…")
+            self.progress.setToolTip("Copying and verifying game files. Large archives may take several minutes.")
+            self.worker=Work(self,lambda:game_environment.prepare(self.home,key,self.preparation_progress.emit))
+            self.worker.finished.connect(self.environment_prepared)
+            self.worker.start()
+        except ERRORS as exc:
+            QMessageBox.warning(self,"Game environment unavailable",str(exc))
+
+    def environment_prepared(self):
+        worker,self.worker=self.worker,None
+        worker.deleteLater()
+        self.set_busy("")
+        self.refresh_status()
+        if worker.error:
+            QMessageBox.warning(self,"Game environment preparation failed",worker.error+
+                                "\nCheck free space, drive access and close running games before retrying.")
 
     def open_data(self, browse=False):
         self.studio.prepare_references(choose_folder=browse)

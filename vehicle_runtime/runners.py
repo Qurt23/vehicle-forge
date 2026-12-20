@@ -19,7 +19,7 @@ def isolated_archive(archive, source):
     if (archive.name!="packs.rpf" or archive.parent==source.parent
             or not archive.is_file() or archive.samefile(source)
             or archive.stat().st_nlink!=1 or archive.stat().st_size!=source.stat().st_size):
-        raise ValueError("Choose a dedicated unlinked test copy of packs.rpf")
+        raise ValueError("The selected game is not a separate writable test copy. Use Prepare Game Environment in Runner setup, or select a verified existing isolated installation.")
     return archive
 
 
@@ -340,12 +340,12 @@ def diagnostics(key):
 def require(key):
     if key == REFERENCE and not (directory(key)/"multi-host.json").is_file():
         raise ValueError("No runner configured. Open Settings > Runner profiles and compatibility, "
-                         "choose Add executable, then Set active runner.")
+                         "choose Add executable, then Prepare Game Environment and Finish.")
     status=inspect(key)
     if status["error"] == "No isolated native game profile":
         raise ValueError("No isolated native game profile. Prepare Game Data & Resources, then open "
-                         "Settings > Runner profiles and compatibility > Bind isolated game copy. "
-                         "Choose the game executable in a separate copy with its own packs.rpf.")
+                         "Settings > Runner profiles and compatibility > Prepare Game Environment. "
+                         "Advanced users may select an isolated copy with its own packs.rpf.")
     if status["error"]:
         raise ValueError(status["error"])
     return directory(key)
