@@ -35,7 +35,7 @@ Open PowerShell in your Vehicle Forge source checkout.
 
 The launcher reuses a healthy project environment or selects the newest compatible stable interpreter and installs hash-pinned runtime wheels into a private checkout environment. Keep other Python versions installed. To choose a specific executable use `./tools/Start-Studio.ps1 -Python "C:\Python314\python.exe"`. See [startup troubleshooting](docs/BUILD.md#studio-interpreter-selection-and-recovery). The source repository includes the launcher and synthetic Kestrel project. Qt, Python, the Microsoft runtime and wheels come from their own distributors. Native package compilation and game launch also require the local prerequisites in the [build guide](docs/BUILD.md).
 
-**Workspace and game launch.** Choose **Settings → Workspace** to store projects, packages, prepared resources and build data together on a local drive. Optionally copy and verify existing data before switching. Use **Launch Game** beside Compile + Install or on the welcome screen to prepare pending startup changes and start the selected compatible runner. See the [workspace guide](docs/WORKSPACE.md#workspace-location).
+**Workspace and game launch.** Choose **Settings → Workspace** to store projects, packages, prepared resources and build data together on a local drive. Existing custom locations stay active until you switch. Choose **Copy and verify** to migrate, or start empty and reopen the previous workspace later. Use **Launch Game** beside Compile + Install or on the welcome screen to prepare pending startup changes and start the selected compatible runner. See the [workspace guide](docs/WORKSPACE.md#workspace-location).
 
 **Package status.** Open [Vehicle library or Package Manager](docs/WORKSPACE.md#package-status-and-install-review) to see pending changes for the selected runner. Compile + install and copying an installed package both show a read-only review before changing the library.
 
@@ -114,7 +114,7 @@ The direct path uses the helper you build with Vehicle Forge. A separate SixNG i
 | VODKA 0.7.3–0.7.6 | Experimental, Cargo checks only |
 | PascalVODKA and LARP City | Experimental. PascalVODKA 0.9.10 built and paired, GTX hardware untested |
 
-Open **Settings → Runner profiles and compatibility**. Choose a version and an installed profile, then click **Set active runner**. Studio remembers that profile for **Compile + Install** and **Launch Game**. Unknown executables stay unverified even when a target version is suggested. See the [Studio instructions](docs/WORKSPACE.md#runner-selection) and [full compatibility matrix](docs/RUNNER_PROFILES.md).
+Open **Settings → Runner profiles and compatibility**. Select a detected installation or use **Add executable**, then **Set active runner**. A manual version stays selected while browsing. Resolve conflicts with **Use detected version** or select a matching executable before installing or launching. Studio remembers that profile for **Compile + Install** and **Launch Game**. Unknown executables stay unverified even when a target version is suggested. See the [Studio instructions](docs/WORKSPACE.md#runner-selection) and [full compatibility matrix](docs/RUNNER_PROFILES.md).
 
 Native startup requires a verified ABI-1 adapter. The stock Vodka executable does not provide the early startup notification. See the [release notes](docs/RELEASE.md) for the acceptance scope.
 

@@ -6,6 +6,14 @@ the exact release tag. The upstream executable and Cargo package name can
 be identical in both families. Forge uses Git commit IDs for source and
 fingerprints plus path-bound approvals for binaries.
 
+## Select an existing installation
+
+In **Settings → Runner profiles and compatibility**, use **Rescan** or **Add executable**. Studio keeps the selected build target separate from the installed executable, startup ABI and game title revision. **Use detected version** explicitly adopts a verified match. A conflicting target can be saved for configuration, but installation and launch remain blocked. An unknown binary cannot gain approval through the version selector.
+
+**Set active runner** persists the selection. Switching profiles shows each profile’s own installed vehicles. For a new host that should retain an existing session, see **Update host** below.
+
+A clean-profile check detected VODKA 0.8.1, added 0.8.0 manually and restored the selection after restart. After cross-drive migration, **Launch Game** started 0.8.1 and the native log confirmed mounting all three geometry tiers and vehicle metadata. This check covered startup only. The gameplay evidence below comes from earlier sessions. PascalVODKA still needs validation on compatible GTX hardware.
+
 ## Build or update
 
 Follow [the build prerequisites](BUILD.md) including Rust, MSVC, DXC,
