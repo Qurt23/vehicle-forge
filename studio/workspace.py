@@ -596,7 +596,9 @@ class Workspace:
 
     def runner_summary(self):
         try:
-            return format_status(runners.inspect(self.runner_key, display=True))
+            info=runners.inspect(self.runner_key, display=True)
+            conflict=runners.target_conflict(self.runner_key,info)
+            return format_status(dict(info,error=conflict) if conflict else info)
         except (OSError,ValueError,KeyError) as exc:
             return unavailable_status("No local runner configured" if isinstance(exc, FileNotFoundError) else str(exc))
 
@@ -620,6 +622,16 @@ class Workspace:
         combo.setObjectName("runnerProfile")
         box.addWidget(combo)
         rows={}
+        manual=runners.saved_target(self.runner_key)
+        warning=QLabel()
+        warning.setWordWrap(True)
+        warning.setTextFormat(Qt.PlainText)
+        box.addWidget(warning)
+        def accept_detected():
+            nonlocal manual
+            manual=None
+            show()
+        accept=button(box,"Use detected version",accept_detected)
         status=QLabel()
         status.setTextFormat(Qt.PlainText)
         status.setWordWrap(True)
@@ -649,6 +661,11 @@ class Workspace:
                 combo.setCurrentIndex(combo.findData(key))
             show()
         def choose_version():
+            nonlocal manual
+            manual=version.currentData()
+            if combo.currentData() in rows:
+                show()
+                return
             matches={k:s for k,s in rows.items() if s["profile_id"]==version.currentData()}
             key=preferred(matches) or next((k for k,s in matches.items() if not s["error"]), next(iter(matches),None))
             with QSignalBlocker(combo):
@@ -656,6 +673,11 @@ class Workspace:
             show()
         def show():
             k=combo.currentData()
+            warning.clear()
+            accept.hide()
+            if manual:
+                with QSignalBlocker(version):
+                    version.setCurrentIndex(max(0, version.findData(manual)))
             for control in profile_controls:
                 control.setEnabled(bool(k))
             if not k:
@@ -665,7 +687,17 @@ class Workspace:
                 s=runners.inspect(k, display=True)
                 rows[k]=s
                 with QSignalBlocker(version):
-                    version.setCurrentIndex(max(0, version.findData(s["profile_id"])))
+                    version.setCurrentIndex(max(0, version.findData(manual or s["profile_id"])))
+                if manual and manual!=s["profile_id"]:
+                    launch.setEnabled(False)
+                    if s["profile_id"]:
+                        warning.setText("Target conflict. Detected "+description(s["profile_id"])+
+                                        ". Keep the target for configuration or use the detected version. Installation and launch are blocked.")
+                        accept.show()
+                    else:
+                        warning.setText("Unverified executable. The selected build target is for configuration only.")
+                elif not s["abi"]:
+                    launch.setEnabled(False)
                 prepare.setEnabled(version.currentData()!="larp-city")
                 evidence=("Release evidence · "+description(s["profile_id"]) if s["profile_id"] else
                           version_hint(s["path"],s["sha256"]))
@@ -680,7 +712,7 @@ class Workspace:
                     "Library · "+(packages or "empty")]))
             except FileNotFoundError:
                 with QSignalBlocker(version):
-                    version.setCurrentIndex(0)
+                    version.setCurrentIndex(max(0,version.findData(manual)))
                 status.setText(unavailable_status("No local runner configured. The suggested version is unverified."))
             except (OSError,KeyError,ValueError) as exc:
                 status.setText(unavailable_status(str(exc)))
@@ -782,6 +814,9 @@ class Workspace:
                     show()
                     QMessageBox.information(d,"Integration diagnostics",runners.diagnostics(key))
                 elif action=="launch":
+                    actual=runners.inspect(key)
+                    if manual and manual!=actual["profile_id"]:
+                        raise ValueError("Choose a matching runner before launch.")
                     runners.require(key)
                     d.done(2)
                 else:
@@ -802,6 +837,8 @@ class Workspace:
         profile_controls=[]
         combo.currentIndexChanged.connect(show)
         version.currentIndexChanged.connect(choose_version)
+        # Re-selecting the suggested version is also an explicit choice.
+        version.activated.connect(lambda:choose_version() if manual!=version.currentData() else None)
         for group in ((("Add directory…","folder"),("Edit profile","edit"),("Remove profile","remove"),("Open directory","open")),
                       (("Check integration / diagnostics","check"),("Install / repair Vise Forge","repair"),("Restore backup","restore"))):
             line=QHBoxLayout()
@@ -822,13 +859,14 @@ class Workspace:
         line=QHBoxLayout()
         box.addLayout(line)
         profile_controls.append(button(line,"Bind isolated game copy…",configure))
-        profile_controls.append(button(line,"Launch runner",lambda:manage("launch")))
+        launch=button(line,"Launch runner",lambda:manage("launch"))
+        profile_controls.append(launch)
         profile_controls.append(button(line,"Set active runner",d.accept,True))
         select(self.runner_key)
         if combo.currentIndex()<0:choose_version()
         if d.exec() and combo.currentData():
             key=combo.currentData()
-            save(HOME/"active-runner.json",dict(profile=key))
+            save(HOME/"active-runner.json",dict(profile=key,target=manual))
             self.runner_key=key
             self.requirements.setText("Runner changed. Check prerequisites again.")
             self.runner_label.setText(self.runner_summary())

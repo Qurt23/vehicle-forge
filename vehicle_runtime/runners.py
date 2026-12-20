@@ -75,6 +75,22 @@ def active():
         raise ValueError("Selected runner profile was removed")
     return key
 
+def saved_target(key):
+    path = HOME/"active-runner.json"
+    if path.exists():
+        data = load(path)
+        if data.get("profile") == key:
+            return data.get("target")
+    return None
+
+
+def target_conflict(key, info):
+    target = saved_target(key)
+    if target and target != info.get("profile_id"):
+        return f"Saved build target {target} does not match the verified executable. Choose a matching executable or accept the detected version in Runner profiles."
+    return ""
+
+
 def executable(key):
     root=directory(key)
     if key==REFERENCE:
