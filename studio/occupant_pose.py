@@ -36,6 +36,38 @@ def record_build(p,folder):
         compiledAnchors=bool(p["config"].get("apply_seat_anchors"))))
 
 
+def cache_folder():
+    import project
+    from vehicle_runtime import package_storage
+    return package_storage.builds(project.HOME)/"NativePoses"
+
+
+def remember(capture,state):
+    import project
+    folder=cache_folder()
+    folder.mkdir(exist_ok=True)
+    project.save(folder/(capture["fit"]["revision"]+"-"+state+".json"),capture)
+
+
+def cached(p,state):
+    import project
+    source=inputs(p)
+    candidates=[]
+    for path in cache_folder().glob("*.json"):
+        try:
+            record=project.load(path)
+            fit=record["fit"]
+            pose=record["pose"]
+            moving=(pose.get("speed") or 0)>.1
+            if (fit["model"]!=p["model"] or fit["donor"]!=p["template"] or fit["inputs"]!=source
+                    or not np.allclose(fit["orientation"],p["config"]["orientation"]) or pose["vehicle"]!=fit["modelHash"]):continue
+            if state=="moving" and not moving or state=="stationary" and moving:continue
+            candidates.append((path.stat().st_mtime,record))
+        except (OSError,ValueError,KeyError,TypeError):continue
+    if not candidates:raise ValueError("No recorded native pose for this project and pose state. Compile, enter the vehicle with the pose observer enabled, then read the native pose.")
+    return max(candidates,key=lambda item:item[0])[1]
+
+
 def current(p,key,state="latest"):
     import project
     from vehicle_runtime import package_storage
@@ -70,7 +102,10 @@ def current(p,key,state="latest"):
         if state=="stationary" and (speed is None or speed>.1):continue
         found=sample
     if found is None:raise ValueError("No matching native pose for this state. Load the local observer and enter or drive this vehicle.")
-    return dict(pose=source_pose(found,fit["placement"],row["modelHash"]),fit=fit)
+    capture=dict(pose=source_pose(found,fit["placement"],row["modelHash"]),fit=fit)
+    try:remember(capture,state)
+    except (OSError,ValueError):pass
+    return capture
 
 
 def lines(capture,mid,basis,cfg):

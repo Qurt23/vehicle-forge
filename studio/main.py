@@ -227,11 +227,11 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
                 body.addWidget(self.steering_field)
                 action(body,"Detect steering target",self.detect_steering_target)
                 self.pose_state=QComboBox()
-                for title,state in (("Latest pose","latest"),("Stationary pose","stationary"),("Moving pose","moving")):
+                for title,state in (("Native driving pose","moving"),("Native stationary pose","stationary"),("Latest native pose","latest"),("Estimated editing guides","estimated")):
                     self.pose_state.addItem(title,state)
                 body.addWidget(self.pose_state)
+                self.pose_state.currentIndexChanged.connect(lambda _:anchor_editor.read_native_pose(self,quiet=True) if self.p else None)
                 action(body,"Read native pose",lambda:anchor_editor.read_native_pose(self))
-                action(body,"Clear native pose",lambda:anchor_editor.clear_native_pose(self))
                 action(body,"Reset seat preview",self.reset_seats)
                 body=group(5)
                 body.addWidget(label("NATIVE WHEEL ROOTS"))
@@ -478,6 +478,9 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         self.lod.setCurrentIndex(0)
         self.reset()
         self.preview()
+        if self.nav.currentRow()==4:
+            import anchor_editor
+            anchor_editor.read_native_pose(self,quiet=True)
         if rows:self.show_material(0)
         self.remember()
         # Spin boxes represent integer coordinates as floats after the first sync.

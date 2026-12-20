@@ -47,6 +47,34 @@ class OccupantGuides(unittest.TestCase):
         host.deleteLater()
         app.processEvents()
 
+    def test_native_pose_is_default_and_reloaded_on_navigation(self):
+        app=QApplication.instance() or QApplication([])
+        with patch("main.runners.detect"):
+            host=Studio()
+        host.setAttribute(Qt.WA_DontShowOnScreen)
+        host.open(Path(__file__).resolve().parents[1]/"examples/kiri86/kiri86.vehicle")
+        cfg=host.p["config"]
+        capture=dict(fit=dict(donor=host.p["template"],orientation=cfg["orientation"],
+                              placement=np.eye(4).tolist(),seats={}),
+                     pose=dict(sample=17,speed=5.,vehicleJoints={},occupants={"driver":dict(
+                         joints={"SKEL_Pelvis":[0,0,0],"SKEL_Head":[0,1,0]})}))
+        with patch("occupant_pose.current",side_effect=ValueError("offline")), \
+             patch("occupant_pose.cached",return_value=capture), \
+             patch("occupant_pose.placement",return_value=np.eye(4)):
+            host.navigate(4)
+            self.assertEqual(host.pose_state.currentData(),"moving")
+            self.assertIs(host.native_occupant_pose,capture)
+            self.assertIn("#17",host.seat_status.text())
+            self.assertEqual(sum(c==OCCUPANT_COLOR for c,_,_ in host.view.lines),1)
+        with patch("occupant_pose.current",side_effect=ValueError("offline")), \
+             patch("occupant_pose.cached",side_effect=ValueError("no capture")):
+            host.pose_state.setCurrentIndex(host.pose_state.findData("stationary"))
+            self.assertIsNone(host.native_occupant_pose)
+            self.assertFalse(any(c==OCCUPANT_COLOR for c,_,_ in host.view.lines))
+        host.hide()
+        host.deleteLater()
+        app.processEvents()
+
     def test_toggle_live_edits_and_missing_side(self):
         app=QApplication.instance() or QApplication([])
         with patch("main.runners.detect"):
@@ -58,6 +86,7 @@ class OccupantGuides(unittest.TestCase):
                              for side,x in (("left",-.4),("right",.4))}
         host.load_seats()
         host.navigate(4)
+        host.pose_state.setCurrentIndex(host.pose_state.findData("estimated"))
         v=host.view
         def segments():
             return np.array([(a,b) for c,a,b in v.lines if c==OCCUPANT_COLOR])

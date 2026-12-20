@@ -108,21 +108,29 @@ def toggle_occupants(ui):
         update(ui)
 
 
-def read_native_pose(ui):
+def read_native_pose(ui,quiet=False):
     if not ui.p:return
-    from occupant_pose import current
-    try:
-        ui.native_occupant_pose=current(ui.p,ui.runner_key,ui.pose_state.currentData())
-    except (OSError,ValueError,KeyError,TypeError) as exc:
-        ui.say(str(exc),"warning")
-        ui.seat_status.setText(str(exc))
-        return
-    ui.show_occupants.setChecked(True)
-    ui.guides.setChecked(True)
-    update(ui)
+    from occupant_pose import current,cached
+    state=ui.pose_state.currentData()
+    ui.native_occupant_pose=None
+    if state!="estimated":
+        try:
+            ui.native_occupant_pose=current(ui.p,ui.runner_key,state)
+            ui.native_occupant_pose["recorded"]=False
+        except (OSError,ValueError,KeyError,TypeError):
+            try:
+                ui.native_occupant_pose=cached(ui.p,state)
+                ui.native_occupant_pose["recorded"]=True
+            except (OSError,ValueError,KeyError,TypeError) as exc:
+                if not quiet:ui.say(str(exc),"warning")
+    if not quiet:
+        ui.show_occupants.setChecked(True)
+        ui.guides.setChecked(True)
+    if getattr(ui,"report",None) is not None and ui.guides.isChecked():update(ui)
 
 
 def clear_native_pose(ui):
+    ui.pose_state.setCurrentIndex(ui.pose_state.findData("estimated"))
     ui.native_occupant_pose=None
     if ui.p:update(ui)
 
@@ -159,7 +167,7 @@ def update(ui,refresh=False):
         except (OSError,ValueError,KeyError,IndexError):
             ui.native_occupant_pose=capture=None
     v.lines=guides(ui.doc,ui.data,cfg,info,frame=(mid,v.basis),
-                   occupants=ui.show_occupants.isChecked() and capture is None,units=ui.occupant_units)
+                   occupants=ui.show_occupants.isChecked() and capture is None and ui.pose_state.currentData()=="estimated",units=ui.occupant_units)
     missing=[title for key,title in (("left","Driver"),("right","Passenger"))
              if key not in cfg.get("seat_preview",{})]
     ui.seat_status.setText((" / ".join(missing)+" seat not detected or set. Use Auto Fit or enter XYZ and yaw.")
@@ -169,9 +177,9 @@ def update(ui,refresh=False):
             from occupant_pose import lines
             measured,predicted=lines(capture,mid,v.basis,cfg)
             v.lines+=measured
-            ui.seat_status.setText(f"Native captured pose #{capture['pose']['sample']} (orange; speed {capture['pose'].get('speed') or 0:.2f})."+(" Blue: edited translation estimate; recompile and capture to verify. Green: measured steering target." if predicted else " Green: measured native steering target. Blue: requested target."))
+            ui.seat_status.setText(f"{'Saved native' if capture.get('recorded') else 'Native captured'} pose #{capture['pose']['sample']} (orange; speed {capture['pose'].get('speed') or 0:.2f})."+(" Blue: edited translation estimate; recompile and capture to verify. Green: measured steering target." if predicted else " Green: measured native steering target. Blue: requested target."))
         else:
-            ui.seat_status.setText(ui.seat_status.text()+" Estimated guides; read native pose after installation.")
+            ui.seat_status.setText(ui.seat_status.text()+" Estimated guides (manual preview)." if ui.pose_state.currentData()=="estimated" else " No matching native capture. Enter the compiled vehicle with the pose observer enabled, then Read native pose.")
     points={k:s["position"] for k,s in cfg.get("seat_preview",{}).items()}
     if "steering_target" in cfg:points["steering"]=cfg["steering_target"]
     for k,w in cfg.get("wheels",{}).items():
