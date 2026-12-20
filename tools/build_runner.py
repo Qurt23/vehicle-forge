@@ -16,7 +16,7 @@ from vehicle_runtime.compatibility import BUILD, COMPONENTS, HOSTS, VODKA_NATIVE
 from vehicle_runtime.local_pairing import approval, approval_path, RUNNER_PROFILES
 from vehicle_runtime.runner_dependencies import requirements
 from tools.runner_dependencies import stage_runtime, selected_spec
-from tools.runner_architecture import inspect_source, verify_bridge, PATCH
+from tools.runner_architecture import inspect_source, verify_bridge, PATCH, OVERLAY_PATCH
 from tools.build_preflight import runner_preflight
 from tools.managed_git import managed_environment, new_clone_environment, explain_git_error, apply_process_environment
 from vehicle_runtime.filesystem import require_build_volume
@@ -49,6 +49,10 @@ def pairing(output, exe, components, runner, revision, provenance=None, evaluate
               "hostSha256": host, "componentSha256": actual, "mismatches": mismatches,
               "expectedHostSha256": expected_host, "expectedComponentSha256": expected,
               "provenance": provenance}
+    if provenance and provenance.get("startupArchiveOverlay") == 1:
+        if b"VEHICLE_FORGE_STARTUP_ARCHIVE_OVERLAY_V1 active" not in exe.read_bytes():
+            raise ValueError("Built runner lacks the startup archive overlay capability")
+        report["startupArchiveOverlay"] = 1
     if revision != RUNNER_PROFILES[runner][0]:
         report.update(runner="unlisted-candidate", runnerVersion="unknown", startupAbi=None)
     (output / "pairing-report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
@@ -288,7 +292,7 @@ def main():
         raise ValueError(f"Unsupported runner revision {head}; expected {revision}")
 
 
-    if reused and not (args.check_prerequisites or args.candidate) and reused["upstreamRevision"] == head:
+    if reused and reused.get("startupArchiveOverlay")==1 and not (args.check_prerequisites or args.candidate) and reused["upstreamRevision"] == head:
         from vehicle_runtime.runner_dependencies import runtime_errors
         if not runtime_errors(components, requirements(args.runner, head), head):
             print(f"Existing approved pair ready: {previous}. No build needed.")
@@ -325,6 +329,8 @@ def main():
     if not installed:
         subprocess.run(["git", "apply", str(patch)], cwd=source, check=True)
     if args.runner != "larp-city":
+        subprocess.run(["git", "apply", "--check", str(OVERLAY_PATCH)], cwd=source, check=True)
+        subprocess.run(["git", "apply", str(OVERLAY_PATCH)], cwd=source, check=True)
         verify_bridge(source)
     runner_preflight(source, vise, components, inputs, profiles, expected, toolchain,
                      candidate=args.candidate)
@@ -336,6 +342,8 @@ def main():
         "rustc": version("rustc", *toolchain, "-vV"), "cargo": version("cargo", *toolchain, "-V"),
         "target": TARGET, "profile": "release",
     }
+    if args.runner != "larp-city":
+        provenance.update(startupArchiveOverlay=1, overlayPatchSha256=digest(OVERLAY_PATCH))
     if reused:
         runtime_source = runtime_source or components
         provenance["reusedFromHost"] = reused["hostSha256"]

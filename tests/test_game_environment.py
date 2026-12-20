@@ -44,6 +44,22 @@ class GameEnvironmentTests(unittest.TestCase):
         for file in self.dest.iterdir():
             if file.name!="packs.rpf":
                 self.assertTrue(file.samefile(self.source/file.name))
+
+    def test_overlay_copies_only_archive_without_hardlinks(self):
+        info=dict(abi=1,pairing_status="verified",dependency_status="available",startup_archive_overlay=True)
+        destination=self.home/"GameEnvironments"/(self.key+"-overlay")
+        with patch.object(runners,"inspect",return_value=info), \
+                patch.object(env.os,"link",side_effect=AssertionError("no hardlinks")), \
+                patch("vehicle_runtime.filesystem.require_shared_game_volume",side_effect=AssertionError("not needed")):
+            _,actual,size=env.plan(self.home,self.key)
+            self.assertEqual(actual,destination)
+            self.assertEqual(size,(self.source/"packs.rpf").stat().st_size)
+            env.prepare(self.home,self.key)
+        self.assertEqual([p.name for p in destination.iterdir()],["packs.rpf"])
+        self.assertEqual(set(env.validate_overlay(self.source,destination)),set(self.source.iterdir()))
+        self.assertEqual(self.before,{p.name:digest(p) for p in self.source.iterdir()})
+        self.assertFalse((destination/"packs.rpf").samefile(self.source/"packs.rpf"))
+        self.assertEqual(runners.configure.call_args.kwargs["overlay_archive"],destination/"packs.rpf")
         with patch.object(runners,"require"),patch.object(env,"copy_verified",side_effect=AssertionError):
             env.prepare(self.home,self.key)
 

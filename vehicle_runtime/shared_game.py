@@ -59,16 +59,17 @@ def guard_job():
     return active
 
 
-def supervise(source,view,command,status):
+def supervise(source,view,command,status,overlay=False):
     import sys
     import time
-    from .game_environment import validate_view
+    from .game_environment import validate_view,validate_overlay
+    validate=validate_overlay if overlay else validate_view
     from project import save
     try:
         active=guard_job()
-        paths=validate_view(source,view)
+        paths=validate(source,view)
         with shared_file_handles(paths) as startup:
-            validate_view(source,view)
+            validate(source,view)
             child=subprocess.Popen(command,startupinfo=startup,close_fds=True,
                                    creationflags=subprocess.CREATE_NO_WINDOW,stdout=sys.stdout,stderr=subprocess.STDOUT)
             save(status,{"pid":child.pid})
@@ -85,20 +86,21 @@ def launch_shared(config,source,command,**kwargs):
     import tempfile
     import time
     from types import SimpleNamespace
-    from .game_environment import validate_view
-    view=Path(config["arguments"][1]).parent
-    validate_view(source,view)
+    from .game_environment import validate_view,validate_overlay
+    overlay=config.get("archiveOverlay")=="startup-v1"
+    view=Path(config["privateArchive"]).parent if overlay else Path(config["arguments"][1]).parent
+    (validate_overlay if overlay else validate_view)(source,view)
     # The guard is independent of the short-lived Studio build worker.
     folder=Path(kwargs["cwd"])/"logs"
     fd,name=tempfile.mkstemp(prefix="game-guard-",suffix=".json",dir=folder)
     os.close(fd)
     status=Path(name)
     root=Path(__file__).resolve().parents[1]
-    args=[str(source),str(view),command,str(status)]
+    args=[str(source),str(view),command,str(status),overlay]
     bootstrap=("import sys,json;from pathlib import Path;"
                "sys.path[:0]=[sys.argv[1],sys.argv[1]+'/studio',sys.argv[1]+'/compiler'];"
                "from vehicle_runtime.shared_game import supervise;"
-               "s,v,c,p=json.loads(sys.argv[2]);supervise(Path(s),Path(v),c,Path(p))")
+               "s,v,c,p,o=json.loads(sys.argv[2]);supervise(Path(s),Path(v),c,Path(p),o)")
     guard=subprocess.Popen([sys.executable,"-c",bootstrap,str(root),json.dumps(args)],
                            **kwargs)
     try:

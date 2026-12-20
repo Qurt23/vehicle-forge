@@ -272,7 +272,10 @@ def inspect(key, *, display=False):
             game=BUILD if digest(title)==TITLE else "unknown"
             if game!=BUILD:
                 error="Unknown game executable. Startup disabled"
-            if title.parent!=Path(cfg["privateArchive"]).resolve().parent:
+            overlay=cfg.get("archiveOverlay")
+            if overlay is not None and (overlay!="startup-v1" or not local or local.get("startupArchiveOverlay")!=1):
+                raise ValueError("The approved runner does not support private startup archive redirection")
+            if not overlay and title.parent!=Path(cfg["privateArchive"]).resolve().parent:
                 error="Title and private archive directories differ"
             if key!=REFERENCE:
                 archive=isolated_archive(cfg["privateArchive"],environment(HOME)["archive"])
@@ -280,8 +283,20 @@ def inspect(key, *, display=False):
                     source=Path(cfg["sharedGameSource"]).resolve(strict=True)
                     if source!=Path(environment(HOME)["archive"]).resolve().parent:
                         raise ValueError("The modded game environment belongs to different original game files")
-                    from .game_environment import validate_view
-                    validate_view(source,title.parent)
+                    from .game_environment import validate_view,validate_overlay
+                    if overlay:
+                        if title.parent!=source:
+                            raise ValueError("Overlay profile must launch the verified original title")
+                        from workspace_paths import state
+                        roots=[HOME,*map(Path,state(HOME)["locations"].values())]
+                        expected={p/"GameEnvironments"/(key+"-overlay") for p in roots}
+                        if archive.parent not in expected:
+                            raise ValueError("Private startup archive is outside a registered workspace")
+                        validate_overlay(source,archive.parent)
+                    else:
+                        validate_view(source,title.parent)
+                elif overlay:
+                    raise ValueError("Missing protected original GameData binding")
                 from workspace_paths import state
                 locations=state(HOME)["locations"].values()
                 allowed={root.parent/"session",*(Path(p)/"RunnerSessions"/key/"session" for p in locations)}
@@ -331,7 +346,7 @@ def inspect(key, *, display=False):
             dependency_status = "no-profile"
     pairing_status = "not-authorized" if not abi else "mismatch" if missing else "verified"
     return dict(name="LARP City" if name=="Series-X reference" else name,abi=abi,game=game,path=str(path),missing=missing,error=error,
-        profile_id=profile_id,
+        profile_id=profile_id, startup_archive_overlay=bool(local and local.get("startupArchiveOverlay")==1),
         recognized=recognized,pairing_status=pairing_status,
         dependency_status=dependency_status,runtime_missing=runtime_missing,runtime_recovery=runtime_recovery,
         sha256=fingerprint,version=spec.version if spec else RUNNER_PROFILES[local["runner"]][2] if local else "unknown",
@@ -394,7 +409,7 @@ def update_host(key, replacement):
             raise
 
 
-def configure(key, title, *, shared_game_source=None):
+def configure(key, title, *, shared_game_source=None, overlay_archive=None, session=None):
     """Bind an isolated test copy. Only a later explicit stage can write to it."""
     from .startup import original
     from metadata_append import BASE_SHA
@@ -408,12 +423,30 @@ def configure(key, title, *, shared_game_source=None):
     title=Path(title).resolve(strict=True)
     if digest(title)!=TITLE:
         raise ValueError("Choose the supported title executable in the isolated copy")
-    pack=isolated_archive(title.parent/"packs.rpf",environment(HOME)["archive"])
+    source_archive=Path(environment(HOME)["archive"]).resolve(strict=True)
+    if overlay_archive is not None:
+        if not info.get("startup_archive_overlay") or shared_game_source is None or title.parent!=source_archive.parent:
+            raise ValueError("Choose a verified startup overlay runner and its original game files")
+        from .game_environment import destination_for,validate_overlay
+        expected=destination_for(HOME,key,title.parent,overlay=True)/"packs.rpf"
+        if Path(overlay_archive).resolve(strict=True)!=expected:
+            raise ValueError("Private startup archive is outside the configured workspace")
+        validate_overlay(title.parent,expected.parent)
+        pack=isolated_archive(expected,source_archive)
+    else:
+        pack=isolated_archive(title.parent/"packs.rpf",source_archive)
     if archive_in_use(pack,key):
         raise ValueError("This modded game environment is already assigned to another runner")
     original({"archive":str(pack)})
     from .package_storage import runtime_data
     base=runtime_data(home).parent/"session"
+    if session is not None:
+        from workspace_paths import state
+        roots=state(HOME)["locations"].values()
+        allowed={home.parent/"session",*(Path(p)/"RunnerSessions"/key/"session" for p in roots)}
+        if overlay_archive is None or session.resolve(strict=True) not in allowed:
+            raise ValueError("The existing runner session cannot be reused")
+        base=session.resolve(strict=True)
     provider=PROVIDER
     if (base/provider).resolve()!=base/provider or not (base/provider).is_relative_to(base/"data"):
         raise ValueError("Unsafe mount path")
@@ -428,7 +461,10 @@ def configure(key, title, *, shared_game_source=None):
         source=Path(shared_game_source).resolve(strict=True)
         if source!=Path(environment(HOME)["archive"]).resolve().parent:
             raise ValueError("Original game files do not match the prepared title")
-        from .game_environment import validate_view
-        validate_view(source,title.parent)
+        if overlay_archive is not None:
+            cfg["archiveOverlay"]="startup-v1"
+        else:
+            from .game_environment import validate_view
+            validate_view(source,title.parent)
         cfg["sharedGameSource"]=str(source)
     save(config,cfg)

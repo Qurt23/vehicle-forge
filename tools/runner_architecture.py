@@ -7,6 +7,7 @@ from pathlib import Path
 from vehicle_runtime.local_pairing import RUNNER_PROFILES
 
 PATCH = Path(__file__).parent / "runner-patches/vodka-072.patch"
+OVERLAY_PATCH = PATCH.with_name("startup-archive-overlay.patch")
 
 
 def git(root, *args):
@@ -42,6 +43,10 @@ def inspect_source(root):
         git(root, "apply", "--check", *(["--reverse"] if installed else []), str(PATCH))
     except subprocess.CalledProcessError as exc:
         raise ValueError("ABI-1 patch context changed or partially installed. Use a clean checkout and review the diff. " + exc.stderr) from exc
+    try:
+        git(root,"apply","--check",str(OVERLAY_PATCH))
+    except ValueError:
+        git(root,"apply","--reverse","--check",str(OVERLAY_PATCH))
     return key, revision, installed
 
 

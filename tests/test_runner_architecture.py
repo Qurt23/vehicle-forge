@@ -188,7 +188,7 @@ class RunnerArchitecture(unittest.TestCase):
         rev = RUNNER_PROFILES["vodka-0.8.1"][0]
         run = "spawn_main(dlls, larp_hle::modules::placement::title_thread)"
         loader = 'pub unsafe fn spawn_main( .name("title-main".into()).spawn(move || { on_start(); dll.attach() self.run_tls_callbacks entry('
-        with patch("tools.runner_architecture.git", side_effect=[rev, loader, run, ""]):
+        with patch("tools.runner_architecture.git", side_effect=[rev, loader, run, "", ""]):
             self.assertEqual(inspect_source("."), ("vodka-0.8.1", rev, False))
         with patch("tools.runner_architecture.git", side_effect=[rev, loader.replace("on_start();", ""), run]):
             with self.assertRaisesRegex(ValueError, "callback"):

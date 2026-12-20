@@ -482,10 +482,24 @@ class RunnerSetup(QDialog):
                     binding = "Unreadable binding"
         self.task = task_for(row, binding)
         self.environment_error = deployment_error(self.folder) if not binding and not self.data_error else ""
+        target=self.manual or profile or self.version.currentData()
+        self.needs_overlay=False
+        if not binding and not self.data_error and self.folder and target in RUNNER_PROFILES and target!="larp-city":
+            try:
+                self.needs_overlay=bool(self.environment_error or
+                    Path(self.folder).stat().st_dev!=workspace_paths.root(self.home).stat().st_dev)
+            except OSError:
+                self.needs_overlay=bool(self.environment_error)
+            if self.needs_overlay:
+                self.environment_error=""
+                if not row or not row.get("startup_archive_overlay"):
+                    self.task="source"
         self.switch_shared.setVisible(bool(binding and known))
         if binding and known:
             try:
-                self.switch_shared.setEnabled(not load(cfg).get("sharedGameSource") and not self.data_error and not conflict)
+                old=load(cfg)
+                self.switch_shared.setEnabled((not old.get("sharedGameSource") or
+                    (row.get("startup_archive_overlay") and not old.get("archiveOverlay"))) and not self.data_error and not conflict)
             except ERRORS:
                 self.switch_shared.setEnabled(False)
         self.manual_binding.setEnabled(self.task=="bind" and not self.data_error and not conflict)
@@ -728,17 +742,20 @@ class RunnerSetup(QDialog):
             import shutil
             available=shutil.disk_usage(next(p for p in (destination,*destination.parents) if p.is_dir())).free
             if required>available:
-                raise ValueError(f"Need {required/1024**3:.2f} GiB, only {available/1024**3:.2f} GiB available. Free space on the original game files drive or use an existing modded environment under Advanced options.")
+                raise ValueError(f"Need {required/1024**3:.2f} GiB, only {available/1024**3:.2f} GiB available. Free space at the planned modded environment location or select another workspace.")
+            overlay=self.rows[key].get("startup_archive_overlay",False)
+            storage_note=("Only the private packs.rpf is copied into the workspace. All other game files are read directly from the original directory." if overlay else
+                          "Only packs.rpf is copied. The existing runner uses shared file references on the game volume.")
             if QMessageBox.question(self,"Prepare modded game environment",
                     f"Use your authorized original game files at {title.parent}?\n"
                     f"Modded game environment: {destination}\n"
                     f"Additional space: {required/1024**3:.2f} GiB. Available: {available/1024**3:.2f} GiB. "
-                    "Only packs.rpf is copied. Existing game files and runner caches are retained. The modded environment must be on the original game files drive.",
+                    +storage_note+" Existing game files and runner caches are retained.",
                     QMessageBox.Yes|QMessageBox.Cancel,QMessageBox.Cancel)!=QMessageBox.Yes:
                 self.continue_preparation("bind",False)
                 return
             self.set_busy("Preparing modded game environment…")
-            self.progress.setToolTip("Creating shared file references and verifying the private startup archive.")
+            self.progress.setToolTip("Copying and verifying the independent private startup archive.")
             self.worker=Work(self,lambda:game_environment.prepare(self.home,key,self.preparation_progress.emit,replace=replace))
             self.worker.finished.connect(self.environment_prepared)
             self.worker.start()
@@ -1088,7 +1105,7 @@ class RunnerSetup(QDialog):
         from tools.runner_dependencies import selected_spec
         target=self.manual or (self.rows.get(self.key) or {}).get("profile_id") or self.version.currentData()
         existing={k:r for k,r in self.rows.items() if r["profile_id"]==target and r["abi"]==1
-                  and r["pairing_status"]=="verified"}
+                  and r["pairing_status"]=="verified" and (not self.needs_overlay or r.get("startup_archive_overlay"))}
         if existing:
             key=preferred_in_folder(existing,target)
             self.select(key)
