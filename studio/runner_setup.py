@@ -806,6 +806,9 @@ class RunnerSetup(QDialog):
                 self.render()
                 return
             self.resource_manual_path=manual
+            self.data_error="Preparing selected game resources."
+            self.render()
+            self.warning.hide()
             self.resource_status.setText("Detecting game files…")
             self.progress.setRange(0,0)
             self.completed.hide()

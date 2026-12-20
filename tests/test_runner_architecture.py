@@ -10,6 +10,29 @@ from vehicle_runtime.runner_dependencies import requirements
 
 
 class RunnerArchitecture(unittest.TestCase):
+    def test_encoder_launches_cargo_from_refreshed_environment(self):
+        from tools import setup_sources
+        from subprocess import CompletedProcess
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            helper = root/"tools/vehicle-texture-dictionary.exe"
+            helper.parent.mkdir()
+            output = root/"workspace/ToolBuilds/cargo/release"/helper.name
+            output.parent.mkdir(parents=True)
+            output.write_bytes(b"fixture")
+            cargo = str(root/"new-tools/cargo.exe")
+            def resolve(name, *, path):
+                self.assertEqual(path, str(root/"new-tools"))
+                return cargo if name == "cargo" else None
+            with patch.object(setup_sources,"encoder_path",return_value=helper), \
+                    patch.object(setup_sources,"encoder_ready",return_value=False), \
+                    patch.object(setup_sources,"build_environment",return_value={"PATH":str(root/"new-tools")}), \
+                    patch.object(setup_sources.shutil,"which",side_effect=resolve), \
+                    patch("vehicle_runtime.helper_status.capabilities",return_value={"protectedReader":True}), \
+                    patch.object(setup_sources.subprocess,"run",return_value=CompletedProcess([],0,b"")) as run:
+                self.assertEqual(setup_sources.prepare_encoder(workspace=root/"workspace"),helper)
+            self.assertEqual(run.call_args_list[-1].args[0][0],cargo)
+
     def test_build_tool_imports_without_studio_paths(self):
         import subprocess
         import sys

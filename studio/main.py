@@ -334,7 +334,9 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         try:
             self.packages=list(library.discover(runners.directory(self.runner_key)))
             self.package_states,note=snapshot(runners.directory(self.runner_key), self.packages)
-            self.session_note=runners.label(self.runner_key)+" · "+note
+            configured = (runners.directory(self.runner_key)/"multi-host.json").is_file()
+            label = "No runner configured" if self.runner_key==runners.REFERENCE and not configured else runners.label(self.runner_key)
+            self.session_note=label+" · "+note
             self.library_error=""
         except (ValueError,OSError,KeyError,TypeError,AttributeError) as exc:
             self.packages=[]

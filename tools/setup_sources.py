@@ -207,7 +207,10 @@ def prepare_encoder(*,workspace=None):
     env=build_environment()
     options=dict(cwd=root,env=env,creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
     def run(command):
-        result=subprocess.run(command,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,**options)
+        try:
+            result=subprocess.run(command,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,**options)
+        except FileNotFoundError as exc:
+            raise ValueError(f"Cannot start {Path(command[0]).name}. Check the installed development tools and select Retry.") from exc
         if result.returncode:
             raise ValueError("Native helper preparation failed. Check the build requirements and retry.\n"+
                              result.stdout.decode("utf-8",errors="replace")[-3500:])
@@ -231,7 +234,10 @@ def prepare_encoder(*,workspace=None):
     if workspace is not None and (not target.resolve().is_relative_to(Path(workspace).resolve())
             or any(p.is_symlink() or p.is_junction() for p in (target,target.parent))):
         raise ValueError("Choose an ordinary workspace folder for the local native helper build.")
-    run(["cargo","build","--locked","--release","--manifest-path",
+    cargo=shutil.which("cargo",path=env["PATH"])
+    if not cargo:
+        raise ValueError("Cargo is unavailable. Install Rust using rustup and select Retry.")
+    run([cargo,"build","--locked","--release","--manifest-path",
          str(manifest),"--target-dir",str(target),"--bin","vehicle-texture-dictionary"])
     with tempfile.TemporaryDirectory(prefix=".helper-",dir=helper.parent) as temp:
         stage=Path(temp)/helper.name
