@@ -26,15 +26,17 @@ VODKA 0.7.2 and 0.8.1 have native validation evidence. Some intermediate release
 
 ## 4. Select original game files
 
-Choose the existing directory containing your authorized compatible title build (1.0.2.1). Confirm authorized processing and run **Scan and prepare**. Studio builds the local resource reader if required and verifies the resources.
+Choose the existing directory containing your authorized compatible title build (1.0.2.1) in Step 2. Confirm authorized processing. Studio builds the local resource reader if required and automatically verifies or prepares the required META/XML and catalog in your workspace. Wait until **Resources ready** appears, then select **Continue**. If preparation fails, use **Retry** or **Select existing META/XML file** to select an authorized stock export from any local folder. Studio verifies its exact stock declarations and caches it locally. You can also select a different game folder. Detailed errors and optional local diagnostic export are available through **Resource diagnostics**.
 
 The modded game environment uses the original game files through protected shared references and copies only the required mutable startup archive, packs.rpf (approximately 4.5 GiB). It must reside on the same drive as the original game files. Studio displays the actual space needed. No second complete game installation is required.
+
+![Step 2 with verified resources and manual META/XML fallback](screens/quick-start-resources.png)
 
 ## 5. Prepare and finish
 
 Select **Prepare**. Studio checks the requirements, obtains supported source files if necessary, prepares Vise Forge and the runner, validates runtime dependencies and creates the compact modded environment. The percentage counts verified or reused preparation tasks. Long builds can take several minutes.
 
-Review the pairing information if Studio asks you to approve a new local build. Approve only the exact build you trust. When Ready appears, click **Finish** to save the configuration and return to Studio.
+Review the pairing information if Studio asks you to approve a new local build. Approve only the exact build you trust. When Ready appears, click **Finish** to save the configuration and return to Studio. Managed source checkouts on exFAT receive only exact repository-scoped Git trust after validation. If Git cannot verify a manually supplied checkout, choose an owned NTFS checkout or let Studio download new sources. FAT32 is unsuitable for large build outputs, and the original game drive must support hardlinks for the compact environment.
 
 ![Ready page of the Runner Setup Wizard](screens/quick-start-ready.png)
 

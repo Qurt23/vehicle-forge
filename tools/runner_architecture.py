@@ -11,9 +11,14 @@ PATCH = Path(__file__).parent / "runner-patches/vodka-072.patch"
 
 def git(root, *args):
     from tools.setup_sources import build_environment
-    git_path=shutil.which("git") or shutil.which("git",path=build_environment()["PATH"]) or "git"
-    return subprocess.check_output([git_path, "-C", str(root), *args], text=True,
-                                   encoding="utf-8", stderr=subprocess.PIPE).strip()
+    from tools.managed_git import managed_environment, explain_git_error
+    env=managed_environment((root,),build_environment())
+    git_path=shutil.which("git",path=env["PATH"]) or "git"
+    try:
+        return subprocess.check_output([git_path, "-C", str(root), *args], text=True,
+                                       encoding="utf-8", stderr=subprocess.PIPE,env=env).strip()
+    except subprocess.CalledProcessError as exc:
+        raise ValueError(explain_git_error(exc.stderr or "")+"\n"+(exc.stderr or "")) from exc
 
 
 def inspect_source(root):

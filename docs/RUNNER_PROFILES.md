@@ -15,7 +15,7 @@ A fresh local setup test began with the stock VODKA 0.7.2 executable and no Forg
 Runner setup opens at **Ready** for a configured installation. Use **Change runner** to switch. Otherwise follow the numbered steps.
 
 1. **Select runner** — review the detected installation or select the installed runner folder. Studio looks for reviewed 64-bit executable fingerprints and local approvals. Choose among verified installations if several are found. ABI preparation takes place in step 3.
-2. **Original game files** — reuse prepared resources or select authorized GameData and run **Scan and prepare**. Once resources are verified, click **Continue**.
+2. **Original game files** — select the original game directory, then Studio automatically prepares or reuses the verified META/XML and component catalog. Use **Retry** or **Select existing META/XML file** if required. Once resources are verified, click **Continue**.
 3. **Prepare runner** — click **Prepare**. Studio reuses a compatible prepared host where available. Otherwise it obtains the supported public source checkouts and prepares the authorized title profiles, checks build tools, builds the runner and Vise Forge, and stages runtime files. Explicitly approve a new local build in the Studio dialog. If development tools are missing, Studio opens a checklist with official installer links and a Recheck tools action. Install the listed tools using their normal installers; no terminal is needed for routine preparation. The progress bar is based on six completed or reused preparation tasks, not elapsed time. The current operation and completed tasks remain visible while background work runs. Missing authorized inputs or failed compiler checks include recovery instructions. Studio then prepares the compact modded game environment after confirmation. Keep its original build directory and pairing report for repairs.
 4. **Ready** — click **Finish** to save the active runner and return to Studio. When you want to test a vehicle, use **Launch Game** on the main toolbar. It runs the normal startup checks.
 
@@ -157,3 +157,6 @@ with the authorized local archive input, and Studio offline verification passed.
 
 
 See the [Quick Start Guide](QUICK_START.md) for screenshots and the complete setup workflow.
+
+
+Managed source checkouts on filesystems without ownership metadata (such as exFAT) receive process-scoped trust for the exact validated clone. Studio records its origin and location in the local application profile, validates ordinary Git metadata before using the exception, and propagates only that repository path to its Git child processes. Git global settings are not changed. Manually supplied unowned repositories remain subject to Git ownership checks. FAT32 cannot store large native build files. The compact game environment requires a game volume supporting hardlinks, normally NTFS; selecting exFAT as a workspace does not require duplicating the game.

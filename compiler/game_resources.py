@@ -8,7 +8,7 @@ from pathlib import Path
 
 BUILD = "1.0.2.1"
 FIELDS = ("directory", "title", "catalog", "changeset", "vise")
-LABELS = ("Game data directory", "Title executable", "Component catalog", "Startup XML", "Vise Forge profiles")
+LABELS = ("Original game files", "Title executable", "Component catalog", "Startup XML", "Vise Forge profiles")
 
 
 def home():
@@ -106,7 +106,7 @@ def digest(path):
 
 
 def discover(directory, *, authorized_provider_port=None, authorized_protected_read=False):
-    from reference_data import CATALOG_SHA, CHANGESET_NAMES, changeset_checksums, validated_changeset
+    from reference_data import CATALOG_SHA, CHANGESET_NAMES, CHANGESET_CANONICAL_SHA, changeset_checksums, validated_changeset, catalog_checksums, validated_input
     from vehicle_runtime.compatibility import TITLE
     import zipfile
     import zlib
@@ -156,6 +156,28 @@ def discover(directory, *, authorized_provider_port=None, authorized_protected_r
             except (OSError, EOFError, ValueError, RuntimeError, zipfile.BadZipFile, zlib.error):
                 warnings.append("Skipped unreadable provider ZIP: " + path.name)
         exposed.complete(matches, warnings)
+    if len(matches["title"])==1:
+        # A previously verified input may be available even when its resource
+        # profile was reset. Verify bytes again before using it.
+        cached=workspace_paths.root(home())/"GameData"/"VerifiedInputs"
+        for field,suffix,hashes,validate in (
+            ("changeset",".meta",[*changesets.values(),CHANGESET_CANONICAL_SHA],validated_changeset),
+            ("catalog",".psin",catalog_checksums().values(),
+             lambda path:validated_input(path,catalog_checksums().values(),"component catalog")),
+        ):
+            if matches[field]:
+                continue
+            for checksum in hashes:
+                path=cached/(checksum+suffix)
+                if not path.is_file() or path.is_symlink() or path.is_junction():
+                    continue
+                try:
+                    validate(path)
+                except (OSError,ValueError):
+                    continue
+                matches[field].append(path)
+                warnings.append("Reused a verified workspace "+("startup META/XML." if field=="changeset" else "component catalog."))
+                break
     port = os.environ.get("VEHICLE_FORGE_STOCK_PORT")
     if port and not matches["changeset"] and len(matches["title"]) == 1:
         if authorized_provider_port != port:

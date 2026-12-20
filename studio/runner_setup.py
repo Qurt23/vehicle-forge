@@ -202,6 +202,19 @@ class RunnerSetup(QDialog):
         self.warning = text("")
         self.warning.setObjectName("hint")
         layout.addWidget(self.warning)
+        self.resource_controls=QWidget()
+        resource_actions=QVBoxLayout(self.resource_controls)
+        resource_actions.setContentsMargins(0,0,0,0)
+        self.resource_status=text("")
+        resource_actions.addWidget(self.resource_status)
+        self.resource_choose=button(resource_actions,"Select different game folder…",self.choose_original)
+        self.resource_manual=button(resource_actions,"Select existing META/XML file…",self.choose_manual_xml)
+        self.resource_details=button(resource_actions,"Resource diagnostics",self.show_resource_diagnostics)
+        self.resource_controls.hide()
+        layout.addWidget(self.resource_controls)
+        self.requested_folder=""
+        self.resource_notes=""
+        self.resource_result=""
         self.accept_version = button(layout,"Use detected version",self.accept_detected)
         self.use_pair = button(layout,"Use verified installation",self.select_pair)
         self.more = button(layout,"Advanced options",self.toggle)
@@ -514,6 +527,7 @@ class RunnerSetup(QDialog):
         self.manual_binding.setVisible(self.page==PREPARE and self.task=="bind")
         self.switch_shared.setVisible(self.page==READY and bool(binding and known))
         self.data_button.setVisible(self.page==DATA)
+        self.resource_controls.setVisible(self.page==DATA)
         self.details.hide()
         self.details.setText(format_status(row)+"\n"+row["limitations"] if row else "No verified installation selected.")
         warning = ""
@@ -552,13 +566,20 @@ class RunnerSetup(QDialog):
                 warning = warning or "The build target is a suggestion until the executable is verified."
         elif self.page==DATA:
             hint = "Select your existing game directory once. Studio copies only the required archive (about 4.5 GiB) into a modded environment and protects the original game files."
-            values = [("Original game files",self.folder or "No folder selected"),
-                      ("Resources","Need attention" if self.data_error else "Prepared and verified"),
+            selected=self.requested_folder or self.folder
+            values = [("Original game files",selected or "No folder selected"),
                       ("Modded game environment",binding or "Will be prepared automatically")]
+            self.resource_choose.setVisible(bool(selected))
+            self.resource_manual.setVisible(bool(selected))
+            self.resource_details.setVisible(bool(self.resource_notes))
             if self.data_error:
-                warning = self.data_error
-                title = "Select original game files…"
+                title = "Retry" if self.requested_folder else "Select original game files…"
+                self.resource_status.setText(self.resource_result or
+                    ("Select the original game directory to prepare its required resources." if not selected
+                     else "Required resources need attention. Retry or select an existing META/XML file."))
+                warning = self.data_error.splitlines()[0] if selected or "reconnect" in self.data_error.casefold() else ""
             else:
+                self.resource_status.setText(self.resource_result or "Existing resources detected. Resources ready ✓")
                 hint = "Game resources are verified. Continue to prepare your runner."
         elif self.page==PREPARE:
             hint = "Only missing components need preparation."
@@ -604,7 +625,10 @@ class RunnerSetup(QDialog):
             self.goto(DATA)
         elif self.page==DATA:
             if self.data_error:
-                self.open_data(True)
+                if self.requested_folder:
+                    self.prepare_original(self.requested_folder)
+                else:
+                    self.choose_original()
             else:
                 self.goto(PREPARE)
         elif self.page==PREPARE:
@@ -711,8 +735,130 @@ class RunnerSetup(QDialog):
             QMessageBox.warning(self,"Game environment preparation failed",worker.error+
                                 "\nCheck free space, drive access and close running games before retrying.")
 
+    def choose_original(self):
+        folder=QFileDialog.getExistingDirectory(self,"Select original game files",self.requested_folder or self.folder)
+        if folder:
+            self.prepare_original(folder)
+
+    def choose_manual_xml(self):
+        folder=self.requested_folder or self.folder
+        if not folder:
+            self.choose_original()
+            return
+        path=QFileDialog.getOpenFileName(self,"Select existing startup META/XML",folder,
+                                        "Startup resource (*.meta *.xml);;All files (*)")[0]
+        if path:
+            self.prepare_original(folder,manual=path)
+
+    def show_resource_diagnostics(self):
+        dialog=QMessageBox(self)
+        dialog.setWindowTitle("Resource diagnostics")
+        dialog.setText(self.resource_status.text())
+        dialog.setDetailedText(self.resource_notes or self.data_error)
+        export=dialog.addButton("Save local diagnostics…",QMessageBox.ActionRole)
+        dialog.addButton(QMessageBox.Close)
+        dialog.exec()
+        if dialog.clickedButton()==export:
+            try:
+                default=workspace_paths.root(self.home)/"resource-diagnostics.txt"
+                path=QFileDialog.getSaveFileName(self,"Save detailed diagnostics locally",str(default),"Text (*.txt)",
+                    options=QFileDialog.Option.DontConfirmOverwrite)[0]
+                if path:
+                    with Path(path).open("x",encoding="utf-8") as file:
+                        file.write(self.resource_notes or self.data_error)
+            except ERRORS as exc:
+                QMessageBox.warning(self,"Cannot save local diagnostics",str(exc))
+
+    def prepare_original(self,folder,*,manual=None):
+        from resource_dialog import authorize_scan, scan_resources
+        from vehicle_runtime.filesystem import require_shared_game_volume, require_build_volume
+        from tools.setup_sources import prepare_encoder, encoder_path
+        self.requested_folder=str(Path(folder).resolve())
+        self.resource_notes=""
+        self.resource_result=""
+        try:
+            require_shared_game_volume(self.requested_folder)
+            require_build_volume(workspace_paths.root(self.home))
+            existing,error=resources(self.home)
+            if not manual and not error and Path(existing).resolve()==Path(self.requested_folder):
+                self.folder,self.data_error=existing,""
+                self.resource_result="Existing resources detected. Resources ready ✓"
+                self.render()
+                return
+            data=game_resources.read(self.home)
+            name=data["active"] or "Default"
+            vise=data["profiles"].get(name,{}).get("vise","")
+            if manual:
+                helper_missing=not encoder_path().is_file()
+                auth=(None,False,helper_missing) if not helper_missing or check_build_tools(self,encoder_only=True) else None
+            else:
+                auth=authorize_scan(self)
+            if auth is None:
+                self.data_error="Required reader tools are unavailable. Install them and retry, or select an existing META/XML file."
+                self.resource_result="Preparation paused — Retry or select an existing file."
+                self.render()
+                return
+            port,authorized,helper=auth
+            folder=self.requested_folder
+            def prepare():
+                if helper:
+                    self.preparation_progress.emit("Building the local resource reader…")
+                    prepare_encoder()
+                return scan_resources(folder,name,vise,authorized_provider_port=port,
+                    authorized_protected_read=authorized,manual_changeset=manual,
+                    progress=self.preparation_progress.emit)
+            self.resource_status.setText("Checking game resources…")
+            self.progress.setRange(0,0)
+            self.completed.hide()
+            self.set_busy("Checking game resources…")
+            self.worker=Work(self,prepare)
+            self.worker.finished.connect(self.original_prepared)
+            self.worker.start()
+        except ERRORS as exc:
+            self.data_error=str(exc)
+            self.resource_notes=str(exc)
+            self.resource_result="Preparation failed — Retry or select an existing file."
+            self.render()
+
+    def original_prepared(self):
+        worker,self.worker=self.worker,None
+        worker.deleteLater()
+        self.progress.setRange(0,len(PREPARATION_TASKS))
+        self.completed.show()
+        self.set_busy("")
+        folder,error=resources(self.home)
+        if worker.error:
+            self.resource_notes=worker.diagnostics
+            self.data_error=worker.error.splitlines()[0]
+        else:
+            row,notes=worker.result
+            self.resource_notes="\n".join(notes)
+            try:
+                data=game_resources.read(self.home)
+                active=data["profiles"].get(data["active"],{})
+                matches=all(active.get(key,"")==row.get(key,"") for key in ("title","catalog","changeset"))
+            except ERRORS as exc:
+                matches=False
+                self.resource_notes+="\n"+str(exc)
+            if not matches or "Preparation failed. Profile unchanged." in notes or error or not folder or Path(folder).resolve()!=Path(self.requested_folder):
+                if not row.get("title"):
+                    self.data_error="No compatible game executable found. Select the folder containing the supported original game files."
+                elif not row.get("changeset"):
+                    self.data_error="Startup META/XML could not be verified. Retry or select an existing verified file."
+                elif not row.get("catalog"):
+                    self.data_error="Component catalog could not be prepared. Check the original game files and resource diagnostics."
+                else:
+                    self.data_error=error or "Required resources could not be verified. Check resource diagnostics and retry."
+            else:
+                self.folder,self.data_error=folder,""
+        self.resource_result=("Preparation failed — Retry or select an existing file." if self.data_error
+                              else "Resources ready ✓")
+        self.select(self.key)
+
     def open_data(self, browse=False):
         self.studio.prepare_references(choose_folder=browse,close_when_ready=self.page==DATA)
+        self.requested_folder=""
+        self.resource_result=""
         self.refresh_status()
 
     def refresh_status(self):
@@ -881,7 +1027,7 @@ class RunnerSetup(QDialog):
             dialog=QMessageBox(self)
             dialog.setIcon(QMessageBox.Warning)
             dialog.setWindowTitle("Source preparation needs attention")
-            dialog.setText("Studio could not prepare the required sources. Check your internet connection and selected source folders, then retry. Existing compatible sources can be selected in Advanced options.")
+            dialog.setText(worker.error.splitlines()[0]+"\nChoose existing compatible sources in Advanced options or retry.")
             dialog.setDetailedText(worker.diagnostics)
             dialog.exec()
             return

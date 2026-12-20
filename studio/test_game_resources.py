@@ -35,6 +35,31 @@ class Profiles(unittest.TestCase):
             p.start()
             self.addCleanup(p.stop)
 
+    def test_manual_xml_from_other_folder_is_verified_cached_and_reused(self):
+        from resource_dialog import scan_resources
+        other=self.root/"outside"
+        other.mkdir()
+        manual=other/"stock.xml"
+        self.xml.rename(manual)
+        game=self.root/"game"
+        game.mkdir()
+        self.title=self.title.rename(game/"test.exe")
+        self.cat=self.cat.rename(game/"catalog")
+        bad=other/"bad.meta"
+        bad.write_bytes(b"invalid")
+        with patch("resource_dialog.prepare") as prepare:
+            with self.assertRaises(ValueError):
+                scan_resources(str(game),"Default",manual_changeset=bad)
+            self.assertFalse((res.home()/"GameData/VerifiedInputs").exists())
+            row,_=scan_resources(str(game),"Default",manual_changeset=manual)
+            cached=Path(row["changeset"])
+            self.assertTrue(cached.is_relative_to(res.home()))
+            self.assertEqual(cached.read_bytes(),manual.read_bytes())
+            self.assertEqual(prepare.call_args.args[2],str(cached))
+        row,notes=res.discover(game)
+        self.assertEqual(Path(row["changeset"]),cached)
+        self.assertTrue(any("Reused a verified workspace" in n for n in notes))
+
     def test_local_provider_requires_verified_stock_before_caching(self):
         from http.server import BaseHTTPRequestHandler, HTTPServer
         from threading import Thread

@@ -11,6 +11,89 @@ import game_resources as resources
 from reference_data import prepare
 
 
+def authorize_scan(parent):
+    """Ask once before an authorized protected-resource scan."""
+    authorized_provider_port = None
+    authorized_protected_read = False
+    port = os.environ.get("VEHICLE_FORGE_STOCK_PORT")
+    provider_ready = port and port.isascii() and port.isdecimal() and len(port) <= 5 and 1 <= int(port) <= 65535
+    provider_notice = f" This also permits contacting the configured local provider on port {port}." if provider_ready else ""
+    answer = QMessageBox.question(
+        parent, "Authorize local game resource processing",
+        "Allow this scan to process the selected game's protected resources?"
+        + provider_notice + "\n\n"
+        "Confirm only if you have the necessary rights to process these resources.\n\n"
+        "Choosing No still allows preparation from clear files and existing authorized exports.",
+        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No,
+    )
+    if answer == QMessageBox.StandardButton.Yes:
+        authorized_protected_read = True
+        if provider_ready:
+            authorized_provider_port = port
+    # A fresh source checkout has no native helper yet. Prepare it locally
+    # only after the user has authorized protected resource processing.
+    build_helper=False
+    if authorized_protected_read:
+        from tools.setup_sources import encoder_path
+        helper=encoder_path()
+        if not helper.is_file():
+            from runner_setup import check_build_tools
+            if not check_build_tools(parent,encoder_only=True):
+                return None
+            build_helper=True
+    return authorized_provider_port,authorized_protected_read,build_helper
+
+
+def scan_resources(directory,name,vise="",*,authorized_provider_port=None,
+                   authorized_protected_read=False,manual_changeset=None,progress=lambda message:None):
+    """One preparation path for the wizard and advanced resource editor."""
+    manual=None
+    if manual_changeset:
+        from reference_data import validated_changeset
+        from provider_inputs import materialize
+        import hashlib
+        content=validated_changeset(manual_changeset)
+        manual=str(materialize(content,hashlib.sha256(content).hexdigest(),".meta"))
+    previous=resources.read()
+    prior=previous["profiles"].get(name,{})
+    if manual and previous["active"]==name and prior.get("changeset")==manual and prior.get("directory") and Path(prior["directory"]).resolve()==Path(directory).resolve():
+        from reference_data import environment
+        try:
+            environment(resources.home())
+        except (OSError,ValueError,KeyError):
+            pass
+        else:
+            return dict(prior),["Selected startup META/XML verified. Existing resources reused."]
+    progress("Checking game resources…")
+    row, notes = resources.discover(
+        directory, authorized_provider_port=authorized_provider_port,
+        authorized_protected_read=authorized_protected_read)
+    if manual:
+        row["changeset"]=manual
+        notes.append("Selected startup META/XML verified and cached in the workspace.")
+    notes.extend(resources.reuse_selected_originals(row, prior))
+    notes.extend(resources.diagnostics(row))
+    if not row.get("title"):
+        return row, notes + ["Profile unchanged. Offline editing remains available."]
+    if not row.get("vise") and vise:
+        row["vise"] = vise
+    try:
+        progress("Preparing required resources…")
+        prepare(row["title"], row.get("catalog",""), row.get("changeset",""),
+                profile=row, allow_partial=True)
+        notes.append("Prepared three reference tiers and the stock identity index.")
+        if not row.get("catalog") or not row.get("changeset"):
+            if (prior.get("catalog") and prior.get("changeset")) or (
+                    not previous["active"] and resources.has_index(resources.home())):
+                return row, notes + ["Existing profile preserved. Use New to save a partial profile."]
+            notes.append("Catalog prepared. Compile packages locally. Installation and startup require the original changeset."
+                         if row.get("catalog") else "Partial setup only. Native compilation requires the original component catalog.")
+        resources.save(name, row)
+    except (OSError, ValueError, KeyError) as exc:
+        return row, notes + [str(exc), "Preparation failed. Profile unchanged."]
+    return row, notes + ["Active profile: " + name]
+
+
 class Work(QThread):
     def __init__(self, owner, task):
         super().__init__(owner)
@@ -153,36 +236,15 @@ class Resources(QDialog):
     def start(self, op):
         fields = {k: v.text().strip() for k,v in self.fields.items()}
         name = self.names.currentText()
-        authorized_provider_port = None
-        authorized_protected_read = False
-        if op == "discover" and fields["directory"]:
-            port = os.environ.get("VEHICLE_FORGE_STOCK_PORT")
-            provider_ready = port and port.isascii() and port.isdecimal() and len(port) <= 5 and 1 <= int(port) <= 65535
-            provider_notice = f" This also permits contacting the configured local provider on port {port}." if provider_ready else ""
-            answer = QMessageBox.question(
-                self, "Authorize local game resource processing",
-                "Allow this scan to process the selected game's protected resources?"
-                + provider_notice + "\n\n"
-                "Confirm only if you have the necessary rights to process these resources.\n\n"
-                "Choosing No still allows preparation from clear files and existing authorized exports.",
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No,
-            )
-            if answer == QMessageBox.StandardButton.Yes:
-                authorized_protected_read = True
-                if provider_ready:
-                    authorized_provider_port = port
-        # A fresh source checkout has no native helper yet. Prepare it locally
-        # only after the user has authorized protected resource processing.
+        authorized_provider_port=None
+        authorized_protected_read=False
         build_helper=False
-        if op=="discover" and authorized_protected_read:
-            from tools.setup_sources import encoder_path
-            helper=encoder_path()
-            if not helper.is_file():
-                from runner_setup import check_build_tools
-                if not check_build_tools(self,encoder_only=True):
-                    self.output.setPlainText("Native helper preparation cancelled. Install the listed tools and run Scan and prepare again, or use an authorized export under Advanced.")
-                    return
-                build_helper=True
+        if op=="discover" and fields["directory"]:
+            authorization=authorize_scan(self)
+            if authorization is None:
+                self.output.setPlainText("Resource preparation cancelled. Install the listed tools or select an existing authorized META/XML file.")
+                return
+            authorized_provider_port,authorized_protected_read,build_helper=authorization
         def run():
             if build_helper:
                 from tools.setup_sources import prepare_encoder
@@ -190,31 +252,9 @@ class Resources(QDialog):
             if op == "discover":
                 if not fields["directory"]:
                     raise ValueError("Select a game data directory first.")
-                row, notes = resources.discover(
-                    fields["directory"], authorized_provider_port=authorized_provider_port,
-                    authorized_protected_read=authorized_protected_read)
-                previous = resources.read()
-                prior = previous["profiles"].get(name, {})
-                notes.extend(resources.reuse_selected_originals(row, prior))
-                notes.extend(resources.diagnostics(row))
-                if not row.get("title"):
-                    return row, notes + ["Profile unchanged. Offline editing remains available."]
-                if not row.get("vise") and fields.get("vise"):
-                    row["vise"] = fields["vise"]
-                try:
-                    prepare(row["title"], row.get("catalog",""), row.get("changeset",""),
-                            profile=row, allow_partial=True)
-                    notes.append("Prepared three reference tiers and the stock identity index.")
-                    if not row.get("catalog") or not row.get("changeset"):
-                        if (prior.get("catalog") and prior.get("changeset")) or (
-                                not previous["active"] and resources.has_index(resources.home())):
-                            return row, notes + ["Existing profile preserved. Use New to save a partial profile."]
-                        notes.append("Catalog prepared. Compile packages locally. Installation and startup require the original changeset."
-                                     if row.get("catalog") else "Partial setup only. Native compilation requires the original component catalog.")
-                    resources.save(name, row)
-                except (OSError, ValueError, KeyError) as exc:
-                    return row, notes + [str(exc), "Preparation failed. Profile unchanged."]
-                return row, notes + ["Active profile: " + name]
+                return scan_resources(fields["directory"],name,fields.get("vise",""),
+                                      authorized_provider_port=authorized_provider_port,
+                                      authorized_protected_read=authorized_protected_read)
             if op == "check":
                 return None, resources.diagnostics(fields)
             if op == "prepare":

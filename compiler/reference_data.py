@@ -218,7 +218,7 @@ def environment(home, *, compile_only=False):
         raise ValueError("Run Vehicle Forge > Local setup before compiling.")
     obj = json.loads(active.read_text(encoding="utf-8"))
     if obj.get("schema") != 1 or obj.get("build") != "1.0.2.1":
-        raise ValueError("Incompatible reference cache. Regenerate in Game Data & Resources.")
+        raise ValueError("Incompatible reference cache. Regenerate in Original game files & resources.")
     folder = Path(obj["source"]).resolve(strict=True)
     if folder.parent != (workspace_paths.root(home)/"References").resolve(strict=True):
         raise ValueError("Invalid local reference location")
@@ -227,7 +227,7 @@ def environment(home, *, compile_only=False):
                if not (compile_only and file=="changeset.meta") and not (folder/file).is_file()]
     if missing:
         raise ValueError("Reference tiers prepared. Native setup still requires " +
-                         " and ".join(missing) + ". Rescan the authorized game data folder.")
+                         " and ".join(missing) + ". Rescan the authorized original game files.")
     validated_input(folder/"catalog.pso", catalog_checksums().values(), "component catalog")
     if not compile_only:
         validated_changeset(folder/"changeset.meta")
@@ -252,7 +252,7 @@ def prepare(title, catalog, changeset, *, profile=None, allow_partial=False):
         raise ValueError("Full preparation requires the component catalog and startup XML.")
     if profile is not None and any(Path(profile.get(k,"")).resolve() != Path(value).resolve()
                                    for k,value in (("title",title),("catalog",catalog),("changeset",changeset))):
-        raise ValueError("Profile paths changed. Reopen Game Data & Resources.")
+        raise ValueError("Profile paths changed. Reopen Original game files & resources.")
     for name in ("packs.rpf", "levels.rpf"):
         if not (title.parent/name).is_file():
             raise ValueError(f"Missing {name} beside the selected title.")
@@ -288,7 +288,7 @@ def prepare(title, catalog, changeset, *, profile=None, allow_partial=False):
 
 def reference(name="phoenix.zft"):
     if not settings().is_file():
-        raise ValueError("Open Vehicle Forge > Game Data & Resources to select local fragments.")
+        raise ValueError("Open Vehicle Forge > Original game files & resources to select local fragments.")
     obj = json.loads(settings().read_text(encoding="utf8"))
     if obj.get("schema")!=1 or obj.get("build")!="1.0.2.1" or name not in obj["records"]:
         raise ValueError("Unsupported reference schema. Prepare references again.")

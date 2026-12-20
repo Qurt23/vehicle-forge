@@ -10,32 +10,39 @@ from vehicle_runtime.local_pairing import RUNNER_PROFILES
 from vehicle_runtime.compatibility import COMPONENTS
 from vehicle_runtime.runner_dependencies import digest
 from .runner_architecture import inspect_source
+from .managed_git import managed_environment, new_clone_environment, explain_git_error
+from vehicle_runtime.filesystem import require_build_volume
 
 
-def git(*args):
+def git(*args,env=None):
+    env=build_environment() if env is None else env
     try:
-        return subprocess.check_output([shutil.which("git",path=build_environment()["PATH"]) or "git","--no-replace-objects",*map(str,args)],
-                                       text=True,encoding="utf-8",stderr=subprocess.STDOUT,
+        return subprocess.check_output([shutil.which("git",path=env["PATH"]) or "git","--no-replace-objects",*map(str,args)],
+                                       text=True,encoding="utf-8",stderr=subprocess.STDOUT,env=env,
                                        creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0)).strip()
     except subprocess.CalledProcessError as exc:
-        raise ValueError("Source preparation failed. Check the connection or choose a compatible local source folder.\n"+
+        raise ValueError(explain_git_error(exc.output or "")+"\n"+
                          (exc.output or "").strip()[-1000:]) from exc
 
 
 def checkout(parent,name,url,revision=None):
     target=parent/name
     if target.exists():
-        if revision and git("-C",target,"rev-parse","HEAD")!=revision:
+        env=managed_environment((target,),build_environment())
+        if revision and git("-C",target,"rev-parse","HEAD",env=env)!=revision:
             raise ValueError(f"{name} source folder does not match the selected release. Choose a matching local checkout.")
-        git("-C",target,"rev-parse","HEAD")
+        git("-C",target,"rev-parse","HEAD",env=env)
         return target
     with tempfile.TemporaryDirectory(prefix=".source-",dir=parent) as temp:
         stage=Path(temp)/"checkout"
-        git("clone","--no-checkout","--",url,stage)
-        git("-C",stage,"checkout","--detach",revision or "HEAD")
-        if revision and git("-C",stage,"rev-parse","HEAD")!=revision:
+        env=build_environment()
+        git("clone","--no-checkout","--",url,stage,env=env)
+        scoped=new_clone_environment(stage,url,env)
+        git("-C",stage,"checkout","--detach",revision or "HEAD",env=scoped)
+        if revision and git("-C",stage,"rev-parse","HEAD",env=scoped)!=revision:
             raise ValueError("Downloaded source did not match the supported release")
         stage.rename(target)
+        new_clone_environment(target,url,env,record=True)
     return target
 
 
@@ -48,7 +55,8 @@ def verified_profiles(path):
 
 
 def prepare_sources(parent,target,runner=None,vise=None,inputs=None,profiles=None,*,needs_inputs=True,progress=lambda message:None):
-    parent=Path(parent)
+    parent=Path(parent).absolute()
+    require_build_volume(parent)
     parent.mkdir(parents=True,exist_ok=True)
     if target=="larp-city":
         raise ValueError("LARP City still requires the existing reference runner configuration.")
@@ -78,7 +86,7 @@ def prepare_sources(parent,target,runner=None,vise=None,inputs=None,profiles=Non
         inputs=Path(inputs)
         if not verified_profiles(profiles):
             # Reuse the official importer with its existing pinned fingerprint checks.
-            env=build_environment()
+            env=managed_environment((inputs,vise),build_environment())
             env["LOCALAPPDATA"]=str(parent)
             subprocess.run([sys.executable,str(vise/"tools/import_profiles.py"),str(inputs)],
                            check=True,env=env,creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))

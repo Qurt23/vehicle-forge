@@ -31,7 +31,7 @@ class RunnerArchitecture(unittest.TestCase):
                   "vehicle_lifecycle.hpp","vehicle_lifecycle_test.cpp",
                   "tools/build_runner.py","tools/build_preflight.py",
                   "tools/runner_architecture.py","tools/runner_dependencies.py",
-                  "tools/setup_sources.py")
+                  "tools/setup_sources.py","tools/managed_git.py","vehicle_runtime/filesystem.py")
         with tempfile.TemporaryDirectory() as work:
             folder=Path(work)
             for name in expected:
@@ -43,6 +43,51 @@ class RunnerArchitecture(unittest.TestCase):
             self.assertEqual(set(state["nativeInputSha256"]),set(expected))
             (folder/"runtime.cpp").write_text("changed")
             self.assertNotEqual(source_state(folder,source_snapshot=True),state)
+
+    def test_filesystem_prerequisites(self):
+        from vehicle_runtime import filesystem as fs
+        with patch.object(fs,"volume_info",return_value=("exFAT",0)):
+            fs.require_build_volume(Path("D:/workspace"))
+            with self.assertRaisesRegex(ValueError,"hardlink support"):
+                fs.require_shared_game_volume(Path("D:/games"))
+        with patch.object(fs,"volume_info",return_value=("FAT32",0)):
+            with self.assertRaisesRegex(ValueError,"FAT32"):
+                fs.require_build_volume(Path("D:/workspace"))
+
+    def test_scoped_trust_for_managed_clone_with_git_ownership_simulation(self):
+        import os
+        import subprocess
+        from tools import managed_git,setup_sources
+        with tempfile.TemporaryDirectory() as work:
+            root=Path(work).resolve()
+            origin=root/"origin"
+            origin.mkdir()
+            env=dict(os.environ)
+            subprocess.run(["git","init",str(origin)],check=True,capture_output=True,env=env)
+            (origin/"README.md").write_text("fixture")
+            subprocess.run(["git","-C",str(origin),"add","README.md"],check=True,env=env)
+            subprocess.run(["git","-C",str(origin),"-c","user.name=Fixture","-c","user.email=fixture@example.invalid","commit","-m","fixture"],check=True,capture_output=True,env=env)
+            revision=subprocess.check_output(["git","-C",str(origin),"rev-parse","HEAD"],text=True,env=env).strip()
+            parent=root/"sources"
+            parent.mkdir()
+            env["GIT_TEST_ASSUME_DIFFERENT_OWNER"]="1"
+            env=managed_git.append_safe_directory(env,origin)
+            with patch.dict(os.environ,LOCALAPPDATA=str(root/"appdata")), \
+                    patch.object(managed_git,"ownership_required",return_value=True), \
+                    patch.object(setup_sources,"build_environment",return_value=env):
+                target=setup_sources.checkout(parent,"fixture",origin.as_uri(),revision)
+                denied=subprocess.run(["git","-C",str(target),"rev-parse","HEAD"],env=env,capture_output=True,text=True)
+                self.assertNotEqual(denied.returncode,0)
+                self.assertIn("dubious ownership",denied.stderr)
+                scoped=managed_git.managed_environment((target,),env)
+                self.assertEqual(subprocess.check_output(["git","-C",str(target),"rev-parse","HEAD"],env=scoped,text=True).strip(),revision)
+                self.assertEqual(setup_sources.checkout(parent,"fixture",origin.as_uri(),revision),target)
+                self.assertNotIn("*",scoped.values())
+                self.assertIn("safe.directory",scoped.values())
+                self.assertIn(target.as_posix(),scoped.values())
+                (target/".git/hooks/pre-commit").write_text("unexpected")
+                with self.assertRaisesRegex(ValueError,"hooks"):
+                    managed_git.managed_environment((target,),env)
 
     def test_cached_source_checkout_must_match_requested_revision(self):
         from tools.setup_sources import checkout

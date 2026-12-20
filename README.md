@@ -131,4 +131,4 @@ Native startup requires a verified ABI-1 adapter. The stock Vodka executable doe
 ![Contributors welcome](assets/branding/contributors.svg)
 
 
-New to Studio? Follow the [Quick Start Guide](docs/QUICK_START.md) for setup, importing, compiling and launching.
+New to Studio? Follow the [Quick Start Guide](docs/QUICK_START.md) for automatic META/XML preparation, runner setup, importing, compiling and launching.

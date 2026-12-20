@@ -21,6 +21,8 @@ def source_title(home):
     if title.parent.resolve()!=archive.parent.resolve():
         raise ValueError("The prepared title and archive are in different folders. Rescan the original game files.")
     library.ordinary_path(title)
+    from .filesystem import require_shared_game_volume
+    require_shared_game_volume(title.parent)
     if digest(title) != runners.TITLE:
         raise ValueError("Select the compatible game installation in Original game files & resources.")
     for name in ("packs.rpf","levels.rpf"):
