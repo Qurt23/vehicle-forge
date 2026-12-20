@@ -8,8 +8,8 @@ def install(ui,layout):
     ui.edits=[]
     ui.redos=[]
     select=QComboBox()
-    select.addItems(["left","right","lf","rf","lr","rr"])
-    layout.addWidget(QLabel("Seat preview / wheel fit anchors • Y up"))
+    select.addItems(["left","right","steering","lf","rf","lr","rr"])
+    layout.addWidget(QLabel("Occupant / steering / wheel anchors • Y up"))
     layout.addWidget(select)
     def pick(name):
         select.setCurrentText(name)
@@ -25,6 +25,7 @@ def install(ui,layout):
         if k in ui.seat_fields:
             s=ui.p["config"]["seat_preview"][k]
             return np.array([*s["position"],s["yaw"]],float)
+        if k=="steering":return np.asarray(ui.p["config"]["steering_target"],float)
         w=ui.p["config"]["wheels"][k]
         return (ui.report["matrices"][w["node"]]@np.r_[w["point"],1])[:3]
     def record(old):
@@ -38,6 +39,9 @@ def install(ui,layout):
         if k in ui.seat_fields:
             cfg["seat_preview"][k].update(position=value[:3].tolist(),yaw=float(value[3]))
             ui.seat_fields[k].setText(", ".join(map(str,value)))
+        elif k=="steering":
+            cfg["steering_target"]=value[:3].tolist()
+            ui.steering_field.setText(", ".join(map(str,value[:3])))
         else:
             w=cfg["wheels"][k]
             w["point"]=(np.linalg.inv(ui.report["matrices"][w["node"]])@np.r_[value,1])[:3].tolist()
@@ -49,7 +53,7 @@ def install(ui,layout):
         x=read()
         if i>=len(x):return
         mods=QApplication.keyboardModifiers()
-        step=v.degrees if i==3 else v.snap*(v.seat_units[i] if v.selected in ui.seat_fields else 1.)
+        step=v.degrees if i==3 else v.snap*(v.seat_units[i] if v.selected in ui.seat_fields or v.selected=="steering" else 1.)
         x[i]+=d*step*(.1 if mods&Qt.ShiftModifier else 10 if mods&Qt.ControlModifier else 1)
         write(x,True)
     def history(redo):
@@ -104,6 +108,25 @@ def toggle_occupants(ui):
         update(ui)
 
 
+def read_native_pose(ui):
+    if not ui.p:return
+    from occupant_pose import current
+    try:
+        ui.native_occupant_pose=current(ui.p,ui.runner_key,ui.pose_state.currentData())
+    except (OSError,ValueError,KeyError,TypeError) as exc:
+        ui.say(str(exc),"warning")
+        ui.seat_status.setText(str(exc))
+        return
+    ui.show_occupants.setChecked(True)
+    ui.guides.setChecked(True)
+    update(ui)
+
+
+def clear_native_pose(ui):
+    ui.native_occupant_pose=None
+    if ui.p:update(ui)
+
+
 def update(ui,refresh=False):
     cfg=ui.p["config"]
     if refresh:ui.report=inspect_scene(ui.doc,ui.data,cfg)
@@ -125,13 +148,32 @@ def update(ui,refresh=False):
             except (OSError,ValueError,KeyError,IndexError,ZeroDivisionError):
                 pass  # Offline preview still works before wheel setup.
     v.seat_units=np.broadcast_to(ui.occupant_units,(3,))
+    capture=getattr(ui,"native_occupant_pose",None)
+    if capture is not None:
+        from occupant_pose import placement
+        try:
+            if (capture["fit"]["donor"]!=ui.p["template"]
+                    or not np.allclose(capture["fit"]["orientation"],cfg["orientation"])
+                    or not np.allclose(placement(ui.p,ui.doc),capture["fit"]["placement"])):
+                ui.native_occupant_pose=capture=None
+        except (OSError,ValueError,KeyError,IndexError):
+            ui.native_occupant_pose=capture=None
     v.lines=guides(ui.doc,ui.data,cfg,info,frame=(mid,v.basis),
-                   occupants=ui.show_occupants.isChecked(),units=ui.occupant_units)
+                   occupants=ui.show_occupants.isChecked() and capture is None,units=ui.occupant_units)
     missing=[title for key,title in (("left","Driver"),("right","Passenger"))
              if key not in cfg.get("seat_preview",{})]
     ui.seat_status.setText((" / ".join(missing)+" seat not detected or set. Use Auto Fit or enter XYZ and yaw.")
                            if missing else "Driver and passenger anchors available.")
+    if ui.show_occupants.isChecked():
+        if capture is not None:
+            from occupant_pose import lines
+            measured,predicted=lines(capture,mid,v.basis,cfg)
+            v.lines+=measured
+            ui.seat_status.setText(f"Native captured pose #{capture['pose']['sample']} (orange; speed {capture['pose'].get('speed') or 0:.2f})."+(" Blue: edited translation estimate; recompile and capture to verify. Green: measured steering target." if predicted else " Green: measured native steering target. Blue: requested target."))
+        else:
+            ui.seat_status.setText(ui.seat_status.text()+" Estimated guides; read native pose after installation.")
     points={k:s["position"] for k,s in cfg.get("seat_preview",{}).items()}
+    if "steering_target" in cfg:points["steering"]=cfg["steering_target"]
     for k,w in cfg.get("wheels",{}).items():
         if w["node"] in info["matrices"]:
             points[k]=(info["matrices"][w["node"]]@np.r_[w["point"],1])[:3]

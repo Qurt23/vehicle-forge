@@ -209,9 +209,9 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
                 self.occupant.addItem("Template layout",None)
                 self.occupant.addItem("Supercar layout · experimental","super_low")
                 body.addWidget(self.occupant)
-                self.apply_seats=QCheckBox("Compile seat bases · 1.0.2.1")
+                self.apply_seats=QCheckBox("Compile native occupant anchors")
                 body.addWidget(self.apply_seats)
-                body.addWidget(label("XYZ adjusts the native seat base. Yaw is preview only. Entry points stay inherited. Passenger placement unverified."))
+                body.addWidget(label("XYZ adjusts native seat and steering targets. Yaw is preview only. Native animations may change the observed pose."))
                 body.addWidget(label("SEATS   /   X Y Z YAW°"))
                 self.seat_fields={}
                 for side in ("left","right"):
@@ -220,6 +220,18 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
                     field.editingFinished.connect(self.preview)
                     self.seat_fields[side]=field
                     body.addWidget(field)
+                body.addWidget(label("STEERING TARGET / X Y Z"))
+                self.steering_field=QLineEdit()
+                self.steering_field.setPlaceholderText("Automatic if a unique steering wheel is recognized")
+                self.steering_field.editingFinished.connect(self.preview)
+                body.addWidget(self.steering_field)
+                action(body,"Detect steering target",self.detect_steering_target)
+                self.pose_state=QComboBox()
+                for title,state in (("Latest pose","latest"),("Stationary pose","stationary"),("Moving pose","moving")):
+                    self.pose_state.addItem(title,state)
+                body.addWidget(self.pose_state)
+                action(body,"Read native pose",lambda:anchor_editor.read_native_pose(self))
+                action(body,"Clear native pose",lambda:anchor_editor.clear_native_pose(self))
                 action(body,"Reset seat preview",self.reset_seats)
                 body=group(5)
                 body.addWidget(label("NATIVE WHEEL ROOTS"))
@@ -432,6 +444,7 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         self.map_warning.hide()
         self.view.set_source(src,doc,data,self.preview_warning)
         self.p,self.doc,self.data,self.view.rows=p,doc,data,rows
+        self.native_occupant_pose=None
         missing=doc.get("extras",{}).get("missingTextures",[]) if isinstance(doc.get("extras"),dict) else []
         if missing:
             self.view.warn("Missing source maps: "+", ".join(map(str,missing))+". Restore shared dictionaries and reimport.")
@@ -479,7 +492,7 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         self.template.setCurrentIndex(self.template.findData(p["template"]))
         self.phoenix_handling.setVisible(not deviant)
         self.clean_components.setEnabled(not deviant)
-        self.apply_seats.setEnabled(not deviant)
+        self.apply_seats.setEnabled(True)
         self.occupant.setEnabled(not deviant)
         for key,box in self.attachments.items():
             box.setEnabled(not deviant)
@@ -544,6 +557,8 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
                 seat=cfg.setdefault("seat_preview",{}).setdefault(side,{})
                 seat.update(position=[x,y,z],yaw=yaw)
             else:cfg.get("seat_preview",{}).pop(side,None)
+        if self.steering_field.text().strip():cfg["steering_target"]=coords(self.steering_field,3)
+        else:cfg.pop("steering_target",None)
         cfg["orientation"]=coords(self.orientation,4)
         cfg["import_mode"]=self.import_mode.currentData()
         for k,(combo,pt) in self.wheels.items():
@@ -614,10 +629,25 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         for k,f in self.seat_fields.items():
             s=self.p["config"].get("seat_preview",{}).get(k)
             f.setText(", ".join(map(str,[*s["position"],s["yaw"]])) if s else "")
+        target=self.p["config"].get("steering_target")
+        self.steering_field.setText(", ".join(map(str,target)) if target is not None else "")
+    def detect_steering_target(self):
+        if not self.p:return
+        from seat_group import steering_target
+        self.sync()
+        cfg=self.p["config"]
+        candidate=dict(cfg);candidate.pop("steering_target",None)
+        point=steering_target(self.doc,self.data,candidate)
+        if point is None:
+            self.say("No unique steering wheel detected. Enter the target XYZ manually.","warning")
+            return
+        self.steering_field.setText(", ".join(map(str,point)))
+        self.preview()
     def reset_seats(self):
         if not self.p:return
         self.apply_seats.setChecked(False)
         self.p["config"].pop("seat_preview",None)
+        self.p["config"].pop("steering_target",None)
         self.load_seats()
         self.preview()
     def configure_vehicle(self,mode,operations=None):
@@ -698,7 +728,7 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         cfg,fit=json.loads(json.dumps(state))
         self.orientation.setText(", ".join(map(str,cfg["orientation"])))
         self.import_mode.setCurrentIndex(self.import_mode.findData(cfg.get("import_mode","auto")))
-        for key in ("orientation","wheels","seat_preview","wheel_measurements","wheel_meshes","anchor_only","uniform_fit","ground_planes","recovery_method","wheel_source","import_mode"):
+        for key in ("orientation","wheels","seat_preview","steering_target","wheel_measurements","wheel_meshes","anchor_only","uniform_fit","ground_planes","recovery_method","wheel_source","import_mode"):
             if key in cfg:self.p["config"][key]=cfg[key]
             else:self.p["config"].pop(key,None)
         for key in ("omit_visuals","brake_scale","orient_right_wheels"):

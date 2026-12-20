@@ -75,11 +75,11 @@ def build(source,archive,model,info=None,catalog=None,*,fit=None,donor="phoenix"
             if fit.get("orient_right_wheels",False):
                 from vehicle_fit import orient_right_wheels
                 section=orient_right_wheels(section)
-            if fit.get("seat_group_offsets"):
+            if fit.get("seat_group_offsets") or fit.get("steering_target") is not None:
                 from seat_group import translate
                 from reference_data import reference
-                section=translate(section,reference()[1]["drawable"]["skeleton"],
-                                  fit["seat_group_offsets"],not suffix)
+                section=translate(section,reference(donor+suffix+".zft")[1]["drawable"]["skeleton"],
+                                  fit.get("seat_group_offsets",{}),not suffix,steering=fit.get("steering_target"),steering_rotation=fit.get("steering_rotation"))
             graphics=data[end:]
             if paint:
                 section=bind_vehicle_paint(section,count,slots,accents)

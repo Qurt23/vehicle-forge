@@ -28,6 +28,25 @@ class OccupantGuides(unittest.TestCase):
             else:
                 np.testing.assert_allclose(skeleton,reference,atol=1e-8)
 
+    def test_detect_and_edit_steering_target(self):
+        app=QApplication.instance() or QApplication([])
+        with patch("main.runners.detect"):
+            host=Studio()
+        host.setAttribute(Qt.WA_DontShowOnScreen)
+        host.open(Path(__file__).resolve().parents[1]/"examples/kiri86/kiri86.vehicle")
+        host.navigate(4)
+        host.detect_steering_target()
+        self.assertIn("steering_target",host.p["config"])
+        old=np.asarray(host.p["config"]["steering_target"])
+        host.guides.setChecked(True)
+        host.view.pick("steering")
+        host.view.nudge(0,1)
+        host.sync()
+        self.assertFalse(np.allclose(host.p["config"]["steering_target"],old))
+        host.hide()
+        host.deleteLater()
+        app.processEvents()
+
     def test_toggle_live_edits_and_missing_side(self):
         app=QApplication.instance() or QApplication([])
         with patch("main.runners.detect"):

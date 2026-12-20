@@ -1,5 +1,4 @@
-"""Translate a complete rigid seat subtree in a pinned 1.0.2.1 skeleton."""
-import struct
+"""Map editable seat anchors to verified native sibling joints."""
 import numpy as np
 
 def anchor_offsets(doc,cfg,reference):
@@ -18,34 +17,102 @@ def anchor_offsets(doc,cfg,reference):
     return out
 
 
-def translate(section, bones, offsets, base):
-    out=bytearray(section)
+
+def steering_component(doc,data,cfg):
+    """Return the unique separately modeled steering surface in oriented source space."""
+    from complex_drawable import scene_nodes
+    from glb_geometry import primitive_streams
+    from vehicle_scene import point
+    import re
+    candidates=[]
+    instances,_=scene_nodes(doc,cfg)
+    for i,m,corner in instances:
+        if corner:continue
+        node=doc["nodes"][i]
+        mesh=doc["meshes"][node["mesh"]]
+        if not re.search(r"steer(?:ing)?[ _-]*wheel",node.get("name","")+" "+mesh.get("name",""),re.I):continue
+        points=[]
+        for prim in mesh["primitives"]:
+            for x,y,z in primitive_streams(doc,data,prim)[0]:
+                points.append(point(m,(x,z,-y)))
+        if points:
+            pts=np.asarray(points)
+            if np.isfinite(pts).all() and (np.ptp(pts,axis=0)>0).sum()>=2:candidates.append(pts)
+    return candidates[0] if len(candidates)==1 else None
+
+
+def steering_target(doc, data, cfg):
+    """Resolve an explicit source target or a unique separate steering component."""
+    if "steering_target" in cfg:
+        value=np.asarray(cfg["steering_target"],dtype=float)
+        if value.shape!=(3,) or not np.isfinite(value).all():
+            raise ValueError("Invalid steering target coordinates")
+        return value.tolist()
+    pts=steering_component(doc,data,cfg)
+    return ((pts.min(0)+pts.max(0))/2).tolist() if pts is not None else None
+
+
+def steering_position(doc,data,cfg,reference):
+    from complex_drawable import scene_instances
+    target=steering_target(doc,data,cfg)
+    if target is None:return None
+    placement=np.asarray(scene_instances(doc,cfg,reference,placement_only=True))
+    x,y,z,_=placement@np.r_[target,1.]
+    return [float(x),float(-z),float(y)]
+
+
+def steering_orientation(doc,data,cfg,reference):
+    """Fit the wheel plane; leave donor orientation if no unique planar surface is found."""
+    from complex_drawable import scene_instances
+    pts=steering_component(doc,data,cfg)
+    if pts is None:return None
+    matrix=np.asarray(scene_instances(doc,cfg,reference,placement_only=True))
+    fitted=(np.c_[pts,np.ones(len(pts))]@matrix.T)[:,:3]
+    native=fitted[:,[0,2,1]]*[1,-1,1]
+    _,scales,axes=np.linalg.svd(native-native.mean(0),full_matrices=False)
+    if len(scales)!=3 or scales[1]<=0 or scales[2]>.5*scales[1]:return None
+    wheel=[b for b in reference["drawable"]["skeleton"] if b["name"]=="steeringwheel"]
+    if len(wheel)!=1:return None
+    donor=np.asarray(wheel[0]["bind_matrix"]).reshape(4,4)[:3,:3]
+    normal=axes[-1]
+    if normal@donor[1]<0:normal=-normal
+    # The donor wheel rotates about its local Y axis. Preserve lateral roll.
+    x=donor[0]-normal*(donor[0]@normal)
+    if np.linalg.norm(x)<1e-6:return None
+    x/=np.linalg.norm(x)
+    return np.array([x,normal,np.cross(x,normal)]).tolist()
+
+
+def translate(section, bones, offsets, base, steering=None, steering_rotation=None):
+    from reference_fragment import FragmentView
+    from joint_pose import translate as translate_joints
+    names={"left":("seat_dside_f","seat_base_lf"),
+           "right":("seat_pside_f","seat_base_rf")}
+    positions={}
     for side,xyz in offsets.items():
-        # The entry marker and ped origin follow seat_dside_f. Seated IK
-        # follows the seat base instead. Keep the animated mover untouched.
-        name={"left":"seat_base_lf","right":"seat_base_rf"}[side]
-        root,=(b for b in bones if b["name"]==name)
         delta=np.asarray(xyz,dtype=float)
         if delta.shape!=(3,) or not np.isfinite(delta).all() or np.linalg.norm(delta)>.35:
             raise ValueError("Seat offset outside test envelope")
-        if not np.allclose(np.array(bones[root["parent"]]["bind_matrix"]).reshape(4,4)[:3,:3],np.eye(3)):
-            raise ValueError("Parent frame mismatch")
-        def move(pos,expected,shift):
-            old=np.array(struct.unpack_from("<3f",section,pos))
-            if not np.allclose(old,expected,atol=2e-6,rtol=0):
-                raise ValueError(f"Seat pose mismatch at {pos}")
-            struct.pack_into("<3f",out,pos,*(old+shift))
-        i=root["index"]
-        for pos in (288+80*i,23920+64*i):
-            move(pos,root["translation"],delta)
-        subtree={i}
-        for b in bones:
-            j=b["index"]
-            if b["parent"] in subtree:subtree.add(j)
-            if j not in subtree:continue
-            bind=np.asarray(b["bind_matrix"]).reshape(4,4)
-            inv=np.linalg.inv(bind)
-            move(42800+64*j,inv[3,:3],-delta@inv[:3,:3])
-            if base:move(96384+48*j,bind[3,:3],delta)
-        if len(subtree)!=1:raise ValueError("Unexpected seat hierarchy")
-    return bytes(out)
+        group=[]
+        for name in names[side]:
+            matches=[b for b in bones if b["name"]==name]
+            if len(matches)!=1:raise ValueError(f"Missing or ambiguous seat joint {name}")
+            group.append(matches[0])
+        if group[0]["parent"]!=group[1]["parent"]:
+            raise ValueError("Seat marker and seat base do not share the verified mover")
+        for b in group:
+            positions[b["name"]]=np.asarray(b["pivot"])+delta
+    if steering is not None:
+        matches=[b for b in bones if b["name"]=="steeringwheel"]
+        target=np.asarray(steering,dtype=float)
+        if len(matches)!=1 or target.shape!=(3,) or not np.isfinite(target).all():
+            raise ValueError("Missing or invalid steering target")
+        if np.linalg.norm(target-np.asarray(matches[0]["pivot"]))>.35:
+            raise ValueError("Steering target outside test envelope")
+        positions["steeringwheel"]=target
+    fragment=FragmentView(bytearray(section),b"")
+    translate_joints(fragment,bones,positions)
+    if steering_rotation is not None:
+        from joint_pose import rotate_leaf
+        rotate_leaf(fragment,bones,"steeringwheel",steering_rotation)
+    return bytes(fragment.v)
