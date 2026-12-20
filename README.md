@@ -45,6 +45,8 @@ With an empty library, select **Explore the Kestrel example**. You can also choo
 
 ## Working in Studio
 
+Phoenix is the default donor. For a fitted two-door import on title 1.0.2.1, follow the [Deviant setup and panel selection guide](docs/DEVIANT.md). Save the project to keep your donor choice.
+
 Drop one model, project, source package or supported mod archive onto Studio, or choose **File > Auto Import Vehicle**. The [vehicle library](docs/WORKSPACE.md#vehicle-library) lets you search recent projects, distinguish installed packages from editable sources and reopen a project for compilation.
 
 **Material Preview** shows available textures, material colors, reflections and emission under studio lighting. Switch to **Solid** to inspect shapes or **Wireframe** to inspect topology. This is an approximation of native rendering. Check paint, lighting and transparency in-game. Review inferred orientation, wheel labels, materials and components before accepting repairs.

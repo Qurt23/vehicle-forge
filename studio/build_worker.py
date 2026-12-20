@@ -88,7 +88,8 @@ def run(work):
         build_events.on_stage = lambda name: print("@@stage " + name)
         stage = build_events.stage
         if action == "requirements":
-            project.native_build_inputs()
+            project.native_build_inputs(data.get("template","phoenix"),
+                                        retained=data.get("config",{}).get("retain_donor_windows",False))
             project.validate_with_output(data)
             print("Compiler inputs and project checked. Installation requires a compatible runner.")
         elif action == "validate":

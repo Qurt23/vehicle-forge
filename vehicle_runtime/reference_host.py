@@ -30,9 +30,13 @@ def stage(key=runners.REFERENCE):
         raise ValueError("Unsafe startup resource provider path")
     with locked():
         idle(cfg)
-        refresh(base)
         work=Path(tempfile.mkdtemp(dir=target.parent,prefix=".vehicles-"))
-        checksum=compile_set(work,base)
+        try:
+            checksum=compile_set(work,base)
+            refresh(base)
+        except BaseException:
+            shutil.rmtree(work)
+            raise
         idle(cfg)
         backup=Path(tempfile.mkdtemp(dir=workspace_paths.root(HOME),prefix="restore-"))
         # Rename live VFS directories only on the runner volume. Keep the

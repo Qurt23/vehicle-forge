@@ -52,6 +52,16 @@ class EmitterTests(unittest.TestCase):
         self.assertEqual(v.selected,"left")
         self.assertFalse(v.allow_pitch)
 
+    def test_emitter_uses_selected_donor_reference(self):
+        import emitter_panel
+        self.host.p["config"]["donor"] = "deviant"
+        with patch("reference_data.settings") as settings, patch(
+                "reference_data.reference",side_effect=ValueError("missing donor")) as ref:
+            settings.return_value.is_file.return_value = True
+            with self.assertRaisesRegex(ValueError,"missing donor"):
+                emitter_panel.anchors(self.host)
+            ref.assert_called_once_with("deviant.zft")
+
     def test_all_markers_and_suspend_single_override(self):
         e,v = self.e,self.v
         from emitter_layout import JOINTS
