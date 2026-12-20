@@ -160,3 +160,5 @@ See the [Quick Start Guide](QUICK_START.md) for screenshots and the complete set
 
 
 Managed source checkouts on filesystems without ownership metadata (such as exFAT) receive process-scoped trust for the exact validated clone. Studio records its origin and location in the local application profile, validates ordinary Git metadata before using the exception, and propagates only that repository path to its Git child processes. Git global settings are not changed. Manually supplied unowned repositories remain subject to Git ownership checks. FAT32 cannot store large native build files. The compact game environment requires a game volume supporting hardlinks, normally NTFS; selecting exFAT as a workspace does not require duplicating the game.
+
+The official [VODKA v0.8.1 Windows ZIP](https://github.com/skuza-oss/vodka/releases/tag/v0.8.1) was checked against its published SHA-256 manifest. The stock executable fingerprint identifies version 0.8.1 with startup ABI 0; preparing and verifying an ABI-1 pairing is still required before installation or launch.

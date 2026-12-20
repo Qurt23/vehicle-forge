@@ -19,6 +19,15 @@ class Selection(unittest.TestCase):
             stub.start()
             self.addCleanup(stub.stop)
 
+    def test_official_stock_081_has_identity_without_startup_abi(self):
+        from vehicle_runtime.compatibility import HOSTS, PROFILES
+        name, abi = HOSTS["f48d913f99a127c7f398f8f8f375a77fc6ed1d9192754c05b188052cdefda0a5"]
+        manifest = PROFILES[name]
+        manifest.validate(abi)
+        self.assertEqual(manifest.profile_id, "vodka-0.8.1")
+        self.assertEqual(abi, 0)
+        self.assertNotIn("startup-v1", manifest.capabilities)
+
     def test_folder_discovery_uses_pe_and_fingerprint_not_name(self):
         import struct
         from vehicle_runtime.runner_selection import folder_candidates, executable_architecture

@@ -9,6 +9,9 @@ TITLE = "e95020b2fa4a721db3df59fdecf75621730ac559d8835252f6c3b658d5a08993"
 HOSTS = {
     "a79a9490cac724d386887724b887bb587f528521071d3ada4071f54ad1e55f27": ("Series-X reference", 1),
     "67e17f06bf85b15328fcfb97b35b876db046d1caad3280dac6b161842b96ccc4": ("Vodka 0.7.2 stock", 0),
+    # Official v0.8.1 Windows ZIP, verified against upstream SHA256SUMS.txt.
+    # This is stock identification only; it has no ABI-1 startup support.
+    "f48d913f99a127c7f398f8f8f375a77fc6ed1d9192754c05b188052cdefda0a5": ("Vodka 0.8.1 stock", 0),
     "95bc96d7202220825bb21edc76c84002be176e8dc1d459b9d21a3e0f700b8b0a": ("Vodka 0.7.2 experimental", 1),
 }
 COMPONENTS = {
@@ -62,5 +65,6 @@ class Manifest:
 PROFILES = {
     "Series-X reference": Manifest("1.2.5 local",1,"LARP City adapter only",profile_id="larp-city"),
     "Vodka 0.7.2 stock": Manifest("0.7.2",0,"No synchronous startup notification",profile_id="vodka-072"),
+    "Vodka 0.8.1 stock": Manifest("0.8.1",0,"No synchronous startup notification",profile_id="vodka-0.8.1"),
     "Vodka 0.7.2 experimental": Manifest("0.7.2",1,"In-game validation pending",profile_id="vodka-072"),
 }

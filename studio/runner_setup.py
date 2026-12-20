@@ -542,7 +542,7 @@ class RunnerSetup(QDialog):
                 status = ("Build target mismatch" if conflict and profile else
                           "Compatible" if self.task in ("ready","bind") else
                           "Preparation needed")
-                values = [("Detected runner",f"{row['name']} {row['version']}" if profile else "Version unverified"),("Executable",row["path"]),
+                values = [("Detected runner",description(profile).partition(" ·")[0] if profile else "Version unverified"),("Executable",row["path"]),
                           ("Location",str(Path(row["path"]).parent)),("Architecture",executable_architecture(row["path"]) or "Unverified"),
                           ("Status","Version unverified" if not profile else status)]
                 if conflict and profile:
