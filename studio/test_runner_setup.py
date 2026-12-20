@@ -97,7 +97,7 @@ class RunnerSetupTests(unittest.TestCase):
         d.advance()
         self.assertEqual(d.page,setup.DATA)
         self.assertEqual(d.next.text(),"Prepare Game Environment")
-        def bind(*args):
+        def bind(*args, **kwargs):
             save(runners.directory(key)/"multi-host.json",dict(arguments=["run","game.exe"]))
             self.rows[key]["error"]=""
         with patch.object(game_environment,"plan",return_value=(self.root/"game.exe",self.root/"copy",0)), \

@@ -1,5 +1,7 @@
-"""Prepare an independent title directory for the existing ABI-1 binding."""
+"""Prepare the historically validated shared title view with an independent packs.rpf."""
 from pathlib import Path
+import os
+import hashlib
 import tempfile
 import stat
 
@@ -28,25 +30,34 @@ def source_title(home):
     return title
 
 
-def plan(home, key):
-    title = source_title(home)
-    root = workspace_paths.root(home)
-    runners.directory(key)  # Validate the profile identifier before using it as a folder.
-    destination = root/"GameEnvironments"/key
-    if destination.is_relative_to(title.parent) or title.parent.is_relative_to(destination):
+def destination_for(home,key,source):
+    root=workspace_paths.root(home)
+    if root.stat().st_dev==source.stat().st_dev:
+        destination=root/"GameEnvironments"/(key+"-shared")
+    else:
+        # Windows hardlinks require one volume. Keep the private view next to GameData.
+        token=hashlib.sha256(str(home).casefold().encode()).hexdigest()[:16]
+        destination=source.parent/"VehicleForge-GameEnvironments"/(token+"-"+key)
+    if destination.is_relative_to(source) or source.is_relative_to(destination):
         raise ValueError("Choose a workspace outside the game installation.")
-    info = runners.inspect(key,display=True)
-    if key == runners.REFERENCE or info["abi"] != 1 or info["pairing_status"] != "verified":
+    return destination
+
+
+def plan(home,key,*,replace=False):
+    title=source_title(home)
+    runners.directory(key)
+    destination=destination_for(home,key,title.parent)
+    info=runners.inspect(key,display=True)
+    if key==runners.REFERENCE or info["abi"]!=1 or info["pairing_status"]!="verified":
         raise ValueError("Prepare a verified ABI-1 runner and Vise Forge components first.")
     if info["dependency_status"] not in ("available","no-profile"):
         raise ValueError("Restore the runner runtime dependencies first.")
-    if (runners.directory(key)/"multi-host.json").exists():
+    if (runners.directory(key)/"multi-host.json").exists() and not replace:
         runners.require(key)
         return title,destination,0
     original({"archive":str(title.parent/"packs.rpf")})
-    files=list(scan(title.parent,Path(".")))
-    required=sum(info[0] for _,_,info in files if info)
-    return title,destination,0 if destination.exists() else required
+    list(scan(title.parent,Path("."))) # Reject linked directories at the source.
+    return title,destination,0 if destination.exists() else (title.parent/"packs.rpf").stat().st_size
 
 
 def ensure_idle(key):
@@ -54,57 +65,92 @@ def ensure_idle(key):
         idle({"process":process})
 
 
-def prepare(home,key,progress=lambda message: None):
+def validate_view(source,view):
+    """Check all shared files and private archive on every launch."""
+    source=Path(source)
+    view=Path(view)
+    expected=list(scan(source,Path(".")))
+    for src,rel,info in expected:
+        dst=view/rel
+        library.ordinary_path(dst)
+        if info is None:
+            if not dst.is_dir():
+                raise ValueError("Missing game view directory: "+str(rel))
+        elif rel==Path("packs.rpf"):
+            runners.isolated_archive(dst,src)
+        elif not dst.is_file() or not dst.samefile(src):
+            raise ValueError("GameData changed. Restore the shared game view: "+str(rel))
+    known={rel for _,rel,_ in expected}
+    for path,rel,info in scan(view,Path(".")):
+        if rel not in known and info is not None and path.stat().st_nlink!=1:
+            raise ValueError("Unexpected shared file in game view: "+str(rel))
+    return [src for src,rel,info in expected if info is not None]
+
+
+def prepare(home,key,progress=lambda message: None, *, replace=False):
     with library.locked():
-        title,destination,required=plan(home,key)
+        title,destination,required=plan(home,key,replace=replace)
         ensure_idle(key)
-        if (runners.directory(key)/"multi-host.json").exists():
+        config=runners.directory(key)/"multi-host.json"
+        if config.exists() and not replace:
             return
+        if config.exists() and replace:
+            from project import load
+            if load(config).get("sharedGameSource"):
+                raise ValueError("This runner already uses shared GameData.")
         library.ordinary_path(destination.parent,missing=True)
         destination.parent.mkdir(exist_ok=True)
         check_folder(destination.parent,write=True,required=required)
-        if destination.exists():
-            # Reuse an interrupted, fully published copy only after comparison.
-            library.ordinary_path(destination)
-            source_files=list(scan(title.parent,Path(".")))
-            expected={rel for _,rel,_ in source_files}
-            actual={rel for _,rel,_ in scan(destination,Path("."))}
-            if expected!=actual:
-                raise ValueError("Existing game copy is incomplete or contains additional files. Select an isolated copy in Advanced or another workspace.")
-            for src,rel,info in source_files:
-                if info is not None:
-                    dst=destination/rel
-                    library.ordinary_path(dst)
-                    if dst.stat().st_nlink!=1 or digest(src)!=digest(dst):
-                        raise ValueError("The previous game copy differs from the original. Select an existing isolated installation in Advanced or choose another workspace.")
-            original({"archive":str(destination/"packs.rpf")})
-        else:
-            with tempfile.TemporaryDirectory(prefix=".prepare-",dir=destination.parent) as temp:
-                stage=Path(temp)/"title"
-                stage.mkdir()
+        if not destination.exists():
+            stage=Path(tempfile.mkdtemp(prefix=".prepare-",dir=destination.parent))
+            created=[]
+            try:
                 inventory=list(scan(title.parent,Path(".")))
-                total=sum(info[0] for _,_,info in inventory if info)
-                done=0
                 for src,rel,info in inventory:
                     dst=stage/rel
                     if info is None:
-                        dst.mkdir(parents=True,exist_ok=True)
-                    else:
-                        progress(f"{done/1024**3:.2f} / {total/1024**3:.2f} GiB verified · {rel}")
+                        if dst!=stage:
+                            dst.mkdir()
+                            created.append(dst)
+                    elif rel==Path("packs.rpf"):
+                        progress("Copying and verifying the private startup archive")
                         copy_verified(src,dst)
-                        done+=info[0]
-                        if dst.stat().st_nlink!=1:
-                            raise ValueError("Game copy is not independent.")
-                if inventory!=list(scan(title.parent,Path("."))):
-                    raise ValueError("The game installation changed while copying. Close other tools and retry.")
-                original({"archive":str(stage/"packs.rpf")})
+                        created.append(dst)
+                    else:
+                        progress("Referencing "+str(rel))
+                        os.link(src,dst)
+                        created.append(dst)
+                validate_view(title.parent,stage)
                 ensure_idle(key)
                 stage.rename(destination)
-        ensure_idle(key)
+            except BaseException:
+                # Do not chmod shared files or recurse through user paths on cleanup.
+                for path in reversed(created):
+                    try:
+                        path.rmdir() if path.is_dir() else path.unlink()
+                    except OSError:
+                        pass
+                try:
+                    stage.rmdir()
+                except OSError:
+                    pass
+                raise
+        validate_view(title.parent,destination)
         archive=destination/"packs.rpf"
-        runners.isolated_archive(archive,title.parent/"packs.rpf")
+        original({"archive":str(archive)})
         archive.chmod(archive.stat().st_mode | stat.S_IWRITE)
         with archive.open("r+b"):
             pass
-        progress("Verifying and binding the isolated environment")
-        runners.configure(key,destination/title.name)
+        ensure_idle(key)
+        progress("Verifying and binding the shared game view")
+        previous=None
+        if config.exists():
+            import uuid
+            previous=config.with_name("multi-host.before-shared-"+uuid.uuid4().hex+".json")
+            config.rename(previous)
+        try:
+            runners.configure(key,destination/title.name,shared_game_source=title.parent)
+        except BaseException:
+            if previous is not None:
+                previous.replace(config)
+            raise

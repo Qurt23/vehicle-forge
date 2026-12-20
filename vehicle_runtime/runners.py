@@ -276,6 +276,12 @@ def inspect(key, *, display=False):
                 error="Title and private archive directories differ"
             if key!=REFERENCE:
                 archive=isolated_archive(cfg["privateArchive"],environment(HOME)["archive"])
+                if cfg.get("sharedGameSource"):
+                    source=Path(cfg["sharedGameSource"]).resolve(strict=True)
+                    if source!=Path(environment(HOME)["archive"]).resolve().parent:
+                        raise ValueError("Shared game view belongs to different GameData")
+                    from .game_environment import validate_view
+                    validate_view(source,title.parent)
                 if base!=root.parent/"session" or archive_in_use(archive,key):
                     error="A separate private game copy and profile session are required"
                 if args!=["run",str(title),"--execute","--","-skipToIIS"]:
@@ -385,7 +391,7 @@ def update_host(key, replacement):
             raise
 
 
-def configure(key, title):
+def configure(key, title, *, shared_game_source=None):
     """Bind an isolated test copy. Only a later explicit stage can write to it."""
     from .startup import original
     from metadata_append import BASE_SHA
@@ -414,4 +420,11 @@ def configure(key, title):
     cfg=dict(root=str(base),process=Path(info["path"]).name,privateArchive=str(pack),
              arguments=["run",str(title),"--execute","--","-skipToIIS"],
              provider=provider,lastBody=BASE_SHA,environment=env)
+    if shared_game_source is not None:
+        source=Path(shared_game_source).resolve(strict=True)
+        if source!=Path(environment(HOME)["archive"]).resolve().parent:
+            raise ValueError("Shared GameData does not match the prepared title")
+        from .game_environment import validate_view
+        validate_view(source,title.parent)
+        cfg["sharedGameSource"]=str(source)
     save(config,cfg)

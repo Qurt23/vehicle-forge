@@ -13,7 +13,7 @@ Existing LARP City reference profiles remain supported. Automatic creation is av
 Runner setup opens at **Ready** for a configured installation. Use **Change runner** to switch. Otherwise follow the numbered steps.
 
 1. **Select runner** — review the detected installation or browse for a different executable. Use **Prepare source** only if you need a new ABI-1 build.
-2. **Configure GameData** — reuse prepared resources or select authorized GameData and run **Scan and prepare**. Click **Prepare Game Environment** when prompted, or select an existing isolated installation in Advanced options. Studio displays the estimated storage requirement and verifies copied files before binding. See [Runner selection](WORKSPACE.md#runner-selection).
+2. **Configure GameData** — reuse prepared resources or select authorized GameData and run **Scan and prepare**. Click **Prepare Game Environment** when prompted, or select an existing isolated installation in Advanced options. Studio displays the additional storage requirement, creates only a private startup archive, and references unchanged files on the same drive. Studio protects shared files during launch. See [Runner selection](WORKSPACE.md#runner-selection).
 3. **Prepare runner** — follow the prompts for missing components or runtime files. Studio checks available component sets against the selected host before suggesting reuse. Confirm the source and destination. Keep the original build directory and pairing report for runtime repair.
 4. **Ready** — click **Finish** to save the active runner and return to Studio. When you want to test a vehicle, use **Launch Game** on the main toolbar. It runs the normal startup checks.
 

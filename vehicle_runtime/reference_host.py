@@ -159,8 +159,8 @@ def launch(key=runners.REFERENCE):
             env["VISE_VEHICLE_LABELS"]=str(provider/"vehicles.lang")
             env["VISE_STARTUP_RESOURCES"]=str(provider/"resources.tsv")
         else:
-            for key in ("VISE_STARTUP_RESOURCES","VISE_PRIVATE_STARTUP_ADDONS","VISE_PRIVATE_EARLY_FRAGMENTS"):
-                env.pop(key,None)
+            for field in ("VISE_STARTUP_RESOURCES","VISE_PRIVATE_STARTUP_ADDONS","VISE_PRIVATE_EARLY_FRAGMENTS"):
+                env.pop(field,None)
         logs=root/"logs"
         check=logs/"studio-session.check"
         check.write_text("\n".join(stock_ids(HOME)+[r["modelHash"] for r in rows])+"\n",encoding="ascii")
@@ -174,8 +174,14 @@ def launch(key=runners.REFERENCE):
         else:
             output=logs
         with (output/"studio-session.log").open("wb") as stream:
-            child=subprocess.Popen([str(runners.executable(key)),*cfg["arguments"]],
-                         cwd=root,env=env,creationflags=subprocess.CREATE_NO_WINDOW,stdout=stream,stderr=subprocess.STDOUT)
+            command=[str(runners.executable(key)),*cfg["arguments"]]
+            options=dict(cwd=root,env=env,creationflags=subprocess.CREATE_NO_WINDOW,
+                         stdout=stream,stderr=subprocess.STDOUT)
+            if cfg.get("sharedGameSource"):
+                from .shared_game import launch_shared
+                child=launch_shared(cfg,Path(cfg["sharedGameSource"]),command,**options)
+            else:
+                child=subprocess.Popen(command,**options)
         try:
             record_launch(base, child.pid, index)
         except OSError as exc:

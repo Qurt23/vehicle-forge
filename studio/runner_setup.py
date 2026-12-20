@@ -180,6 +180,9 @@ class RunnerSetup(QDialog):
             control.clicked.connect(lambda _,a=action:self.manage(a))
             self.maintenance[action] = control
             grid.addWidget(control,i//2,i%2)
+        self.switch_shared = QPushButton("Use compact game view…")
+        self.switch_shared.clicked.connect(lambda:self.prepare_environment(replace=True))
+        grid.addWidget(self.switch_shared,7,0,1,2)
         self.manual_binding = QPushButton("Use existing isolated game…")
         self.manual_binding.clicked.connect(self.bind_existing)
         grid.addWidget(self.manual_binding,6,0,1,2)
@@ -341,6 +344,12 @@ class RunnerSetup(QDialog):
                 except ERRORS:
                     binding = "Unreadable binding"
         self.task = task_for(row, binding)
+        self.switch_shared.setVisible(bool(binding and known))
+        if binding and known:
+            try:
+                self.switch_shared.setEnabled(not load(cfg).get("sharedGameSource") and not self.data_error and not conflict)
+            except ERRORS:
+                self.switch_shared.setEnabled(False)
         self.manual_binding.setEnabled(self.task=="bind" and not self.data_error and not conflict)
         self.ready = known and not conflict and not self.data_error and self.task=="ready"
         if conflict or not known:
@@ -498,25 +507,25 @@ class RunnerSetup(QDialog):
             except ERRORS as exc:
                 QMessageBox.warning(self,"Cannot bind game copy",str(exc))
 
-    def prepare_environment(self):
+    def prepare_environment(self, *, replace=False):
         from vehicle_runtime import game_environment
         try:
-            title,destination,required=game_environment.plan(self.home,self.key)
+            title,destination,required=game_environment.plan(self.home,self.key,replace=replace)
             import shutil
-            available=shutil.disk_usage(destination.parent if destination.parent.is_dir() else workspace_paths.root(self.home)).free
+            available=shutil.disk_usage(next(p for p in (destination,*destination.parents) if p.is_dir())).free
             if required>available:
                 raise ValueError(f"Need {required/1024**3:.2f} GiB, only {available/1024**3:.2f} GiB available. Choose a workspace on a larger drive or use an existing isolated game.")
             if QMessageBox.question(self,"Prepare Game Environment",
                     f"Use your authorized game installation at {title.parent}?\n"
-                    f"Private copy: {destination}\n"
+                    f"Private game view: {destination}\n"
                     f"Additional space: {required/1024**3:.2f} GiB. Available: {available/1024**3:.2f} GiB. "
-                    "The original game and existing runner caches stay intact.",
+                    "Only packs.rpf is copied. Existing game files and runner caches are retained. The view must be on the GameData drive.",
                     QMessageBox.Yes|QMessageBox.Cancel,QMessageBox.Cancel)!=QMessageBox.Yes:
                 return
             key=self.key
             self.set_busy("Preparing isolated game environment…")
-            self.progress.setToolTip("Copying and verifying game files. Large archives may take several minutes.")
-            self.worker=Work(self,lambda:game_environment.prepare(self.home,key,self.preparation_progress.emit))
+            self.progress.setToolTip("Creating shared file references and verifying the private startup archive.")
+            self.worker=Work(self,lambda:game_environment.prepare(self.home,key,self.preparation_progress.emit,replace=replace))
             self.worker.finished.connect(self.environment_prepared)
             self.worker.start()
         except ERRORS as exc:
