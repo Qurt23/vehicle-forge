@@ -104,6 +104,38 @@ QPlainTextEdit#log{font:9pt 'Consolas';background:#10161b}
 QStatusBar::item{border:0}
 """
 
+def workspace_choice(parent, target, existing):
+    dialog = QDialog(parent)
+    dialog.setWindowTitle("Change workspace")
+    dialog.setObjectName("workspaceConfirmation")
+    dialog.resize(480, 200)
+    layout = QVBoxLayout(dialog)
+    layout.setSpacing(12)
+    path = text(str(target))
+    path.setTextInteractionFlags(Qt.TextSelectableByMouse)
+    layout.addWidget(path)
+    options = []
+    def option(mode, title, explanation):
+        control = button(layout, title, lambda: dialog.done(options.index(mode)+1), not options)
+        control.setObjectName("workspace_"+mode)
+        control.setAutoDefault(False)
+        options.append(mode)
+        layout.addWidget(text(explanation))
+    if existing:
+        option("open", "Open existing workspace",
+               "Reuse the files here without copying. Studio backs up any path metadata it updates.")
+    else:
+        option("move", "Copy existing data",
+               "Copy and verify projects, builds and resources before switching. Originals stay in place.")
+        option("create", "Use without copying",
+               "Start empty here. Your current workspace stays available.")
+    cancel = button(layout, "Cancel", dialog.reject)
+    cancel.setDefault(True)
+    cancel.setFocus()
+    result = dialog.exec()
+    return options[result-1] if result else None
+
+
 class Workspace:
     def shell(self,root,col):
         self.prefs=(QSettings(str(HOME/"verify.ini"), QSettings.IniFormat)
@@ -625,7 +657,8 @@ class Workspace:
             self.runner_label.setText(self.runner_summary())
             self.refresh()
             self.update_status()
-            if d.result()==2:self.launch_game()
+            return d.result()==2
+        return False
 
     def copy_package(self):
         choices={}
@@ -687,17 +720,14 @@ class Workspace:
         button(controls,"Browse…",browse)
         button(controls,"Open Workspace Folder",reveal)
         button(controls,"Reset to Default",lambda:select(HOME))
-        actions = {}
-        for mode, title in (("create","Create new workspace"),("move","Move current workspace"),
-                            ("open","Open existing workspace")):
-            choice=QRadioButton(title)
-            choice.setObjectName("workspace_"+mode)
-            layout.addRow(choice)
-            actions[mode]=choice
         note=text("")
         layout.addRow(note)
         button(layout,"Game Data && Resources…",self.prepare_references)
-        button(layout,"Runner profiles and compatibility…",self.runner_dialog)
+        initial_seconds=seconds.value()
+        def configure_runner():
+            if self.runner_dialog() and Path(folder.currentText().strip())==current and seconds.value()==initial_seconds:
+                d.reject()
+        button(layout,"Runner profiles and compatibility…",configure_runner)
         button(layout,"Restore panel layout",self.restore_layout)
         save_button=button(layout,"Save",d.accept,True)
 
@@ -709,15 +739,10 @@ class Workspace:
                 error=""
             except (OSError,ValueError) as exc:
                 kind,error="invalid",workspace_storage.message(exc)
-            for mode,choice in actions.items():
-                choice.setEnabled(kind==("open" if mode=="open" else "empty"))
-            if kind=="open":
-                actions["open"].setChecked(True)
-            elif kind=="empty" and not actions["move"].isChecked():
-                actions["create"].setChecked(True)
             save_button.setEnabled(not error or target==current)
-            note.setText(error or ("Reuse files in place. Studio backs up changed path metadata."
-                         if kind=="open" else "Create starts empty. Move copies and verifies your files. Originals stay in place."))
+            note.setText(error or ("Existing workspace. Save to open it without copying."
+                         if kind=="open" else "Save to copy your current data or start empty."))
+            note.setVisible(bool(error) or target!=current)
         folder.currentTextChanged.connect(update)
         update()
         while d.exec():
@@ -725,16 +750,11 @@ class Workspace:
                 target = Path(folder.currentText().strip())
                 if target != current:
                     if self.proc:raise ValueError("Finish the current job before switching workspaces.")
-                    mode=next(k for k,v in actions.items() if v.isChecked())
-                    def confirm(required,free):
-                        action={"move":f"Copy and verify {required:,} bytes? Available space: {free:,} bytes.",
-                                "open":"Open existing data and update relocated paths? Changed metadata will be backed up.",
-                                "create":"Start a new empty workspace without copying?"}[mode]
-                        return QMessageBox.question(self,"Change workspace",
-                            f"{action}\n{target}\nOriginal files are retained. Reopen current projects to use their new paths.",
-                            QMessageBox.Yes|QMessageBox.No,QMessageBox.No)==QMessageBox.Yes
-                    mappings=workspace_storage.activate(HOME,target,action=mode,confirm=confirm)
-                    if mappings is None:continue
+                    kind,_=workspace_storage.destination(HOME,target,workspace_paths.state(HOME))
+                    mode=workspace_choice(self,target,kind=="open")
+                    if mode is None:
+                        return
+                    mappings=workspace_storage.activate(HOME,target,action=mode)
                     if mappings:
                         recent=self.prefs.value("recent",[],type=list)
                         self.prefs.setValue("recent",[workspace_storage.redirect(p,mappings) for p in recent])

@@ -49,7 +49,7 @@ class RunnerSetupTests(unittest.TestCase):
     def test_fresh_rescan_switch_and_recheck(self):
         d = self.dialog()
         self.assertEqual(d.page, setup.SELECT)
-        self.assertFalse(d.launch.isEnabled())
+        self.assertFalse(d.finish.isEnabled())
         old = self.install("0.8.0")
         latest = self.install()
         with patch.object(runners, "detect") as detect:
@@ -61,9 +61,31 @@ class RunnerSetupTests(unittest.TestCase):
         self.assertEqual((d.key, d.page), (old, setup.READY))
         with patch.object(runners, "require", side_effect=ValueError("changed")), \
                 patch.object(QMessageBox, "warning") as warn:
-            d.launch.click()
+            d.finish.click()
             warn.assert_called_once()
             self.assertEqual(d.result(), 0)
+
+    def test_finish_activates_without_launch(self):
+        from PySide6.QtWidgets import QDialog
+        key = self.install()
+        def finish(dialog):
+            self.assertEqual(dialog.page,setup.READY)
+            self.assertTrue(dialog.active.isHidden())
+            self.assertEqual(dialog.finish.text(),"Finish")
+            dialog.finish.click()
+            return dialog.result()
+        with patch("workspace.HOME",self.root), patch.object(runners,"detect"), \
+                patch.object(QDialog,"exec",finish), patch.object(main.Studio,"start_job") as job:
+            host = main.Studio()
+            self.addCleanup(host.deleteLater)
+            self.assertTrue(host.runner_dialog())
+            self.assertEqual(runners.active(),key)
+            job.assert_not_called()
+            restarted = main.Studio()
+            self.addCleanup(restarted.deleteLater)
+            self.assertEqual(restarted.runner_key,key)
+            next(a for a in restarted.menus["Build"].actions() if a.text()=="Launch Game").trigger()
+            job.assert_called_once_with("launch")
 
     def test_ready_skips_setup_and_missing_resources_return_to_data(self):
         self.host.runner_key = self.install()
@@ -74,7 +96,7 @@ class RunnerSetupTests(unittest.TestCase):
         d.refresh_status()
         self.assertEqual(d.page, setup.DATA)
         self.assertIn("Reconnect", d.warning.text())
-        self.assertFalse(d.launch.isEnabled())
+        self.assertFalse(d.finish.isEnabled())
 
     def test_failed_runtime_preparation_can_retry(self):
         self.host.runner_key = self.install(dependency_status="missing")
@@ -93,7 +115,7 @@ class RunnerSetupTests(unittest.TestCase):
                 QTest.qWait(20)
             self.assertIn("missing source", str(warn.call_args))
             self.assertTrue(d.next.isEnabled())
-            self.assertFalse(d.launch.isEnabled())
+            self.assertFalse(d.finish.isEnabled())
 
     def test_reuse_requires_destination_match(self):
         target = self.rows[self.install(pairing_status="missing")]

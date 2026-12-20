@@ -4,43 +4,53 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from PySide6.QtWidgets import QApplication, QComboBox, QDialog, QMessageBox, QRadioButton
+from PySide6.QtWidgets import QApplication, QComboBox, QDialog, QMessageBox, QPushButton
 from main import Studio
 import workspace_paths
 from vehicle_runtime import library
 
 
 class WorkspacePicker(unittest.TestCase):
-    def test_move_then_reopen_manually_relocated_workspace(self):
+    def test_confirm_create_copy_cancel_and_reopen(self):
         app = QApplication.instance() or QApplication([])
         with tempfile.TemporaryDirectory() as tmp, patch("main.runners.detect"):
             home = Path(tmp).resolve()/"VehicleForge"
             for name in ("Projects","Builds","Installed"):
                 (home/name).mkdir(parents=True)
+            (home/"Projects/demo.txt").write_text("keep")
             host = Studio()
             dest = home.parent/"Ä 車"/"nested"
             moved = home.parent/"moved"
-            def visit(path, action):
+
+            def visit(path, label):
                 def select(dialog):
                     folder = dialog.findChild(QComboBox,"workspaceLocation")
-                    folder.setEditText(str(path))
-                    options = {name:dialog.findChild(QRadioButton,"workspace_"+name)
-                               for name in ("create","move","open")}
-                    self.assertEqual(options["open"].isEnabled(),action=="open")
-                    self.assertEqual(options["move"].isEnabled(),action=="move")
-                    self.assertEqual(options["create"].isEnabled(),action=="move")
-                    options[action].click()
-                    return QDialog.Accepted
+                    if folder:
+                        folder.setEditText(str(path))
+                        return QDialog.Accepted
+                    self.assertEqual(dialog.objectName(),"workspaceConfirmation")
+                    controls = {b.text():b for b in dialog.findChildren(QPushButton)}
+                    self.assertIn("Cancel",controls)
+                    self.assertEqual("Copy existing data" in controls, label!="Open existing workspace")
+                    controls[label].click()
+                    return dialog.result()
+                previous = workspace_paths.location(home)
                 with patch.object(QDialog,"exec",select):
                     host.settings_dialog()
-                self.assertEqual(workspace_paths.root(home),path)
+                self.assertEqual(workspace_paths.root(home),previous if label=="Cancel" else path)
+
             with patch("workspace.HOME",home), patch.object(library,"HOME",home), \
-                    patch.object(QMessageBox,"question",return_value=QMessageBox.Yes), \
                     patch.object(QMessageBox,"warning",side_effect=AssertionError):
-                visit(dest,"move")
+                visit(dest,"Cancel")
+                self.assertFalse(dest.exists())
+                visit(dest,"Copy existing data")
+                self.assertEqual((dest/"Projects/demo.txt").read_text(),"keep")
                 dest.rename(moved)
-                visit(moved,"open")
-                visit(home,"open")
-                visit(moved,"open")
+                visit(moved,"Open existing workspace")
+                visit(home,"Open existing workspace")
+                visit(dest,"Use without copying")
+                self.assertFalse((dest/"Projects/demo.txt").exists())
+                visit(moved,"Open existing workspace")
+                self.assertEqual((moved/"Projects/demo.txt").read_text(),"keep")
             host.deleteLater()
             app.processEvents()

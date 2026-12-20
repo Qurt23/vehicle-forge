@@ -65,7 +65,9 @@ def setup(window):
     state.setTextFormat(Qt.PlainText)
     state.setWordWrap(True)
     def select():
-        window.runner_dialog()
+        if window.runner_dialog():
+            wizard.accept()
+            return
         state.setText(window.runner_summary())
     control = QPushButton("Runner profiles")
     control.clicked.connect(select)

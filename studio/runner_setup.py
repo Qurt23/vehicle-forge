@@ -22,7 +22,7 @@ from vehicle_runtime.runner_selection import versions, description, preferred, v
 from workspace import button, text
 
 SELECT, DATA, PREPARE, READY = range(4)
-TITLES = ("Select runner", "Configure GameData", "Prepare runner", "Ready to play")
+TITLES = ("Select runner", "Configure GameData", "Prepare runner", "Ready")
 ERRORS = (OSError, ValueError, KeyError, TypeError, IndexError, subprocess.CalledProcessError)
 
 
@@ -198,7 +198,7 @@ class RunnerSetup(QDialog):
         footer.addStretch()
         self.active = button(footer,"Set active runner",self.accept)
         self.next = button(footer,"Continue",self.advance,True)
-        self.launch = button(footer,"Launch Game",lambda:self.manage("launch"),True)
+        self.finish = button(footer,"Finish",lambda:self.manage("finish"),True)
         for control in self.findChildren(QPushButton):
             control.setAutoDefault(False)
         self.combo.currentIndexChanged.connect(self.render)
@@ -342,10 +342,10 @@ class RunnerSetup(QDialog):
         self.back.setVisible(self.page in (DATA,PREPARE))
         self.change.setVisible(self.page==READY)
         self.active.setEnabled(bool(self.key))
-        self.active.setVisible(self.page in (SELECT,READY) and self.key!=self.studio.runner_key
-                               or bool(row and self.page in (SELECT,READY) and self.manual!=runners.saved_target(self.key)))
-        self.launch.setEnabled(self.ready)
-        self.launch.setVisible(self.page==READY)
+        self.active.setVisible(self.page==SELECT and (self.key!=self.studio.runner_key
+                               or bool(row and self.manual!=runners.saved_target(self.key))))
+        self.finish.setEnabled(self.ready)
+        self.finish.setVisible(self.page==READY)
         self.next.setVisible(self.page!=READY)
         self.next.setEnabled(True)
         self.accept_version.setVisible(bool(conflict and profile))
@@ -405,7 +405,7 @@ class RunnerSetup(QDialog):
                        "bind":"Select the executable of your isolated game copy.",
                        "check":row["error"] or row["runtime_recovery"]}.get(self.task,"")
         else:
-            hint = "This installation is active." if self.key==self.studio.runner_key else "Launching also makes this your active runner."
+            hint = "This installation is active." if self.key==self.studio.runner_key else "Finish to use this runner in Studio."
             try:
                 models = [r["modelId"] for r in library.discover(runners.directory(self.key))]
                 count = f"{len(models)} installed" if models else "None installed"
@@ -413,7 +413,7 @@ class RunnerSetup(QDialog):
             except ERRORS as exc:
                 count = "Unavailable"
                 warning = str(exc)
-                self.launch.setEnabled(False)
+                self.finish.setEnabled(False)
             values = [("Runner",release),("Location",str(Path(row["path"]).parent)),
                       ("Game build",row["game"]),("Integration","ABI 1  ·  Vise Forge verified"),
                       ("Vehicles",count)]
@@ -466,7 +466,7 @@ class RunnerSetup(QDialog):
     def set_busy(self, message):
         self.progress.setVisible(bool(message))
         self.scroll.setEnabled(not message)
-        for control in (self.next,self.launch,self.back,self.change,self.active):
+        for control in (self.next,self.finish,self.back,self.change,self.active):
             control.setEnabled(not message)
         if message:
             self.hint.setText(message)
@@ -623,10 +623,10 @@ class RunnerSetup(QDialog):
             elif action=="check":
                 self.refresh_status()
                 QMessageBox.information(self,"Integration diagnostics",runners.diagnostics(key))
-            elif action=="launch":
+            elif action=="finish":
                 actual=runners.inspect(key)
                 if self.manual and self.manual!=actual["profile_id"]:
-                    raise ValueError("Choose a matching runner before launch.")
+                    raise ValueError("Choose a matching runner before finishing setup.")
                 runners.require(key)
                 self.done(2)
             else:

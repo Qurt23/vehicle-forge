@@ -8,18 +8,18 @@ fingerprints plus path-bound approvals for binaries.
 
 ## Select an existing installation
 
-Runner setup opens at **Ready to play** for a configured installation. Use **Change runner** to switch. Otherwise follow the numbered steps.
+Runner setup opens at **Ready** for a configured installation. Use **Change runner** to switch. Otherwise follow the numbered steps.
 
 1. **Select runner** — review the detected installation or browse for a different executable. Use **Prepare source** only if you need a new ABI-1 build.
 2. **Configure GameData** — reuse prepared resources or select authorized GameData and run **Scan and prepare**. Bind the separate game executable when prompted.
 3. **Prepare runner** — follow the prompts for missing components or runtime files. Studio checks available component sets against the selected host before suggesting reuse. Confirm the source and destination. Keep the original build directory and pairing report for runtime repair.
-4. **Ready to play** — choose **Set active runner** to save without starting, or **Launch Game** to activate and start with the normal preflight checks.
+4. **Ready** — click **Finish** to save the active runner and return to Studio. When you want to test a vehicle, use **Launch Game** on the main toolbar. It runs the normal startup checks.
 
 Completed setup can skip directly to the summary. Expand **Advanced options** for diagnostics, repairs, host updates and backup restoration.
 
 In **Settings → Runner profiles and compatibility**, use **Rescan** or **Add executable**. Studio keeps the selected build target separate from the installed executable, startup ABI and game title revision. **Use detected version** explicitly adopts a verified match. A conflicting target can be saved for configuration, but installation and launch remain blocked. An unknown binary cannot gain approval through the version selector.
 
-**Set active runner** persists the selection. Switching profiles shows each profile’s own installed vehicles. For a new host that should retain an existing session, see **Update host** below.
+On the selection page, **Set active runner** can also save an incomplete configuration. This does not grant approval or bypass launch checks. Switching profiles shows each profile’s own installed vehicles. For a new host that should retain an existing session, see **Update host** below.
 
 A clean-profile check detected VODKA 0.8.1, added 0.8.0 manually and restored the selection after restart. After cross-drive migration, **Launch Game** started 0.8.1 and the native log confirmed mounting all three geometry tiers and vehicle metadata. This check covered startup only. The gameplay evidence below comes from earlier sessions. PascalVODKA still needs validation on compatible GTX hardware.
 
