@@ -126,6 +126,8 @@ Use **Tools > Validate project** for offline checks. Under **Build & Install**, 
 
 ### Runner selection
 
+The [runner setup wizard](RUNNER_PROFILES.md#select-an-existing-installation) opens directly on the ready summary for a configured runner. Choose **Change runner** to revisit selection, or expand **Advanced options** for maintenance.
+
 1. Open **Settings → Runner profiles and compatibility**. Studio checks the configured VODKA launcher, local VODKA and PascalVODKA version folders, managed builds and existing profiles. Use **Rescan** after installing a build, or **Add executable** for an installation elsewhere.
 2. Select **Runner version** to find a matching profile. The validation level describes evidence for the release. **Installed profile** identifies the concrete executable and its own checks. Choosing a target does not approve any binary. When the version is inconclusive, Studio suggests the newest listed standard VODKA target. File version and build report hints remain unverified.
    A manual target stays selected when browsing or changing executables. If a verified executable belongs to a different release or family, **Use detected version** adopts its target. **Set active runner** can also save the conflicting choice for configuration only. Installation and launch stay blocked until the mismatch is resolved. The game title build is checked separately.

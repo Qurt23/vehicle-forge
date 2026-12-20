@@ -1,0 +1,105 @@
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from PySide6.QtWidgets import QApplication, QWidget, QMessageBox
+from PySide6.QtTest import QTest
+import main
+import runner_setup as setup
+from project import save
+from vehicle_runtime import runners
+
+
+class RunnerSetupTests(unittest.TestCase):
+    def setUp(self):
+        self.app = QApplication.instance() or QApplication([])
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        self.host = QWidget()
+        self.host.runner_key = runners.REFERENCE
+        self.addCleanup(self.host.deleteLater)
+        self.rows = {}
+        self.inspect = runners.inspect
+        for p in (patch.object(runners, "HOME", self.root),
+                  patch.object(runners, "inspect", side_effect=lambda key, **kw: self.rows[key]),
+                  patch.object(setup, "resources", return_value=("GameData", ""))):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def install(self, version="0.8.1", **changes):
+        exe = self.root/version/"evaluation-pair"/"vodka.exe"
+        exe.parent.mkdir(parents=True)
+        exe.write_bytes(b"fixture")
+        key = runners.add(exe)
+        row = dict(self.inspect(key, display=True), name="VODKA", version=version,
+                   profile_id="vodka-"+version, abi=1, recognized=True, game="1.0.2.1",
+                   error="", pairing_status="verified", dependency_status="available", missing=[])
+        row.update(changes)
+        self.rows[key] = row
+        save(runners.directory(key)/"multi-host.json", dict(arguments=["run", "game.exe"]))
+        return key
+
+    def dialog(self):
+        d = setup.RunnerSetup(self.host, self.root)
+        self.addCleanup(d.deleteLater)
+        return d
+
+    def test_fresh_rescan_switch_and_recheck(self):
+        d = self.dialog()
+        self.assertEqual(d.page, setup.SELECT)
+        self.assertFalse(d.launch.isEnabled())
+        old = self.install("0.8.0")
+        latest = self.install()
+        with patch.object(runners, "detect") as detect:
+            d.rescan()
+            detect.assert_called_once_with(auto_select=False)
+        self.assertEqual(d.key, latest)
+        d.combo.setCurrentIndex(d.combo.findData(old))
+        d.advance()
+        self.assertEqual((d.key, d.page), (old, setup.READY))
+        with patch.object(runners, "require", side_effect=ValueError("changed")), \
+                patch.object(QMessageBox, "warning") as warn:
+            d.launch.click()
+            warn.assert_called_once()
+            self.assertEqual(d.result(), 0)
+
+    def test_ready_skips_setup_and_missing_resources_return_to_data(self):
+        self.host.runner_key = self.install()
+        d = self.dialog()
+        self.assertEqual(d.page, setup.READY)
+        self.assertTrue(d.advanced.isHidden())
+        setup.resources.return_value = ("", "Reconnect drive")
+        d.refresh_status()
+        self.assertEqual(d.page, setup.DATA)
+        self.assertIn("Reconnect", d.warning.text())
+        self.assertFalse(d.launch.isEnabled())
+
+    def test_failed_runtime_preparation_can_retry(self):
+        self.host.runner_key = self.install(dependency_status="missing")
+        save(self.root/"0.8.1"/"pairing-report.json", dict(mismatches=["fixture"]))
+        d = self.dialog()
+        d.advance()
+        d.advance()
+        self.assertEqual(d.page, setup.PREPARE)
+        with patch("tools.build_runner.repair_runtime", side_effect=ValueError("missing source")), \
+                patch.object(QMessageBox, "question", return_value=QMessageBox.Yes), \
+                patch.object(QMessageBox, "warning") as warn:
+            d.advance()
+            for _ in range(100):
+                if d.worker is None:
+                    break
+                QTest.qWait(20)
+            self.assertIn("missing source", str(warn.call_args))
+            self.assertTrue(d.next.isEnabled())
+            self.assertFalse(d.launch.isEnabled())
+
+    def test_reuse_requires_destination_match(self):
+        target = self.rows[self.install(pairing_status="missing")]
+        source = self.rows[self.install("0.8.0")]
+        with patch.object(runners, "component_pair", return_value=({}, ["missing"])) as check:
+            self.assertIsNone(setup.matching_components(target, self.rows))
+            self.assertEqual(check.call_args.args[2], Path(target["path"]))
+            check.return_value = ({}, [])
+            self.assertEqual(setup.matching_components(target, self.rows), Path(source["path"]).parent)

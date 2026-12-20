@@ -1,0 +1,648 @@
+"""Guided setup for existing, source-built and locally evaluated runner profiles."""
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+
+from PySide6.QtCore import Qt, QSignalBlocker, QTimer
+from PySide6.QtWidgets import (QComboBox, QDialog, QFileDialog, QFrame, QGridLayout,
+    QHBoxLayout, QInputDialog, QLabel, QMessageBox, QProgressBar, QPushButton,
+    QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
+
+import game_resources
+import reference_data
+import workspace_paths
+from project import load
+from resource_dialog import Work
+from runner_status import format_status
+from vehicle_runtime import library, runners
+from vehicle_runtime.local_pairing import approval, RUNNER_PROFILES
+from vehicle_runtime.runner_selection import versions, description, preferred, version_hint
+from workspace import button, text
+
+SELECT, DATA, PREPARE, READY = range(4)
+TITLES = ("Select runner", "Configure GameData", "Prepare runner", "Ready to play")
+ERRORS = (OSError, ValueError, KeyError, TypeError, IndexError, subprocess.CalledProcessError)
+
+
+def resources(home):
+    """Reuse the active resource profile, including pre-profile reference indexes."""
+    folder = ""
+    try:
+        data = game_resources.read(home)
+        row = data["profiles"].get(data["active"], {})
+        folder = row.get("directory", "")
+        if not game_resources.cache_path(home).is_file():
+            return folder, "Choose your game data folder and run Scan and prepare."
+        env = reference_data.environment(home)
+        archive = Path(env["archive"])
+        if not archive.is_file() or len(set(reference_data.stock_ids(home))) != 327:
+            raise ValueError("Game files or stock index unavailable. Reconnect the drive or rescan GameData.")
+        return folder or str(archive.parent), ""
+    except ERRORS as exc:
+        return folder, str(exc)
+
+
+def matching_components(info, rows):
+    """Match the entire set against the destination host's approval."""
+    for candidate in rows.values():
+        if candidate["pairing_status"] != "verified":
+            continue
+        folder = Path(candidate["path"]).parent
+        files = {name: folder/name for name in runners.COMPONENTS}
+        try:
+            _, missing = runners.component_pair(info["sha256"], files, Path(info["path"]))
+        except ERRORS:
+            continue
+        if not missing:
+            return folder
+    return None
+
+
+def task_for(info, bound):
+    """Order fixes by dependency. A display result never authorizes launch."""
+    if not info or not info["abi"]:
+        return "source"
+    if info["pairing_status"] != "verified":
+        return "repair"
+    if info["dependency_status"] == "missing":
+        return "runtime"
+    if info["dependency_status"] == "unavailable":
+        return "check"
+    if not bound:
+        return "bind"
+    return "check" if info["error"] else "ready"
+
+
+class PathLabel(QLabel):
+    def __init__(self, value):
+        super().__init__()
+        self.setTextFormat(Qt.PlainText)
+        self.setToolTip(str(value))
+        self.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.setText(self.fontMetrics().elidedText(self.toolTip(),Qt.ElideMiddle,self.width()))
+
+
+class RunnerSetup(QDialog):
+    def __init__(self, studio, home):
+        super().__init__(studio)
+        self.studio, self.home = studio, home
+        self.manual = runners.saved_target(studio.runner_key)
+        self.page = SELECT
+        self.rows = {}
+        self.worker = None
+        self.build = None
+        self.setWindowTitle("Runner setup")
+        self.setStyleSheet("""
+            QFrame#summary {background:#1b252c;border:1px solid #33434b;border-radius:8px}
+            QPushButton#more {background:transparent;text-align:left;border:0;color:#a8bec8;padding-left:0}
+            QPushButton#more:hover {color:#81e7cd}
+            QLabel#hint {color:#ffc480}
+        """)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(22,18,22,18)
+        outer.setSpacing(14)
+        bar = QHBoxLayout()
+        bar.setSpacing(5)
+        outer.addLayout(bar)
+        self.steps = []
+        for i, caption in enumerate(("Runner","GameData","Prepare","Ready")):
+            label = QLabel(f"{i+1}   {caption}")
+            label.setAlignment(Qt.AlignCenter)
+            bar.addWidget(label,1)
+            self.steps.append(label)
+
+        self.scroll = QScrollArea()
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        outer.addWidget(self.scroll,1)
+        body = QWidget()
+        self.scroll.setWidget(body)
+        layout = QVBoxLayout(body)
+        layout.setContentsMargins(0,0,10,0)
+        layout.setSpacing(9)
+        self.heading = QLabel()
+        self.heading.setObjectName("hero")
+        layout.addWidget(self.heading)
+        self.hint = text("")
+        layout.addWidget(self.hint)
+        self.picker = QWidget()
+        layout.addWidget(self.picker)
+        form = QGridLayout(self.picker)
+        form.setContentsMargins(0,2,0,2)
+        form.setColumnStretch(1,1)
+        self.combo, self.version = QComboBox(), QComboBox()
+        for i,(name, caption, control) in enumerate((
+                ("runnerProfile","Installation",self.combo),("runnerVersion","Build target",self.version))):
+            control.setObjectName(name)
+            control.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+            control.setMinimumContentsLength(12)
+            form.addWidget(text(caption),i,0)
+            form.addWidget(control,i,1)
+        for key in versions():
+            self.version.addItem(description(key),key)
+        actions = QHBoxLayout()
+        form.addLayout(actions,2,0,1,2)
+        self.browse = button(actions,"Add executable…",self.browse_runner)
+        button(actions,"Rescan",self.rescan)
+        self.source = button(actions,"Prepare source…",self.prepare_source)
+        actions.addStretch()
+
+        self.card = QFrame()
+        self.card.setObjectName("summary")
+        self.grid = QGridLayout(self.card)
+        self.grid.setContentsMargins(15,12,15,12)
+        self.grid.setColumnStretch(1,1)
+        layout.addWidget(self.card)
+        self.warning = text("")
+        self.warning.setObjectName("hint")
+        layout.addWidget(self.warning)
+        self.accept_version = button(layout,"Use detected version",self.accept_detected)
+        self.more = button(layout,"Advanced options",self.toggle)
+        self.more.setObjectName("more")
+        self.advanced = QWidget()
+        layout.addWidget(self.advanced)
+        grid = QGridLayout(self.advanced)
+        grid.setContentsMargins(0,0,0,0)
+        self.maintenance = {}
+        for i,(action, title) in enumerate((
+                ("folder","Add directory…"),("open","Open directory"),
+                ("edit","Edit profile"),("remove","Remove profile"),
+                ("update","Update host…"),("check","Diagnostics"),
+                ("repair","Install / repair Vise Forge"),("restore","Restore backup"))):
+            control = QPushButton(title)
+            control.clicked.connect(lambda _,a=action:self.manage(a))
+            self.maintenance[action] = control
+            grid.addWidget(control,i//2,i%2)
+        self.data_button = QPushButton("Game Data && Resources…")
+        self.data_button.clicked.connect(lambda:self.open_data())
+        grid.addWidget(self.data_button,4,0,1,2)
+        self.advanced.hide()
+        self.details = text("")
+        self.details.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        grid.addWidget(self.details,5,0,1,2)
+        layout.addStretch()
+        self.progress = QProgressBar()
+        self.progress.setRange(0,0)
+        self.progress.setFixedHeight(4)
+        self.progress.hide()
+        outer.addWidget(self.progress)
+        footer = QHBoxLayout()
+        outer.addLayout(footer)
+        self.back = button(footer,"Back",self.previous)
+        self.change = button(footer,"Change runner",lambda:self.goto(SELECT))
+        footer.addStretch()
+        self.active = button(footer,"Set active runner",self.accept)
+        self.next = button(footer,"Continue",self.advance,True)
+        self.launch = button(footer,"Launch Game",lambda:self.manage("launch"),True)
+        for control in self.findChildren(QPushButton):
+            control.setAutoDefault(False)
+        self.combo.currentIndexChanged.connect(self.render)
+        self.version.currentIndexChanged.connect(self.choose_version)
+        self.version.activated.connect(lambda:self.choose_version() if self.manual!=self.version.currentData() else None)
+        self.folder, self.data_error = resources(home)
+        self.select(studio.runner_key,prefer=True)
+        if self.ready:
+            self.goto(READY)
+        self.resize(min(660,int(studio.screen().availableGeometry().width()*.92)),400)
+        self.fit()
+
+    def fit(self):
+        # Size to the current page; keep navigation available on small displays.
+        self.layout().activate()
+        body = self.scroll.widget()
+        width = max(300,self.width()-60)
+        height = body.layout().totalHeightForWidth(width)
+        if height < 0:
+            height = body.sizeHint().height()
+        target = height + self.height()-self.scroll.height() + 10
+        self.resize(self.width(),min(max(320,target),int(self.screen().availableGeometry().height()*.88)))
+
+    @property
+    def key(self):
+        return self.combo.currentData()
+
+    def toggle(self):
+        self.advanced.setVisible(self.advanced.isHidden())
+        self.more.setText("▸  Advanced options" if self.advanced.isHidden() else "▾  Advanced options")
+        self.fit()
+        if not self.advanced.isHidden():
+            QTimer.singleShot(0, self.scroll_down)
+
+    def scroll_down(self):
+        self.scroll.ensureWidgetVisible(self.more)
+
+    def select(self,key,prefer=False):
+        self.rows.clear()
+        with QSignalBlocker(self.combo):
+            self.combo.clear()
+            for k in runners.profiles():
+                try:
+                    row = self.rows[k] = runners.inspect(k,display=True)
+                    name = f"{row['name']}  {row['version']}  ·  {runners.label(k)}"
+                except ERRORS:
+                    name = "Local library · No runner configured" if k==runners.REFERENCE else "Unavailable · "+k[:8]
+                self.combo.addItem(name,k)
+            if prefer and key not in self.rows and not self.manual:
+                key = preferred(self.rows) or key
+            self.combo.setCurrentIndex(self.combo.findData(key))
+        self.render()
+
+    def choose_version(self):
+        self.manual = self.version.currentData()
+        if self.key not in self.rows:
+            matches = {k:s for k,s in self.rows.items() if s["profile_id"]==self.manual}
+            key = preferred(matches) or next(iter(matches),None)
+            with QSignalBlocker(self.combo):
+                self.combo.setCurrentIndex(self.combo.findData(key) if key else -1)
+        self.render()
+
+    def accept_detected(self):
+        self.manual = None
+        self.render()
+
+    def rescan(self):
+        runners.detect(auto_select=False)
+        self.select(self.key,prefer=True)
+
+    def browse_runner(self):
+        path = QFileDialog.getOpenFileName(self,"Select runner executable","","Windows programs (*.exe)")[0]
+        if path:
+            try:
+                self.select(runners.add(path))
+            except ERRORS as exc:
+                QMessageBox.warning(self,"Cannot add profile",str(exc))
+
+    def goto(self, page):
+        self.page = page
+        if not self.advanced.isHidden():
+            self.toggle()
+        self.scroll.verticalScrollBar().setValue(0)
+        self.render()
+
+    def previous(self):
+        self.goto(self.page-1)
+
+    def summary(self, rows):
+        while self.grid.count():
+            old = self.grid.takeAt(0).widget()
+            old.hide()
+            old.deleteLater()
+        for index,(caption,value) in enumerate(rows):
+            caption_label = text(caption)
+            caption_label.setWordWrap(False)
+            self.grid.addWidget(caption_label,index,0,Qt.AlignTop)
+            if caption in ("Location","GameData","Game copy") and Path(value).is_absolute():
+                self.grid.addWidget(PathLabel(value),index,1)
+                continue
+            label = QLabel()
+            label.setTextFormat(Qt.PlainText)
+            label.setText(str(value))
+            label.setWordWrap(True)
+            label.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
+            label.setTextInteractionFlags(Qt.TextSelectableByMouse)
+            self.grid.addWidget(label,index,1)
+        self.card.setVisible(bool(rows))
+
+    def render(self):
+        row = self.rows.get(self.key)
+        profile = row["profile_id"] if row else None
+        with QSignalBlocker(self.version):
+            self.version.setCurrentIndex(max(0,self.version.findData(self.manual or profile)))
+        conflict = bool(row and self.manual and self.manual!=profile)
+        known = bool(row and row["abi"] and row["recognized"])
+        binding = ""
+        if self.key:
+            cfg = runners.directory(self.key)/"multi-host.json"
+            if cfg.is_file():
+                try:
+                    binding = load(cfg)["arguments"][1]
+                except ERRORS:
+                    binding = "Unreadable binding"
+        self.task = task_for(row, binding)
+        self.ready = known and not conflict and not self.data_error and self.task=="ready"
+        if conflict or not known:
+            self.page = SELECT
+        elif self.page==PREPARE and self.data_error:
+            self.page = DATA
+        elif self.page==READY and not self.ready:
+            self.page = SELECT if conflict or not known else DATA if self.data_error else PREPARE
+        self.heading.setText(TITLES[self.page])
+        for i,label in enumerate(self.steps):
+            fg,bg = (("#102624","#63dfc7") if i==self.page else
+                     ("#8be2ce","#203c39") if i<self.page else ("#9baabb","#222c35"))
+            label.setText(f"{i+1}  {('Runner','GameData','Prepare','Ready')[i]}" + ("  ✓" if i<self.page else ""))
+            label.setStyleSheet(f"background:{bg};color:{fg};font-weight:600;padding:7px 0;border-radius:5px")
+        self.picker.setVisible(self.page==SELECT)
+        self.source.setEnabled(self.version.currentData()!="larp-city")
+        self.back.setVisible(self.page in (DATA,PREPARE))
+        self.change.setVisible(self.page==READY)
+        self.active.setEnabled(bool(self.key))
+        self.active.setVisible(self.page in (SELECT,READY) and self.key!=self.studio.runner_key
+                               or bool(row and self.page in (SELECT,READY) and self.manual!=runners.saved_target(self.key)))
+        self.launch.setEnabled(self.ready)
+        self.launch.setVisible(self.page==READY)
+        self.next.setVisible(self.page!=READY)
+        self.next.setEnabled(True)
+        self.accept_version.setVisible(bool(conflict and profile))
+        self.more.setText("▸  Advanced options" if self.advanced.isHidden() else "▾  Advanced options")
+        for action,control in self.maintenance.items():
+            control.setEnabled(action=="folder" or bool(self.key and (
+                action in ("open","check") or self.key!=runners.REFERENCE)))
+        self.maintenance["remove"].setEnabled(bool(self.key and self.key not in (self.studio.runner_key,runners.REFERENCE)))
+        self.details.setText(format_status(row)+"\n"+row["limitations"] if row else "No verified installation selected.")
+        warning = ""
+        title = "Continue"
+        values = []
+        release = description(profile) if profile else "Version unverified"
+        if self.page==SELECT:
+            hint = "Select an installation or browse to its executable."
+            self.browse.setVisible(known)
+            if row:
+                status = ("Compatible" if self.task in ("ready","bind") else
+                          "Preparation needed" if known else "No verified startup support")
+                values = [("Detected",release),("Location",str(Path(row["path"]).parent)),("Status",status)]
+                if conflict and profile:
+                    warning = "The executable differs from your build target. Choose another file or accept the detected version."
+                    self.next.setEnabled(False)
+                elif not known:
+                    warning = "Choose an approved runner or prepare a compatible build from source."
+                    if not profile:
+                        warning += "\n"+version_hint(row["path"],row["sha256"])
+                    title = "Add executable…"
+                elif self.ready:
+                    title = "Continue"
+            else:
+                hint = "No installation selected. Browse to an existing runner or prepare one from source."
+                title = "Add executable…"
+            if not row or not profile:
+                warning = warning or "The build target is a suggestion until the executable is verified."
+        elif self.page==DATA:
+            hint = "GameData supplies the original resources. The runner uses a separate game copy."
+            values = [("GameData",self.folder or "No folder selected"),
+                      ("Resources","Need attention" if self.data_error else "Prepared and verified"),
+                      ("Game copy",binding or "Not bound yet")]
+            if self.data_error:
+                warning = self.data_error
+                title = "Choose GameData…"
+            elif self.task=="bind":
+                title = "Bind isolated game copy…"
+                hint = "Select the game executable in a separate copy with its own packs.rpf."
+        elif self.page==PREPARE:
+            hint = "Only missing components need preparation."
+            values = [("Runner",release),("Startup","ABI 1 verified" if known else "Unavailable"),
+                      ("Vise Forge","Verified pair" if row["pairing_status"]=="verified" else "Requires attention"),
+                      ("Runtime",row["dependency_status"].replace("-"," ").capitalize())]
+            title = {"repair":"Prepare Vise Forge…","runtime":"Prepare runtime…",
+                     "check":"Check again","bind":"Bind isolated game copy…",
+                     "ready":"Continue","source":"Prepare source…"}[self.task]
+            warning = {"repair":"Choose a folder containing the matching verified component set.",
+                       "runtime":"Restore missing runtime files from this runner’s original build.",
+                       "bind":"Select the executable of your isolated game copy.",
+                       "check":row["error"] or row["runtime_recovery"]}.get(self.task,"")
+        else:
+            hint = "This installation is active." if self.key==self.studio.runner_key else "Launching also makes this your active runner."
+            try:
+                models = [r["modelId"] for r in library.discover(runners.directory(self.key))]
+                count = f"{len(models)} installed" if models else "None installed"
+                self.details.setText(self.details.text()+"\nInstalled vehicles · "+", ".join(models))
+            except ERRORS as exc:
+                count = "Unavailable"
+                warning = str(exc)
+                self.launch.setEnabled(False)
+            values = [("Runner",release),("Location",str(Path(row["path"]).parent)),
+                      ("Game build",row["game"]),("Integration","ABI 1  ·  Vise Forge verified"),
+                      ("Vehicles",count)]
+        self.hint.setText(hint)
+        self.summary(values)
+        self.warning.setText(warning)
+        self.warning.setVisible(bool(warning))
+        self.next.setText(title)
+        if self.isVisible():
+            QTimer.singleShot(0,self.fit)
+
+
+    def advance(self):
+        if self.page==SELECT:
+            if self.task=="source":
+                self.browse_runner()
+                return
+            self.goto(READY if self.ready else DATA)
+        elif self.page==DATA and self.data_error:
+            self.open_data(True)
+        elif self.page==DATA and self.task!="bind":
+            self.goto(READY if self.ready else PREPARE)
+        elif self.task=="bind":
+            path=QFileDialog.getOpenFileName(self,"Select the isolated game executable","","Windows programs (*.exe)")[0]
+            if path:
+                try:
+                    runners.configure(self.key,path)
+                    self.refresh_status()
+                except ERRORS as exc:
+                    QMessageBox.warning(self,"Cannot bind game copy",str(exc))
+        elif self.task=="runtime":
+            self.repair_runtime()
+        elif self.task=="repair":
+            self.manage("prepare")
+        elif self.task=="source":
+            self.prepare_source()
+        else:
+            self.refresh_status()
+
+    def open_data(self, browse=False):
+        self.studio.prepare_references(choose_folder=browse)
+        self.refresh_status()
+
+    def refresh_status(self):
+        self.folder, self.data_error = resources(self.home)
+        self.select(self.key)
+        if self.ready:
+            self.goto(READY)
+
+    def set_busy(self, message):
+        self.progress.setVisible(bool(message))
+        self.scroll.setEnabled(not message)
+        for control in (self.next,self.launch,self.back,self.change,self.active):
+            control.setEnabled(not message)
+        if message:
+            self.hint.setText(message)
+
+    def repair_runtime(self):
+        from tools.build_runner import repair_runtime
+        info = self.rows[self.key]
+        exe = Path(info["path"])
+        output = exe.parent.parent
+        profile = info["profile_id"]
+        revision, binary, _ = RUNNER_PROFILES[profile]
+        if exe.parent.name not in ("evaluation-pair","verified-pair") or not (output/"pairing-report.json").is_file():
+            QMessageBox.warning(self,"Original build required","Select the original staged runner in its build folder. Restore its source and target folders before retrying.")
+            return
+        try:
+            report = load(output/"pairing-report.json")
+            expected = "evaluation-pair" if report["mismatches"] else "verified-pair"
+            if exe.parent.name != expected or exe.name.lower() != binary.lower()+".exe":
+                raise ValueError(f"Select {expected}/{binary}.exe from the original build folder.")
+        except ERRORS as exc:
+            QMessageBox.warning(self,"Check your build report",str(exc))
+            return
+        if QMessageBox.question(self,"Prepare runtime",f"Restore verified runtime files from the trusted build at {output}? Close the runner first.",
+                                QMessageBox.Yes|QMessageBox.No,QMessageBox.No)!=QMessageBox.Yes:
+            return
+        self.set_busy("Checking the original build and restoring runtime files…")
+        self.worker = Work(self,lambda:repair_runtime(output,profile,revision,binary,output/"source",None))
+        self.worker.finished.connect(self.repaired)
+        self.worker.start()
+
+    def repaired(self):
+        worker,self.worker = self.worker,None
+        worker.deleteLater()
+        self.set_busy("")
+        self.refresh_status()
+        if worker.error:
+            QMessageBox.warning(self,"Runtime preparation failed",worker.error+"\nRestore the original build output and retry.")
+
+    def reject(self):
+        if self.worker is None:
+            super().reject()
+
+    def closeEvent(self, event):
+        if self.worker is not None:
+            event.ignore()
+        else:
+            super().closeEvent(event)
+
+    def watch_build(self):
+        for folder in ("evaluation-pair","verified-pair"):
+            exe = self.output/folder/"vodka.exe"
+            if exe.is_file():
+                try:
+                    key = runners.add(exe)
+                    row = runners.inspect(key,display=True)
+                    if row["pairing_status"]=="verified" and row["profile_id"]==self.version.currentData():
+                        self.watch.stop()
+                        self.set_busy("")
+                        self.select(key)
+                        self.goto(DATA)
+                        return
+                except ERRORS:
+                    pass
+        if self.build.poll() is not None:
+            self.watch.stop()
+            self.set_busy("")
+            self.render()
+            QMessageBox.warning(self,"Build incomplete","No verified pair was found. Check the build console, source revision and local approval, then retry.")
+
+    def prepare_source(self):
+        from tools.runner_architecture import inspect_source
+        from tools.runner_dependencies import selected_spec
+        root = QFileDialog.getExistingDirectory(self, "Select a trusted upstream Git checkout")
+        if not root:
+            return
+        try:
+            profile, revision, present = inspect_source(Path(root))
+            if not profile:
+                raise ValueError(f"{revision} matches the startup layout but is unlisted. Use --candidate for review only.")
+            spec = selected_spec(Path(root), profile, revision)
+            family = "PascalVODKA" if profile.startswith("pascal") else "VODKA"
+            if self.version.currentData() != profile:
+                raise ValueError(f"Checkout is {family} {RUNNER_PROFILES[profile][2]}. Select its matching version first.")
+            current = next((r for r in self.rows.values() if r["profile_id"]==profile and r["pairing_status"]=="verified" and r["dependency_status"]=="available"), {})
+            if current:
+                self.select(next(k for k,r in self.rows.items() if r is current))
+                self.goto(READY if self.ready else DATA)
+                return
+            text = (f"{family} {RUNNER_PROFILES[profile][2]} · {revision[:12]}\n"
+                    f"ABI 1 · {'existing bridge' if present else 'patch available'} · source check only\n"
+                    f"{len(spec['shaderFiles'])} shader files · Agility {spec['agilityPackage']}\n"
+                    "Cache · Update host keeps the current same-family session. Other families need a new profile.\n"
+                    "Build a separate host? Studio can reuse an approved local component set. "
+                    "Only build trusted sources. Review the new fingerprints in the console. "
+                    "For a first build use docs/BUILD.md.")
+            if QMessageBox.question(self, "Prepare runner", text, QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
+                return
+            vise = QFileDialog.getExistingDirectory(self, "Select trusted Vise Forge source")
+            if not vise:
+                return
+            build_args=[]
+            for key in dict.fromkeys((self.key,self.studio.runner_key,*self.rows)):
+                info=self.rows.get(key)
+                if info and info["pairing_status"]=="verified" and approval(Path(info["path"]),info["sha256"]):
+                    build_args=["--reuse-pair",str(Path(info["path"]).parent)]
+                    break
+            if not build_args:
+                inputs=QFileDialog.getExistingDirectory(self,"Select authorized upstream VISE checkout")
+                if not inputs:return
+                profiles=QFileDialog.getExistingDirectory(self,"Select prepared title profiles (two JSON files)")
+                if not profiles:return
+                build_args=["--native-inputs",inputs,"--profiles",profiles]
+            target = workspace_paths.root(self.home) / "RunnerBuilds"
+            target.mkdir(exist_ok=True)
+            output = target / (profile + "-" + str(time.time_ns()))
+            python = Path(sys.executable).with_name("python.exe")
+            script = Path(__file__).resolve().parents[1] / "tools/build_runner.py"
+            if not python.is_file() or not script.is_file():
+                raise ValueError("Use the source checkout with its Python environment. See docs/BUILD.md.")
+            self.build = subprocess.Popen([str(python), "-i", str(script), profile, "--upstream", root,
+                              "--vise", vise, *build_args,
+                              "--local-evaluation", "--output", str(output)],
+                             cwd=script.parent.parent, creationflags=subprocess.CREATE_NEW_CONSOLE)
+            self.output = output
+            self.set_busy("Building… Review the fingerprints in the console. Close the console after approval or if the build fails.")
+            self.watch = QTimer(self)
+            self.watch.timeout.connect(self.watch_build)
+            self.watch.start(1200)
+        except (OSError, KeyError, ValueError, subprocess.CalledProcessError) as exc:
+            QMessageBox.warning(self, "Cannot prepare runner", str(exc))
+
+    def manage(self, action):
+        key=self.key
+        try:
+            if action=="update":
+                path = QFileDialog.getOpenFileName(self, "Select approved same-family host", "", "Runner (vodka.exe)")[0]
+                if path and QMessageBox.question(self, "Update host", "Keep this profile, installed vehicles and upstream-managed cache? Use a new profile for a different GPU or renderer.", QMessageBox.Yes | QMessageBox.No, QMessageBox.No) == QMessageBox.Yes:
+                    runners.update_host(key, path)
+                    self.select(key)
+            elif action=="folder":
+                folder=QFileDialog.getExistingDirectory(self,"Choose runner directory")
+                if folder:self.select(runners.add(folder))
+            elif action=="edit":
+                name,ok=QInputDialog.getText(self,"Edit profile","Profile name",text=runners.label(key))
+                if ok:
+                    runners.rename(key,name)
+                    self.select(key)
+            elif action=="remove":
+                if QMessageBox.question(self,"Remove profile","Hide this profile? Files and packages will be retained. Add the executable again to restore it.")==QMessageBox.Yes:
+                    runners.retire(key)
+                    self.select(self.studio.runner_key)
+            elif action=="open":
+                os.startfile(runners.executable(key).parent)
+            elif action=="check":
+                self.refresh_status()
+                QMessageBox.information(self,"Integration diagnostics",runners.diagnostics(key))
+            elif action=="launch":
+                actual=runners.inspect(key)
+                if self.manual and self.manual!=actual["profile_id"]:
+                    raise ValueError("Choose a matching runner before launch.")
+                runners.require(key)
+                self.done(2)
+            else:
+                from vehicle_runtime.integration import change
+                folder=runners.executable(key).parent
+                component_source=None
+                if action=="prepare":
+                    component_source=matching_components(self.rows[key],self.rows)
+                if action in ("repair","prepare") and not component_source:
+                    component_source=QFileDialog.getExistingDirectory(self,"Select the verified component set")
+                    if not component_source:
+                        return
+                prompt="Restore the previous components" if action=="restore" else f"Install Vise Forge components from {component_source}"
+                if QMessageBox.question(self,"Confirm integration change",f"{prompt} in {folder}? Existing files will be backed up. This does not add a startup adapter to a stock runner.",QMessageBox.Yes|QMessageBox.No,QMessageBox.No)==QMessageBox.Yes:
+                    result=change(key,restore=action=="restore",component_source=component_source)
+                    self.refresh_status()
+                    QMessageBox.information(self,"Integration",result)
+        except ERRORS as exc:
+            QMessageBox.warning(self,"Runner profiles",str(exc))

@@ -31,7 +31,7 @@ class RunnerPicker(unittest.TestCase):
                 buttons["Add executable…"].click()
                 self.assertEqual(version.currentData(),"vodka-0.7.7")
                 self.assertFalse(buttons["Use detected version"].isHidden())
-                self.assertFalse(buttons["Launch runner"].isEnabled())
+                self.assertFalse(buttons["Launch Game"].isEnabled())
                 key=profiles.currentData()
                 version.setCurrentIndex(version.findData("pascalvodka-0.9.10"))
                 self.assertTrue(buttons["Use detected version"].isHidden())
