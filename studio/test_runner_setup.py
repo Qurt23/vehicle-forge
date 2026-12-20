@@ -68,6 +68,22 @@ class RunnerSetupTests(unittest.TestCase):
         self.assertEqual(d.next.text(),"Prepare")
         self.assertFalse(d.finish.isEnabled())
 
+    def test_readable_source_without_hardlinks_keeps_resource_work_separate(self):
+        key = self.install(abi=0,pairing_status="not-authorized")
+        (runners.directory(key)/"multi-host.json").unlink()
+        self.host.runner_key = key
+        with patch.object(setup,"deployment_error",return_value="The shared filesystem has no hardlinks."):
+            d = self.dialog()
+            d.goto(setup.DATA)
+            self.assertIn("Resources ready",d.resource_status.text())
+            self.assertIn("no hardlinks",d.warning.text())
+            self.assertFalse(d.next.isEnabled())
+            d.advance()
+            self.assertEqual(d.page,setup.DATA)
+            d.data_error = "Select original game files"
+            d.render()
+            self.assertTrue(d.next.isEnabled())
+
     def test_missing_tools_dialog_recheck_and_progress(self):
         from PySide6.QtWidgets import QDialog, QPushButton
         from PySide6.QtCore import QTimer

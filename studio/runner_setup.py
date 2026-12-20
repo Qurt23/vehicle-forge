@@ -55,6 +55,18 @@ def resources(home):
         return folder, str(exc)
 
 
+def deployment_error(folder):
+    """Resource reading is independent of the writable native game environment."""
+    if not folder:
+        return ""
+    from vehicle_runtime.filesystem import require_shared_game_volume
+    try:
+        require_shared_game_volume(folder)
+    except (OSError,ValueError) as exc:
+        return str(exc)
+    return ""
+
+
 def matching_components(info, rows):
     """Match the entire set against the destination host's approval."""
     for candidate in rows.values():
@@ -317,7 +329,8 @@ class RunnerSetup(QDialog):
             for k in runners.profiles():
                 try:
                     row = self.rows[k] = runners.inspect(k,display=True)
-                    name = f"{row['name']}  {row['version']}  ·  {runners.label(k)}"
+                    version = row["version"] if row["version"] not in row["name"] else ""
+                    name = "  ".join(filter(None,(row["name"],version)))+"  ·  "+runners.label(k)
                 except ERRORS:
                     name = "Local library · No runner configured" if k==runners.REFERENCE else "Unavailable · "+k[:8]
                 self.combo.addItem(name,k)
@@ -468,6 +481,7 @@ class RunnerSetup(QDialog):
                 except ERRORS:
                     binding = "Unreadable binding"
         self.task = task_for(row, binding)
+        self.environment_error = deployment_error(self.folder) if not binding and not self.data_error else ""
         self.switch_shared.setVisible(bool(binding and known))
         if binding and known:
             try:
@@ -569,7 +583,7 @@ class RunnerSetup(QDialog):
             hint = "Select your existing game directory once. Studio copies only the required archive (about 4.5 GiB) into a modded environment and protects the original game files."
             selected=self.requested_folder or self.folder
             values = [("Original game files",selected or "No folder selected"),
-                      ("Modded game environment",binding or "Will be prepared automatically")]
+                      ("Modded game environment",binding or ("Unavailable on this filesystem" if self.environment_error else "Will be prepared automatically"))]
             self.resource_choose.setVisible(bool(selected))
             self.resource_manual.setVisible(bool(selected))
             self.resource_details.setVisible(bool(self.resource_notes))
@@ -581,7 +595,12 @@ class RunnerSetup(QDialog):
                 warning = self.data_error.splitlines()[0] if selected or "reconnect" in self.data_error.casefold() else ""
             else:
                 self.resource_status.setText(self.resource_result or "Existing resources detected. Resources ready ✓")
-                hint = "Game resources are verified. Continue to prepare your runner."
+                if self.environment_error:
+                    hint = "Game resources are verified. You can close setup and compile vehicles locally. Installation requires a compatible modded game environment."
+                    warning = self.environment_error
+                    self.next.setEnabled(False)
+                else:
+                    hint = "Game resources are verified. Continue to prepare your runner."
         elif self.page==PREPARE:
             hint = "Only missing components need preparation."
             values = [("Runner",release),("Add-on support","Verified" if known else "Needs preparation"),
@@ -593,6 +612,9 @@ class RunnerSetup(QDialog):
                        "runtime":"Studio will restore missing runner files.",
                        "bind":"Studio will prepare the modded game environment using your original game files.",
                        "check":(row["error"] or row["runtime_recovery"]) if row else ""}.get(self.task,"")
+            if self.environment_error:
+                warning = self.environment_error
+                self.next.setEnabled(False)
         else:
             hint = "This installation is active." if self.key==self.studio.runner_key else "Finish to use this runner in Studio."
             try:
@@ -630,14 +652,14 @@ class RunnerSetup(QDialog):
                     self.prepare_original(self.requested_folder)
                 else:
                     self.choose_original()
-            else:
+            elif not self.environment_error:
                 self.goto(PREPARE)
         elif self.page==PREPARE:
             self.preparation_chain=True
             self.run_preparation()
 
     def run_preparation(self):
-        if self.page!=PREPARE or self.worker is not None:
+        if self.page!=PREPARE or self.worker is not None or self.environment_error:
             return
         if self.ready:
             self.complete(*PREPARATION_TASKS)
@@ -771,12 +793,11 @@ class RunnerSetup(QDialog):
                 QMessageBox.warning(self,"Cannot save local diagnostics",str(exc))
 
     def prepare_original(self,folder,*,manual=None):
-        from vehicle_runtime.filesystem import require_shared_game_volume, require_build_volume
+        from vehicle_runtime.filesystem import require_build_volume
         self.requested_folder=str(Path(folder).resolve())
         self.resource_notes=""
         self.resource_result=""
         try:
-            require_shared_game_volume(self.requested_folder)
             require_build_volume(workspace_paths.root(self.home))
             existing,error=resources(self.home)
             if not manual and not error and Path(existing).resolve()==Path(self.requested_folder):

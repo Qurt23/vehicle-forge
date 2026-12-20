@@ -243,7 +243,8 @@ class StudioLibrary(QWidget):
             self.rows.append((model,model,"Session",None,0,False,model in builds,False))
         from project_library import location
         try:
-            if not location(HOME).is_dir():
+            path = location(HOME)
+            if not path.is_dir() and (path != HOME/"Projects" or path.exists()):
                 self.notice += "Project library unavailable. Reconnect its drive or change Settings. "
         except (OSError,ValueError,KeyError) as exc:
             self.notice += "Project library settings invalid: "+str(exc)+" "
