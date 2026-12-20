@@ -48,3 +48,18 @@ The full captured coordinates and images are local diagnostics and are not commi
 | Studio | Exact installed-package captures for both donors were read and displayed using the same fitted placement. All three native tiers were structurally checked. |
 
 Animated gripping, individual joint rotations and fingers, rear occupants, passenger animation, arbitrary future donor layouts and the visible imported steering wheel's articulation remain unverified. The game still owns animation and IK, and its moving hand positions can differ from the requested geometric target. No fixed compensation or artificial grip override is introduced. Captures contain local test data and are kept outside source control.
+
+
+## Offline passenger reference animations
+
+The stock model definitions in the existing fingerprint-verified startup catalog contain the occupant layout hash at the already established layout field. Phoenix and Deviant both use `0xf55e6dcf`, which resolves by name hash to `layout_car_classic_two_seater`. Other stock definitions use `layout_car_classic`, `layout_car_standard`, or `layout_car_sports`; the experimental alternative layout selects the existing sports layout from the same metadata. The offline preview selects the corresponding family of front-right normal/base animation dictionaries. The precise animation-task selection and subsequent IK for a live passenger are still unverified.
+
+SixNG's GPL-3.0-only animation reader at revision `cee1b17a89024c4874d4928d74c968c008bb197d` decoded the locally supplied `anim.rpf` clips and exported the native human skeleton as an animation-only GLB. The `reference` clips for Classic, Standard and Sports each produced two keyframes and 24 displayed named joints. Studio evaluates the first keyframe's joint hierarchy and maps glTF Y-up metres back through the compiled fit, placing the clip's entity origin at the editable passenger seat. This preserves authentic joint proportions, arm and leg placement and layout-specific posture. The generated pose data are local workspace files, not part of the repository. A measured passenger pose takes precedence if available.
+
+To prepare them on a new authorized workspace, build the pinned [SixNG source](https://github.com/holdmysocks/SixNG/tree/cee1b17a89024c4874d4928d74c968c008bb197d) with `cargo build -p sixng-cli --no-default-features --release`. Run the following from the Vehicle Forge source checkout with its documented Python environment active:
+
+```powershell
+python research/prepare_passenger_pose.py --sixng <path-to-sixng.exe> --game-data <original-game-directory> --work <local-index-directory>
+```
+
+The helper validates the selected title, uses the local archive indexes and caches the sampled joint coordinates under the active workspace's `GameData/OccupantPoses`. No game launch, shader compilation, changes to original archives or manual preparation of each imported vehicle are required. The source-built SixNG CLI is a research-time dependency for this one-time preparation; Studio itself reads the resulting local pose cache. Runtime animation blending, character variants and native passenger IK remain to be validated. Layouts without a recognized mapping or prepared cache retain the existing editing guide.

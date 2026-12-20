@@ -60,7 +60,8 @@ class OccupantGuides(unittest.TestCase):
                          joints={"SKEL_Pelvis":[0,0,0],"SKEL_Head":[0,1,0]})}))
         with patch("occupant_pose.current",side_effect=ValueError("offline")), \
              patch("occupant_pose.cached",return_value=capture), \
-             patch("occupant_pose.placement",return_value=np.eye(4)):
+             patch("occupant_pose.placement",return_value=np.eye(4)), \
+             patch("offline_passenger.load",return_value=None):
             host.navigate(4)
             self.assertEqual(host.pose_state.currentData(),"moving")
             self.assertIs(host.native_occupant_pose,capture)
@@ -78,10 +79,36 @@ class OccupantGuides(unittest.TestCase):
             v.pick("left");v.nudge(0,1)
             self.assertEqual(len(segments()),len(before))
         with patch("occupant_pose.current",side_effect=ValueError("offline")), \
-             patch("occupant_pose.cached",side_effect=ValueError("no capture")):
+             patch("occupant_pose.cached",side_effect=ValueError("no capture")), \
+             patch("offline_passenger.load",return_value=None):
             host.pose_state.setCurrentIndex(host.pose_state.findData("stationary"))
             self.assertIsNone(host.native_occupant_pose)
             self.assertFalse(any(c==OCCUPANT_COLOR for c,_,_ in host.view.lines))
+        host.hide()
+        host.deleteLater()
+        app.processEvents()
+
+    def test_native_passenger_reference_without_game(self):
+        app=QApplication.instance() or QApplication([])
+        with patch("main.runners.detect"):
+            host=Studio()
+        host.setAttribute(Qt.WA_DontShowOnScreen)
+        host.open(Path(__file__).resolve().parents[1]/"examples/kiri86/kiri86.vehicle")
+        reference=("classic",{"SKEL_Pelvis":np.array([0.,.1,0.]),"SKEL_Head":np.array([0.,.6,0.])})
+        with patch("occupant_pose.current",side_effect=ValueError("offline")), \
+             patch("occupant_pose.cached",side_effect=ValueError("no capture")), \
+             patch("offline_passenger.load",return_value=reference):
+            host.navigate(4)
+            v=host.view
+            def segments():return np.array([(a,b) for c,a,b in v.lines if c==OCCUPANT_COLOR])
+            before=segments()
+            self.assertEqual(len(before),1)
+            self.assertIn("native classic reference animation",host.seat_status.text())
+            v.pick("right");v.nudge(0,1)
+            self.assertEqual(len(segments()),1)
+            self.assertFalse(np.allclose(segments(),before))
+            v.history(False)
+            np.testing.assert_allclose(segments(),before)
         host.hide()
         host.deleteLater()
         app.processEvents()

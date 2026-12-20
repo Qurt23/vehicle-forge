@@ -166,12 +166,20 @@ def update(ui,refresh=False):
                 ui.native_occupant_pose=capture=None
         except (OSError,ValueError,KeyError,IndexError):
             ui.native_occupant_pose=capture=None
+    if refresh:
+        from offline_passenger import load
+        try:ui.offline_passenger=load(ui.p,ui.doc)
+        except (OSError,ValueError,TypeError,KeyError,IndexError,np.linalg.LinAlgError):ui.offline_passenger=None
+    offline=getattr(ui,"offline_passenger",None)
+    passenger=cfg.get("seat_preview",{}).get("right")
+    offline=offline if passenger is not None and (capture is None or capture["pose"]["occupants"].get("passenger") is None) and ui.pose_state.currentData()!="estimated" else None
     estimated_sides=set(cfg.get("seat_preview",{}))
     if capture is not None:
         estimated_sides-={side for role,side in (("driver","left"),("passenger","right"))
                           if capture["pose"]["occupants"].get(role) is not None}
     elif ui.pose_state.currentData()!="estimated":
         estimated_sides.clear()
+    if offline is not None:estimated_sides.discard("right")
     v.lines=guides(ui.doc,ui.data,cfg,info,frame=(mid,v.basis),
                    occupants=ui.show_occupants.isChecked(),units=ui.occupant_units,occupant_sides=estimated_sides)
     missing=[title for key,title in (("left","Driver"),("right","Passenger"))
@@ -179,6 +187,9 @@ def update(ui,refresh=False):
     ui.seat_status.setText((" / ".join(missing)+" seat not detected or set. Use Auto Fit or enter XYZ and yaw.")
                            if missing else "Driver and passenger anchors available.")
     if ui.show_occupants.isChecked():
+        if offline is not None:
+            from offline_passenger import lines as passenger_lines
+            v.lines+=passenger_lines(offline,passenger,mid,v.basis)
         if capture is not None:
             from occupant_pose import lines
             measured,predicted=lines(capture,mid,v.basis,cfg)
@@ -189,6 +200,8 @@ def update(ui,refresh=False):
             ui.seat_status.setText(status+" Green: measured steering target. Blue: requested target.")
         else:
             ui.seat_status.setText(ui.seat_status.text()+" Estimated guides (manual preview)." if ui.pose_state.currentData()=="estimated" else " No matching native capture. Enter the compiled vehicle with the pose observer enabled, then Read native pose.")
+        if offline is not None:
+            ui.seat_status.setText(ui.seat_status.text()+f" Passenger: native {offline[0]} reference animation (offline; runtime IK unverified).")
     points={k:s["position"] for k,s in cfg.get("seat_preview",{}).items()}
     if "steering_target" in cfg:points["steering"]=cfg["steering_target"]
     for k,w in cfg.get("wheels",{}).items():
