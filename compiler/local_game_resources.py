@@ -15,6 +15,52 @@ def file_stamp(path):
     return [info.st_size,info.st_mtime_ns,info.st_ctime_ns,info.st_dev,info.st_ino]
 
 
+def source_digest(path):
+    """Hash the actual source bytes consumed by the supported readers on network shares."""
+    name=path.name.casefold()
+    if name=="data.rpf":
+        from handling_catalog import original
+        return hashlib.sha256(original(path)).hexdigest()
+    if name not in ("levels.rpf","packs.rpf"):
+        with path.open("rb") as stream:
+            return hashlib.file_digest(stream,"sha256").hexdigest()
+    manifests=Path(__file__).parent
+    specs=json.loads((manifests/"streams.json").read_text(encoding="utf-8"))
+    ranges=[(entry["offset"],entry["stored"]) for spec in specs.values()
+            if spec["archive"]==name for entry in spec["streams"]]
+    if name=="levels.rpf":
+        catalog=json.loads((manifests/"catalog-prefix.json").read_text(encoding="utf-8"))
+        ranges.extend((entry["offset"],entry["stored"]) for entry in catalog["streams"])
+    else:
+        from metadata_control import ENTRY,STORED
+        ranges.append((ENTRY,STORED))
+    digest=hashlib.sha256()
+    with path.open("rb") as stream:
+        for offset,size in sorted(set(ranges)):
+            stream.seek(offset)
+            data=stream.read(size)
+            if len(data)!=size:
+                raise ValueError(f"Incomplete supported resource in {path.name}")
+            digest.update(data)
+    return digest.hexdigest()
+
+
+def remote_path(path):
+    return str(path).startswith("\\\\")
+
+
+def source_stamp(path):
+    stamp=file_stamp(path)
+    if not remote_path(path):
+        return stamp
+    # Some shared filesystems assign a transient inode to every open. Keep
+    # stable metadata and prove the relevant contents instead of trusting it.
+    content=source_digest(path)
+    if file_stamp(path)[:4]!=stamp[:4]:
+        raise ValueError(f"Original {path.name} changed during preparation.")
+    return stamp[:4]+[content]
+
+
 class LocalGameResources:
     """One read-only provider for the explicitly supported build and resource set.
 
@@ -44,15 +90,15 @@ class LocalGameResources:
         return path
 
     def snapshot(self):
-        files={"title":file_stamp(self.title),"directory":str(self.title.parent)}
+        files={"title":source_stamp(self.title),"directory":str(self.title.parent)}
         for name in ARCHIVES:
             path=self.title.with_name(name)
-            files[name]=file_stamp(path) if path.exists() else None
+            files[name]=source_stamp(path) if path.exists() else None
         return files
 
     def _origin(self,archive):
-        return {"title":str(self.title),"titleStamp":file_stamp(self.title),
-                "archive":archive,"archiveStamp":file_stamp(self.archive(archive))}
+        return {"title":str(self.title),"titleStamp":source_stamp(self.title),
+                "archive":archive,"archiveStamp":source_stamp(self.archive(archive))}
 
     def _cache_folder(self):
         import workspace_paths

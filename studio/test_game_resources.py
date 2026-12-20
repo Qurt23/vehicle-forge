@@ -206,6 +206,18 @@ class Profiles(unittest.TestCase):
             self.assertTrue(any("integrated SixNG" in note for note in notes))
             reader.assert_called_once_with(self.title)
 
+    def test_network_source_uses_content_when_file_id_changes_per_open(self):
+        import local_game_resources as local
+        common=self.root/"common.rpf"
+        common.write_bytes(b"first")
+        stamps=iter([[5,10,20,30,i] for i in range(6)])
+        with patch.object(local,"remote_path",return_value=True), \
+                patch.object(local,"file_stamp",side_effect=lambda path:next(stamps)):
+            first=local.source_stamp(common)
+            self.assertEqual(local.source_stamp(common),first)
+            common.write_bytes(b"other")
+            self.assertNotEqual(local.source_stamp(common),first)
+
     def test_automatic_changeset_cache_invalidated_when_archive_changes(self):
         from local_game_resources import LocalGameResources
         from provider_inputs import materialize
