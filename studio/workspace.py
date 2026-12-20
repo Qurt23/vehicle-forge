@@ -672,57 +672,81 @@ class Workspace:
             folder.setCurrentText(label)
         for previous in [HOME,*state["locations"].values(),current]:
             select(previous)
+        folder.setEditable(True)
+        folder.setInsertPolicy(QComboBox.NoInsert)
+        folder.setCompleter(None)
+        folder.setSizePolicy(QSizePolicy.Expanding,QSizePolicy.Fixed)
         controls=QHBoxLayout()
         layout.addRow(controls)
         def browse():
-            path=QFileDialog.getExistingDirectory(d,"Choose an empty workspace folder",folder.currentText())
+            path=QFileDialog.getExistingDirectory(d,"Choose workspace folder",folder.currentText())
             if path:select(Path(path))
         def reveal():
             try:os.startfile(package_storage.check_folder(Path(folder.currentText())))
-            except (OSError,ValueError) as exc:QMessageBox.warning(d,"Workspace",str(exc))
+            except (OSError,ValueError) as exc:QMessageBox.warning(d,"Workspace",workspace_storage.message(exc))
         button(controls,"Browse…",browse)
         button(controls,"Open Workspace Folder",reveal)
         button(controls,"Reset to Default",lambda:select(HOME))
-        copy=QCheckBox("Copy and verify current workspace into the new folder")
-        layout.addRow(copy)
+        actions = {}
+        for mode, title in (("create","Create new workspace"),("move","Move current workspace"),
+                            ("open","Open existing workspace")):
+            choice=QRadioButton(title)
+            choice.setObjectName("workspace_"+mode)
+            layout.addRow(choice)
+            actions[mode]=choice
         note=text("")
         layout.addRow(note)
-        def update():
-            existing=folder.currentText() in [str(HOME),*state["locations"].values()]
-            copy.setEnabled(not existing)
-            if existing:copy.setChecked(False)
-            note.setText("Reopen the selected workspace with its existing projects and installations."
-                         if existing else "Without copying, the new workspace starts empty. Select the previous location here to reopen its data.")
-            folder.setToolTip(folder.currentText())
-        folder.currentTextChanged.connect(update)
-        update()
         button(layout,"Game Data && Resources…",self.prepare_references)
         button(layout,"Runner profiles and compatibility…",self.runner_dialog)
         button(layout,"Restore panel layout",self.restore_layout)
-        button(layout,"Save",d.accept,True)
-        if d.exec():
+        save_button=button(layout,"Save",d.accept,True)
+
+        def update():
+            target=Path(folder.currentText().strip())
+            folder.setToolTip(str(target))
             try:
-                target = Path(folder.currentText())
+                kind,_=workspace_storage.destination(HOME,target,state)
+                error=""
+            except (OSError,ValueError) as exc:
+                kind,error="invalid",workspace_storage.message(exc)
+            for mode,choice in actions.items():
+                choice.setEnabled(kind==("open" if mode=="open" else "empty"))
+            if kind=="open":
+                actions["open"].setChecked(True)
+            elif kind=="empty" and not actions["move"].isChecked():
+                actions["create"].setChecked(True)
+            save_button.setEnabled(not error or target==current)
+            note.setText(error or ("Reuse files in place. Studio backs up changed path metadata."
+                         if kind=="open" else "Create starts empty. Move copies and verifies your files. Originals stay in place."))
+        folder.currentTextChanged.connect(update)
+        update()
+        while d.exec():
+            try:
+                target = Path(folder.currentText().strip())
                 if target != current:
                     if self.proc:raise ValueError("Finish the current job before switching workspaces.")
+                    mode=next(k for k,v in actions.items() if v.isChecked())
                     def confirm(required,free):
-                        action = (f"Copy and verify {required:,} bytes? Available space: {free:,} bytes."
-                                  if copy.isChecked() else "Start a new empty workspace without copying?")
+                        action={"move":f"Copy and verify {required:,} bytes? Available space: {free:,} bytes.",
+                                "open":"Open existing data and update relocated paths? Changed metadata will be backed up.",
+                                "create":"Start a new empty workspace without copying?"}[mode]
                         return QMessageBox.question(self,"Change workspace",
-                            f"{action}\n{target}\nOriginal files remain at their current locations. Open projects keep their current paths until reopened.",
+                            f"{action}\n{target}\nOriginal files are retained. Reopen current projects to use their new paths.",
                             QMessageBox.Yes|QMessageBox.No,QMessageBox.No)==QMessageBox.Yes
-                    mappings=workspace_storage.activate(HOME,target,migrate=copy.isChecked(),confirm=confirm)
-                    if mappings is None:return
+                    mappings=workspace_storage.activate(HOME,target,action=mode,confirm=confirm)
+                    if mappings is None:continue
                     if mappings:
                         recent=self.prefs.value("recent",[],type=list)
                         self.prefs.setValue("recent",[workspace_storage.redirect(p,mappings) for p in recent])
                     self.refresh()
                 self.landing.reload()
-            except (OSError,ValueError,KeyError) as exc:
-                QMessageBox.warning(self,"Storage settings",str(exc))
-                return
+            except (OSError,ValueError,KeyError,TypeError) as exc:
+                QMessageBox.warning(self,"Storage settings",workspace_storage.message(exc))
+                update()
+                continue
             self.prefs.setValue("autosave",seconds.value())
             self.backup.start(seconds.value()*1000)
+            break
     def guide(self):
         QMessageBox.information(self,"Vehicle Forge guide","Choose GLB / glTF or GTA V Vehicle (experimental) from File, or drop a model or mod archive here. Confirm its identity and inspect the wheel roots. Check fitted geometry before enabling native seat bases. Validate, compile and install between sessions. Build startup before launching.\n\nOrbit with left drag, pan with right drag, zoom with the wheel. Select a seat or wheel and drag a colored handle. Ctrl snaps, Shift fine-tunes. F frames the anchor. F11 hides panels. Ctrl+J opens output.\n\nOnly export source assets you have permission to share.")
     def wizard(self):

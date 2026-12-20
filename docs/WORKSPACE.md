@@ -20,10 +20,12 @@ Studio uses `%LOCALAPPDATA%\VehicleForge` for local application data, including 
 
 ### Workspace location
 
-Go to **Settings → Workspace**. The active location is shown above the folder selector. Choose **Browse…**, select an empty writable local folder (for example `D:\VehicleForge`), then **Save**. **Open Workspace Folder** opens the selected folder. Use a dedicated folder outside a Git checkout, your game and any existing library. Close the game and finish other Studio jobs before switching.
+Go to **Settings → Workspace**. Type a full local folder path or use **Browse…**. Studio enables the actions available for that folder. Close the game and finish other Studio jobs before switching. Select **Save** and review the confirmation.
 
-- **Copy and verify** displays the source size and free space before copying. Allow extra space for filesystem overhead and rewritten indexes. Studio verifies files and installed manifests before activating the destination. Originals stay intact. If a copy fails, the old selection remains active. After a power loss, use an empty folder for a retry and inspect any incomplete destination separately.
-- **Without copying**, a new folder starts empty and needs its own resource preparation. Select the previous entry to reopen its data. **Reset to Default** restores the original AppData workspace, including any previous custom project or package locations. Switching back does not synchronize later edits or merge libraries.
+- **Create new workspace** initializes an empty or missing folder, including nested directories. Prepare resources before building there.
+- **Move current workspace** copies and verifies the managed files and installed packages before switching. Check the size and available space shown. Originals remain intact. If interrupted, the previous selection remains active. Leave the incomplete folder untouched and retry in another empty folder.
+- **Open existing workspace** selects a previously used folder or a manually moved workspace root containing **Projects** and **Builds**. Keep the hidden installation directories inside Builds. Studio reuses files in place and backs up changed path metadata beside the originals. Do not select the Projects subfolder. Two copies of the same workspace with the same installation ID cannot both be active profiles. For a separate copy use **Move current workspace**.
+- Studio stores the selection in `%LOCALAPPDATA%\VehicleForge\workspace-v1.json`, outside the installation. Keep this file when updating or reinstalling. **Reset to Default** explicitly selects the AppData workspace with its original library and package settings. Switching does not merge or synchronize files.
 - Open projects retain their current paths. Reopen migrated projects from the library before editing. External GLB, glTF and game inputs stay where they were. Keep them accessible. Recent files can include external projects.
 - If the drive disconnects, reconnect it or explicitly select another saved workspace. Studio never substitutes an empty default for missing storage. **Launch Game** restages changed package sets before launching. Switching does not compile vehicles.
 

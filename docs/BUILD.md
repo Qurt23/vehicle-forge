@@ -14,7 +14,7 @@ Close the editor before rebuilding. The final command compiles the encoder with 
 
 ### Existing installations
 
-Keep your workspace, runner and approval files in place. Start the updated checkout with the same launcher. Existing project and build locations remain available in the default workspace. For another drive, choose **Settings → Workspace** and confirm **Copy and verify** before switching. Reopen copied projects before editing.
+Keep your workspace, runner and approval files in place. Start the updated checkout with the same launcher. Existing project and build locations remain available in the default workspace. For another drive, choose **Settings → Workspace** and choose **Move current workspace**. If the files have already been moved, use **Open existing workspace** instead. Reopen copied projects before editing.
 
 Use the [runner selector](RUNNER_PROFILES.md) to check the installed executable. An unchanged verified pair needs no rebuild. If the game is unbound, prepare the authorized resources and use **Bind isolated game copy**. Follow the [offline or native checklist](GETTING_STARTED.md) for the expected results.
 

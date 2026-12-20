@@ -17,13 +17,16 @@ def state(home):
             or data["active"] and data["active"] not in data["locations"]):
         raise ValueError("Invalid workspace settings. Restore " + str(home/SETTINGS))
     stores = data.get("stores", {})
-    if not isinstance(stores, dict):
+    legacy = data.get("legacy", {})
+    if not isinstance(stores, dict) or not isinstance(legacy, dict):
         raise ValueError("Invalid workspace package mapping")
     for key, value in data["locations"].items():
         names = stores.get(key, [])
         if not isinstance(names, list) or not all(isinstance(name, str) and
                 re.fullmatch("reference|[0-9a-f]{24}", name) for name in names):
             raise ValueError("Invalid workspace package mapping")
+        if not isinstance(legacy.get(key, []), list) or any(p not in names for p in legacy.get(key, [])):
+            raise ValueError("Invalid legacy package mapping")
         if (not re.fullmatch("[0-9a-f]{32}", key) or not isinstance(value, str)
                 or not Path(value).is_absolute() or value.startswith("\\\\")
                 or ".." in Path(value).parts or Path(value) == home):

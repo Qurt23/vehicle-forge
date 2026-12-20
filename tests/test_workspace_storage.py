@@ -103,6 +103,65 @@ class WorkspaceStorage(unittest.TestCase):
             self.assertEqual(list(library.discover(self.profile)),[self.row])
             self.assertEqual(list(self.dest.iterdir()),[])
 
+    def test_nested_move_manual_relocation_and_reopen(self):
+        src = self.home/"Projects/car.glb"
+        src.write_bytes(b"fixture")
+        project.save(src.with_suffix(".vehicle"),dict(source=str(src)))
+        target = self.dest/"車 1"/"nested"
+        storage.activate(self.home,target,action="move")
+        relocated = self.base/"moved"
+        target.rename(relocated)
+        storage.activate(self.home,relocated,action="open")
+        self.assertEqual(paths.root(self.home),relocated)
+        self.assertEqual(list(library.discover(self.profile)),[self.row])
+        file = relocated/"Projects/car.vehicle"
+        self.assertEqual(project.load(file)["source"],str(file.with_suffix(".glb")))
+        self.assertEqual(project.load(next(file.parent.glob("*.before-move-*")))["source"],
+                         str(target/"Projects/car.glb"))
+        storage.activate(self.home,self.home)
+        storage.activate(self.home,relocated,action="open")
+        self.assertEqual(paths.root(self.home),relocated)
+
+    def test_unmarked_legacy_and_restored_settings(self):
+        import shutil
+        for name in ("Projects","Builds","Installed","Runners"):
+            shutil.copytree(self.home/name,self.dest/name)
+        storage.activate(self.home,self.dest,action="open")
+        self.assertEqual(packages.installed(self.profile),self.dest/"Runners"/self.profile.parent.name/"VehicleForge/Installed")
+        self.assertEqual(list(library.discover(self.profile)),[self.row])
+        storage.activate(self.home,self.home)
+        storage.activate(self.home,self.dest)
+        self.assertEqual(list(library.discover(self.profile)),[self.row])
+
+    def test_reject_partial_or_unrelated_destination(self):
+        (self.dest/"personal").write_bytes(b"keep")
+        for action in ("create","move","open"):
+            with self.assertRaises(ValueError):
+                storage.activate(self.home,self.dest,action=action)
+        (self.dest/".vf-copy-interrupted").mkdir()
+        with self.assertRaisesRegex(ValueError,"Incomplete migration"):
+            storage.activate(self.home,self.dest)
+        self.assertEqual((self.dest/"personal").read_bytes(),b"keep")
+        self.assertEqual(paths.root(self.home),self.home)
+
+    def test_metadata_rollback_on_settings_write_failure(self):
+        target = self.base/"target"
+        src = self.home/"Projects/car.vehicle"
+        project.save(src,dict(source=str(src.with_suffix(".glb"))))
+        storage.activate(self.home,self.dest,action="move")
+        self.dest.rename(target)
+        f = target/"Projects/car.vehicle"
+        original = f.read_bytes()
+        write = storage.atomic_json
+        def fail(path,data):
+            if path.name==paths.SETTINGS:
+                raise PermissionError()
+            write(path,data)
+        with patch.object(storage,"atomic_json",side_effect=fail), self.assertRaises(PermissionError):
+            storage.activate(self.home,target,action="open")
+        self.assertEqual(f.read_bytes(),original)
+        self.assertEqual(paths.location(self.home),self.dest)
+
     def test_cross_volume_vfs_rollback(self):
         import hashlib
         import zlib

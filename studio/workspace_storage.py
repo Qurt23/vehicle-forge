@@ -84,8 +84,9 @@ def snapshot(home, target, key):
     return files, mappings
 
 
-def remap(stage, target, files, mappings):
-    """Change references only in staged copies, never external game or source paths."""
+def remap(stage, target, files, mappings, *, write=None):
+    """Rebase managed paths only. Never change external game or source files."""
+    write = write or atomic_json
     def thumb(path):
         return stage/"Thumbnails"/(hashlib.sha256(str(path).casefold().encode()).hexdigest()+".png")
 
@@ -103,7 +104,7 @@ def remap(stage, target, files, mappings):
                 value = redirect(data["source"], mappings)
                 if value != data["source"]:
                     data["source"] = value
-                    atomic_json(file, data)
+                    write(file, data)
             if is_project and thumb(original).is_file() and not thumb(target/rel).exists():
                 copy_verified(thumb(original), thumb(target/rel))
         if file.name == "package.json" and rel.parts[0] == "Builds" and (
@@ -126,35 +127,194 @@ def remap(stage, target, files, mappings):
                         raise ValueError("Conflicting reference indexes")
                 else:
                     copy_verified(before, after)
-        atomic_json(profiles, data)
+        write(profiles, data)
 
 
-def activate(home, target, *, migrate=False, confirm=None):
+def destination(home, target, state):
+    """Classify without creating folders or probing unavailable source volumes."""
+    from game_resources import check_output
+    if not target.is_absolute() or str(target).startswith("\\\\") or ".." in target.parts or target == Path(target.anchor):
+        raise ValueError("Choose a dedicated local folder, including its drive letter.")
+    known = {Path(p): k for k,p in state["locations"].items()}
+    known[home] = ""
+    if target in known:
+        if known[target]:
+            paths.verify(target, known[target])
+        return "open", known[target]
+    if any(target.is_relative_to(p) or p.is_relative_to(target) for p in known):
+        raise ValueError("Choose a folder outside existing workspaces.")
+    parent = next((p for p in (target, *target.parents) if p.exists()), None)
+    if not parent or not parent.is_dir():
+        raise ValueError("Drive or folder unavailable. Reconnect it or choose another location.")
+    library.ordinary_path(parent)
+    check_output(target)
+    if parent != target or not any(target.iterdir()):
+        return "empty", None
+    if any(target.glob(".vf-copy-*")):
+        raise ValueError("Incomplete migration. Keep this folder for recovery and retry in an empty folder.")
+    projects, builds = target/"Projects", target/"Builds"
+    if projects.is_dir() and builds.is_dir():
+        library.ordinary_path(projects)
+        library.ordinary_path(builds)
+        markers = list(builds.glob(STORE+"*"))
+        if len(markers)==1 and re.fullmatch("[0-9a-f]{32}", markers[0].name[len(STORE):]):
+            return "open", markers[0].name[len(STORE):]
+        if not markers and ((target/"Installed").is_dir() or (target/"GameData/profiles-v1.json").is_file()
+                            or (target/"reference-v1.json").is_file() or any(projects.glob("*.vehicle"))
+                            or any(projects.glob("*/*.vehicle")) or any(projects.glob("*/vehicle.json"))
+                            or any(builds.glob("*/native/package.json"))):
+            return "open", None
+    raise ValueError("Select the workspace root containing Projects and Builds, or choose an empty folder.")
+
+
+def open_workspace(home, target, state, marker, confirm):
+    """Adopt a relocated workspace. Only changed path metadata needs a backup."""
+    key = marker or uuid.uuid4().hex
+    old = Path(state["locations"].get(key, home))
+    store = target/"Builds"/(STORE+key)
+    if marker:
+        paths.verify(target, key)
+        for profile in state.get("stores", {}).get(key, []):
+            if profile in state.get("legacy", {}).get(key, []):
+                base = target if profile=="reference" else target/"Runners"/profile/"VehicleForge"
+                packages.check_folder(base/"Installed")
+            else:
+                packages.check_folder(store/profile)
+    if old == target:
+        state["active"] = key
+        atomic_json(home/paths.SETTINGS, state)
+        return []
+    if marker and key in state["locations"] and (old/"Builds"/(STORE+key)).exists():
+        raise ValueError("This workspace identity is still in use at " + str(old) +
+                         ". Open the original or use Move current workspace with an empty folder.")
+    if confirm and not confirm(0, shutil.disk_usage(target).free):
+        return None
+
+    # A default workspace has no generation marker. Preserve its Installed tree in place.
+    legacy = {}
+    if key not in state["locations"] or key in state.get("legacy", {}):
+        if (target/"Installed").is_dir():
+            legacy["reference"] = target/"Installed"
+        for path in (target/"Runners").glob("*/VehicleForge/Installed"):
+            if re.fullmatch("[0-9a-f]{24}", path.parents[1].name):
+                legacy[path.parents[1].name] = path
+    stores = dict(legacy)
+    if marker:
+        for folder in store.iterdir():
+            if folder.name in stores or not re.fullmatch("reference|[0-9a-f]{24}", folder.name):
+                raise ValueError("Unexpected installation folder. Check " + str(folder))
+            stores[folder.name] = folder
+    for folder in stores.values():
+        packages.check_folder(folder)
+        for package in folder.iterdir():
+            library.ordinary_path(package)
+            if library.check_build(package)["modelId"] != package.name:
+                raise ValueError("Check installed package " + package.name)
+
+    mappings = [(old/name, target/name) for name in
+                ("Projects","Builds","Recovery","References","GameData","Thumbnails","Jobs","Compression")]
+    files = {}
+    for name in ("Projects","Recovery","GameData","Thumbnails","References","reference-v1.json"):
+        if not (target/name).exists():
+            continue
+        for path, rel, info in scan(target/name, Path(name)):
+            project_file = name in ("Projects","Recovery") and (
+                path.suffix.lower()==".vehicle" or path.name=="vehicle.json")
+            index = name=="reference-v1.json" or (
+                rel.parent==Path("GameData") and re.fullmatch("reference-[0-9a-f]{64}.json", path.name))
+            if not info or not (project_file or index):
+                continue
+            files[rel] = (old/rel, info)
+            if key in state["locations"]:
+                continue
+            data = load(path)
+            if not isinstance(data, dict):
+                raise ValueError(f"Invalid workspace metadata. Check {rel}.")
+            src = Path(data.get("source",""))
+            if not src.is_absolute() or ".." in src.parts:
+                continue
+            # A new installation might not know the previous absolute location.
+            for parent in src.parents:
+                if parent.name != ("Projects" if project_file else "References"):
+                    continue
+                local = target/src.relative_to(parent.parent)
+                if (project_file and local.is_file()) or (index and local.is_dir()):
+                    pair = (parent,target/parent.name)
+                    if pair not in mappings:
+                        mappings.insert(0,pair)
+                    files[rel] = (parent.parent/rel, info)
+                    break
+    backups = []
+    created = []
+    def write(path, data):
+        if load(path)==data:
+            return
+        backup = path.with_name(path.name+".before-move-"+uuid.uuid4().hex)
+        copy_verified(path, backup)
+        backups.append((path,backup))
+        atomic_json(path,data)
+
+    try:
+        remap(target,target,files,mappings,write=write)
+        if not marker:
+            store.mkdir()
+            created.append(store)
+        paths.verify(target,key)
+        state.setdefault("stores", {})[key] = list(stores)
+        if legacy:
+            state.setdefault("legacy", {})[key] = list(legacy)
+        state["locations"][key] = str(target)
+        state["active"] = key
+        atomic_json(home/paths.SETTINGS,state)
+    except BaseException:
+        for path,backup in reversed(backups):
+            backup.replace(path)
+        for folder in created:
+            folder.rmdir()
+        raise
+    return mappings
+
+
+def message(exc):
+    if isinstance(exc, OSError):
+        path = exc.filename or "the selected folder"
+        if isinstance(exc, FileNotFoundError):
+            return f"Missing file or drive at {path}. Reconnect the drive or restore the missing files, then retry."
+        if isinstance(exc, PermissionError):
+            return f"Cannot access {path}. Close applications using it and check write permissions."
+        return f"Could not access {path}. Check the drive, free space and permissions, then retry."
+    if isinstance(exc, (KeyError, TypeError, json.JSONDecodeError)):
+        return "Incomplete workspace metadata. Check the original workspace or restore the missing files."
+    return str(exc)
+
+
+def activate(home, target, *, migrate=False, confirm=None, action=None):
     """The previous selection remains authoritative until the final atomic write."""
-    target = packages.check_folder(target, write=True).resolve(strict=True)
     with library.locked():
         state = paths.state(home)
-        known = {Path(p): k for k,p in state["locations"].items()}
-        known[home] = ""
-        if target == paths.location(home):
-            return []
-        if target in known:
-            if migrate:
-                raise ValueError("Use an empty folder for migration. Switch without copying to reopen an existing workspace.")
-            key = known[target]
-            if key:
-                paths.verify(target, key)
-            state["active"] = key
-            atomic_json(home/paths.SETTINGS, state)
-            return []
-        from game_resources import check_output
-        check_output(target)
-        if (target == Path(target.anchor) or any(target.iterdir()) or
-                any(target.is_relative_to(p) or p.is_relative_to(target) for p in known)):
-            raise ValueError("Choose an empty dedicated folder outside existing workspaces.")
-        for path in (packages.location(home), project_library.location(home)):
+        kind, marker = destination(home,target,state)
+        action = action or ("move" if migrate else "open" if kind=="open" else "create")
+        if action not in ("open","move","create") or (action=="open") != (kind=="open"):
+            raise ValueError("The destination changed. Use Open for existing data or select an empty folder.")
+        if kind=="open":
+            packages.check_folder(target,write=True)
+            if target == home:
+                state["active"] = ""
+                atomic_json(home/paths.SETTINGS,state)
+                return []
+            return open_workspace(home,target,state,marker,confirm)
+        migrate = action=="move"
+        path = packages.location(home)
+        if target.is_relative_to(path) or path.is_relative_to(target):
+            raise ValueError("Choose a folder outside the current package directory.")
+        if not state["active"]:
+            path = project_library.location(home)
             if target.is_relative_to(path) or path.is_relative_to(target):
-                raise ValueError("Choose a folder outside the current project and package directories.")
+                raise ValueError("Choose a folder outside the project library.")
+        target.mkdir(parents=True,exist_ok=True)
+        packages.check_folder(target,write=True)
+        if any(target.iterdir()):
+            raise ValueError("Destination is no longer empty. Choose another folder.")
         key = uuid.uuid4().hex
         files, mappings = snapshot(home,target,key) if migrate else ({},[])
         required = sum(info[0] for _,info in files.values() if info)
