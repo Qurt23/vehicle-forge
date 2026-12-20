@@ -1,5 +1,7 @@
 # Windows build
 
+Studio uses the [active workspace](WORKSPACE.md#workspace-location) for managed build output. Choose it before preparing references or building a runner in Studio. The source checkout, Python environment, external toolchains and existing runner installations keep their own paths.
+
 Use stable standard CPython 3.12 through 3.15 for Windows x64. Start at the repository root in PowerShell. Native builds also require MSVC with the C++ workload, CMake, Git and Rust with Cargo.
 
 ~~~powershell

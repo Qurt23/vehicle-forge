@@ -16,6 +16,7 @@ HOME=Path(os.environ["LOCALAPPDATA"])/"VehicleForge"
 LOCAL=Path(tempfile.gettempdir())/"vehicle-forge-local"
 BUILDS=HOME/"Builds"
 LIB=HOME/"Installed"
+import workspace_paths
 from vehicle_runtime import package_storage
 for folder in (HOME/"Projects",BUILDS,LIB):
     folder.mkdir(parents=True,exist_ok=True)

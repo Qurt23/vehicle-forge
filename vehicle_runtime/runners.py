@@ -151,7 +151,15 @@ def detect(*, auto_select=True):
                 candidates.append(configured)
         except (OSError,ValueError,TypeError,KeyError):
             pass
-    for folder in (HOME/"RunnerBuilds", HOME.parent/"Vodka", HOME.parent/"PascalVodka"):
+    import workspace_paths
+    roots = [HOME/"RunnerBuilds", HOME.parent/"Vodka", HOME.parent/"PascalVodka"]
+    try:
+        extra = workspace_paths.root(HOME)/"RunnerBuilds"
+        if extra not in roots:
+            roots.append(extra)
+    except (OSError,ValueError):
+        pass  # Existing profiles must remain selectable with an offline workspace.
+    for folder in roots:
         try:
             for pattern in ("*/evaluation-pair/vodka.exe", "*/verified-pair/vodka.exe",
                             "*/vodka.exe", "vodka.exe"):

@@ -118,7 +118,8 @@ def compile_set(out,profile=None):
         if name in handling:validate_presets(body,name)
     checksum=hashlib.sha256(body).hexdigest()
     if packages:
-        cache=HOME/"Compression"
+        import workspace_paths
+        cache=workspace_paths.root(HOME)/"Compression"
         cache.mkdir(exist_ok=True)
         dest=cache/(checksum+".deflate")
         if not dest.exists():

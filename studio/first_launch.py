@@ -4,7 +4,7 @@ import sys
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QWizard, QWizardPage, QVBoxLayout, QLabel,
                                QPushButton, QCheckBox)
-from project import HOME
+from project import HOME, workspace_paths
 
 def setup(window):
     wizard = QWizard(window)
@@ -76,7 +76,7 @@ def setup(window):
     details.setWidget(state)
     profiles.addWidget(details, 1)
 
-    last = page("Local library", "Projects, generated packages and build logs are stored under " + str(HOME))
+    last = page("Local library", "Projects, generated packages and build logs are stored under " + str(workspace_paths.location(HOME)))
     last.addWidget(QLabel("Open Build / Output to inspect validation and compiler diagnostics."))
     last.addStretch()
     result = wizard.exec()

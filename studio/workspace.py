@@ -4,7 +4,7 @@ from pathlib import Path
 from PySide6.QtWidgets import *
 from PySide6.QtGui import QAction,QColor,QIcon,QPixmap,QPainter,QFont,QKeySequence,QShortcut
 from PySide6.QtCore import Qt,QSize,QTimer,QSettings,QSignalBlocker
-from project import HOME, package_storage, load, save, model_hash, read_geometry_source
+from project import HOME, workspace_paths, package_storage, load, save, model_hash, read_geometry_source
 from vehicle_runtime import library, runners
 from runner_status import format_status, unavailable_status
 
@@ -545,8 +545,12 @@ class Workspace:
         try:self.sync()
         except ValueError:return
         if json.dumps(self.p,sort_keys=True)==self.saved:return
-        folder=HOME/"Recovery"
-        folder.mkdir(exist_ok=True)
+        try:
+            folder=workspace_paths.root(HOME)/"Recovery"
+            folder.mkdir(exist_ok=True)
+        except (OSError,ValueError) as exc:
+            self.say("Autosave unavailable: "+str(exc),"warning")
+            return
         dest=folder/(model_hash(self.p["model"]) + ".vehicle")
         temp=dest.with_suffix(".tmp")
         save(temp,self.p)
@@ -587,7 +591,7 @@ class Workspace:
             QTimer.singleShot(0, lambda:auto_import(self,path))
 
     def recover(self):
-        path=QFileDialog.getOpenFileName(self,"Recover project",str(HOME/"Recovery"),"Autosaves (*.vehicle)")[0]
+        path=QFileDialog.getOpenFileName(self,"Recover project",str(workspace_paths.root(HOME)/"Recovery"),"Autosaves (*.vehicle)")[0]
         if path:
             self.open(Path(path))
             if self.path==Path(path):self.path=self.saved=None
@@ -780,7 +784,7 @@ class Workspace:
                     profiles=QFileDialog.getExistingDirectory(d,"Select prepared title profiles (two JSON files)")
                     if not profiles:return
                     build_args=["--native-inputs",inputs,"--profiles",profiles]
-                target = HOME / "RunnerBuilds"
+                target = workspace_paths.root(HOME) / "RunnerBuilds"
                 target.mkdir(exist_ok=True)
                 output = target / (profile + "-" + str(time.time_ns()))
                 python = Path(sys.executable).with_name("python.exe")
@@ -904,70 +908,72 @@ class Workspace:
         seconds.setValue(int(self.prefs.value("autosave",120)))
         layout.setRowWrapPolicy(QFormLayout.WrapLongRows)
         layout.addRow("Autosave interval (s)",seconds)
-        from project_library import location, configure, migrate
-        try:
-            configured = location(HOME)
-        except (OSError,ValueError,KeyError,TypeError):
-            configured = HOME/"Projects"
-        folder = QLineEdit(str(configured))
-        folder.setReadOnly(True)
-        copy_projects = QCheckBox("Copy existing library to new folder")
-        layout.addRow("Project library",folder)
-        layout.addRow(copy_projects)
-        def select_library(reset=False):
-            path = str(HOME/"Projects") if reset else QFileDialog.getExistingDirectory(d,"Choose project library",folder.text())
-            if path:
-                folder.setText(path)
-        button(layout,"Browse project library…",select_library)
-        button(layout,"Open Library Folder",lambda:os.startfile(str(location(HOME))))
-        button(layout,"Reset to Default",lambda:select_library(True))
-        current_builds=package_storage.location(HOME)
-        output=QLineEdit(str(current_builds))
-        output.setReadOnly(True)
-        layout.addRow("Compiled packages",output)
-        copy_builds=QCheckBox("Copy and verify completed builds and installed packages")
-        layout.addRow(copy_builds)
-        layout.addRow(text("Without copying, existing nonempty installs stay on their current drive."))
-        def select_output():
-            selected=QFileDialog.getExistingDirectory(d,"Choose compiled package folder",output.text())
-            if selected:output.setText(selected)
-        def open_output():
-            try:os.startfile(package_storage.check_folder(Path(output.text())))
-            except (OSError,ValueError) as exc:QMessageBox.warning(d,"Compiled packages",str(exc))
+        import workspace_storage
+        from project_library import location
+        state = workspace_paths.state(HOME)
+        current = workspace_paths.location(HOME)
+        layout.addRow(text("WORKSPACE"))
+        layout.addRow("Active workspace",text(str(current)))
+        if current == HOME:
+            layout.addRow("Projects",text(str(location(HOME))))
+            layout.addRow("Compiled packages",text(str(package_storage.location(HOME))))
+        folder = QComboBox()
+        folder.setObjectName("workspaceLocation")
+        folder.setMinimumContentsLength(32)
+        folder.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        layout.addRow("Workspace location", folder)
+        def select(path):
+            label = str(path)
+            if folder.findText(label)<0:
+                folder.addItem(label)
+            folder.setCurrentText(label)
+        for previous in [HOME,*state["locations"].values(),current]:
+            select(previous)
         controls=QHBoxLayout()
         layout.addRow(controls)
-        button(controls,"Browse…",select_output)
-        button(controls,"Open Folder",open_output)
-        button(controls,"Reset to Default",lambda:output.setText(str(HOME/"Builds")))
+        def browse():
+            path=QFileDialog.getExistingDirectory(d,"Choose an empty workspace folder",folder.currentText())
+            if path:select(Path(path))
+        def reveal():
+            try:os.startfile(package_storage.check_folder(Path(folder.currentText())))
+            except (OSError,ValueError) as exc:QMessageBox.warning(d,"Workspace",str(exc))
+        button(controls,"Browse…",browse)
+        button(controls,"Open Workspace Folder",reveal)
+        button(controls,"Reset to Default",lambda:select(HOME))
+        copy=QCheckBox("Copy and verify current workspace into the new folder")
+        layout.addRow(copy)
+        note=text("")
+        layout.addRow(note)
+        def update():
+            existing=folder.currentText() in [str(HOME),*state["locations"].values()]
+            copy.setEnabled(not existing)
+            if existing:copy.setChecked(False)
+            note.setText("Reopen the selected workspace with its existing projects and installations."
+                         if existing else "Without copying, the new workspace starts empty. Select the previous location here to reopen its data.")
+            folder.setToolTip(folder.currentText())
+        folder.currentTextChanged.connect(update)
+        update()
         button(layout,"Game Data && Resources…",self.prepare_references)
         button(layout,"Runner profiles and compatibility…",self.runner_dialog)
         button(layout,"Restore panel layout",self.restore_layout)
         button(layout,"Save",d.accept,True)
         if d.exec():
             try:
-                old = configured
-                target = Path(folder.text())
-                destination = Path(output.text())
-                if destination!=current_builds:
-                    if self.proc:raise ValueError("Finish the current job before changing package storage.")
-                    if copy_builds.isChecked() and QMessageBox.question(self,"Copy compiled packages",
-                            f"Copy completed packages and installed sets to {destination}? Originals stay intact. The next launch will refresh affected startup snapshots.",
-                            QMessageBox.Yes|QMessageBox.No,QMessageBox.No)!=QMessageBox.Yes:
-                        return
-                    package_storage.configure(HOME,destination,target,migrate=copy_builds.isChecked())
+                target = Path(folder.currentText())
+                if target != current:
+                    if self.proc:raise ValueError("Finish the current job before switching workspaces.")
+                    def confirm(required,free):
+                        action = (f"Copy and verify {required:,} bytes? Available space: {free:,} bytes."
+                                  if copy.isChecked() else "Start a new empty workspace without copying?")
+                        return QMessageBox.question(self,"Change workspace",
+                            f"{action}\n{target}\nOriginal files remain at their current locations. Open projects keep their current paths until reopened.",
+                            QMessageBox.Yes|QMessageBox.No,QMessageBox.No)==QMessageBox.Yes
+                    mappings=workspace_storage.activate(HOME,target,migrate=copy.isChecked(),confirm=confirm)
+                    if mappings is None:return
+                    if mappings:
+                        recent=self.prefs.value("recent",[],type=list)
+                        self.prefs.setValue("recent",[workspace_storage.redirect(p,mappings) for p in recent])
                     self.refresh()
-                if target != old:
-                    if copy_projects.isChecked():
-                        if QMessageBox.question(self,"Copy project library",f"Copy and verify all files from {old} to {target}? Originals will be retained.")!=QMessageBox.Yes:
-                            return
-                        migrate(old,target,HOME)
-                        recent = []
-                        for item in self.recent():
-                            source = Path(item)
-                            recent.append(str(target/source.relative_to(old)) if source.is_relative_to(old) else item)
-                        self.prefs.setValue("recent",recent)
-                        QMessageBox.information(self,"Library copied","The copy was verified and original files were retained. Reopen copied projects from the new library to edit them.")
-                    configure(HOME,target)
                 self.landing.reload()
             except (OSError,ValueError,KeyError) as exc:
                 QMessageBox.warning(self,"Storage settings",str(exc))

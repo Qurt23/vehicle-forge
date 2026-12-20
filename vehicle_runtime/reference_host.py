@@ -1,5 +1,6 @@
 """Optional deployment for a private, isolated 1.0.2.1 development copy."""
-import hashlib,os,subprocess,sys,tempfile,zlib
+import hashlib,os,shutil,subprocess,sys,tempfile,zlib
+import workspace_paths
 from pathlib import Path
 from reference_data import stock_ids, environment
 from project import HOME,load,save
@@ -13,6 +14,10 @@ def idle(profile):
 
 from . import runners
 from .package_storage import storage_id
+
+def same_volume(source, destination):
+    return source.stat().st_dev == destination.stat().st_dev
+
 
 def stage(key=runners.REFERENCE):
     base=runners.require(key)
@@ -29,7 +34,18 @@ def stage(key=runners.REFERENCE):
         work=Path(tempfile.mkdtemp(dir=target.parent,prefix=".vehicles-"))
         checksum=compile_set(work,base)
         idle(cfg)
-        backup=Path(tempfile.mkdtemp(dir=HOME,prefix="restore-"))
+        backup=Path(tempfile.mkdtemp(dir=workspace_paths.root(HOME),prefix="restore-"))
+        # Rename live VFS directories only on the runner volume. Keep the
+        # durable restore copy on the workspace volume, verified before swap.
+        rollback=backup/"provider"
+        if target.exists() and not same_volume(target,backup):
+            from .package_storage import scan, copy_verified
+            for src,rel,info in scan(target,Path("provider")):
+                if info is None:
+                    (backup/rel).mkdir()
+                else:
+                    copy_verified(src,backup/rel)
+            rollback=target.parent/(".previous-"+backup.name)
         with archive.open("r+b") as f:
             f.seek(ENTRY)
             previous=f.read(STORED)
@@ -38,7 +54,7 @@ def stage(key=runners.REFERENCE):
             (backup/"previous.deflate").write_bytes(previous)
             save(backup/"profile.json",cfg)
             new=(work/"startup.deflate").read_bytes()
-            if target.exists():target.rename(backup/"provider")
+            if target.exists():target.rename(rollback)
             try:
                 work.rename(target)
                 if new!=previous:
@@ -53,8 +69,10 @@ def stage(key=runners.REFERENCE):
                 f.seek(ENTRY)
                 f.write(previous)
                 if target.exists():target.rename(work)
-                if (backup/"provider").exists():(backup/"provider").rename(target)
+                if rollback.exists():rollback.rename(target)
                 raise
+            if rollback.parent != backup and rollback.exists():
+                shutil.rmtree(rollback,ignore_errors=True)
     return backup
 
 if __name__=="__main__":print(stage())
@@ -149,7 +167,13 @@ def launch(key=runners.REFERENCE):
         env["VEHICLE_SDK_WORLD_CONTROL"]=str(check)
         env["VEHICLE_SDK_LOAD_GATE"]=str(logs/"studio-session.disabled")
         env["VISE_PRIVATE_EARLY_INFO"]="1"
-        with (logs/"studio-session.log").open("wb") as stream:
+        output=workspace_paths.root(HOME)
+        if output!=HOME:
+            output=output/"Logs"/base.parent.name
+            output.mkdir(parents=True,exist_ok=True)
+        else:
+            output=logs
+        with (output/"studio-session.log").open("wb") as stream:
             child=subprocess.Popen([str(runners.executable(key)),*cfg["arguments"]],
                          cwd=root,env=env,creationflags=subprocess.CREATE_NO_WINDOW,stdout=stream,stderr=subprocess.STDOUT)
         try:

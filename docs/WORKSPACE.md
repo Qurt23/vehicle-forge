@@ -18,19 +18,25 @@ Search by name, ID or source. Filter for recent projects, installed vehicles, GL
 
 Studio uses `%LOCALAPPDATA%\VehicleForge` for local application data, including the Qt shader cache in `cache\qtshadercache-*`. On startup, Studio moves recognized shader cache directories or nonconflicting cache files from the former `%LOCALAPPDATA%\Vehicle Forge\cache` location. Existing destination files, linked folders, locked files and unrelated data are retained. Empty legacy directories are removed when possible. Qt may regenerate missing cache entries as needed. Shader caching stays enabled, and existing Studio settings and configured project library locations continue to work.
 
-### Project library location
+### Workspace location
 
-Use **Settings → Project library** to select a writable local folder, including another drive. Studio saves the location independently of Game Data, runner profiles and installed add-ons. New project saves, GTA V conversions and source package imports use it. **Open Library Folder** opens the current directory and **Reset to Default** selects the original Projects folder.
+Go to **Settings → Workspace**. The active location is shown above the folder selector. Choose **Browse…**, select an empty writable local folder (for example `D:\VehicleForge`), then **Save**. **Open Workspace Folder** opens the selected folder. Use a dedicated folder outside a Git checkout, your game and any existing library. Close the game and finish other Studio jobs before switching.
 
-To migrate, select a separate destination and enable **Copy existing library to new folder**, then confirm the copy. Studio checks available space, rejects conflicting names and linked entries, verifies file contents before publishing the copy, and preserves relative assets, cached thumbnails and original files. Absolute internal source references are redirected in the copies. Already open projects retain their original file until reopened. A disconnected drive produces a diagnostic instead of silently switching libraries. Reconnect it or select another folder in Settings.
+- **Copy and verify** displays the source size and free space before copying. Allow extra space for filesystem overhead and rewritten indexes. Studio verifies files and installed manifests before activating the destination. Originals stay intact. If a copy fails, the old selection remains active. After a power loss, use an empty folder for a retry and inspect any incomplete destination separately.
+- **Without copying**, a new folder starts empty and needs its own resource preparation. Select the previous entry to reopen its data. **Reset to Default** restores the original AppData workspace, including any previous custom project or package locations. Switching back does not synchronize later edits or merge libraries.
+- Open projects retain their current paths. Reopen migrated projects from the library before editing. External GLB, glTF and game inputs stay where they were. Keep them accessible. Recent files can include external projects.
+- If the drive disconnects, reconnect it or explicitly select another saved workspace. Studio never substitutes an empty default for missing storage. **Launch Game** restages changed package sets before launching. Switching does not compile vehicles.
 
-### Compiled packages
+| Folder | Contents |
+| --- | --- |
+| `Projects` | Saved projects, imported source packages and GTA V conversions |
+| `Builds` | Build output, intermediate files and separate installed sets under `.vf-installed-<id>` |
+| `GameData`, `References`, `Compression` | Local resource profiles, prepared inputs, reference data and startup compression cache |
+| `Jobs`, `Logs`, `error.log` | Job files, build and Studio session diagnostics |
+| `Thumbnails`, `Recovery`, `restore-*` | Previews, autosaves and startup rollback copies |
+| `RunnerBuilds` | New local runner builds. Existing runner installations remain at their registered paths. |
 
-In **Settings → Compiled packages**, choose **Browse…** and select a dedicated writable local folder. **Open Folder** opens the displayed location. **Reset to Default** selects `%LOCALAPPDATA%\VehicleForge\Builds`. Save to apply. This setting is independent of the project library, Game Data, Qt cache and runner installations.
-
-- To transfer existing packages, check **Copy and verify completed builds and installed packages** before changing locations and confirm the copy. Studio checks space, manifests, identities and file hashes before switching. Choose a fresh destination to avoid build name conflicts. Originals, project references and build intermediates remain in place.
-- Without copying, new builds go to the selected directory. Nonempty installed sets stay at their current location, including subsequent updates to those sets. Empty and new profiles use separate stores under the selected folder. Keep the original drive connected if it still hosts active packages.
-- Close the game before switching. **Launch Game** refreshes affected startup snapshots using the normal staging checks. The runner still owns its session files. Reconnect missing storage before accessing its packages. Studio does not substitute an empty default library.
+Some folders appear only after first use. Legacy installs keep their existing layout until copied. Keep the workspace private. Generated files may contain game resources or local paths.
 
 ### Package status and install review
 

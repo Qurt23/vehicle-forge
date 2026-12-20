@@ -12,6 +12,15 @@ SETTINGS = "package-storage.json"
 
 
 def config(home):
+    import workspace_paths
+    selection = workspace_paths.state(home)
+    key = selection["active"]
+    if key:
+        folder = Path(selection["locations"][key])/"Builds"
+        generation = ".vf-installed-"+key
+        stores = {name: str(folder/generation/name)
+                  for name in selection.get("stores", {}).get(key, [])}
+        return dict(schema=1, directory=str(folder), generation=generation, stores=stores)
     try:
         data = json.loads((home/SETTINGS).read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -63,7 +72,7 @@ def builds(home, *, write=False):
             check_folder(path/data["generation"])
         return check_folder(path, write=write)
     except (OSError, ValueError, KeyError, TypeError) as exc:
-        raise ValueError(f"Compiled packages unavailable: {exc}. Reconnect the drive or change Settings > Compiled packages.") from exc
+        raise ValueError(f"Compiled packages unavailable: {exc}. Reconnect the drive or change Settings > Workspace.") from exc
 
 
 def profile(base):
@@ -113,7 +122,6 @@ def validate(home, target, projects):
 def configure(home, target, projects, *, migrate=False):
     """Copy verified package files only. Publish the new mapping last."""
     from project import save
-    from project_library import fingerprint
     from . import library
     target = validate(home, target, projects)
     with library.locked():
@@ -170,11 +178,7 @@ def configure(home, target, projects, *, migrate=False):
             for src, dest in files:
                 pending = stage/dest.relative_to(target)
                 pending.parent.mkdir(parents=True, exist_ok=True)
-                with src.open("rb") as source, pending.open("xb") as out:
-                    shutil.copyfileobj(source, out)
-                shutil.copystat(src, pending)
-                if fingerprint(src) != fingerprint(pending):
-                    raise ValueError("Package copy verification failed: " + src.name)
+                copy_verified(src, pending)
             for src, dest in copies:
                 if library.check_build(stage/dest.relative_to(target)) != library.check_build(src):
                     raise ValueError("Package changed during migration.")
@@ -184,3 +188,26 @@ def configure(home, target, projects, *, migrate=False):
                     raise ValueError("Package destination already exists: " + child.name)
                 child.rename(target/child.name)
         save(home/SETTINGS, dict(schema=1, directory=str(target), generation=generation, stores=stores))
+
+
+def scan(source, relative):
+    from .library import ordinary_path
+    ordinary_path(source)
+    if source.is_dir():
+        yield source, relative, None
+        for child in source.iterdir():
+            yield from scan(child, relative/child.name)
+    elif source.is_file():
+        stat = source.stat()
+        yield source, relative, (stat.st_size, stat.st_mtime_ns)
+    else:
+        raise ValueError("Unsupported workspace entry: " + str(source))
+
+
+def copy_verified(src, dst):
+    from project_library import fingerprint
+    with src.open("rb") as inp, dst.open("xb") as out:
+        shutil.copyfileobj(inp, out)
+    shutil.copystat(src, dst)
+    if fingerprint(src) != fingerprint(dst):
+        raise ValueError("Workspace copy verification failed: " + str(src))

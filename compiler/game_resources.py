@@ -1,4 +1,5 @@
 """Local, versioned resource profiles. No executable discovery outside a selected tree."""
+import workspace_paths
 import hashlib
 import json
 import os
@@ -15,7 +16,7 @@ def home():
 
 
 def read(base=None):
-    path = (base or home()) / "GameData" / "profiles-v1.json"
+    path = workspace_paths.root(base or home()) / "GameData" / "profiles-v1.json"
     if not path.exists():
         return {"schema": 1, "active": "", "profiles": {}}
     try:
@@ -77,21 +78,26 @@ def save(name, fields, *, remove=False, activate=True):
             data["active"] = name
     if len(json.dumps(data, ensure_ascii=False, indent=2).encode()) > 1024**2:
         raise ValueError("Resource profile list is full.")
-    write_json(home()/"GameData"/"profiles-v1.json", data)
+    write_json(workspace_paths.root(home())/"GameData"/"profiles-v1.json", data)
 
 
 def cache_path(base=None, row=None):
     base = base or home()
+    data = read(base) if row is None else None
+    base = workspace_paths.root(base)
     if row is None:
-        data = read(base)
         if not data["active"]:
             if (base/"GameData"/"profiles-v1.json").exists():
                 return base/"GameData"/"offline.json"
             return base/"reference-v1.json"
         row = data["profiles"][data["active"]]
+    return base/"GameData"/cache_key(row)
+
+
+def cache_key(row):
     inputs = [BUILD, *(row.get(k, "") for k in ("title", "catalog", "changeset"))]
     key = hashlib.sha256(json.dumps(inputs).encode()).hexdigest()
-    return base/"GameData"/("reference-"+key+".json")
+    return "reference-"+key+".json"
 
 
 def digest(path):

@@ -82,6 +82,7 @@ import os
 import tempfile
 from pathlib import Path
 
+import workspace_paths
 from game_resources import cache_path as settings
 
 def generate(folder):
@@ -219,7 +220,7 @@ def environment(home, *, compile_only=False):
     if obj.get("schema") != 1 or obj.get("build") != "1.0.2.1":
         raise ValueError("Incompatible reference cache. Regenerate in Game Data & Resources.")
     folder = Path(obj["source"]).resolve(strict=True)
-    if folder.parent != (home/"References").resolve(strict=True):
+    if folder.parent != (workspace_paths.root(home)/"References").resolve(strict=True):
         raise ValueError("Invalid local reference location")
     missing = [label for file, label in (("catalog.pso","original component catalog PSO"),
                                          ("changeset.meta","ccs_core_vehicle_nonrpf.meta"))
@@ -257,7 +258,7 @@ def prepare(title, catalog, changeset, *, profile=None, allow_partial=False):
             raise ValueError(f"Missing {name} beside the selected title.")
     catalog_bytes = validated_input(catalog, catalog_checksums().values(), "component catalog") if catalog else None
     xml_bytes = validated_changeset(changeset) if changeset else None
-    root = home()/"References"
+    root = workspace_paths.root(home())/"References"
     check_output(root)
     root.mkdir(exist_ok=True,parents=True)
     folder = Path(tempfile.mkdtemp(dir=root))

@@ -10,7 +10,7 @@ from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QTreeWidget,
     QTreeWidgetItem, QHeaderView, QLineEdit, QComboBox, QMessageBox, QSizePolicy, QScrollArea)
 
-from project import HOME, package_storage, load
+from project import workspace_paths, HOME, package_storage, load
 from vehicle_runtime import library
 from workspace import text, button, icon
 
@@ -30,7 +30,7 @@ def describe(p):
 
 def thumbnail(file):
     digest = sha256(str(file.absolute()).casefold().encode()).hexdigest()
-    return HOME / "Thumbnails" / (digest+".png")
+    return workspace_paths.location(HOME) / "Thumbnails" / (digest+".png")
 
 
 def project_paths(recent):

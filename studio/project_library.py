@@ -8,6 +8,10 @@ import stat
 
 def location(home):
     from project import load
+    import workspace_paths
+    root = workspace_paths.root(home)
+    if root != home:
+        return root/"Projects"
     settings = home/"project-library.json"
     return Path(load(settings)["directory"]) if settings.exists() else home/"Projects"
 
@@ -38,7 +42,7 @@ def require(home):
     try:
         return validate(location(home),home)
     except (OSError,ValueError,KeyError) as exc:
-        raise ValueError(f"Project library unavailable: {exc}. Reconnect the drive or change Settings > Project library.") from exc
+        raise ValueError(f"Project library unavailable: {exc}. Reconnect the drive or change Settings > Workspace.") from exc
 
 
 def fingerprint(file):

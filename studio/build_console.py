@@ -13,7 +13,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QTextCharFormat, QTextCursor
 from PySide6.QtWidgets import (QApplication, QCheckBox, QFileDialog, QHBoxLayout,
     QLabel, QMessageBox, QProgressBar, QPushButton, QVBoxLayout, QWidget)
-from project import HOME, save, load, package_storage
+from project import workspace_paths, HOME, save, load, package_storage
 
 TITLES = {"requirements":"Build readiness", "copy":"Install existing package", "validate":"Validation", "compile":"Compile", "install":"Compile + install",
           "remove":"Uninstall", "stage":"Startup build", "launch":"Build + launch"}
@@ -52,7 +52,7 @@ class BuildConsole:
         return panel
 
     def export_log(self):
-        name = QFileDialog.getSaveFileName(self, "Export build output", str(HOME/"build.log"),
+        name = QFileDialog.getSaveFileName(self, "Export build output", str(workspace_paths.location(HOME)/"build.log"),
                                            "Log files (*.log *.txt)")[0]
         if name:
             Path(name).write_text(self.log.toPlainText(), encoding="utf8")
@@ -99,7 +99,7 @@ class BuildConsole:
             if action in ("compile","install"):
                 root=package_storage.builds(HOME,write=True)
             else:
-                root=HOME/"Jobs"
+                root=workspace_paths.root(HOME)/"Jobs"
                 root.mkdir(exist_ok=True)
             self.work = Path(tempfile.mkdtemp(dir=root))
         except (OSError,ValueError) as exc:
