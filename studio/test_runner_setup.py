@@ -46,6 +46,25 @@ class RunnerSetupTests(unittest.TestCase):
         self.addCleanup(d.deleteLater)
         return d
 
+    def test_folder_selection_defers_abi_preparation(self):
+        from PySide6.QtWidgets import QFileDialog
+        key=self.install(abi=0,pairing_status="not-authorized")
+        (runners.directory(key)/"multi-host.json").unlink()
+        exe=Path(self.rows[key]["path"])
+        d=self.dialog()
+        d.goto(setup.SELECT)
+        with patch.object(QFileDialog,"getExistingDirectory",return_value=str(exe.parent)), \
+                patch.object(setup,"folder_candidates",return_value=([exe],[])):
+            d.next.click()
+        self.assertEqual(d.key,key)
+        self.assertEqual(d.next.text(),"Continue")
+        d.next.click()
+        self.assertEqual(d.page,setup.DATA)
+        d.next.click()
+        self.assertEqual(d.page,setup.PREPARE)
+        self.assertEqual(d.next.text(),"Prepare source…")
+        self.assertFalse(d.finish.isEnabled())
+
     def test_fresh_rescan_switch_and_recheck(self):
         d = self.dialog()
         self.assertEqual(d.page, setup.SELECT)

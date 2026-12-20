@@ -18,7 +18,8 @@ from resource_dialog import Work
 from runner_status import format_status
 from vehicle_runtime import library, runners
 from vehicle_runtime.local_pairing import approval, RUNNER_PROFILES
-from vehicle_runtime.runner_selection import versions, description, preferred, version_hint
+from vehicle_runtime.runner_selection import (versions, description, preferred, version_hint,
+    folder_candidates, preferred_in_folder, executable_architecture)
 from workspace import button, text
 
 SELECT, DATA, PREPARE, READY = range(4)
@@ -148,9 +149,10 @@ class RunnerSetup(QDialog):
             self.version.addItem(description(key),key)
         actions = QHBoxLayout()
         form.addLayout(actions,2,0,1,2)
-        self.browse = button(actions,"Add executable…",self.browse_runner)
+        self.source_folder = None
+        self.browse = button(actions,"Select runner folder…",self.browse_folder)
         button(actions,"Rescan",self.rescan)
-        self.source = button(actions,"Prepare source…",self.prepare_source)
+
         actions.addStretch()
 
         self.card = QFrame()
@@ -172,7 +174,7 @@ class RunnerSetup(QDialog):
         grid.setContentsMargins(0,0,0,0)
         self.maintenance = {}
         for i,(action, title) in enumerate((
-                ("folder","Add directory…"),("open","Open directory"),
+                ("folder","Add executable…"),("open","Open directory"),
                 ("edit","Edit profile"),("remove","Remove profile"),
                 ("update","Update host…"),("check","Diagnostics"),
                 ("repair","Install / repair Vise Forge"),("restore","Restore backup"))):
@@ -278,10 +280,31 @@ class RunnerSetup(QDialog):
         runners.detect(auto_select=False)
         self.select(self.key,prefer=True)
 
+    def browse_folder(self):
+        folder=QFileDialog.getExistingDirectory(self,"Select runner folder")
+        if not folder:
+            return
+        try:
+            found,hints=folder_candidates(folder)
+            self.source_folder=Path(folder) if (Path(folder)/"Cargo.toml").is_file() else None
+            keys=[runners.add(path) for path in (found or hints)]
+            if keys:
+                rows={key:runners.inspect(key,display=True) for key in keys}
+                self.select(preferred_in_folder(rows,self.manual))
+            elif self.source_folder:
+                self.select(None)
+            else:
+                QMessageBox.information(self,"Runner not found",
+                    "Choose the folder containing your runner installation or its build output. "
+                    "A compatible 64-bit executable is required. You can also choose a trusted runner source checkout.")
+        except ERRORS as exc:
+            QMessageBox.warning(self,"Cannot scan runner folder",str(exc))
+
     def browse_runner(self):
         path = QFileDialog.getOpenFileName(self,"Select runner executable","","Windows programs (*.exe)")[0]
         if path:
             try:
+                self.source_folder=None
                 key = runners.add(path)
                 self.select(key)
                 row = self.rows.get(key)
@@ -333,7 +356,7 @@ class RunnerSetup(QDialog):
         profile = row["profile_id"] if row else None
         with QSignalBlocker(self.version):
             self.version.setCurrentIndex(max(0,self.version.findData(self.manual or profile)))
-        conflict = bool(row and self.manual and self.manual!=profile)
+        conflict = bool(row and profile and self.manual and self.manual!=profile)
         known = bool(row and row["abi"] and row["recognized"])
         binding = ""
         if self.key:
@@ -352,7 +375,7 @@ class RunnerSetup(QDialog):
                 self.switch_shared.setEnabled(False)
         self.manual_binding.setEnabled(self.task=="bind" and not self.data_error and not conflict)
         self.ready = known and not conflict and not self.data_error and self.task=="ready"
-        if conflict or not known:
+        if conflict or (not row and not self.source_folder):
             self.page = SELECT
         elif self.page==PREPARE and self.data_error:
             self.page = DATA
@@ -365,7 +388,7 @@ class RunnerSetup(QDialog):
             label.setText(f"{i+1}  {('Runner','GameData','Prepare','Ready')[i]}" + ("  ✓" if i<self.page else ""))
             label.setStyleSheet(f"background:{bg};color:{fg};font-weight:600;padding:7px 0;border-radius:5px")
         self.picker.setVisible(self.page==SELECT)
-        self.source.setEnabled(self.version.currentData()!="larp-city")
+
         self.back.setVisible(self.page in (DATA,PREPARE))
         self.change.setVisible(self.page==READY)
         self.active.setEnabled(bool(self.key) and not (conflict and profile))
@@ -399,13 +422,14 @@ class RunnerSetup(QDialog):
         values = []
         release = description(profile) if profile else "Version unverified"
         if self.page==SELECT:
-            hint = "Select an installation or browse to its executable."
-            self.browse.setVisible(known or bool(conflict and profile))
+            hint = "Select your runner folder, then continue."
+            self.browse.setVisible(bool(row or self.source_folder))
             if row:
                 status = ("Build target mismatch" if conflict and profile else
                           "Compatible" if self.task in ("ready","bind") else
                           "Preparation needed" if known else "No verified startup support")
-                values = [("Detected",release),("Location",str(Path(row["path"]).parent)),("Status",status)]
+                values = [("Detected",release),("Location",str(Path(row["path"]).parent)),("Architecture",executable_architecture(row["path"]) or "Unverified"),
+                          ("Startup ABI","ABI-1 verified" if known else "Preparation required"),("Status",status)]
                 if conflict and profile:
                     warning = runners.target_error(self.manual,row)
                     if self.pair_key:
@@ -419,12 +443,14 @@ class RunnerSetup(QDialog):
                         warning += "\nVerified alternative: "+self.rows[self.pair_key]["path"]
                     elif not profile:
                         warning += "\n"+version_hint(row["path"],row["sha256"])
-                    title = "Add executable…"
+                    title = "Continue"
                 elif self.ready:
                     title = "Continue"
             else:
-                hint = "No installation selected. Browse to an existing runner or prepare one from source."
-                title = "Add executable…"
+                hint = "Select an installed runner or a trusted source checkout."
+                title = "Continue" if self.source_folder else "Select runner folder…"
+                if self.source_folder:
+                    values=[("Source checkout",str(self.source_folder))]
             if not row or not profile:
                 warning = warning or "The build target is a suggestion until the executable is verified."
         elif self.page==DATA:
@@ -441,15 +467,15 @@ class RunnerSetup(QDialog):
         elif self.page==PREPARE:
             hint = "Only missing components need preparation."
             values = [("Runner",release),("Startup","ABI 1 verified" if known else "Unavailable"),
-                      ("Vise Forge","Verified pair" if row["pairing_status"]=="verified" else "Requires attention"),
-                      ("Runtime",row["dependency_status"].replace("-"," ").capitalize())]
+                      ("Vise Forge","Verified pair" if row and row["pairing_status"]=="verified" else "Requires attention"),
+                      ("Runtime",row["dependency_status"].replace("-"," ").capitalize() if row else "Pending")]
             title = {"repair":"Prepare Vise Forge…","runtime":"Prepare runtime…",
                      "check":"Check again","bind":"Prepare Game Environment",
                      "ready":"Continue","source":"Prepare source…"}[self.task]
             warning = {"repair":"Choose a folder containing the matching verified component set.",
                        "runtime":"Restore missing runtime files from this runner’s original build.",
                        "bind":"Prepare a private game environment from your selected GameData.",
-                       "check":row["error"] or row["runtime_recovery"]}.get(self.task,"")
+                       "check":(row["error"] or row["runtime_recovery"]) if row else ""}.get(self.task,"")
         else:
             hint = "This installation is active." if self.key==self.studio.runner_key else "Finish to use this runner in Studio."
             try:
@@ -474,8 +500,8 @@ class RunnerSetup(QDialog):
 
     def advance(self):
         if self.page==SELECT:
-            if self.task=="source":
-                self.browse_runner()
+            if self.key not in self.rows and not self.source_folder:
+                self.browse_folder()
                 return
             self.goto(READY if self.ready else DATA)
         elif self.page==DATA and self.data_error:
@@ -626,7 +652,7 @@ class RunnerSetup(QDialog):
     def prepare_source(self):
         from tools.runner_architecture import inspect_source
         from tools.runner_dependencies import selected_spec
-        root = QFileDialog.getExistingDirectory(self, "Select a trusted upstream Git checkout")
+        root = str(self.source_folder or QFileDialog.getExistingDirectory(self, "Select a trusted upstream Git checkout"))
         if not root:
             return
         try:
@@ -635,8 +661,12 @@ class RunnerSetup(QDialog):
                 raise ValueError(f"{revision} matches the startup layout but is unlisted. Use --candidate for review only.")
             spec = selected_spec(Path(root), profile, revision)
             family = "PascalVODKA" if profile.startswith("pascal") else "VODKA"
-            if self.version.currentData() != profile:
+            if self.manual and self.manual != profile:
                 raise ValueError(f"Checkout is {family} {RUNNER_PROFILES[profile][2]}. Select its matching version first.")
+            if not self.manual:
+                self.manual=profile
+                with QSignalBlocker(self.version):
+                    self.version.setCurrentIndex(self.version.findData(profile))
             current = next((r for r in self.rows.values() if r["profile_id"]==profile and r["pairing_status"]=="verified" and r["dependency_status"]=="available"), {})
             if current:
                 if QMessageBox.question(self,"Reuse verified build",
@@ -698,8 +728,7 @@ class RunnerSetup(QDialog):
                     runners.update_host(key, path)
                     self.select(key)
             elif action=="folder":
-                folder=QFileDialog.getExistingDirectory(self,"Choose runner directory")
-                if folder:self.select(runners.add(folder))
+                self.browse_runner()
             elif action=="edit":
                 name,ok=QInputDialog.getText(self,"Edit profile","Profile name",text=runners.label(key))
                 if ok:

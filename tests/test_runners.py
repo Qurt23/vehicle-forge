@@ -24,7 +24,7 @@ class RunnerProfiles(unittest.TestCase):
         self.root=runners.directory(self.key)
 
     def test_empty_setup_offers_runner_selection(self):
-        with self.assertRaisesRegex(ValueError, "Add executable.*Prepare Game Environment"):
+        with self.assertRaisesRegex(ValueError, "Select runner folder.*Prepare Game Environment"):
             runners.require(runners.REFERENCE)
 
     def test_filename_does_not_authorize_execution(self):

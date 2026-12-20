@@ -346,7 +346,7 @@ def diagnostics(key):
 def require(key):
     if key == REFERENCE and not (directory(key)/"multi-host.json").is_file():
         raise ValueError("No runner configured. Open Settings > Runner profiles and compatibility, "
-                         "choose Add executable, then Prepare Game Environment and Finish.")
+                         "choose Select runner folder, then Prepare Game Environment and Finish.")
     status=inspect(key)
     if status["error"] == "No isolated native game profile":
         raise ValueError("No isolated native game profile. Prepare Game Data & Resources, then open "

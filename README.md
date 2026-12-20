@@ -114,7 +114,7 @@ The direct path uses the helper you build with Vehicle Forge. A separate SixNG i
 | VODKA 0.7.3–0.7.6 | Experimental, Cargo checks only |
 | PascalVODKA and LARP City | Experimental. PascalVODKA 0.9.10 built and paired, GTX hardware untested |
 
-Open **Settings → Runner profiles and compatibility**. Select a detected installation or use **Add executable**, then follow the steps to **Ready** and click **Finish** to save without starting the game. A manual version stays selected while browsing. Resolve conflicts with **Use detected version** or select a matching executable before installing or launching. Studio remembers that profile for **Compile + Install** and **Launch Game**. Unknown executables stay unverified even when a target version is suggested. See the [Studio instructions](docs/WORKSPACE.md#runner-selection) and [full compatibility matrix](docs/RUNNER_PROFILES.md).
+Open **Settings → Runner profiles and compatibility**. Select a detected installation or use **Select runner folder**, then follow the steps to **Ready** and click **Finish** to save without starting the game. A manual version stays selected while browsing. Resolve conflicts with **Use detected version** or select a matching executable before installing or launching. Studio remembers that profile for **Compile + Install** and **Launch Game**. Unknown executables stay unverified even when a target version is suggested. See the [Studio instructions](docs/WORKSPACE.md#runner-selection) and [full compatibility matrix](docs/RUNNER_PROFILES.md).
 
 Native startup requires a verified ABI-1 adapter. The stock Vodka executable does not provide the early startup notification. See the [release notes](docs/RELEASE.md) for the acceptance scope.
 

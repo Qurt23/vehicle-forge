@@ -12,18 +12,18 @@ Existing LARP City reference profiles remain supported. Automatic creation is av
 
 Runner setup opens at **Ready** for a configured installation. Use **Change runner** to switch. Otherwise follow the numbered steps.
 
-1. **Select runner** — review the detected installation or browse for a different executable. Use **Prepare source** only if you need a new ABI-1 build.
+1. **Select runner** — review the detected installation or select the installed runner folder. Studio looks for reviewed 64-bit executable fingerprints and local approvals. Choose among verified installations if several are found. ABI preparation takes place in step 3.
 2. **Configure GameData** — reuse prepared resources or select authorized GameData and run **Scan and prepare**. Click **Prepare Game Environment** when prompted, or select an existing isolated installation in Advanced options. Studio displays the additional storage requirement, creates only a private startup archive, and references unchanged files on the same drive. Studio protects shared files during launch. See [Runner selection](WORKSPACE.md#runner-selection).
 3. **Prepare runner** — follow the prompts for missing components or runtime files. Studio checks available component sets against the selected host before suggesting reuse. Confirm the source and destination. Keep the original build directory and pairing report for runtime repair.
 4. **Ready** — click **Finish** to save the active runner and return to Studio. When you want to test a vehicle, use **Launch Game** on the main toolbar. It runs the normal startup checks.
 
 Completed setup can skip directly to the summary. Expand **Advanced options** for diagnostics, repairs, host updates and backup restoration.
 
-In **Settings → Runner profiles and compatibility**, use **Rescan** or **Add executable**. Studio keeps the selected build target separate from the installed executable, startup ABI and game title revision. **Use detected version** explicitly adopts a verified match. A verified mismatch blocks activation. Choose the correct executable or explicitly adopt the detected version. **Save for setup only** remembers an unverified selection but cannot enable installation or launch.
+In **Settings → Runner profiles and compatibility**, use **Rescan** or **Select runner folder**. Studio keeps the selected build target separate from the installed executable, startup ABI and game title revision. **Use detected version** explicitly adopts a verified match. A verified mismatch blocks activation. Choose the correct executable or explicitly adopt the detected version. **Save for setup only** remembers an unverified selection but cannot enable installation or launch.
 
 ### If the executable is unverified
 
-Standard VODKA and experimental PascalVODKA can both be named `vodka.exe`. Select the build target, then browse to the original approved `evaluation-pair/vodka.exe` or reviewed `verified-pair/vodka.exe`. A Cargo output or moved copy can have identical bytes but no approval at that location. **Use verified installation** explicitly switches to the suggested checked path. Review its location before continuing. If unavailable, use **Prepare source** with the matching supported checkout and review the exact pair locally. Version metadata and build reports alone never authorize execution.
+Standard VODKA and experimental PascalVODKA can both be named `vodka.exe`. Select the build target, then browse to the original approved `evaluation-pair/vodka.exe` or reviewed `verified-pair/vodka.exe`. A Cargo output or moved copy can have identical bytes but no approval at that location. **Use verified installation** explicitly switches to the suggested checked path. Review its location before continuing. If unavailable, use **Prepare source** with the matching supported checkout and review the exact pair locally. Version metadata and build reports alone never authorize execution. Manual EXE selection remains under **Advanced options → Add executable**.
 
 Complete the game binding and click **Finish**. For unresolved cases share the selected target, version metadata, executable SHA-256, pairing status and sanitized diagnostic output. Omit private paths and game files. PascalVODKA gameplay still needs testing on compatible GTX hardware.
 
@@ -48,7 +48,7 @@ Studio's [runner dialog](WORKSPACE.md#runner-selection) offers **Prepare source*
 It prefers the selected local evaluation pair, then the active or another
 verified local evaluation pair, or prompts for the source inputs. Review the build report and type the exact host hash in
 the terminal. A different host always requires its own approval. For
-an already approved binary use **Add executable**. Use **Update host**
+an already approved binary use **Select runner folder**. Use **Update host**
 on a bound, idle profile to switch to an approved host of the same family.
 Select the previous executable again to roll back. Never move an approved
 pair. A missing runtime can be repaired with the original build directory

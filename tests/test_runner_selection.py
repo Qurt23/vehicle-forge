@@ -19,6 +19,42 @@ class Selection(unittest.TestCase):
             stub.start()
             self.addCleanup(stub.stop)
 
+    def test_folder_discovery_uses_pe_and_fingerprint_not_name(self):
+        import struct
+        from vehicle_runtime.runner_selection import folder_candidates, executable_architecture
+        root=self.home/"installation"
+        folder=root/"unusual"/"nested"
+        folder.mkdir(parents=True)
+        def pe(path, machine):
+            data=bytearray(70)
+            data[:2]=b"MZ"
+            struct.pack_into("<I",data,60,64)
+            data[64:68]=b"PE\0\0"
+            struct.pack_into("<H",data,68,machine)
+            path.write_bytes(data)
+        exe=folder/"custom-runner.exe"
+        pe(exe,0x8664)
+        other=root/"vodka.exe"
+        pe(other,0x14c)
+        bogus=root/"larp.exe"
+        bogus.write_text("not a PE")
+        with patch.dict(runners.HOSTS,{runners.digest(exe):("Vodka 0.7.2 stock",0)}):
+            found,hints=folder_candidates(root)
+            self.assertEqual(found,[exe])
+            self.assertEqual(hints,[])
+        self.assertEqual(executable_architecture(other),"x86")
+        self.assertIsNone(executable_architecture(bogus))
+
+    def test_folder_choice_prioritizes_verified_version_and_manual_target(self):
+        from vehicle_runtime.runner_selection import preferred_in_folder
+        def row(profile,abi=1):
+            return dict(profile_id=profile,abi=abi,pairing_status="verified",
+                        dependency_status="available",error="")
+        rows={"old":row("vodka-072"),"new":row("vodka-0.8.1"),
+              "pascal":row("pascalvodka-0.9.10"),"stock":row("vodka-0.8.1",0)}
+        self.assertEqual(preferred_in_folder(rows),"new")
+        self.assertEqual(preferred_in_folder(rows,"pascalvodka-0.9.10"),"pascal")
+
     def test_prefer_complete_standard_release_and_preserve_manual_choice(self):
         installs = {}
         for profile in ("vodka-072", "vodka-0.8.1", "pascalvodka-0.9.10"):
