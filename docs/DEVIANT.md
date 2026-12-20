@@ -2,24 +2,26 @@
 
 Deviant is an experimental template for a fitted, two-door car. Phoenix remains the default. The vehicle class field changes classification only.
 
-## Reproduce the examples
+## Reproduce the donor regression fixtures
 
 Use a separate test library and the authorized inputs in [Game Data & Resources](RESOURCES.md). Keep the game closed during preparation. Complete the [Runner Setup Wizard](QUICK_START.md) once. Choose **Deviant · Experimental** in the import dialog or **Advanced / Skeleton → Review donor and panels**. When the fit passes source validation, Studio automatically prepares the three additional checked fragments from `levels.rpf` and the vehicle information from `packs.rpf`. Previously prepared resources are kept usable if preparation fails. Subsequent scans preserve a prepared Deviant cache. No environment variable or separate extractor is required. Compiling requires the matching component catalog, title, packs, local encoder and original `data.rpf` handling catalog. Startup also requires the verified vehicle changeset and a compatible isolated runner.
 
-For the optional fitted examples, close Studio and generate the projects in two **new** directories outside the checkout. The generator uses the local bind pose to place the hubs, seats and panel edges. It leaves the original Kestrel example intact.
+For the optional synthetic donor test fixtures, close Studio and generate the projects in two **new** directories outside the checkout. The generator uses the local bind pose to place the hubs, seats and panel edges. These fixtures isolate native hinge and fit behavior independently of the bundled Kiri ’86 reference.
 
 ```powershell
 $pair = Join-Path $env:LOCALAPPDATA ("ForgeExamples-" + [guid]::NewGuid())
 $studioEnv = Get-Content build/studio-envs/current -Raw
-& "./build/studio-envs/$studioEnv/Scripts/python.exe" examples/kestrel/fitted.py phoenix "$pair\Phoenix"
-& "./build/studio-envs/$studioEnv/Scripts/python.exe" examples/kestrel/fitted.py deviant "$pair\Deviant"
+& "./build/studio-envs/$studioEnv/Scripts/python.exe" tests/fixtures/panel_vehicle/fitted.py phoenix "$pair\Phoenix"
+& "./build/studio-envs/$studioEnv/Scripts/python.exe" tests/fixtures/panel_vehicle/fitted.py deviant "$pair\Deviant"
 $pair
 .\tools\Start-Studio.ps1
 ```
 
-Open **forge_kestrel.vehicle** and **forge_kestrel_d.vehicle** in their respective folders. The project files carry the fitted settings. Validate and compile each, then use the same isolated runner library for both. The first example uses the standard Kestrel ID. Use a fresh library to avoid replacing an existing Kestrel. Keep the generated files and native resources local.
+Open **fixture_panel_vehicle.vehicle** and **fixture_panel_vehicle_d.vehicle** in their respective folders. The project files carry the fitted settings. Validate and compile each, then use the same isolated runner library for both. Use a fresh library for the synthetic test IDs. Keep the generated files and native resources local.
 
 ## Import another model
+
+The bundled Kiri ’86 is configured for Phoenix. Its body has no separate front door meshes, so the original asset does not satisfy Deviant’s explicit panel requirements.
 
 1. Complete the normal GameData setup. Choose **File → New vehicle**, **Import model** or **Auto Import Vehicle**. Select a GLB or glTF source, review the identity and choose **Phoenix** or **Deviant**. Fixed bodies can use Phoenix.
 2. For Deviant, select the two front doors, hood and trunk by mesh instance or source primitive. Split fused surfaces in the source editor first. If wheel detection needs manual correction, open on Phoenix, fit the four native hubs, then choose **Skeleton → Review donor and panels**. A source facing positive Z must be reoriented so the front points toward negative Z.

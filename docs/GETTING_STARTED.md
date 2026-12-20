@@ -1,14 +1,14 @@
-# Try Kestrel
+# Try Kiri ’86
 
 Before preparing resources, choose **Settings → Workspace** if you want to use another drive. See [workspace location and migration](WORKSPACE.md#workspace-location). Existing installations keep their current paths until you choose to switch.
 
 ## Offline editor checklist
 
 - [ ] Follow the [Windows build guide](BUILD.md) and run `./tools/Start-Studio.ps1 -VerifyOffline`. The check opens the bundled example offscreen and exits successfully without GameData.
-- [ ] Run `./tools/Start-Studio.ps1`. Select **Explore the Kestrel example** in an empty library or open [kestrel.vehicle](../examples/kestrel/kestrel.vehicle) beside its GLB. The vehicle appears in Material Preview.
+- [ ] Run `./tools/Start-Studio.ps1`. Select **Explore the Kiri '86 example** in an empty library or open [kiri86.vehicle](../examples/kiri86/kiri86.vehicle) beside its GLB. The vehicle appears in Material Preview.
 - [ ] Run **Validate project**. Source validation works without a runner. Use **File → Duplicate project** before editing the example.
 
-Compare **Material Preview**, **Solid** and **Wireframe** below the vehicle. See the [Studio guide](WORKSPACE.md) for drag-and-drop import and library management. The editable source contains 23 meshes and six materials. The four named wheel roots contain hub children. Expect front and rear axles at Z −1.36 and +1.36 metres. The example uses an independent engine inertia value of 0.3. Rebuild the model with Python and examples/kestrel/generate.py.
+Compare **Material Preview**, **Solid** and **Wireframe** below the vehicle. See the [Studio guide](WORKSPACE.md) for drag-and-drop import and library management. The original GLB contains 30 meshes, eight materials and 13 images. Auto Import detects four named wheel roots, estimates a 2.459 m wheelbase and 1.422 m tracks, and rotates the model into the expected orientation. The saved example uses Phoenix, native wheels, estimated seat guides and a separate engine-inertia value of 0.3. Review the [asset attribution and import findings](../examples/kiri86/README.md).
 
 ## Native setup checklist
 

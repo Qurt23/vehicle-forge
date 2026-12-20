@@ -2,11 +2,11 @@
 
 The screenshots come from the synthetic example running in the editor. They depict the source viewport and local diagnostics. No gameplay capture is included.
 
-![Studio welcome with the original Kestrel example](screens/welcome.png)
+![Studio welcome with the Kiri ’86 example](screens/welcome.png)
 
 ## Vehicle library
 
-An empty library offers an interactive Kestrel example. Choose **Open project** for existing work, **Create new vehicle** for guided model setup or either dedicated import button. **File > Welcome** returns to the library. **Resume editing** takes you back to your current project.
+An empty library offers an interactive Kiri ’86 example. Choose **Open project** for existing work, **Create new vehicle** for guided model setup or either dedicated import button. **File > Welcome** returns to the library. **Resume editing** takes you back to your current project.
 
 Search by name, ID or source. Filter for recent projects, installed vehicles, GLB/glTF, GTA V or compiled packages. Sort by modification time, name or source. Saved projects can have a local thumbnail. Older conversions may show GTA V without an edition.
 
@@ -66,11 +66,11 @@ Close the runner before changing packages. Pending install, update and removal c
 
 Drop one local file or an extracted mod directory onto Studio. Projects and source packages open directly. GLB/glTF drops start import diagnostics. ZIP, RAR, readable RPF and mod directories use the [experimental GTA V reader](GTA-V.md). Select the vehicle and edition, then check the conversion messages. **File > Import GLB / glTF** opens a model directly without the optional reader.
 
-Open examples/kestrel/kestrel.vehicle or select the sample during Local setup. To author a new vehicle, start with Auto Import Vehicle. Use glTF 2.0 surfaces with valid position accessors. For external glTF keep the single buffer and supported textures beneath the model file's directory. Local relative URIs can use spaces encoded as %20 and dot segments that stay inside that directory. Move or re-export dependencies into the model directory if they are outside it or reachable only via a symlink or junction. Export uncompressed triangles when the source depends on unavailable extensions. Retain the source separately before repair.
+Open examples/kiri86/kiri86.vehicle or select the sample during Local setup. To author a new vehicle, start with Auto Import Vehicle. Use glTF 2.0 surfaces with valid position accessors. For external glTF keep the single buffer and supported textures beneath the model file's directory. Local relative URIs can use spaces encoded as %20 and dot segments that stay inside that directory. Move or re-export dependencies into the model directory if they are outside it or reachable only via a symlink or junction. Export uncompressed triangles when the source depends on unavailable extensions. Retain the source separately before repair.
 
 Drag in the viewport to orbit, scroll to zoom and use **Reset** to recover framing. Use the hierarchy to isolate body parts. Check forward direction using wheel labels and the measured axles. An automatic correction requires sufficient evidence. If labels disagree, assign corners and review the result. Inspect the dimensions in source units before interpreting physical size.
 
-![Kestrel editor](screens/editor.png)
+![Kiri ’86 editor](screens/editor.png)
 
 ## Viewport modes
 
@@ -150,7 +150,7 @@ A failed preparation leaves the previous binding active. A complete unbound priv
 
 After workspace migration, Studio offers optional removal of byte-identical verified copies of managed files from the previous workspace, reporting the exact paths and storage recovery. Changed files, unrelated data, original game files, existing runner installations and sessions are retained. The default action keeps the originals. No cleanup occurs before activation succeeds.
 
-The VODKA 0.8.1 overlay build was compiled and locally paired. Cross-drive physical preparation copied exactly 4,798,213,264 bytes; Kestrel compiled, installed and mounted on the title thread. Repeated preparation required zero archive bytes and startup regeneration verified the same snapshot. In a separate Windows VM, Studio used a read-only VirtualBox share without hardlinks, built the runner and components from public sources, reached Finish, compiled and installed Kestrel, verified the startup snapshot and retained the configuration on restart after a ZIP update. Game launch in the VM was not tested. The physical driving and all-stock-model in-world checks were deferred to avoid additional shader compilation. Previous verified gameplay evidence and experimental runner classifications remain separate.
+The VODKA 0.8.1 overlay build was compiled and locally paired. Cross-drive physical preparation copied exactly 4,798,213,264 bytes; Kestrel compiled, installed and mounted on the title thread. Repeated preparation required zero archive bytes and startup regeneration verified the same snapshot. In a separate Windows VM, Studio used a read-only VirtualBox share without hardlinks, built the runner and components from public sources, reached Finish, compiled and installed Kestrel, verified the startup snapshot and retained the configuration on restart after a ZIP update. Game launch in the VM was not tested. Physical driving and stock-model checks were deferred during that setup test. A subsequent Kiri ’86 session on the same VODKA 0.8.1 overlay build verified spawning, driving, exit, re-entry and all 327 original models. See [the Kiri evaluation](../examples/kiri86/README.md) for the unresolved isolated access violation and remaining test limits.
 
 1. Open **Settings → Runner profiles and compatibility**. Studio checks the configured VODKA launcher, local VODKA and PascalVODKA version folders, managed builds and existing profiles. Use **Rescan** after installing a build, or **Select runner folder** for an installation elsewhere.
 2. Select **Runner version** to find a matching profile. The validation level describes evidence for the release. **Installed profile** identifies the concrete executable and its own checks. Choosing a target does not approve any binary. When the version is inconclusive, Studio suggests the newest listed standard VODKA target. File version and build report hints remain unverified.

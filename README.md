@@ -1,136 +1,91 @@
 # Vehicle Forge
 
-![Vehicle Forge — Import. Build. Drive.](assets/branding/banner.svg)
+![Vehicle Forge](assets/branding/banner.svg)
 
-**Developer Preview · v0.1.0-dev.1 · Windows x64 · GPL-3.0-only for original code**
+**Developer Preview · Windows x64 · Source only**
 
-Copyright © 2026 zexrox. See the [GNU GPL version 3](LICENSE) and
-[third-party notices](THIRD_PARTY_NOTICES.md) for separately licensed components.
-Vise Forge is a separate MIT-licensed project.
+Create independent GTA VI vehicle add-ons from your own 3D models. Vehicle Forge Studio lets you inspect, configure, compile and install vehicles without replacing the original game vehicles. [Vise Forge](https://github.com/zexrox/vise-forge) is the companion in-game menu used to find and spawn them.
 
-[Quick Start](docs/QUICK_START.md) · [First project](docs/GETTING_STARTED.md) · [Build](docs/BUILD.md) · [Architecture](docs/ARCHITECTURE.md) · [Contribute](CONTRIBUTING.md)
+[Quick Start](docs/QUICK_START.md) · [Build guide](docs/BUILD.md) · [Compatibility](docs/RUNNER_PROFILES.md) · [Issues](https://github.com/zexrox/vehicle-forge/issues)
 
-[Roadmap](ROADMAP.md) · [Issues](https://github.com/zexrox/vehicle-forge/issues) · [P0 issues](https://github.com/zexrox/vehicle-forge/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22priority%3A%20P0%22) · [Good first issues](https://github.com/zexrox/vehicle-forge/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22)
+![Kiri ’86 in Vehicle Forge Studio](docs/screens/editor.png)
 
-The immediate roadmap focuses on stock-like native add-on behavior, compatibility and stability, and setup and mod management for non-technical users. GLB/glTF is the reference path. GTA V conversion is available as an experimental developer preview.
+## What you can do
 
-Use Vehicle Forge Studio to import GLB/glTF models or convert GTA V mods with the optional experimental reader. Inspect the vehicle in 3D, edit its properties and compile an independent add-on for an isolated native session. The included Kestrel is an original four-wheel training model. Open it in the editor without installing a game.
+- Import, edit and preview vehicles with textures in an interactive 3D workspace.
+- Configure wheels, seats, handling, materials, components and light emitters, including manual adjustments.
+- Generate three native LODs and install independent add-ons with unique vehicle identities.
+- Set up a compatible runner, prepare required local game resources and launch the game from Studio.
+- Manage projects, installed packages and build data in a workspace on a drive of your choice.
 
-![Kestrel in the Vehicle Forge OpenGL editor](docs/screens/editor.png)
+## Supported imports
 
-A native add-on has its own identity, streamed resources and vehicle definition. It can coexist with the original template instead of taking its slot. Vehicle Forge separates the editable source package from the local native output. This keeps imported projects portable without embedding the title resources that supply compatible component and handling references.
-
-[Workspace tour](docs/WORKSPACE.md) · [First contributor change](docs/DEVELOPER.md) · [Resource preparation](docs/RESOURCES.md) · [Vise Forge](https://github.com/zexrox/vise-forge)
-
-
-## Launch the source preview on Windows
-
-Install [standard CPython 3.12–3.15 x64 for Windows](https://www.python.org/downloads/windows/) and, if needed, the
-[official Microsoft Visual C++ x64 Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist).
-Open PowerShell in your Vehicle Forge source checkout.
-
-~~~powershell
-./tools/Start-Studio.ps1
-~~~
-
-The launcher reuses a healthy project environment or selects the newest compatible stable interpreter and installs hash-pinned runtime wheels into a private checkout environment. Keep other Python versions installed. To choose a specific executable use `./tools/Start-Studio.ps1 -Python "C:\Python314\python.exe"`. See [startup troubleshooting](docs/BUILD.md#studio-interpreter-selection-and-recovery). The source repository includes the launcher and synthetic Kestrel project. Qt, Python, the Microsoft runtime and wheels come from their own distributors. Native package compilation and game launch also require the local prerequisites in the [build guide](docs/BUILD.md).
-
-**Workspace and game launch.** Choose **Settings → Workspace** to store projects, packages, prepared resources and build data together on a local drive. Existing custom locations stay active until you switch. After **Save**, choose **Copy existing data** for a verified copy or **Use without copying** to start empty. For a manually relocated folder, choose **Open existing workspace**. After a successful copy, Studio offers optional removal of verified obsolete copies. Use **Launch Game** beside Compile + Install or on the welcome screen to prepare pending startup changes and start the selected compatible runner. See the [workspace guide](docs/WORKSPACE.md#workspace-location). If a drive is missing or files were moved back to AppData, use [Settings → Reset Studio Configuration](docs/WORKSPACE.md#recover-settings-or-a-missing-workspace).
-
-**Package status.** Open [Vehicle library or Package Manager](docs/WORKSPACE.md#package-status-and-install-review) to see pending changes for the selected runner. Compile + install and copying an installed package both show a read-only review before changing the library.
-
-## Try Kestrel
-
-With an empty library, select **Explore the Kestrel example**. You can also choose **Open Kestrel when finished** in **Local setup** or open [kestrel.vehicle](examples/kestrel/kestrel.vehicle) directly. Orbit the model and run **Validate project**. Save a copy before making changes. No game data is needed for offline editing and source validation.
-
-## Working in Studio
-
-Phoenix is the default donor. Select **Deviant · Experimental** for compatible fitted two-door vehicles during import or under **Advanced / Skeleton → Review donor and panels**. Studio prepares missing donor resources automatically from the authorized GameData. Save the project to keep your donor choice. See the [Deviant setup and panel selection guide](docs/DEVIANT.md) for fit restrictions and validation evidence.
-
-Drop one model, project, source package or supported mod archive onto Studio, or choose **File > Auto Import Vehicle**. The [vehicle library](docs/WORKSPACE.md#vehicle-library) lets you search recent projects, distinguish installed packages from editable sources and reopen a project for compilation.
-
-**Material Preview** shows available textures, material colors, reflections and emission under studio lighting. Switch to **Solid** to inspect shapes or **Wireframe** to inspect topology. This is an approximation of native rendering. Check paint, lighting and transparency in-game. Review inferred orientation, wheel labels, materials and components before accepting repairs.
-
-Use **Build & Install > Check build prerequisites** before compiling. Source validation, compiler readiness and native gameplay are separate checks.
-
-![Material inspection](docs/screens/materials.png)
-
-## Import a GTA V vehicle (experimental developer preview)
-
-**File > Import GLB / glTF** remains the supported standalone workflow. It requires no GTA V reader.
-
-For authorized mod inputs, [build the optional CodeWalker helper](docs/GTA-V.md#local-reader-setup) using the .NET 8 SDK. In Studio, choose **File > Import GTA V Vehicle**, open a ZIP, supported RAR, OPEN DLC RPF or extracted folder, then select the model and Legacy or Enhanced edition. Studio converts readable YFT geometry and YTD textures into an editable GLB project. Check **Texture log** or **Build output** for missing images. Mods may depend on external shared dictionaries. Supply authorized same-edition dictionaries and reimport to recover those maps. Choose a unique add-on ID before compiling.
-
-[Import steps, shared textures and native test results](docs/GTA-V.md) cover nested packages, missing dictionaries and conversion limits. An isolated native access violation after vehicle contact remains unresolved and could not be reproduced. Full collision stability is unverified.
-
-## Lighting and occupant editing
-
-Open **Vehicle → Lighting → Light emitters** to position the 14 Phoenix or 10 Deviant native lamp joints even when Studio cannot identify an emissive mesh. Drag a marker, aim a headlamp with the rotation rings or enter exact values. Use **Emissive surfaces** to edit the visible LEDs separately. Reopen existing GLB/glTF or GTA V projects, review automatic placements, save and recompile. No reimport is required.
-
-The Audi RS6 low-beam position change was confirmed in gameplay. Low and high beams still share an effective native position despite separate controls. Dynamic brake emission, independent output disabling and separate DRL, fog and center stop emitters remain open under [#14](https://github.com/zexrox/vehicle-forge/issues/14). See [lighting setup and limitations](docs/LIGHTING.md) for the existing Vise Forge pairing requirements.
-
-In **Seats & Occupants**, enable **Show Occupants** to inspect scaled driver and passenger guides through the body as you edit the anchors. See the [workspace guide](docs/WORKSPACE.md).
-
-## From a project to a package
-
-Use a distinct internal identifier and confirm redistribution rights before sharing source assets. After [preparing GameData](#game-data--resources), select the compatible runner. **Compile** builds local resources. **Compile and install** also updates the selected library. Rebuild startup with the host stopped. Check registration in the companion menu before spawning.
-
-The Phoenix-based compiler supports independent profiles with five editable handling values. Earlier Studio 27 trials compared all five on Vodka. The independent public-source test verified Kestrel's separate handling record, native spawn, entry and driving. It did not repeat the five comparative driving measurements. Other handling fields inherit the donor, the supported compiler does not select arbitrary donors, and entity deletion still depends on native script ownership and confirmation. See the [handling controls](docs/WORKSPACE.md#identity-and-handling) and [public acceptance evidence](docs/RELEASE.md#independent-public-source-acceptance).
-
-![Component assignments](docs/screens/components.png)
-
-## Current scope
-
-| Workflow | Status |
+| Format | Status |
 | --- | --- |
-| Source import, project editing and offline inspection | Available |
-| Native compiler and local installation | Requires matching local reference inputs |
-| Native startup, registration, spawning and driving | Passed on the [validated reference configuration](#runner-compatibility) |
-| Distribution | Source only. Build native components locally. |
+| GLB / glTF | Supported reference workflow |
+| GTA V Legacy and Enhanced mods | Experimental conversion of readable YFT/YTD, ZIP, supported RAR, extracted folders and OPEN DLC RPF packages using an optional local reader |
 
-The [Vise Forge companion](https://github.com/zexrox/vise-forge) supplies the in-game menu. Local output may contain data derived from licensed inputs. Share only source assets you have permission to redistribute.
+See the [GTA V import guide](docs/GTA-V.md) for CodeWalker setup, shared textures and conversion limits. Phoenix is the default donor (the native vehicle template); [Deviant](docs/DEVIANT.md) is experimental and requires a compatible two-door fit.
 
-See [security policy](SECURITY.md), [known limitations](ROADMAP.md) and [third-party notices](THIRD_PARTY_NOTICES.md). An independent community project with no affiliation with Rockstar Games, Take-Two Interactive or upstream VISE maintainers.
+## Quick Start
 
-[Developer interfaces](docs/API.md) · [Experimental research tools](research/README.md)
+### For vehicle creators
 
-## Project workflow
+1. Download the [source ZIP](https://github.com/zexrox/vehicle-forge/archive/refs/heads/main.zip) or clone this repository. Extract it into a dedicated folder.
+2. Install [standard 64-bit Python 3.12–3.15](https://www.python.org/downloads/windows/) and, if needed, the [Microsoft VC++ x64 Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist).
+3. Open PowerShell in the extracted folder and run:
 
-![Workflow](assets/branding/flow.svg)
+   ```powershell
+   ./tools/Start-Studio.ps1
+   ```
 
-[Developer guide](DEVELOPMENT.md) · [Decisions](docs/DECISIONS.md) · [Support](SUPPORT.md) · [Community](CODE_OF_CONDUCT.md)
+   The launcher prepares the Python environment. You can explore the included Kiri ’86 project without game files or native build tools.
+4. In Studio, choose a workspace and use the **Runner Setup Wizard** to select your runner folder and authorized game files. Click **Prepare**, follow any missing-tool instructions, approve the exact local component pairing, then click **Finish**.
+5. Import a vehicle, review its materials, geometry and configuration, and save it. Choose **Compile + Install** and review the package checks.
+6. Click **Launch Game**. In the loaded game, open Vise Forge with F4 (or Insert for the configured overlay), choose **Vehicle Menu → Vehicle Spawner**, then select your vehicle and **Spawn and enter**.
 
-## Game Data & Resources
+The [illustrated Quick Start](docs/QUICK_START.md) covers each screen, workspace migration, updates and troubleshooting. Native builds require Git, Rust, C++ Build Tools, CMake and the Windows SDK; Studio identifies missing prerequisites. The integrated SixNG reader prepares resources from authorized matching GameData for title build 1.0.2.1, with AVX2 support and a verified local XML fallback. See [resource requirements](docs/RESOURCES.md).
 
-Build the [local native helper](docs/BUILD.md), then open **Settings → Game Data & Resources** or the first-launch assistant and choose your authorized GameData folder. Select **Scan and prepare** and confirm authorized processing. For the verified Windows x64 title build 1.0.2.1, the integrated SixNG reader reads the original startup XML from the matching `common.rpf` and title executable. Studio verifies the XML, caches it locally, and prepares the matching compiler references from the supported archives.
+### For players
 
-The direct path uses the helper you build with Vehicle Forge. A separate SixNG installation and manual XML export are unnecessary for the supported inputs. **Advanced** accepts authorized exports when needed. See [required files, hardware and fallback setup](docs/RESOURCES.md).
+You need authorized compatible game files, a locally prepared runner with the verified startup integration, and Vise Forge to load installed add-ons. This preview provides source and a reference model; ready-to-install native binaries or game resources are not distributed. Use the same Studio setup and package workflow above. See [Vise Forge setup](https://github.com/zexrox/vise-forge) for the in-game companion.
 
 ## Runner compatibility
 
-| Host | Developer Preview status |
+| Runner | Validation |
 | --- | --- |
-| Vodka 0.7.2 with Startup ABI 1 and title build 1.0.2.1 | Validated with integrated SixNG preparation, native registration, spawning and driving |
-| VODKA 0.8.1 | Gameplay validated with existing packages, including GLB and GTA V imports, and restart |
-| VODKA 0.7.7 and 0.8.0 | Native startup and registration verified, driving untested |
-| VODKA 0.7.3–0.7.6 | Experimental, Cargo checks only |
-| PascalVODKA and LARP City | Experimental. PascalVODKA 0.9.10 built and paired, GTX hardware untested |
+| VODKA 0.7.2 | Native startup, registration, spawning and driving validated |
+| VODKA 0.8.1 | Native gameplay and restart validated, including Kiri ’86 on the compact game environment |
+| VODKA 0.7.7 and 0.8.0 | Native startup and registration verified; driving untested |
+| VODKA 0.7.3–0.7.6 | Experimental; Cargo checks only |
+| PascalVODKA and LARP City | Experimental; PascalVODKA 0.9.10 built and paired, GTX gameplay untested |
 
-Open **Settings → Runner profiles and compatibility**. Select a detected installation or use **Select runner folder**, then select GameData and click **Prepare**. A stock runner can continue without an existing Forge integration. Studio obtains the compatible build prerequisites or shows the missing requirements, requests explicit approval of new local components, and prepares the game view. Click **Finish** on **Ready** to save without starting the game. A manual version stays selected while browsing. Resolve conflicts with **Use detected version** or select a matching executable before installing or launching. Studio remembers that profile for **Compile + Install** and **Launch Game**. Unknown executables stay unverified even when a target version is suggested. New VODKA/PascalVODKA source builds can read unchanged original GameData directly and redirect only the private startup archive (4.47 GiB) into the workspace. Separate drives and filesystems can be used without hardlinks. The independent Windows VM completed setup, compilation, installation, startup staging and restart using a read-only VirtualBox share. Full in-world gameplay on the new overlay path is pending. See the [Studio instructions](docs/WORKSPACE.md#runner-selection) and [full compatibility matrix](docs/RUNNER_PROFILES.md).
+Native gameplay requires the matching title build 1.0.2.1 and a verified local startup ABI-1 integration. The wizard prepares compatible stock runners as needed; unknown executables require verification. The compact environment reads unchanged original game files directly and redirects only the mutable startup archive (approximately 4.47 GiB) into the workspace. Separate drives and supported filesystems, including a read-only VM share, can be used without hardlinks. See [full compatibility and setup evidence](docs/RUNNER_PROFILES.md).
 
-Native startup requires a verified ABI-1 adapter. The stock Vodka executable does not provide the early startup notification. See the [release notes](docs/RELEASE.md) for the acceptance scope.
+## In Studio and in game
 
-## From source asset to native session
+![Kiri ’86 at the airfield in VODKA 0.8.1](docs/screens/kiri-gameplay.png)
 
-![Import, configure, validate, compile, install, spawn and drive](assets/branding/workflow.svg)
+Kiri ’86 compiled and installed successfully, spawned through Vise Forge, and was driven in the isolated VODKA 0.8.1 test environment. All 327 original vehicle models and four add-ons remained valid after driving. The [example documentation](examples/kiri86/README.md) records the exact scope, including the unresolved isolated native crash that did not recur in the controlled follow-up.
 
-![Component boundaries](assets/branding/architecture.svg)
+[Workspace tour](docs/WORKSPACE.md) · [Materials and lighting](docs/LIGHTING.md) · [Native validation](docs/RELEASE.md)
 
-![Startup lifecycle](assets/branding/lifecycle.svg)
+## Development status
 
-[Developer quick start](docs/DEVELOPER.md) · [Interfaces](docs/API.md) · [Windows build](docs/BUILD.md) · [Roadmap](ROADMAP.md) · [Security](SECURITY.md) · [Release notes](docs/RELEASE.md)
+Vehicle Forge is an early developer SDK. Material Preview approximates native rendering. Full damage and deformation, breakable glass, arbitrary donor compatibility, complete movable components and entity retirement remain limited or experimental. Five independent handling values have verified compiler mappings. Low/high beam position sharing, dynamic brake emission and separate native DRL, fog and center stop emitters remain open under [lighting issue #14](https://github.com/zexrox/vehicle-forge/issues/14). GTA V shared texture dictionaries and collision stability also need further work. See the [roadmap](ROADMAP.md) and [technical documentation](docs/ARCHITECTURE.md).
 
-![Contributors welcome](assets/branding/contributors.svg)
+## Contributions
 
+Bug reports, compatibility results, code and documentation are welcome. Include the runner and SDK versions, reproduction steps and sanitized logs where possible.
 
-New to Studio? Follow the [Quick Start Guide](docs/QUICK_START.md) for automatic local resource preparation (META/XML, catalog, vehicle references and handling), runner setup, importing, compiling and launching.
+- [Contributing and testing](CONTRIBUTING.md) · [Developer guide](docs/DEVELOPER.md)
+- [Open issues](https://github.com/zexrox/vehicle-forge/issues) · [Roadmap](ROADMAP.md) · [Research tools](research/README.md)
+- [Support](SUPPORT.md) · [Security](SECURITY.md) · [Community guidelines](CODE_OF_CONDUCT.md)
+
+## License and credits
+
+Vehicle Forge's original code is [GPL-3.0-only](LICENSE), copyright © 2026 zexrox. Vise Forge is a separate MIT-licensed project. See [third-party notices](THIRD_PARTY_NOTICES.md) and [credits](CREDITS.md), including SixNG and OpenRage.
+
+**Kiri ’86 – Low poly model** by [Daniel Zhabotinsky](https://sketchfab.com/DanielZhabotinsky), [original model on Sketchfab](https://sketchfab.com/3d-models/kiri-86-low-poly-model-5c17c582ef9549798f694b660feea42a), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The original GLB and embedded textures are unchanged. The Studio configuration and local native conversion are Vehicle Forge adaptations. See [asset details](examples/kiri86/README.md).
+
+Independent community project with no affiliation with Rockstar Games, Take-Two Interactive or upstream VISE maintainers.

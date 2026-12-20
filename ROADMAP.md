@@ -6,7 +6,7 @@ Vehicle Forge owns Studio, the compiler and package preparation. Vise Forge owns
 
 ## Available today
 
-Studio imports GLB/glTF, provides offline editing, prepares verified local title 1.0.2.1 resources, and compiles and installs native packages. The Phoenix-based compiler supports independent add-on identities and five editable handling values. The public Kestrel acceptance verified native registration, spawning, entry and driving on the Vodka 0.7.2 ABI-1 reference. The current preview ships as source. [Acceptance and test limits](docs/RELEASE.md)
+Studio imports GLB/glTF, provides offline editing, prepares verified local title 1.0.2.1 resources, and compiles and installs native packages. The Phoenix-based compiler supports independent add-on identities and five editable handling values. The public-source Kestrel acceptance verified registration, spawning, entry and driving on VODKA 0.7.2 ABI-1. The current Kiri ’86 example passed registration, spawning and driving on VODKA 0.8.1. The current preview ships as source. [Acceptance and test limits](docs/RELEASE.md)
 
 ## P0 — Native vehicle functionality
 

@@ -44,13 +44,13 @@ Review the pairing information if Studio asks you to approve a new local build. 
 
 Select **GLB / glTF** on the home screen or drag an authorized model into Studio. Alternatively select **GTA V vehicle** to import supported ZIP, RAR, extracted mods or readable DLC packages. GTA V conversion is experimental and may need optional readers and shared textures. See [GTA V import](GTA-V.md).
 
-![Studio home screen with the Kestrel example](screens/welcome.png)
+![Studio home screen with the Kiri ’86 example](screens/welcome.png)
 
 Choose Phoenix (default) or Deviant (experimental) in the donor dialog. Deviant requires a compatible two-door fit and explicit door, hood and trunk surface selections. Studio prepares its extra resources automatically. Reopen or change the donor under Advanced / Skeleton → Review donor and panels. See the [donor guide](DEVIANT.md).
 
 Review geometry, materials, component assignments, wheels, seat anchors and lighting. Auto Import can recognize many parts. Correct ambiguous assignments in the relevant editor and save the project. Material Preview approximates native rendering; Solid and Wireframe help inspect geometry. Move the camera with left-drag, right-drag to pan and the mouse wheel to zoom.
 
-![Studio editor showing an editable Kestrel project](screens/editor.png)
+![Studio editor showing an editable Kiri ’86 project](screens/editor.png)
 
 ## 7. Compile and install
 

@@ -10,7 +10,7 @@ Documentation, translations, synthetic fixtures, usability reports and testing a
 
 ## Set up and test
 
-Install standard CPython 3.12–3.15 x64 for Studio, Git, Rust, CMake and the Visual Studio C++ Build Tools as needed for your change. Start with the [Windows build guide](docs/BUILD.md) and [developer exercise](docs/DEVELOPER.md). The source launcher and original Kestrel fixture cover offline editing and import work. Native work also needs [authorized local resources](docs/RESOURCES.md). Run `python tools/regression.py` from the prepared environment, plus any focused tests for the code you changed.
+Install standard CPython 3.12–3.15 x64 for Studio, Git, Rust, CMake and the Visual Studio C++ Build Tools as needed for your change. Start with the [Windows build guide](docs/BUILD.md) and [developer exercise](docs/DEVELOPER.md). The source launcher and Kiri ’86 example and the synthetic geometry regression fixtures cover offline editing and import work. Native work also needs [authorized local resources](docs/RESOURCES.md). Run `python tools/regression.py` from the prepared environment, plus any focused tests for the code you changed.
 
 Use original synthetic fixtures for portable checks. For compatibility reports, include the exact versions, runner fingerprint or pairing status where relevant, Startup ABI, title build, repro steps and sanitized logs. Separate offline checks from native results. Report sensitive defects through [private disclosure](SECURITY.md).
 
