@@ -55,14 +55,15 @@ class OccupantTargets(unittest.TestCase):
         np.testing.assert_allclose(frame[1],normal,atol=1e-8)
         np.testing.assert_allclose(frame@frame.T,np.eye(3),atol=1e-8)
 
-    def test_measured_pose_unchanged_when_editing_anchor(self):
+    def test_one_pose_moves_without_duplicate_or_capture_mutation(self):
         capture={"fit":{"seats":{"left":{"position":[0,0,0]}}},"pose":{"occupants":{"driver":{"joints":{
             "SKEL_Pelvis":[0,.1,0],"SKEL_Spine0":[0,.3,0]}},"passenger":None},"vehicleJoints":{}}}
         first,predicted=lines(capture,np.zeros(3),np.eye(3),{"seat_preview":{"left":{"position":[0,0,0]}}})
         second,changed=lines(capture,np.zeros(3),np.eye(3),{"seat_preview":{"left":{"position":[.2,0,0]}}})
         self.assertFalse(predicted);self.assertTrue(changed)
-        np.testing.assert_allclose(first[0][1],second[0][1])
-        np.testing.assert_allclose(second[1][1]-first[0][1],[.2,0,0])
+        self.assertEqual(len(first),len(second))
+        np.testing.assert_allclose(second[0][1]-first[0][1],[.2,0,0])
+        self.assertEqual(capture["pose"]["occupants"]["driver"]["joints"]["SKEL_Pelvis"],[0,.1,0])
 
 
 if __name__ == "__main__":

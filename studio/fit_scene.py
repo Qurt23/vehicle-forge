@@ -243,7 +243,7 @@ def guide_frame(cfg,report,source_bounds=None):
     return mid,rot*(3.1/max(max(high-low),1e-8))
 
 
-def guides(doc,blob,cfg,report=None,*,occupants=True,frame=None,units=None):
+def guides(doc,blob,cfg,report=None,*,occupants=True,frame=None,units=None,occupant_sides=None):
     from itertools import product
     report=report or inspect_scene(doc,blob,cfg)
     for k,w in report["wheels"].items():
@@ -271,7 +271,8 @@ def guides(doc,blob,cfg,report=None,*,occupants=True,frame=None,units=None):
             for a,b in zip(ring,ring[1:]):line(a,b)
     if not occupants:return lines
     if units is None:units=occupant_units(report)
-    for seat in cfg.get("seat_preview",{}).values():
+    for side,seat in cfg.get("seat_preview",{}).items():
+        if occupant_sides is not None and side not in occupant_sides:continue
         base=np.asarray(seat["position"])
         angle=np.deg2rad(seat.get("yaw",0))
         turn=np.array([[np.cos(angle),0,np.sin(angle)],[0,1,0],[-np.sin(angle),0,np.cos(angle)]])

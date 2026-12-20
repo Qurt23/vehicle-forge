@@ -109,7 +109,7 @@ def current(p,key,state="latest"):
 
 
 def lines(capture,mid,basis,cfg):
-    """Draw exact captured joints and an explicitly predicted edited translation."""
+    """Draw one captured or edited pose per occupied seat without duplicate guides."""
     from viewport import OCCUPANT_COLOR
     result=[]
     prediction=False
@@ -119,14 +119,19 @@ def lines(capture,mid,basis,cfg):
         side="left" if seat=="driver" else "right"
         old=capture["fit"]["seats"].get(side)
         new=cfg.get("seat_preview",{}).get(side)
-        delta=np.asarray(new["position"])-old["position"] if old and new and capture["fit"].get("compiledAnchors",True) else np.zeros(3)
-        moved=not np.allclose(delta,0)
+        if new is None:continue
+        base=np.asarray(old["position"]) if old else np.asarray(new["position"])
+        if not capture["fit"].get("compiledAnchors",True) and occupant["joints"].get("origin") is not None:
+            base=np.asarray(occupant["joints"]["origin"])
+        target=np.asarray(new["position"])
+        yaw=np.deg2rad(new.get("yaw",0)-(old or {}).get("yaw",0))
+        turn=np.array([[np.cos(yaw),0,np.sin(yaw)],[0,1,0],[-np.sin(yaw),0,np.cos(yaw)]])
+        moved=not np.allclose(target,base) or not np.isclose(yaw,0)
         prediction|=moved
         for chain in CHAINS:
             joints=[np.asarray(occupant["joints"][name]) for name in chain if occupant["joints"].get(name) is not None]
             for a,b in zip(joints,joints[1:]):
-                segment(a,b,OCCUPANT_COLOR)
-                if moved:segment(a+delta,b+delta,(.34,.82,1.))
+                segment(target+turn@(a-base),target+turn@(b-base),OCCUPANT_COLOR)
     wheel=capture["pose"]["vehicleJoints"].get("steeringwheel")
     if wheel is not None:
         p=np.asarray(wheel)

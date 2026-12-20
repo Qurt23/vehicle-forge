@@ -166,8 +166,14 @@ def update(ui,refresh=False):
                 ui.native_occupant_pose=capture=None
         except (OSError,ValueError,KeyError,IndexError):
             ui.native_occupant_pose=capture=None
+    estimated_sides=set(cfg.get("seat_preview",{}))
+    if capture is not None:
+        estimated_sides-={side for role,side in (("driver","left"),("passenger","right"))
+                          if capture["pose"]["occupants"].get(role) is not None}
+    elif ui.pose_state.currentData()!="estimated":
+        estimated_sides.clear()
     v.lines=guides(ui.doc,ui.data,cfg,info,frame=(mid,v.basis),
-                   occupants=ui.show_occupants.isChecked() and capture is None and ui.pose_state.currentData()=="estimated",units=ui.occupant_units)
+                   occupants=ui.show_occupants.isChecked(),units=ui.occupant_units,occupant_sides=estimated_sides)
     missing=[title for key,title in (("left","Driver"),("right","Passenger"))
              if key not in cfg.get("seat_preview",{})]
     ui.seat_status.setText((" / ".join(missing)+" seat not detected or set. Use Auto Fit or enter XYZ and yaw.")
@@ -177,7 +183,10 @@ def update(ui,refresh=False):
             from occupant_pose import lines
             measured,predicted=lines(capture,mid,v.basis,cfg)
             v.lines+=measured
-            ui.seat_status.setText(f"{'Saved native' if capture.get('recorded') else 'Native captured'} pose #{capture['pose']['sample']} (orange; speed {capture['pose'].get('speed') or 0:.2f})."+(" Blue: edited translation estimate; recompile and capture to verify. Green: measured steering target." if predicted else " Green: measured native steering target. Blue: requested target."))
+            status=f"{'Saved native' if capture.get('recorded') else 'Native captured'} pose #{capture['pose']['sample']} (orange; speed {capture['pose'].get('speed') or 0:.2f})."
+            if predicted:status+=" Edited position preview. Recompile and capture to verify."
+            if estimated_sides:status+=" Estimated: "+", ".join("Driver" if side=="left" else "Passenger" for side in sorted(estimated_sides))+"."
+            ui.seat_status.setText(status+" Green: measured steering target. Blue: requested target.")
         else:
             ui.seat_status.setText(ui.seat_status.text()+" Estimated guides (manual preview)." if ui.pose_state.currentData()=="estimated" else " No matching native capture. Enter the compiled vehicle with the pose observer enabled, then Read native pose.")
     points={k:s["position"] for k,s in cfg.get("seat_preview",{}).items()}

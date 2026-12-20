@@ -55,7 +55,7 @@ class OccupantGuides(unittest.TestCase):
         host.open(Path(__file__).resolve().parents[1]/"examples/kiri86/kiri86.vehicle")
         cfg=host.p["config"]
         capture=dict(fit=dict(donor=host.p["template"],orientation=cfg["orientation"],
-                              placement=np.eye(4).tolist(),seats={}),
+                              placement=np.eye(4).tolist(),seats=deepcopy(cfg["seat_preview"])),
                      pose=dict(sample=17,speed=5.,vehicleJoints={},occupants={"driver":dict(
                          joints={"SKEL_Pelvis":[0,0,0],"SKEL_Head":[0,1,0]})}))
         with patch("occupant_pose.current",side_effect=ValueError("offline")), \
@@ -65,7 +65,18 @@ class OccupantGuides(unittest.TestCase):
             self.assertEqual(host.pose_state.currentData(),"moving")
             self.assertIs(host.native_occupant_pose,capture)
             self.assertIn("#17",host.seat_status.text())
-            self.assertEqual(sum(c==OCCUPANT_COLOR for c,_,_ in host.view.lines),1)
+            self.assertEqual(sum(c==OCCUPANT_COLOR for c,_,_ in host.view.lines),13)
+            self.assertIn("Estimated: Passenger",host.seat_status.text())
+            v=host.view
+            def segments():return np.array([(a,b) for c,a,b in v.lines if c==OCCUPANT_COLOR])
+            before=segments()
+            v.pick("right"); v.nudge(0,1)
+            after=segments()
+            self.assertEqual(len(before),len(after))
+            self.assertFalse(np.allclose(before[0],after[0]))
+            np.testing.assert_allclose(before[-1],after[-1])
+            v.pick("left");v.nudge(0,1)
+            self.assertEqual(len(segments()),len(before))
         with patch("occupant_pose.current",side_effect=ValueError("offline")), \
              patch("occupant_pose.cached",side_effect=ValueError("no capture")):
             host.pose_state.setCurrentIndex(host.pose_state.findData("stationary"))
