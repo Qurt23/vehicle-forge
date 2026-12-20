@@ -24,9 +24,11 @@ def atomic_json(path, obj):
         tmp.unlink(missing_ok=True)
 
 
-def redirect(value, mappings):
+def redirect(value, mappings, protected=()):
     if isinstance(value, str) and Path(value).is_absolute():
         path = Path(value)
+        if any(path.resolve().is_relative_to(root) for root in protected):
+            return value
         for old, new in mappings:
             if path.is_relative_to(old) and ".." not in path.parts:
                 return str(new/path.relative_to(old))
@@ -76,13 +78,18 @@ STORE = ".vf-installed-"
 def snapshot(home, target, key):
     files = {}
     mappings = []
+    protected=protected_game_paths(home)
     for source, rel in inventory(home):
         if rel.parts[:2] == ("Builds", STORE):
             rel = Path("Builds")/(STORE+key)/rel.name
         if source.is_relative_to(target) or target.is_relative_to(source):
             raise ValueError("Workspace and source folders must not overlap.")
+        if any(source.resolve().is_relative_to(root) for root in protected):
+            raise ValueError("Original game files overlap a managed workspace folder. Use a new workspace without copying and retain the original game folder.")
         mappings.append((source, target/rel))
         for path, dest, info in scan(source, rel):
+            if any(path.resolve().is_relative_to(root) for root in protected):
+                continue
             if dest in files:
                 raise ValueError("Conflicting workspace entry: " + str(dest))
             files[dest] = (path, info)
@@ -98,11 +105,32 @@ def cleanup_idle(home):
         idle({"process":process})
 
 
+def protected_game_paths(home):
+    from game_resources import read
+    protected=set()
+    for row in read(home)["profiles"].values():
+        if row.get("directory"):
+            protected.add(Path(row["directory"]).resolve())
+        if row.get("title"):
+            parent=Path(row["title"]).resolve().parent
+            if (parent/"packs.rpf").is_file():
+                protected.add(parent)
+    for path in (home/"Runners").glob("*/VehicleForge/multi-host.json"):
+        cfg=load(path)
+        if cfg.get("sharedGameSource"):
+            protected.add(Path(cfg["sharedGameSource"]).resolve())
+        arguments=cfg.get("arguments",[])
+        if len(arguments)>1 and Path(arguments[1]).is_absolute():
+            protected.add(Path(arguments[1]).resolve().parent)
+    return protected
+
+
 def cleanup_candidates(home, prior, target, mappings, *, editing=False):
     """Offer only byte-identical copies from the completed migration, not whole folders."""
     if paths.root(home)!=target or prior==target:
         return []
     cleanup_idle(home)
+    protected=protected_game_paths(home)
     candidates=[]
     for source,destination in mappings:
         if not source.is_relative_to(prior) or not destination.is_relative_to(target):
@@ -111,7 +139,8 @@ def cleanup_candidates(home, prior, target, mappings, *, editing=False):
             continue
         for src,rel,info in scan(source,Path(".")):
             dst=destination/rel
-            if info is None or not dst.is_file() or src.stat().st_nlink!=1:
+            if (info is None or not dst.is_file() or src.stat().st_nlink!=1 or
+                    any(src.resolve().is_relative_to(root) for root in protected)):
                 continue
             library.ordinary_path(dst)
             if dst.stat().st_size!=info[0] or dst.stat().st_nlink!=1 or dst.samefile(src):
@@ -131,9 +160,11 @@ def remove_verified_copies(home, prior, target, candidates):
         if paths.root(home)!=target or prior==target:
             raise ValueError("The active workspace changed. No files were removed.")
         cleanup_idle(home)
+        protected=protected_game_paths(home)
         for src,dst,size,checksum in candidates:
             try:
-                if not src.is_relative_to(prior) or not dst.is_relative_to(target):
+                if (not src.is_relative_to(prior) or not dst.is_relative_to(target) or
+                        any(src.resolve().is_relative_to(root) for root in protected)):
                     raise ValueError("File is outside the verified migration")
                 library.ordinary_path(src)
                 library.ordinary_path(dst)
@@ -150,7 +181,7 @@ def remove_verified_copies(home, prior, target, candidates):
     return removed,reclaimed,skipped
 
 
-def remap(stage, target, files, mappings, *, write=None):
+def remap(stage, target, files, mappings, *, write=None, protected=()):
     """Rebase managed paths only. Never change external game or source files."""
     write = write or atomic_json
     def thumb(path):
@@ -167,7 +198,7 @@ def remap(stage, target, files, mappings, *, write=None):
         if is_project or is_index:
             data = load(file)
             if isinstance(data, dict) and "source" in data:
-                value = redirect(data["source"], mappings)
+                value = redirect(data["source"], mappings, protected)
                 if value != data["source"]:
                     data["source"] = value
                     write(file, data)
@@ -185,7 +216,7 @@ def remap(stage, target, files, mappings, *, write=None):
         for row in data["profiles"].values():
             before = profiles.parent/cache_key(row)
             for field in ("catalog", "changeset"):
-                row[field] = redirect(row.get(field, ""), mappings)
+                row[field] = redirect(row.get(field, ""), mappings, protected)
             after = profiles.parent/cache_key(row)
             if before != after and before.exists():
                 if after.exists():
@@ -456,7 +487,7 @@ def activate(home, target, *, migrate=False, confirm=None, action=None):
                     dest.parent.mkdir(parents=True, exist_ok=True)
                     copy_verified(source, dest)
             if migrate:
-                remap(stage, target, files, mappings)
+                remap(stage, target, files, mappings, protected=protected_game_paths(home))
                 if snapshot(home,target,key)[0] != files:
                     raise ValueError("Workspace changed during migration. Close other jobs and retry.")
             published = []

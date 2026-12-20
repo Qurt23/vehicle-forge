@@ -58,6 +58,23 @@ class WorkspaceStorage(unittest.TestCase):
         self.assertEqual((self.dest/"Projects/car.glb").read_bytes(),b"fixture model")
         self.assertEqual(changed.read_bytes(),b"new edit")
 
+    def test_cleanup_retains_original_game_data_inside_moved_root(self):
+        source=self.home/"GameData"/"original"
+        source.mkdir(parents=True)
+        archive=source/"packs.rpf"
+        archive.write_bytes(b"original fixture")
+        game_resources.write_json(self.home/"GameData"/"profiles-v1.json",{
+            "schema":1,"active":"game", "profiles":{"game":{
+                "build":game_resources.BUILD,"directory":str(source),"title":"",
+                "catalog":"","changeset":"","vise":""}}})
+        maps=storage.activate(self.home,self.dest,action="move")
+        self.assertFalse((self.dest/"GameData"/"original"/"packs.rpf").exists())
+        with patch.object(storage,"cleanup_idle"):
+            candidates=storage.cleanup_candidates(self.home,self.home,self.dest,maps)
+            self.assertNotIn(archive,[row[0] for row in candidates])
+            storage.remove_verified_copies(self.home,self.home,self.dest,candidates)
+        self.assertEqual(archive.read_bytes(),b"original fixture")
+
     def test_legacy_sources_profiles_recovery_and_cache(self):
         projects = self.base/"old projects"
         packages_dir = self.base/"old output"
