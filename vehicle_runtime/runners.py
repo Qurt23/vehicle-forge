@@ -84,11 +84,51 @@ def saved_target(key):
     return None
 
 
-def target_conflict(key, info):
-    target = saved_target(key)
-    if target and target != info.get("profile_id"):
-        return f"Saved build target {target} does not match the verified executable. Choose a matching executable or accept the detected version in Runner profiles."
+def staged_match(path, fingerprint, target):
+    """Find the approved staged counterpart of a raw build. Never trust a report as policy."""
+    for root in path.parents[:5]:
+        if not (root/"pairing-report.json").is_file():
+            continue
+        for folder in ("evaluation-pair","verified-pair"):
+            candidate = root/folder/path.name
+            try:
+                if candidate==path or not candidate.is_file():
+                    continue
+                ordinary = candidate.resolve(strict=True)
+                if ordinary != candidate or digest(candidate)!=fingerprint:
+                    continue
+                policy = approval(candidate,fingerprint)
+                if not policy or (target and policy["runner"]!=target):
+                    continue
+                _, missing = component_pair(fingerprint,{n:candidate.parent/n for n in COMPONENTS},candidate)
+                if not missing:
+                    return candidate
+            except (OSError,ValueError):
+                continue
+    return None
+
+
+def target_error(target, info):
+    """Build intent never supplies identity or authorizes a path."""
+    if not target:
+        return ""
+    verified = info.get("profile_id")
+    if not verified:
+        return (f"{target} selected. No verified runner identity at this path. "
+                "Select the original approved executable in evaluation-pair or verified-pair, "
+                "or use Prepare source for this target and approve the exact ABI-1 pair.")
+    if target != verified:
+        return (f"Selected {target}, but this executable is {verified}. "
+                "Choose a matching installation or explicitly use the detected version.")
+    if not info.get("abi"):
+        return f"{target} needs the ABI-1 integration. Choose a prepared build or use Prepare source."
+    if info.get("pairing_status") != "verified":
+        return f"{target} identified. Restore its approved component set in Runner setup before continuing."
     return ""
+
+
+def target_conflict(key, info):
+    return target_error(saved_target(key), info)
 
 
 def executable(key):
@@ -206,6 +246,8 @@ def inspect(key, *, display=False):
             name = family + " (local evaluation)"
         abi = 1
     recognized=fingerprint in HOSTS or local is not None
+    # Resolve once from trusted evidence, independently of display names and file version metadata.
+    profile_id = spec.profile_id if spec else local["runner"] if local else None
     pair,missing=component_pair(fingerprint,{name:path.parent/name for name in COMPONENTS},path)
     config=root/"multi-host.json"
     game="unconfigured"
@@ -258,8 +300,7 @@ def inspect(key, *, display=False):
     runtime_recovery = ""
     if not error or display:
         from .runner_dependencies import requirements, runtime_errors, recovery_message
-        runner = local["runner"] if local else "vodka-072" if (
-            fingerprint == VODKA_NATIVE_HOST or name == "Vodka 0.7.2 stock") else None
+        runner = profile_id if profile_id != "larp-city" else None
         if runner:
             revision = RUNNER_PROFILES[runner][0]
             try:
@@ -281,8 +322,7 @@ def inspect(key, *, display=False):
             dependency_status = "no-profile"
     pairing_status = "not-authorized" if not abi else "mismatch" if missing else "verified"
     return dict(name="LARP City" if name=="Series-X reference" else name,abi=abi,game=game,path=str(path),missing=missing,error=error,
-        profile_id=local["runner"] if local else ("vodka-072" if name.startswith("Vodka") else
-                   "larp-city" if recognized else None),
+        profile_id=profile_id,
         recognized=recognized,pairing_status=pairing_status,
         dependency_status=dependency_status,runtime_missing=runtime_missing,runtime_recovery=runtime_recovery,
         sha256=fingerprint,version=spec.version if spec else RUNNER_PROFILES[local["runner"]][2] if local else "unknown",

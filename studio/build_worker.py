@@ -45,6 +45,9 @@ def review_install(work, key, source, model):
     base = runners.directory(key)
     if key != runners.REFERENCE:
         info = runners.inspect(key)
+        conflict = runners.target_conflict(key, info)
+        if conflict:
+            raise ValueError(conflict)
         if not info["abi"] or info["missing"] or info["game"]=="unknown":
             raise ValueError(info["error"])
     if (base/"multi-host.json").exists():

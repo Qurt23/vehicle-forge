@@ -17,7 +17,13 @@ Runner setup opens at **Ready** for a configured installation. Use **Change runn
 
 Completed setup can skip directly to the summary. Expand **Advanced options** for diagnostics, repairs, host updates and backup restoration.
 
-In **Settings → Runner profiles and compatibility**, use **Rescan** or **Add executable**. Studio keeps the selected build target separate from the installed executable, startup ABI and game title revision. **Use detected version** explicitly adopts a verified match. A conflicting target can be saved for configuration, but installation and launch remain blocked. An unknown binary cannot gain approval through the version selector.
+In **Settings → Runner profiles and compatibility**, use **Rescan** or **Add executable**. Studio keeps the selected build target separate from the installed executable, startup ABI and game title revision. **Use detected version** explicitly adopts a verified match. A verified mismatch blocks activation. Choose the correct executable or explicitly adopt the detected version. **Save for setup only** remembers an unverified selection but cannot enable installation or launch.
+
+### If the executable is unverified
+
+Standard VODKA and experimental PascalVODKA can both be named `vodka.exe`. Select the build target, then browse to the original approved `evaluation-pair/vodka.exe` or reviewed `verified-pair/vodka.exe`. A Cargo output or moved copy can have identical bytes but no approval at that location. **Use verified installation** explicitly switches to the suggested checked path. Review its location before continuing. If unavailable, use **Prepare source** with the matching supported checkout and review the exact pair locally. Version metadata and build reports alone never authorize execution.
+
+Complete the game binding and click **Finish**. For unresolved cases share the selected target, version metadata, executable SHA-256, pairing status and sanitized diagnostic output. Omit private paths and game files. PascalVODKA gameplay still needs testing on compatible GTX hardware.
 
 On the selection page, **Set active runner** can also save an incomplete configuration. This does not grant approval or bypass launch checks. Switching profiles shows each profile’s own installed vehicles. For a new host that should retain an existing session, see **Update host** below.
 

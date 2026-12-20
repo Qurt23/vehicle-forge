@@ -42,6 +42,42 @@ class Selection(unittest.TestCase):
             self.assertIsNone(preferred({"broken": dict(status(old), dependency_status="missing")}))
             self.assertIsNone(preferred({"bad": dict(status(old), pairing_status="mismatch")}))
 
+    def test_raw_build_and_staged_fork_have_different_trust(self):
+        from vehicle_runtime.local_pairing import approval_path
+        from vehicle_runtime.compatibility import BUILD
+        target = "pascalvodka-0.9.10"
+        root = self.home/"build"
+        raw = root/"target/release/vodka.exe"
+        staged = root/"evaluation-pair/vodka.exe"
+        for path in (raw, staged):
+            path.parent.mkdir(parents=True)
+            path.write_bytes(b"fixture without version metadata")
+        fingerprint = runners.digest(raw)
+        runners.save(root/"pairing-report.json",{"runner":"vodka-0.8.1"})
+        components = {}
+        for name in runners.COMPONENTS:
+            file = staged.parent/name
+            file.parent.mkdir(parents=True,exist_ok=True)
+            file.write_bytes(name.encode())
+            components[name] = runners.digest(file)
+        with patch.dict("os.environ",{"LOCALAPPDATA":str(self.home.parent)}), patch.dict(runners.COMPONENTS,components):
+            policy = approval_path(staged)
+            policy.parent.mkdir(parents=True)
+            runners.save(policy,dict(schema=1,runner=target,titleBuild=BUILD,startupAbi=1,
+                         upstreamRevision=runners.RUNNER_PROFILES[target][0],hostSha256=fingerprint,
+                         componentSha256=components,scope="local-native-evaluation"))
+            unknown = runners.inspect(runners.add(raw),display=True)
+            self.assertIsNone(unknown["profile_id"])
+            self.assertIn("No verified runner identity",runners.target_error(target,unknown))
+            self.assertEqual(runners.staged_match(raw,fingerprint,target),staged)
+            self.assertIsNone(runners.staged_match(raw,fingerprint,"vodka-0.8.1"))
+            verified = runners.inspect(runners.add(staged),display=True)
+            self.assertEqual(verified["profile_id"],target)
+            self.assertFalse(runners.target_error(target,verified))
+            self.assertIn(target,runners.target_error("vodka-0.8.1",verified))
+            (staged.parent/"vise_core.dll").write_bytes(b"changed")
+            self.assertIsNone(runners.staged_match(raw,fingerprint,target))
+
     def test_untrusted_report_is_only_a_hint(self):
         self.assertEqual(versions()[0], "vodka-0.8.1")
         exe = self.home/"evaluation-pair/vodka.exe"

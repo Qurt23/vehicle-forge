@@ -162,6 +162,7 @@ class RunnerSetup(QDialog):
         self.warning.setObjectName("hint")
         layout.addWidget(self.warning)
         self.accept_version = button(layout,"Use detected version",self.accept_detected)
+        self.use_pair = button(layout,"Use verified installation",self.select_pair)
         self.more = button(layout,"Advanced options",self.toggle)
         self.more.setObjectName("more")
         self.advanced = QWidget()
@@ -273,9 +274,20 @@ class RunnerSetup(QDialog):
         path = QFileDialog.getOpenFileName(self,"Select runner executable","","Windows programs (*.exe)")[0]
         if path:
             try:
-                self.select(runners.add(path))
+                key = runners.add(path)
+                self.select(key)
+                row = self.rows.get(key)
+                if row and not row["recognized"]:
+                    staged = runners.staged_match(Path(row["path"]),row["sha256"],self.manual)
+                    if staged:
+                        runners.add(staged)
+                        self.select(key)
             except ERRORS as exc:
                 QMessageBox.warning(self,"Cannot add profile",str(exc))
+
+    def select_pair(self):
+        # Re-read the destination profile on selection. A copy does not inherit approval.
+        self.select(self.pair_key)
 
     def goto(self, page):
         self.page = page
@@ -341,7 +353,19 @@ class RunnerSetup(QDialog):
         self.source.setEnabled(self.version.currentData()!="larp-city")
         self.back.setVisible(self.page in (DATA,PREPARE))
         self.change.setVisible(self.page==READY)
-        self.active.setEnabled(bool(self.key))
+        self.active.setEnabled(bool(self.key) and not (conflict and profile))
+        self.active.setText("Save for setup only" if row and not known else "Set active runner")
+        self.pair_key = None
+        if row and self.page==SELECT and (not known or conflict):
+            matches = [(r["sha256"] != row["sha256"], bool(r["error"]), k)
+                       for k,r in self.rows.items() if k != self.key
+                       and r["abi"] == 1 and r["pairing_status"] == "verified"
+                       and (r["profile_id"] == self.manual if self.manual else r["sha256"] == row["sha256"])]
+            if matches:
+                self.pair_key = min(matches)[2]
+        self.use_pair.setVisible(bool(self.pair_key))
+        if self.pair_key:
+            self.use_pair.setToolTip(self.rows[self.pair_key]["path"])
         self.active.setVisible(self.page==SELECT and (self.key!=self.studio.runner_key
                                or bool(row and self.manual!=runners.saved_target(self.key))))
         self.finish.setEnabled(self.ready)
@@ -361,17 +385,24 @@ class RunnerSetup(QDialog):
         release = description(profile) if profile else "Version unverified"
         if self.page==SELECT:
             hint = "Select an installation or browse to its executable."
-            self.browse.setVisible(known)
+            self.browse.setVisible(known or bool(conflict and profile))
             if row:
-                status = ("Compatible" if self.task in ("ready","bind") else
+                status = ("Build target mismatch" if conflict and profile else
+                          "Compatible" if self.task in ("ready","bind") else
                           "Preparation needed" if known else "No verified startup support")
                 values = [("Detected",release),("Location",str(Path(row["path"]).parent)),("Status",status)]
                 if conflict and profile:
-                    warning = "The executable differs from your build target. Choose another file or accept the detected version."
+                    warning = runners.target_error(self.manual,row)
+                    if self.pair_key:
+                        warning += "\nVerified alternative: "+self.rows[self.pair_key]["path"]
                     self.next.setEnabled(False)
                 elif not known:
-                    warning = "Choose an approved runner or prepare a compatible build from source."
-                    if not profile:
+                    warning = runners.target_error(self.manual or profile,row) or (
+                        "Unverified executable. Choose the approved staged file or use Prepare source.")
+                    warning += " Saving only remembers this configuration. Install and launch are blocked."
+                    if self.pair_key:
+                        warning += "\nVerified alternative: "+self.rows[self.pair_key]["path"]
+                    elif not profile:
                         warning += "\n"+version_hint(row["path"],row["sha256"])
                     title = "Add executable…"
                 elif self.ready:
@@ -552,6 +583,10 @@ class RunnerSetup(QDialog):
                 raise ValueError(f"Checkout is {family} {RUNNER_PROFILES[profile][2]}. Select its matching version first.")
             current = next((r for r in self.rows.values() if r["profile_id"]==profile and r["pairing_status"]=="verified" and r["dependency_status"]=="available"), {})
             if current:
+                if QMessageBox.question(self,"Reuse verified build",
+                        f"Use the existing verified {family} installation at {current['path']}?",
+                        QMessageBox.Yes|QMessageBox.Cancel,QMessageBox.Cancel)!=QMessageBox.Yes:
+                    return
                 self.select(next(k for k,r in self.rows.items() if r is current))
                 self.goto(READY if self.ready else DATA)
                 return
@@ -625,8 +660,11 @@ class RunnerSetup(QDialog):
                 QMessageBox.information(self,"Integration diagnostics",runners.diagnostics(key))
             elif action=="finish":
                 actual=runners.inspect(key)
-                if self.manual and self.manual!=actual["profile_id"]:
-                    raise ValueError("Choose a matching runner before finishing setup.")
+                conflict = runners.target_error(self.manual,actual)
+                if conflict:
+                    raise ValueError(conflict)
+                if actual["sha256"] != self.rows[key]["sha256"]:
+                    raise ValueError("The executable changed. Rescan and review the new installation.")
                 runners.require(key)
                 self.done(2)
             else:
