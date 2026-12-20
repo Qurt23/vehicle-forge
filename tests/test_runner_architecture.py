@@ -44,6 +44,19 @@ class RunnerArchitecture(unittest.TestCase):
             (folder/"runtime.cpp").write_text("changed")
             self.assertNotEqual(source_state(folder,source_snapshot=True),state)
 
+    def test_builder_preserves_inherited_empty_git_config_values(self):
+        import os
+        import subprocess
+        import sys
+        root=Path(__file__).resolve().parents[1]
+        script=("import sys,os,subprocess; sys.path.insert(0,sys.argv[1]); "
+                "from tools.managed_git import apply_process_environment; "
+                "apply_process_environment(dict(os.environ)); "
+                "subprocess.run(['git','config','--get','credential.helper'],check=True)")
+        env=dict(os.environ,GIT_CONFIG_COUNT="1",GIT_CONFIG_KEY_0="credential.helper",GIT_CONFIG_VALUE_0="")
+        with tempfile.TemporaryDirectory() as work:
+            subprocess.run([sys.executable,"-I","-c",script,str(root)],cwd=work,env=env,check=True,capture_output=True)
+
     def test_filesystem_prerequisites(self):
         from vehicle_runtime import filesystem as fs
         with patch.object(fs,"volume_info",return_value=("exFAT",0)):

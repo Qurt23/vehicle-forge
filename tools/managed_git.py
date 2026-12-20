@@ -119,6 +119,17 @@ def managed_environment(paths, env=None):
     return result
 
 
+def apply_process_environment(scoped):
+    """Add scoped keys to a builder process without rewriting existing values.
+
+    On Windows rewriting an inherited empty environment value can remove it
+    from the native environment, corrupting an existing GIT_CONFIG_COUNT list.
+    """
+    for key,value in scoped.items():
+        if os.environ.get(key)!=value:
+            os.environ[key]=value
+
+
 def explain_git_error(detail):
     error=detail.casefold()
     if "dubious ownership" in error or "safe.directory" in error:

@@ -18,7 +18,7 @@ from vehicle_runtime.runner_dependencies import requirements
 from tools.runner_dependencies import stage_runtime, selected_spec
 from tools.runner_architecture import inspect_source, verify_bridge, PATCH
 from tools.build_preflight import runner_preflight
-from tools.managed_git import managed_environment, new_clone_environment, explain_git_error
+from tools.managed_git import managed_environment, new_clone_environment, explain_git_error, apply_process_environment
 from vehicle_runtime.filesystem import require_build_volume
 
 
@@ -157,7 +157,7 @@ def build_components(output, vise, inputs, profiles):
             raise ValueError(f"Unverified title profile: {name}")
     vise_source = output / "vise-source"
     command("git", "clone", "--no-local", "--no-checkout", "--", str(vise), str(vise_source))
-    os.environ.update(new_clone_environment(vise_source,str(vise),os.environ,record=True))
+    apply_process_environment(new_clone_environment(vise_source,str(vise),os.environ,record=True))
     command("git","checkout","--detach","HEAD",cwd=vise_source)
     command(sys.executable, str(vise_source / "tools/Prepare-NativeHeaders.py"), str(inputs),
             cwd=vise_source)
@@ -256,7 +256,7 @@ def main():
     if not shutil.which("git"):
         raise ValueError("Git not found on PATH. Install Git for Windows and reopen PowerShell.")
     require_build_volume(output.parent)
-    os.environ.update(managed_environment((upstream,vise,inputs)))
+    apply_process_environment(managed_environment((upstream,vise,inputs)))
     try:
         head = subprocess.check_output(["git", "-C", str(upstream), "rev-parse", "HEAD"], text=True,stderr=subprocess.PIPE).strip()
     except subprocess.CalledProcessError as exc:
@@ -312,7 +312,7 @@ def main():
     source = output / "source"
     subprocess.run(["git", "clone", "--no-local", "--no-checkout", "--", str(upstream), str(source)],
                    check=True)
-    os.environ.update(new_clone_environment(source,str(upstream),os.environ,record=True))
+    apply_process_environment(new_clone_environment(source,str(upstream),os.environ,record=True))
     subprocess.run(["git", "checkout", "--detach", head], cwd=source, check=True)
     patch = ROOT / "tools/runner-patches" / f"{args.runner}.patch"
     if args.runner != "larp-city":

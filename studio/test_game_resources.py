@@ -60,6 +60,18 @@ class Profiles(unittest.TestCase):
         self.assertEqual(Path(row["changeset"]),cached)
         self.assertTrue(any("Reused a verified workspace" in n for n in notes))
 
+    def test_reuses_full_catalog_cached_from_provider(self):
+        from provider_inputs import materialize
+        catalog=materialize(self.cat.read_bytes(),res.digest(self.cat),".pso")
+        game=self.root/"game"
+        game.mkdir()
+        self.title.rename(game/"test.exe")
+        self.cat.unlink()
+        self.xml.rename(game/"stock.meta")
+        row,notes=res.discover(game)
+        self.assertEqual(Path(row["catalog"]),catalog)
+        self.assertTrue(any("Reused a verified workspace component catalog" in n for n in notes))
+
     def test_local_provider_requires_verified_stock_before_caching(self):
         from http.server import BaseHTTPRequestHandler, HTTPServer
         from threading import Thread

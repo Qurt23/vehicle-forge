@@ -160,9 +160,12 @@ def discover(directory, *, authorized_provider_port=None, authorized_protected_r
         # A previously verified input may be available even when its resource
         # profile was reset. Verify bytes again before using it.
         cached=workspace_paths.root(home())/"GameData"/"VerifiedInputs"
+        check_output(cached)
         for field,suffix,hashes,validate in (
             ("changeset",".meta",[*changesets.values(),CHANGESET_CANONICAL_SHA],validated_changeset),
             ("catalog",".psin",catalog_checksums().values(),
+             lambda path:validated_input(path,catalog_checksums().values(),"component catalog")),
+            ("catalog",".pso",(CATALOG_SHA,),
              lambda path:validated_input(path,catalog_checksums().values(),"component catalog")),
         ):
             if matches[field]:
