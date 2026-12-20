@@ -10,6 +10,40 @@ from vehicle_runtime.runner_dependencies import requirements
 
 
 class RunnerArchitecture(unittest.TestCase):
+    def test_build_tool_imports_without_studio_paths(self):
+        import subprocess
+        import sys
+        root=Path(__file__).resolve().parents[1]
+        script=("import sys; sys.path.insert(0,sys.argv[1]); "
+                "from tools.setup_sources import verified_profiles; "
+                "from tools.build_runner import source_state; "
+                "assert 'project' not in sys.modules")
+        with tempfile.TemporaryDirectory() as work:
+            subprocess.run([sys.executable,"-I","-c",script,str(root)],cwd=work,check=True)
+            result=subprocess.run([sys.executable,"-I",str(root/"tools/build_runner.py"),"--help"],
+                                  cwd=work,capture_output=True,text=True,check=True)
+            self.assertIn("--check-patch",result.stdout)
+
+    def test_source_zip_provenance_without_git(self):
+        from tools.build_runner import source_state
+        root=Path(__file__).resolve().parents[1]
+        expected=("CMakeLists.txt","runtime.cpp","registry.cpp","probe.cpp",
+                  "vehicle_lifecycle.hpp","vehicle_lifecycle_test.cpp",
+                  "tools/build_runner.py","tools/build_preflight.py",
+                  "tools/runner_architecture.py","tools/runner_dependencies.py",
+                  "tools/setup_sources.py")
+        with tempfile.TemporaryDirectory() as work:
+            folder=Path(work)
+            for name in expected:
+                target=folder/name
+                target.parent.mkdir(parents=True,exist_ok=True)
+                target.write_bytes((root/name).read_bytes())
+            state=source_state(folder,source_snapshot=True)
+            self.assertIsNone(state["commit"])
+            self.assertEqual(set(state["nativeInputSha256"]),set(expected))
+            (folder/"runtime.cpp").write_text("changed")
+            self.assertNotEqual(source_state(folder,source_snapshot=True),state)
+
     def test_cached_source_checkout_must_match_requested_revision(self):
         from tools.setup_sources import checkout
         with tempfile.TemporaryDirectory() as work:

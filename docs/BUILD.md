@@ -10,7 +10,7 @@ Use stable standard CPython 3.12 through 3.15 for Windows x64. Start at the repo
 ./tools/Start-Studio.ps1 -BuildEncoder
 ~~~
 
-For first-time users, Scan and prepare in Studio offers the official tool installers and builds the missing local helper after authorization. The command above is also available for manual development builds. Close the editor before manually rebuilding. The final command compiles the encoder with the Cargo lockfile, copies it to tools and opens Studio. Dependency resolution may require network access. The Developer Preview is source only. Keep the local build output on your machine.
+For first-time users, Scan and prepare in Studio offers the official tool installers and builds the missing local helper after authorization. The command above is also available for manual development builds. Close the editor before manually rebuilding. The final command compiles the encoder with the Cargo lockfile, copies it to tools and opens Studio. Dependency resolution may require network access. The Developer Preview is source only. A source ZIP does not require Git metadata for Vehicle Forge itself; the build report records SHA-256 fingerprints of its native build inputs. The upstream runner and Vise Forge still require Git checkouts for revision validation. Keep the local build output on your machine.
 
 ### Existing installations
 

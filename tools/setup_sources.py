@@ -8,7 +8,7 @@ import tempfile
 
 from vehicle_runtime.local_pairing import RUNNER_PROFILES
 from vehicle_runtime.compatibility import COMPONENTS
-from project import digest
+from vehicle_runtime.runner_dependencies import digest
 from .runner_architecture import inspect_source
 
 

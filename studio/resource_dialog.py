@@ -1,6 +1,7 @@
 """Manage local resource profiles without running game executables."""
 from functools import partial
 import os
+import traceback
 from pathlib import Path
 from PySide6.QtCore import QThread
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QLabel,
@@ -15,12 +16,14 @@ class Work(QThread):
         super().__init__(owner)
         self.task = task
         self.error = None
+        self.diagnostics = ""
 
     def run(self):
         try:
             self.result = self.task()
         except Exception as exc:
             self.error = str(exc) or type(exc).__name__
+            self.diagnostics = traceback.format_exc()
 
 
 class Resources(QDialog):
@@ -241,7 +244,13 @@ class Resources(QDialog):
         self.progress.hide()
         self.controls.setEnabled(True)
         if worker.error:
-            self.output.setPlainText(worker.error)
+            self.output.setPlainText("Resource preparation could not finish. Check the selected files and build requirements, then retry.")
+            dialog=QMessageBox(self)
+            dialog.setIcon(QMessageBox.Warning)
+            dialog.setWindowTitle("Resource preparation failed")
+            dialog.setText(self.output.toPlainText())
+            dialog.setDetailedText(worker.diagnostics)
+            dialog.exec()
             return
         row, notes = worker.result
         if row is not None:

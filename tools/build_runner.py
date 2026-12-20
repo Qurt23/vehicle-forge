@@ -129,7 +129,17 @@ def version(*args, **kwargs):
     return subprocess.check_output(args, text=True, **kwargs).strip()
 
 
-def source_state(path):
+def source_state(path, *, source_snapshot=False):
+    if source_snapshot and not (path / ".git").exists():
+        # A GitHub source ZIP contains no Git metadata. Record the actual native
+        # input files instead of inventing a checkout revision or skipping provenance.
+        files=("CMakeLists.txt","runtime.cpp","registry.cpp","probe.cpp",
+               "vehicle_lifecycle.hpp","vehicle_lifecycle_test.cpp",
+               "tools/build_runner.py","tools/build_preflight.py",
+               "tools/runner_architecture.py","tools/runner_dependencies.py",
+               "tools/setup_sources.py")
+        return {"commit": None, "distribution": "source snapshot",
+                "nativeInputSha256": {name: digest(path / name) for name in files}}
     changes = subprocess.check_output(["git", "-C", str(path), "diff", "--binary", "HEAD"])
     return {
         "commit": version("git", "-C", str(path), "rev-parse", "HEAD"),
@@ -309,7 +319,7 @@ def main():
                      candidate=args.candidate)
     print("@@prepare tools", flush=True)
     provenance = {
-        "vehicleForgeSource": source_state(ROOT),
+        "vehicleForgeSource": source_state(ROOT, source_snapshot=True),
         "viseForgeSource": source_state(vise),
         "patchSha256": digest(patch), "cargoLockSha256": digest(source / "Cargo.lock"),
         "rustc": version("rustc", *toolchain, "-vV"), "cargo": version("cargo", *toolchain, "-V"),

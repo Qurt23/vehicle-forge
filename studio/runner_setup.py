@@ -852,8 +852,13 @@ class RunnerSetup(QDialog):
                 detail=self.build_log.read_text(encoding="utf-8",errors="replace")[-3500:]
             except OSError:
                 detail="Build log unavailable."
-            QMessageBox.warning(self,"Preparation could not finish",
-                "Check the missing requirements below, then select Prepare again.\n"+detail)
+            dialog=QMessageBox(self)
+            dialog.setIcon(QMessageBox.Warning)
+            dialog.setWindowTitle("Preparation could not finish")
+            dialog.setText("Studio could not complete the runner build. Check the build log, resolve the reported problem and select Prepare again.")
+            dialog.setInformativeText("Full diagnostics: "+str(self.build_log))
+            dialog.setDetailedText(detail)
+            dialog.exec()
 
     def sources_prepared(self):
         worker,self.worker=self.worker,None
@@ -861,8 +866,12 @@ class RunnerSetup(QDialog):
         self.set_busy("")
         if worker.error:
             self.preparation_chain=False
-            QMessageBox.warning(self,"Source preparation needs attention",
-                worker.error+"\nChoose existing authorized source folders under Advanced options or retry.")
+            dialog=QMessageBox(self)
+            dialog.setIcon(QMessageBox.Warning)
+            dialog.setWindowTitle("Source preparation needs attention")
+            dialog.setText("Studio could not prepare the required sources. Check your internet connection and selected source folders, then retry. Existing compatible sources can be selected in Advanced options.")
+            dialog.setDetailedText(worker.diagnostics)
+            dialog.exec()
             return
         self.source_folder,self.vise_source,self.native_inputs,self.prepared_profiles=worker.result
         self.sources_ready=True
