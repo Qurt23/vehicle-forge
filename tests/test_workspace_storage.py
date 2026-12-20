@@ -37,6 +37,27 @@ class WorkspaceStorage(unittest.TestCase):
         self.assertTrue((output/"catalog.json").is_file())
         self.assertFalse((self.profile/"addons.tsv").exists())
 
+    def test_cleanup_removes_only_identical_copies_after_activation(self):
+        original=self.home/"Projects/car.glb"
+        original.write_bytes(b"fixture model")
+        changed=self.home/"Projects/changed.glb"
+        changed.write_bytes(b"keep")
+        unrelated=self.home/"unrelated.txt"
+        unrelated.write_bytes(b"keep")
+        maps=storage.activate(self.home,self.dest,action="move")
+        with patch.object(storage,"cleanup_idle"):
+            candidates=storage.cleanup_candidates(self.home,self.home,self.dest,maps)
+            self.assertIn(original,[row[0] for row in candidates])
+            changed.write_bytes(b"new edit")
+            removed,reclaimed,skipped=storage.remove_verified_copies(self.home,self.home,self.dest,candidates)
+        self.assertGreaterEqual(removed,1)
+        self.assertGreaterEqual(reclaimed,len(b"fixture model"))
+        self.assertIn(changed,skipped)
+        self.assertFalse(original.exists())
+        self.assertTrue(unrelated.is_file())
+        self.assertEqual((self.dest/"Projects/car.glb").read_bytes(),b"fixture model")
+        self.assertEqual(changed.read_bytes(),b"new edit")
+
     def test_legacy_sources_profiles_recovery_and_cache(self):
         projects = self.base/"old projects"
         packages_dir = self.base/"old output"

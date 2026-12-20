@@ -811,6 +811,8 @@ class Workspace:
                         return
                     mappings=workspace_storage.activate(HOME,target,action=mode)
                     self.refresh_storage(mappings)
+                    if mode=="move" and mappings:
+                        self.offer_workspace_cleanup(current,target,mappings)
                 else:
                     self.landing.reload()
             except (OSError,ValueError,KeyError,TypeError) as exc:
@@ -820,6 +822,32 @@ class Workspace:
             self.prefs.setValue("autosave",seconds.value())
             self.backup.start(seconds.value()*1000)
             break
+    def offer_workspace_cleanup(self,prior,target,mappings):
+        import workspace_storage
+        try:
+            candidates=workspace_storage.cleanup_candidates(HOME,prior,target,mappings,editing=bool(self.p))
+        except (OSError,ValueError,KeyError) as exc:
+            QMessageBox.information(self,"Workspace copied", "The new workspace is active. Original files were retained.\n"+str(exc))
+            return
+        if not candidates:
+            return
+        size=sum(row[2] for row in candidates)
+        dialog=QMessageBox(self)
+        dialog.setWindowTitle("Remove obsolete workspace copies?")
+        dialog.setText(f"The new workspace is active. {len(candidates)} identical files remain in the previous workspace ({size/1024**2:,.1f} MiB).")
+        dialog.setInformativeText("Only the listed, verified copies can be removed. Existing runner installations, original game files and modified files are retained.")
+        dialog.setDetailedText("\n".join(str(row[0]) for row in candidates))
+        remove=dialog.addButton("Remove verified copies",QMessageBox.DestructiveRole)
+        keep=dialog.addButton("Keep originals",QMessageBox.RejectRole)
+        dialog.setDefaultButton(keep)
+        dialog.exec()
+        if dialog.clickedButton()==remove:
+            try:
+                removed,reclaimed,skipped=workspace_storage.remove_verified_copies(HOME,prior,target,candidates)
+                QMessageBox.information(self,"Workspace cleanup",f"Removed {removed} files ({reclaimed/1024**2:,.1f} MiB). {len(skipped)} changed or inaccessible files were kept.")
+            except (OSError,ValueError,KeyError) as exc:
+                QMessageBox.warning(self,"Workspace cleanup",str(exc))
+
     def guide(self):
         from quick_start import show
         show(self)

@@ -89,6 +89,67 @@ def snapshot(home, target, key):
     return files, mappings
 
 
+def cleanup_idle(home):
+    from vehicle_runtime.reference_host import idle
+    processes={"vodka.exe","larp.exe","game_scarlett_master.exe"}
+    for path in (home/"Runners").glob("*/VehicleForge/multi-host.json"):
+        processes.add(load(path)["process"])
+    for process in processes:
+        idle({"process":process})
+
+
+def cleanup_candidates(home, prior, target, mappings, *, editing=False):
+    """Offer only byte-identical copies from the completed migration, not whole folders."""
+    if paths.root(home)!=target or prior==target:
+        return []
+    cleanup_idle(home)
+    candidates=[]
+    for source,destination in mappings:
+        if not source.is_relative_to(prior) or not destination.is_relative_to(target):
+            continue
+        if editing and source.relative_to(prior).parts[0] in ("Projects","Recovery","Thumbnails"):
+            continue
+        for src,rel,info in scan(source,Path(".")):
+            dst=destination/rel
+            if info is None or not dst.is_file() or src.stat().st_nlink!=1:
+                continue
+            library.ordinary_path(dst)
+            if dst.stat().st_size!=info[0] or dst.stat().st_nlink!=1 or dst.samefile(src):
+                continue
+            checksum=project_library.fingerprint(src)
+            if project_library.fingerprint(dst)==checksum:
+                candidates.append((src,dst,info[0],checksum))
+    return candidates
+
+
+def remove_verified_copies(home, prior, target, candidates):
+    """Reconfirm the active workspace and every copy immediately before unlinking."""
+    removed=0
+    reclaimed=0
+    skipped=[]
+    with library.locked():
+        if paths.root(home)!=target or prior==target:
+            raise ValueError("The active workspace changed. No files were removed.")
+        cleanup_idle(home)
+        for src,dst,size,checksum in candidates:
+            try:
+                if not src.is_relative_to(prior) or not dst.is_relative_to(target):
+                    raise ValueError("File is outside the verified migration")
+                library.ordinary_path(src)
+                library.ordinary_path(dst)
+                if (src.stat().st_nlink!=1 or dst.stat().st_nlink!=1 or dst.samefile(src) or
+                        src.stat().st_size!=size or dst.stat().st_size!=size or
+                        project_library.fingerprint(src)!=checksum or
+                        project_library.fingerprint(dst)!=checksum):
+                    raise ValueError("A copy has changed")
+                src.unlink()
+                removed+=1
+                reclaimed+=size
+            except (OSError,ValueError):
+                skipped.append(src)
+    return removed,reclaimed,skipped
+
+
 def remap(stage, target, files, mappings, *, write=None):
     """Rebase managed paths only. Never change external game or source files."""
     write = write or atomic_json

@@ -28,6 +28,8 @@ class WorkspacePicker(unittest.TestCase):
                     if folder:
                         folder.setEditText(str(path))
                         return QDialog.Accepted
+                    if isinstance(dialog,QMessageBox):
+                        return QDialog.Rejected  # Keep the original workspace data.
                     self.assertEqual(dialog.objectName(),"workspaceConfirmation")
                     controls = {b.text():b for b in dialog.findChildren(QPushButton)}
                     self.assertIn("Cancel",controls)
@@ -40,6 +42,7 @@ class WorkspacePicker(unittest.TestCase):
                 self.assertEqual(workspace_paths.root(home),previous if label=="Cancel" else path)
 
             with patch("workspace.HOME",home), patch.object(library,"HOME",home), \
+                    patch("workspace_storage.cleanup_idle"), \
                     patch.object(QMessageBox,"warning",side_effect=AssertionError):
                 visit(dest,"Cancel")
                 self.assertFalse(dest.exists())
