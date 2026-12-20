@@ -2,13 +2,14 @@
 import struct,zlib,hashlib,shutil
 import xml.etree.ElementTree as ET
 from reference_data import stock_ids, environment, validated_changeset
-from project import HOME,LIB,load,digest,model_hash,save
+from project import HOME,load,digest,model_hash,save
 from pathlib import Path
 from metadata_control import ENTRY,STORED,hash32
 from metadata_append import BASE_SHA,pad_deflate
 from startup_family import extend
 from component_catalog import link_donor_info
-from .library import discover
+from .library import discover, installed
+from .package_storage import storage_id
 
 def original(env):
     with Path(env["archive"]).open("rb") as f:
@@ -59,7 +60,7 @@ def compile_set(out,profile=None):
         name=row["modelId"]
         if row["build"]!="1.0.2.1" or row["version"]!=1 or row["donor"]!="phoenix" or row.get("componentCatalog",{}).get("binding")!="startup":
             raise ValueError("Incompatible package: "+name)
-        source=profile/"Installed"/name
+        source=installed(profile)/name
         # Older installations may pass their original file hashes but still
         # carry an undersized transform palette. Reject before staging.
         from native_preflight import check_package
@@ -158,5 +159,5 @@ def compile_set(out,profile=None):
     (out/"changesets/ccs_core_vehicle_nonrpf.meta").write_bytes(xml)
     from .package_status import revision
     staged_files={p.relative_to(out).as_posix():digest(p) for p in out.rglob("*") if p.is_file()}
-    save(out/"index.json",dict(stagedFiles=staged_files,body=checksum,revisions={r["modelId"]:revision(r) for r in entries},models=[r["modelId"] for r in entries],handlingRevision=2 if handling else None,handling=overrides,handlingDigest=hashlib.sha256(catalog_data).hexdigest() if handling else None))
+    save(out/"index.json",dict(packageStore=storage_id(profile),stagedFiles=staged_files,body=checksum,revisions={r["modelId"]:revision(r) for r in entries},models=[r["modelId"] for r in entries],handlingRevision=2 if handling else None,handling=overrides,handlingDigest=hashlib.sha256(catalog_data).hexdigest() if handling else None))
     return checksum

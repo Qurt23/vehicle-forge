@@ -4,7 +4,7 @@ from pathlib import Path
 from PySide6.QtWidgets import *
 from PySide6.QtGui import QAction,QColor,QIcon,QPixmap,QPainter,QFont,QKeySequence,QShortcut
 from PySide6.QtCore import Qt,QSize,QTimer,QSettings,QSignalBlocker
-from project import HOME, BUILDS, LIB, load, save, model_hash, read_geometry_source
+from project import HOME, package_storage, load, save, model_hash, read_geometry_source
 from vehicle_runtime import library, runners
 from runner_status import format_status, unavailable_status
 
@@ -159,7 +159,7 @@ class Workspace:
         cmd("Vehicle","Lighting...",lambda:self.navigate(11))
         cmd("Vehicle","Inspect handling",lambda:self.navigate(7))
         cmd("Tools","Validate project",self.validate_async,0xe73e,"F7",short="Validate")
-        cmd("Tools","Open build directory",lambda:os.startfile(BUILDS),project=False)
+        cmd("Tools","Open build directory",self.open_builds,project=False)
         cmd("View","Viewport only",self.full_view,None,"F11")
         cmd("View","Restore layout",self.restore_layout)
         cmd("View","Output panel",self.toggle_console,None,"Ctrl+J")
@@ -294,7 +294,7 @@ class Workspace:
                 button(box,"Compile vehicle",lambda:self.build(False))
                 button(box,"Compile + install",lambda:self.build(True),True)
                 button(box,"Export source package",self.export_file)
-                button(box,"Open build directory",lambda:os.startfile(BUILDS))
+                button(box,"Open build directory",self.open_builds)
                 button(box,"Show output",lambda:self.console.setVisible(True))
                 if (HOME/"multi-host.json").is_file():
                     box.addWidget(text("ISOLATED HOST   /   BETWEEN SESSIONS"))
@@ -591,8 +591,14 @@ class Workspace:
         if path:
             self.open(Path(path))
             if self.path==Path(path):self.path=self.saved=None
+    def open_builds(self):
+        try:
+            os.startfile(package_storage.builds(HOME))
+        except (ValueError,OSError) as exc:
+            QMessageBox.warning(self,"Compiled packages",str(exc))
+
     def package_library(self):
-        return runners.directory(self.runner_key)/"Installed"
+        return package_storage.installed(runners.directory(self.runner_key),checked=False)
 
     def runner_summary(self):
         try:
@@ -878,7 +884,7 @@ class Workspace:
         choices={}
         for key in runners.profiles():
             if key==self.runner_key:continue
-            for path in (runners.directory(key)/"Installed").glob("*"):
+            for path in package_storage.installed(runners.directory(key)).glob("*"):
                 if not path.is_dir() or path.name.startswith("."):continue
                 model=path.name
                 choices[model+" · "+key[:8]]=dict(model=model, **{"from":key})
@@ -915,7 +921,24 @@ class Workspace:
         button(layout,"Browse project library…",select_library)
         button(layout,"Open Library Folder",lambda:os.startfile(str(location(HOME))))
         button(layout,"Reset to Default",lambda:select_library(True))
-        layout.addRow("Reference library",text(str(LIB)))
+        current_builds=package_storage.location(HOME)
+        output=QLineEdit(str(current_builds))
+        output.setReadOnly(True)
+        layout.addRow("Compiled packages",output)
+        copy_builds=QCheckBox("Copy and verify completed builds and installed packages")
+        layout.addRow(copy_builds)
+        layout.addRow(text("Without copying, existing nonempty installs stay on their current drive."))
+        def select_output():
+            selected=QFileDialog.getExistingDirectory(d,"Choose compiled package folder",output.text())
+            if selected:output.setText(selected)
+        def open_output():
+            try:os.startfile(package_storage.check_folder(Path(output.text())))
+            except (OSError,ValueError) as exc:QMessageBox.warning(d,"Compiled packages",str(exc))
+        controls=QHBoxLayout()
+        layout.addRow(controls)
+        button(controls,"Browse…",select_output)
+        button(controls,"Open Folder",open_output)
+        button(controls,"Reset to Default",lambda:output.setText(str(HOME/"Builds")))
         button(layout,"Game Data && Resources…",self.prepare_references)
         button(layout,"Runner profiles and compatibility…",self.runner_dialog)
         button(layout,"Restore panel layout",self.restore_layout)
@@ -924,6 +947,15 @@ class Workspace:
             try:
                 old = configured
                 target = Path(folder.text())
+                destination = Path(output.text())
+                if destination!=current_builds:
+                    if self.proc:raise ValueError("Finish the current job before changing package storage.")
+                    if copy_builds.isChecked() and QMessageBox.question(self,"Copy compiled packages",
+                            f"Copy completed packages and installed sets to {destination}? Originals stay intact. The next launch will refresh affected startup snapshots.",
+                            QMessageBox.Yes|QMessageBox.No,QMessageBox.No)!=QMessageBox.Yes:
+                        return
+                    package_storage.configure(HOME,destination,target,migrate=copy_builds.isChecked())
+                    self.refresh()
                 if target != old:
                     if copy_projects.isChecked():
                         if QMessageBox.question(self,"Copy project library",f"Copy and verify all files from {old} to {target}? Originals will be retained.")!=QMessageBox.Yes:
@@ -936,11 +968,9 @@ class Workspace:
                         self.prefs.setValue("recent",recent)
                         QMessageBox.information(self,"Library copied","The copy was verified and original files were retained. Reopen copied projects from the new library to edit them.")
                     configure(HOME,target)
-                elif target == configured:
-                    configure(HOME,target)
                 self.landing.reload()
             except (OSError,ValueError,KeyError) as exc:
-                QMessageBox.warning(self,"Project library",str(exc))
+                QMessageBox.warning(self,"Storage settings",str(exc))
                 return
             self.prefs.setValue("autosave",seconds.value())
             self.backup.start(seconds.value()*1000)

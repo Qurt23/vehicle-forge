@@ -285,8 +285,9 @@ def inspect(key, *, display=False):
         vise="missing or incompatible" if any("vise" in f or "xinput" in f for f in missing) else pair.get("vise_core.dll","")[:12])
 
 def diagnostics(key):
+    from .package_storage import installed
     info=inspect(key, display=True)
-    return json.dumps(dict(info,profile=label(key),library=str(directory(key)/"Installed")),indent=2)
+    return json.dumps(dict(info,profile=label(key),library=str(installed(directory(key)))),indent=2)
 
 def require(key):
     status=inspect(key)

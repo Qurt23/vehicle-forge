@@ -12,6 +12,7 @@ def idle(profile):
         raise ValueError("Close the test host first")
 
 from . import runners
+from .package_storage import storage_id
 
 def stage(key=runners.REFERENCE):
     base=runners.require(key)
@@ -96,7 +97,8 @@ def launch_prepared(key=runners.REFERENCE):
     rows = list(discover(base))
     try:
         index = load(provider/"index.json")
-        current = (index["body"] == cfg["lastBody"] and
+        current = (index.get("packageStore")==storage_id(base) and
+                   index["body"] == cfg["lastBody"] and
                    index["models"] == sorted(row["modelId"] for row in rows) and
                    index.get("revisions") == {row["modelId"]:revision(row) for row in rows} and
                    verified_snapshot(provider,index,cfg))
@@ -118,6 +120,8 @@ def launch(key=runners.REFERENCE):
         idle(cfg)
         index=load(provider/"index.json")
         rows=refresh(base)
+        if index.get("packageStore")!=storage_id(base):
+            raise ValueError("Package storage changed. Rebuild startup before launch.")
         if index["models"]!=sorted(row["modelId"] for row in rows) or index["body"]!=cfg["lastBody"]:
             raise ValueError("Installed set changed. Rebuild startup before launch.")
         from .package_status import revision, record_launch

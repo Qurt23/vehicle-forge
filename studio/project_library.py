@@ -23,6 +23,10 @@ def validate(path, home):
         reserved = (home/name).resolve()
         if path.is_relative_to(reserved) or reserved.is_relative_to(path) and path == home:
             raise ValueError("Choose a separate project directory outside native resources.")
+    from vehicle_runtime import package_storage
+    packages = package_storage.location(home)
+    if path.is_relative_to(packages) or packages.is_relative_to(path):
+        raise ValueError("Keep projects and compiled packages in separate directories.")
     with tempfile.NamedTemporaryFile(dir=path):
         pass
     if shutil.disk_usage(path).free <= 0:

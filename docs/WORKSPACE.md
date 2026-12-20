@@ -24,6 +24,14 @@ Use **Settings → Project library** to select a writable local folder, includin
 
 To migrate, select a separate destination and enable **Copy existing library to new folder**, then confirm the copy. Studio checks available space, rejects conflicting names and linked entries, verifies file contents before publishing the copy, and preserves relative assets, cached thumbnails and original files. Absolute internal source references are redirected in the copies. Already open projects retain their original file until reopened. A disconnected drive produces a diagnostic instead of silently switching libraries. Reconnect it or select another folder in Settings.
 
+### Compiled packages
+
+In **Settings → Compiled packages**, choose **Browse…** and select a dedicated writable local folder. **Open Folder** opens the displayed location. **Reset to Default** selects `%LOCALAPPDATA%\VehicleForge\Builds`. Save to apply. This setting is independent of the project library, Game Data, Qt cache and runner installations.
+
+- To transfer existing packages, check **Copy and verify completed builds and installed packages** before changing locations and confirm the copy. Studio checks space, manifests, identities and file hashes before switching. Choose a fresh destination to avoid build name conflicts. Originals, project references and build intermediates remain in place.
+- Without copying, new builds go to the selected directory. Nonempty installed sets stay at their current location, including subsequent updates to those sets. Empty and new profiles use separate stores under the selected folder. Keep the original drive connected if it still hosts active packages.
+- Close the game before switching. **Launch Game** refreshes affected startup snapshots using the normal staging checks. The runner still owns its session files. Reconnect missing storage before accessing its packages. Studio does not substitute an empty default library.
+
 ### Package status and install review
 
 **Installed** is the local library. **Staged** is the provider snapshot prepared for startup. **Active session** means that a Studio-launched process with the recorded creation time is still running with that snapshot. It does not prove native registration, spawning or driving. Externally started sessions have no Studio launch record. Use **Refresh session status** after closing a runner.

@@ -113,7 +113,7 @@ def run(work):
             if source==base or not re.fullmatch("[a-z][a-z0-9_]{1,47}",model):
                 raise ValueError("Choose another profile and a valid model")
             stage("Package validation")
-            review_install(work,key,source/"Installed"/model,model)
+            review_install(work,key,library.installed(source)/model,model)
         elif action == "remove":
             stage("Uninstalling " + data)
             library.publish(data,base=base)
