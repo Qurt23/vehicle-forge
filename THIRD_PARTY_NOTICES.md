@@ -15,6 +15,9 @@ SixNG binaries, title executables, game data and key material are external.
 The root LICENSE includes the GNU GPL version 3 text. See the
 [SixNG source and license](https://github.com/holdmysocks/SixNG/tree/7010e8840e202ca7aef1c199a819ac41ac6d9cef).
 
+The optional offline passenger pose preparation uses a separately source-built
+[SixNG CLI at revision cee1b17](https://github.com/holdmysocks/SixNG/tree/cee1b17a89024c4874d4928d74c968c008bb197d) (GPL-3.0-only) to evaluate authorized local native animation clips. Its executable and generated pose data are kept outside the repository.
+
 For source-only use, the locked Python dependencies are installed separately.
 PySide6 Essentials and Shiboken6 6.12.1 offer a GPL-3.0-only option alongside
 their other license options. The locked NumPy, Pillow, PyOpenGL, mmh3,
