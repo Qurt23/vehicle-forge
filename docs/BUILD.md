@@ -1,16 +1,22 @@
 # Windows build
 
-Use Python 3.12 x64, MSVC with the C++ workload, CMake, Git and Rust with Cargo. Start at the repository root in PowerShell.
+Studio uses the [active workspace](WORKSPACE.md#workspace-location) for managed build output. Choose it before preparing references or building a runner in Studio. The source checkout, Python environment, external toolchains and existing runner installations keep their own paths.
+
+Use stable standard CPython 3.12 through 3.15 for Windows x64. Start at the repository root in PowerShell. Native builds also require MSVC with the C++ workload, CMake, Git and Rust with Cargo.
 
 ~~~powershell
-python -m venv .venv
-.venv/Scripts/python -m pip install -r studio/requirements.txt
-.venv/Scripts/python tools/regression.py
-.venv/Scripts/python studio/main.py
-./tools/Start-Studio.ps1 -BuildEncoder -Python .venv/Scripts/python.exe
+./tools/Start-Studio.ps1 -VerifyOffline
+./tools/Start-Studio.ps1
+./tools/Start-Studio.ps1 -BuildEncoder
 ~~~
 
 Close the editor before rebuilding. The final command compiles the encoder with the Cargo lockfile, copies it to tools and opens Studio. Dependency resolution may require network access. The Developer Preview is source only. Keep the local build output on your machine.
+
+### Existing installations
+
+Keep your workspace, runner and approval files in place. Start the updated checkout with the same launcher. Existing project and build locations remain available in the default workspace. For another drive, choose **Settings → Workspace** and confirm **Copy and verify** before switching. Reopen copied projects before editing.
+
+Use the [runner selector](RUNNER_PROFILES.md) to check the installed executable. An unchanged verified pair needs no rebuild. If the game is unbound, prepare the authorized resources and use **Bind isolated game copy**. Follow the [offline or native checklist](GETTING_STARTED.md) for the expected results.
 
 ### Windows path-length workaround
 
@@ -18,7 +24,7 @@ If Cargo cannot check out a Git dependency because a path is too long, set a sho
 
 ~~~powershell
 $env:CARGO_HOME = 'E:\ForgeCargo'
-./tools/Start-Studio.ps1 -BuildEncoder -Python .venv/Scripts/python.exe
+./tools/Start-Studio.ps1 -BuildEncoder
 ~~~
 
 Cargo fetches the locked dependencies into the new location. Use an equivalent short path on a drive you can write to.
@@ -48,7 +54,7 @@ To check the encoder toolchain without building the encoder or opening the edito
 ~~~
 
 The encoder's pinned OpenRage dependency requires Rust 1.95 or newer.
-The check reports CPython 3.12 x64, Git, Rust, Cargo and a small x64 MSVC
+The check accepts stable standard CPython 3.12-3.15 x64, Git, Rust, Cargo and a small x64 MSVC
 compile/link check. Start-Studio.ps1 -BuildEncoder invokes it automatically;
 run Start-Studio.ps1 without -BuildEncoder for offline use.
 
@@ -80,10 +86,10 @@ See [Game Data & Resources](RESOURCES.md) for per-user storage and validated dep
 
 ## Reproduce the pinned Windows environment
 
-Use a new CPython 3.12 x64 environment. The platform-specific lock covers direct and transitive wheels. Keep any wheel cache outside the checkout.
+For the full development toolchain including PyInstaller, use a new CPython 3.12 x64 environment. The Studio matrix covers runtime dependencies only. Examples using .venv below assume this manual setup or the equivalent selected interpreter printed by the launcher. The platform-specific lock covers direct and transitive wheels. Keep any wheel cache outside the checkout.
 
 ~~~powershell
-python -m venv .venv
+py -3.12 -m venv .venv
 .venv/Scripts/python -m pip install --only-binary=:all: --require-hashes -r studio/windows-py312.lock
 .venv/Scripts/python -m pip check
 .venv/Scripts/python tools/regression.py
@@ -103,6 +109,9 @@ components using the build steps above.
 |---|---|---|
 | `larp-city` | [LARP City](https://github.com/larpcity/larp) | `cb5d7f63daea6511946979887c7ffceb70fa6669` |
 | `vodka-072` | [Vodka](https://git.gtahub.st/skuza/vodka) | `eeb86aeed707beb080e1be68b2aec411ac8d9cbd` |
+
+For VODKA 0.7.2–0.8.1 and PascalVODKA use the [runner matrix and upgrade guide](RUNNER_PROFILES.md).
+The original pinned selectors above remain available.
 
 From the Vehicle Forge checkout, run this with paths to your local checkouts,
 component folder, and a new build directory outside those trees.
@@ -187,12 +196,11 @@ pairing report or moving the files does not carry the approval with them.
 Remove the printed approval file to revoke it. Native evaluation is separate
 from the build tests and from the shared reviewed pairings.
 
-For a newer upstream revision, use `--check-patch` to check the patch against a
-separate clone. Use `--candidate` with the normal build arguments to build an
+For a newer upstream revision, use `auto` with `--check-patch` on a clean VODKA checkout. Use `--candidate` with the normal build arguments to build an
 unlisted revision for review. A candidate does not qualify for local approval.
 Review the host's synchronous owner-thread event before changeset jobs,
-update the versioned profile and patch for the exact revision in
-`vehicle_runtime/local_pairing.py` and `tools/runner-patches/`, then repeat
+record the exact revision and shader inventory in
+`vehicle_runtime/runner-revisions.json`, then repeat
 the build, ABI tests and isolated native validation. Vodka commit `6a4f304`
 passed the patch applicability check. Native support for that commit is
 unverified. The LARP City upstream URL currently reports a takedown, so its
@@ -201,7 +209,18 @@ upstream access.
 
 ## Developer Preview source launcher
 
-Install [official CPython 3.12 x64](https://www.python.org/downloads/windows/). If python resolves to a different version, pass its full path with -Python. Use the [official Microsoft x64 runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) if Windows lacks the runtime DLLs. You can use the offline editor with Python and the runtime wheels.
+### Studio interpreter selection and recovery
+
+Install [official CPython for Windows](https://www.python.org/downloads/windows/). Tested on Windows x64 with CPython 3.12.10, 3.13.17, 3.14.3 and 3.15.3 using the matching `studio/windows-runtime-py3NN.lock` and offline Studio startup. The launcher accepts stable standard builds of these four minor versions. Prereleases, free-threaded, ARM64, 32-bit and other minor versions have no verified runtime lock. The complete native runner build remains referenced to 3.12.
+
+The launcher probes the actual executable, checks pinned versions, imports native dependencies and runs pip check. It reuses a verified checkout environment or a healthy local .venv. Otherwise it searches the launcher, install manager, registry, standard folders and PATH and prefers the newest compatible interpreter. Store aliases are skipped. No PATH edits or uninstalls are required.
+
+- Use `./tools/Start-Studio.ps1 -Python 'C:\Python314\python.exe' -VerifyOffline` to select an actual executable. Explicit selection fails visibly rather than choosing an unrelated Python. Omit -Python to allow fallback.
+- Managed environments live in ignored `build/studio-envs`. A new environment receives its own directory. The current pointer changes only after installation and dependency checks succeed. Interrupted environments without a verification marker are ignored. Retry after fixing network access or supplying the matching wheels. Prior environments, projects and runner libraries are retained.
+- For a broken environment, check the selected path and dependency error, restore the tracked lock, then rerun the launcher. Use `-WheelDirectory` for a complete offline wheel folder. Never remove hashes or install into an unrelated environment.
+- Run `python tests/studio_update_fixture.py` with a supported interpreter to exercise fresh setup, reuse, a failed lock update with an empty wheel directory, recovery and replacement in a temporary checkout. It needs official wheel access. CI also runs real Studio startup and regressions for each supported minor.
+
+Use the [official Microsoft x64 runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) if Windows lacks the runtime DLLs. You can use the offline editor with Python and the runtime wheels.
 
 ~~~powershell
 ./tools/Start-Studio.ps1 -VerifyOffline

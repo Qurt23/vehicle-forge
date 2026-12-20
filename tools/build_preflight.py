@@ -184,9 +184,10 @@ def component_inputs(report, vise, components, inputs, profiles, expected, *, ca
 
 
 def python_version():
-    if (sys.implementation.name != "cpython" or sys.version_info[:2] != (3, 12)
+    if (sys.implementation.name != "cpython" or sys.version_info[:2] not in {(3, n) for n in range(12, 16)}
+            or sys.version_info.releaselevel != "final" or sysconfig.get_config_var("Py_GIL_DISABLED")
             or sysconfig.get_platform() != "win-amd64"):
-        raise ValueError(f"{sys.version.split()[0]} / {sysconfig.get_platform()}; expected CPython 3.12 x64")
+        raise ValueError(f"{sys.version.split()[0]} / {sysconfig.get_platform()}; expected CPython 3.12-3.15 x64")
     return f"CPython {sys.version.split()[0]} x64"
 
 

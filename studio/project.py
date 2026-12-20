@@ -5,7 +5,7 @@ from pathlib import Path
 import mmh3
 
 ROOT=Path(__file__).resolve().parents[1]
-sys.path[:0]=[str(ROOT/p) for p in ("compiler","research")]
+sys.path[:0]=[str(ROOT/p) for p in ("compiler","research",".")]
 from reference_data import environment
 from game_resources import has_index
 import build_events
@@ -16,8 +16,14 @@ HOME=Path(os.environ["LOCALAPPDATA"])/"VehicleForge"
 LOCAL=Path(tempfile.gettempdir())/"vehicle-forge-local"
 BUILDS=HOME/"Builds"
 LIB=HOME/"Installed"
+import workspace_paths
+from vehicle_runtime import package_storage
 for folder in (HOME/"Projects",BUILDS,LIB):
     folder.mkdir(parents=True,exist_ok=True)
+def project_directory():
+    from project_library import require
+    return require(HOME)
+
 def load(p):
     return json.loads(Path(p).read_text(encoding="utf-8-sig"))
 def save(p,obj):
@@ -226,7 +232,7 @@ def validate(p, *, source_only=False):
         if len(stock)!=327:
             raise ValueError("Prepare verified local vehicle references first")
         if h in stock:raise ValueError("Collision with stock model "+h)
-    for m in LIB.glob("*/package.json"):
+    for m in package_storage.installed(HOME, checked=not source_only).glob("*/package.json"):
         q=load(m)
         if q["modelHash"]==h and q["modelId"]!=model:raise ValueError("Installed model hash collision")
     src=Path(p["source"]).resolve()
@@ -293,14 +299,14 @@ def unpack(src):
     with zipfile.ZipFile(src) as z:
         from package_security import check_members
         check_members(z)
-        root=Path(tempfile.mkdtemp(dir=HOME/"Projects"))
+        root=Path(tempfile.mkdtemp(dir=project_directory()))
         try:
             root=root.resolve(strict=True)
             for key in z.namelist():
                 dst=(root/key).resolve()
                 if key!="vehicle.json" and (not dst.is_relative_to(root/"assets") or dst.suffix.lower() not in {".glb",".gltf",".bin",".png",".jpg",".jpeg"}):
                     raise ValueError("Unexpected archive member")
-                if ":" in key or dst.is_reserved():raise ValueError("Unsafe member")
+                if ":" in key or (os.path.isreserved(dst) if hasattr(os.path,"isreserved") else dst.is_reserved()):raise ValueError("Unsafe member")
                 dst.parent.mkdir(exist_ok=True,parents=True)
                 with z.open(key) as r,dst.open("xb") as w:shutil.copyfileobj(r,w)
             path=root/"vehicle.json"
@@ -364,7 +370,7 @@ def compile_project(p):
     import import_reference_vehicle, startup_package
     src=Path(p["source"]).resolve()
     model=p["model"]
-    tmp=Path(tempfile.mkdtemp(prefix=model+"-",dir=BUILDS))
+    tmp=Path(tempfile.mkdtemp(prefix=model+"-",dir=package_storage.builds(HOME,write=True)))
     save(tmp/"config.json",p["config"])
     raw=tmp/"resources"
     build_events.stage("Source geometry and material analysis")

@@ -5,6 +5,16 @@ if _verify_offline:
     import os, tempfile
     _verification = tempfile.TemporaryDirectory(prefix="forge-check-")
     os.environ.update(LOCALAPPDATA=_verification.name, APPDATA=_verification.name)
+    if os.name=="nt" and os.environ.get("QT_OPENGL")=="software":
+        # Qt and PyOpenGL must call the same Mesa library on GPU-less CI hosts.
+        import ctypes
+        import PySide6
+        from OpenGL import platform
+        software_gl = ctypes.WinDLL(str(Path(PySide6.__file__).parent/"opengl32sw.dll"))
+        software_gl.wglGetCurrentContext.restype = ctypes.c_void_p
+        platform.PLATFORM.GL = software_gl
+        platform.PLATFORM.GetCurrentContext = software_gl.wglGetCurrentContext
+        platform.GetCurrentContext = software_gl.wglGetCurrentContext
 from project import *
 
 sys.path.insert(0,str(ROOT))
@@ -74,20 +84,24 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         if choose_folder and dialog.controls.isEnabled():
             QTimer.singleShot(0, lambda: dialog.browse("directory"))
         dialog.exec()
+        self.requirements.setText("Recheck native prerequisites after changing resources.")
 
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("Vehicle Forge")
+        self.setWindowTitle("Vehicle Forge Studio")
         forge_menu = self.menuBar().addMenu("Vehicle Forge")
         forge_menu.addAction("Local setup...", lambda: setup(self))
         from support_report import preview
         forge_menu.addAction("Preview support report...", lambda: preview(self))
         forge_menu.addAction("Game Data && Resources...", self.prepare_references)
-        self.resize(1500,930)
+        area=self.screen().availableGeometry()
+        self.resize(min(1550,int(area.width()*.92)),min(960,int(area.height()*.9)))
         self.p=self.path=self.proc=None
         if not _verify_offline:
             runners.detect()
         self.runner_key=runners.active()
+        self.package_states={}
+        self.session_note=self.library_error=""
         self.saved=None
         root,col=panel()
         self._test_settings=_verify_offline
@@ -96,6 +110,7 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         split.addWidget(center)
         title,t=panel(False)
         self.name=label("New vehicle","head")
+        self.name.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
         t.addWidget(self.name,1)
         self.lod=QComboBox()
         self.lod.addItems(["Source","High • fitted","Medium • fitted","Distant • fitted"])
@@ -105,11 +120,27 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         views.addItems(["Perspective","Front","Rear","Left","Top","Right"])
         views.activated.connect(self.camera)
         t.addWidget(views)
-        action(t,"Reset view",self.reset)
+        reset=action(t,"Reset",self.reset)
+        reset.setToolTip("Frame vehicle")
         c.addWidget(title)
         from transform_view import TransformView
         self.view=TransformView()
+        self.view.setMinimumSize(320,180)
         c.addWidget(self.view,1)
+        display=QHBoxLayout()
+        self.shading=QComboBox()
+        self.shading.addItems(["Material Preview","Solid","Wireframe"])
+        self.shading.setToolTip("Viewport shading only")
+        self.shading.currentIndexChanged.connect(self.display_mode)
+        display.addWidget(self.shading)
+        self.emissive=QCheckBox("Emission")
+        self.emissive.setChecked(True)
+        self.emissive.toggled.connect(self.toggle_emission)
+        display.addWidget(self.emissive)
+        display.addStretch()
+        self.map_warning=action(display,"Texture log",self.texture_log)
+        self.map_warning.hide()
+        c.addLayout(display)
         self.stats=label("Import a GLB or glTF to begin")
         c.addWidget(self.stats)
         c.addWidget(label("Drag to orbit    /    Scroll to zoom    /    Double-click to frame     •     Approximate shading"))
@@ -154,18 +185,24 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
                     self.sections.append((widget,pages))
                     return box
                 body=group(5)
-                action(body,"Auto Detect & Fit Wheels",lambda:self.configure_vehicle("wheels"))
+                action(body,"Auto Detect && Fit Wheels",lambda:self.configure_vehicle("wheels"))
                 body=group(4)
+                self.show_occupants=QCheckBox("Show Occupants")
+                self.show_occupants.setChecked(True)
+                self.seat_status=label("")
+                body.addWidget(self.show_occupants)
+                body.addWidget(self.seat_status)
                 action(body,"Auto Fit All Seats",lambda:self.configure_vehicle("seats"))
                 action(body,"Auto Fit Driver Seat · left",lambda:self.configure_vehicle("left"))
                 action(body,"Auto Fit Passenger Seat · right",lambda:self.configure_vehicle("right"))
                 action(body,"Reset to Detected Position",lambda:self.configure_vehicle("detected"))
                 body=group(4,5)
-                self.guides=QCheckBox("Source guides • axles, wheels, occupants")
+                self.guides=QCheckBox("Source guides • axles, wheels, seats")
                 self.guides.toggled.connect(lambda _:self.preview() if self.p else None)
                 body.addWidget(self.guides)
                 import anchor_editor
                 anchor_editor.install(self,body)
+                self.show_occupants.toggled.connect(lambda _:anchor_editor.toggle_occupants(self))
                 body.addWidget(label("Drag XYZ or use arrows • Shift fine / Ctrl coarse • Ctrl+Z undo"))
                 body=group(4)
                 self.occupant=QComboBox()
@@ -283,16 +320,51 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
                     body.addWidget(QLabel(field+"    ·    Inherited"))
                 body.addWidget(label("Read only. No verified independent override for these fields. Wheel anchors and orientation control geometry fitting."))
             body.addStretch()
+        for form in self.findChildren(QFormLayout):
+            form.setRowWrapPolicy(QFormLayout.WrapLongRows)
         self.complete_shell(col)
+        if self.prefs.contains("vertical"):self.vertical.restoreState(self.prefs.value("vertical"))
+        if self.prefs.contains("hierarchy"):self.project_split.restoreState(self.prefs.value("hierarchy"))
         self.timer=QTimer(self)
         self.timer.timeout.connect(self.poll)
         self.refresh()
         self.say("Ready   •   Private builds stay on this computer. Export contains source assets only.")
 
     def refresh(self):
+        from vehicle_runtime.package_status import snapshot
         self.installed.clear()
-        for row in library.discover(runners.directory(self.runner_key)):
-            self.installed.addItem(row["modelId"]+"   /   "+row["identity"]["version"])
+        self.package_states={}
+        self.session_note=""
+        try:
+            self.packages=list(library.discover(runners.directory(self.runner_key)))
+            self.package_states,note=snapshot(runners.directory(self.runner_key), self.packages)
+            self.session_note=runners.label(self.runner_key)+" · "+note
+            self.library_error=""
+        except (ValueError,OSError,KeyError,TypeError,AttributeError) as exc:
+            self.packages=[]
+            self.library_error="Cannot verify installed library: "+str(exc)
+            self.say(self.library_error,"error")
+        removed = set(self.package_states)-{row["modelId"] for row in self.packages}
+        self.package_summary.setText(self.library_error or self.session_note+"".join(
+            "\n"+model+" · "+self.package_states[model] for model in sorted(removed)))
+        for row in self.packages:
+            model=row["modelId"]
+            self.installed.addItem(model+"   /   "+row["identity"]["version"]+"\n"+self.package_states[model])
+        if self.stack.currentIndex()==1:self.landing.reload()
+    def launch_game(self):
+        if self.proc:
+            QMessageBox.warning(self,"Launch Game","Wait for the current job to complete.")
+            return
+        try:
+            if self.p:
+                self.sync()
+                if json.dumps(self.p,sort_keys=True)!=self.saved:
+                    if QMessageBox.question(self,"Launch Game","Launch the installed package set? Unsaved project edits will remain in Studio.")!=QMessageBox.Yes:
+                        return
+            self.start_job("launch")
+        except (OSError,ValueError,KeyError) as exc:
+            QMessageBox.warning(self,"Launch Game",str(exc))
+
     def stage(self,launch):
         self.console.show()
         self.console.setCurrentIndex(0)
@@ -307,16 +379,18 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         if QMessageBox.question(self,"Remove local package",model+" — uninstall from Vehicle Forge?")==QMessageBox.Yes:
             self.start_job("remove", model)
     def choose(self,title,mask):
-        return QFileDialog.getOpenFileName(self,title,str(HOME/"Projects"),mask)[0]
+        return QFileDialog.getOpenFileName(self,title,str(project_directory()),mask)[0]
     def open_file(self):
         name=self.choose("Open project","Vehicle (*.vehicle *.vadd *.json)")
         if name:self.open(Path(name))
     def import_file(self):
         name=self.choose("Import vehicle","glTF 2.0 (*.glb *.gltf)")
-        if name:self.open(Path(name))
+        if name:
+            from import_dialog import open_source
+            open_source(self,Path(name))
     def open(self,path):
         if self.p and not self.confirm_leave():return
-        if path.suffix==".vadd":path=unpack(path)
+        if path.suffix.lower()==".vadd":path=unpack(path)
         imported=path.suffix.lower() in (".glb",".gltf")
         p=new(path) if imported else load(path)
         src=Path(p["source"])
@@ -353,7 +427,14 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         rows=plan(doc,cfg["material_overrides"])
         self.source_profile=source_profile
         self.path=None if imported else path
+        self.map_warning.hide()
+        self.view.set_source(src,doc,data,self.preview_warning)
         self.p,self.doc,self.data,self.view.rows=p,doc,data,rows
+        missing=doc.get("extras",{}).get("missingTextures",[]) if isinstance(doc.get("extras"),dict) else []
+        if missing:
+            self.view.warn("Missing source maps: "+", ".join(map(str,missing))+". Restore shared dictionaries and reimport.")
+        # Legacy projects omitted the default mode. Opening one is not an edit.
+        cfg.setdefault("import_mode","auto")
         self.saved=None if imported else json.dumps(p,sort_keys=True)
         if correct_axes(doc,data,cfg):
             self.say("Corrected reversed direction from wheel labels and measured axle positions. Save to keep the correction.")
@@ -366,6 +447,7 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         self.begin_identity()
         self.source.setText(src.name)
         self.name.setText(display_name(p))
+        self.name.setToolTip(display_name(p))
         self.material.clear()
         self.material.addItems([str(i)+"   "+row["name"] for i,row in enumerate(rows)])
         self.hierarchy(doc,rows)
@@ -383,6 +465,9 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         self.preview()
         if rows:self.show_material(0)
         self.remember()
+        # Spin boxes represent integer coordinates as floats after the first sync.
+        if self.saved and json.loads(self.saved)==self.p:
+            self.saved=json.dumps(self.p,sort_keys=True)
         self.say("Loaded "+src.name+"  /  "+str(len(rows))+" materials")
         return True
     def load_donor(self):
@@ -474,7 +559,7 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
     def handling_preset(self,write):
         self.sync()
         choose=QFileDialog.getSaveFileName if write else QFileDialog.getOpenFileName
-        path,_=choose(self,"Handling metadata preset",str(HOME/"Projects"),"Handling metadata (*.vhandling)")
+        path,_=choose(self,"Handling metadata preset",str(project_directory()),"Handling metadata (*.vhandling)")
         if not path:return
         base=dict(schema=1,template=self.p["template"],build="1.0.2.1")
         if write:
@@ -625,6 +710,26 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         self.brakes.setText("Brake scale: "+str(effective_fit(self.p).get("brake_scale","inherited")))
         self.load_seats()
         self.preview()
+    def preview_warning(self,message,level):
+        self.say(message,level)
+        self.map_warning.setToolTip(message)
+        self.map_warning.show()
+
+    def texture_log(self):
+        self.console.setCurrentIndex(0)
+        self.console.show()
+
+    def display_mode(self,index):
+        self.view.shading_mode=index
+        self.view.wire=index==2
+        self.wire_box.setChecked(index==2)
+        self.emissive.setEnabled(index==0)
+        self.view.update()
+
+    def toggle_emission(self,on):
+        self.view.emissive=on
+        self.view.update()
+
     def reset(self):
         self.view.focus=None
         self.view.pan[:]=0
@@ -632,7 +737,8 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
     def preview(self,*_):
         self.sync()
         self.view.part_keys=[]
-        parts,dims=scene(self.doc,self.data,self.p["config"],self.lod.currentIndex(),keys=self.view.part_keys)
+        self.view.source_bounds=[]
+        parts,dims=scene(self.doc,self.data,self.p["config"],self.lod.currentIndex(),keys=self.view.part_keys,frame=self.view.source_bounds)
         self.view.parts=parts
         self.view.lines=[]
         self.view.targets={}
@@ -687,11 +793,12 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         self.view.rows=plan(self.doc,values)
         self.p["config"]["material_overrides"]=values
         self.show_material(i)
+        self.view.focus=None
         self.view.update()
     def save_file(self,copy=False):
         self.sync()
         if not self.path or copy:
-            path=QFileDialog.getSaveFileName(self,"Save project",str(HOME/"Projects"),"Vehicle (*.vehicle)")[0]
+            path=QFileDialog.getSaveFileName(self,"Save project",str(project_directory()),"Vehicle (*.vehicle)")[0]
             if not path:return
             if copy and Path(path)==self.path:raise ValueError("Select a different file for the duplicate")
             self.path=Path(path)
@@ -702,6 +809,17 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         self.saved=json.dumps(self.p,sort_keys=True)
         self.remember()
         self.say("Saved "+str(self.path))
+        if self.view.isValid() and self.view.isVisible():
+            from studio_library import thumbnail
+            image=thumbnail(self.path)
+            try:
+                workspace_paths.root(HOME)
+                image.parent.mkdir(exist_ok=True)
+                preview=self.view.grabFramebuffer().scaled(240,150,Qt.KeepAspectRatio,Qt.SmoothTransformation)
+                if not preview.save(str(image)):
+                    self.say("Could not save local preview.","warning")
+            except (ValueError,OSError) as exc:
+                self.say("Local preview: "+str(exc),"warning")
     def check(self):
         self.sync()
         checked,rows,notes=preflight(self.p,source_only=True)
@@ -717,7 +835,7 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
     def export_file(self):
         self.check()
         if QMessageBox.question(self,"Source distribution","Confirm you have permission to share the source geometry and images.")!=QMessageBox.Yes:return
-        name=QFileDialog.getSaveFileName(self,"Export source package",str(HOME/(self.p["model"]+".vadd")),"Add-on (*.vadd)")[0]
+        name=QFileDialog.getSaveFileName(self,"Export source package",str(workspace_paths.location(HOME)/(self.p["model"]+".vadd")),"Add-on (*.vadd)")[0]
         if name:export(self.p,Path(name));self.say("Exported "+name)
     def confirm_leave(self):
         try:
@@ -727,22 +845,30 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         return QMessageBox.question(self,"Unsaved project","Discard unsaved changes?",QMessageBox.Yes|QMessageBox.No,QMessageBox.No)==QMessageBox.Yes
     def closeEvent(self,event):
         self.prefs.setValue("split",self.split.saveState())
+        self.prefs.setValue("vertical",self.vertical.saveState())
+        self.prefs.setValue("hierarchy",self.project_split.saveState())
         self.prefs.setValue("geometry",self.saveGeometry())
         if self.proc:
             event.ignore()
             self.say("Wait for the current build to finish.")
         elif self.p and not self.confirm_leave():event.ignore()
+        else:
+            self.view.cleanup()
+            if self.landing.preview:self.landing.preview.cleanup()
 
 if __name__=="__main__":
+    from qt_appdata import configure_identity, migrate_shader_cache
+    configure_identity()
+    if not _verify_offline:
+        migrate_shader_cache(HOME)
     fmt=QSurfaceFormat()
     fmt.setVersion(2,1)
     fmt.setDepthBufferSize(24)
-    fmt.setSamples(0)
+    fmt.setSamples(4)
     QSurfaceFormat.setDefaultFormat(fmt)
     app=QApplication(sys.argv)
     app.setStyle("Fusion")
     app.setStyleSheet(STYLE)
-    app.setApplicationName("Vehicle Forge")
     app.setApplicationVersion("0.1.0-dev.1")
     ui=Studio()
     if _verify_offline:
@@ -768,11 +894,15 @@ if __name__=="__main__":
         ui.console.setCurrentWidget(ui.validation_log)
         ui.validation_log.appendPlainText(str(value))
         ui.say("Error   /   "+str(value))
-        with (HOME/"error.log").open("a",encoding="utf8") as f:traceback.print_exception(kind,value,tb,file=f)
+        try:
+            with (workspace_paths.root(HOME)/"error.log").open("a",encoding="utf8") as f:
+                traceback.print_exception(kind,value,tb,file=f)
+        except (ValueError, OSError):
+            pass  # The console still shows errors when storage is disconnected.
     sys.excepthook=error
     ui.show()
     if sys.argv[1:]==["--launch-active"]:
-        QTimer.singleShot(100,lambda:ui.stage(True) if not runners.inspect(ui.runner_key)["error"] else ui.runner_dialog())
+        QTimer.singleShot(100,ui.launch_game)
     elif len(sys.argv)>1:QTimer.singleShot(100,lambda:ui.open(Path(sys.argv[1])))
     elif not ui.prefs.value("setupCompleted",False,type=bool):
         QTimer.singleShot(100, lambda: setup(ui))

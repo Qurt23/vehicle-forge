@@ -1,0 +1,201 @@
+{
+  "profiles": {
+    "vodka-0.7.3": {
+      "revision": "8ae22b02f19c15bf0da60a8f0d4fb076004e88f7",
+      "version": "0.7.3",
+      "shaders": "714293da3bed"
+    },
+    "vodka-0.7.4": {
+      "revision": "18b1fcf3b8c035ccab46975557cbe4fde0d71f6b",
+      "version": "0.7.4",
+      "shaders": "714293da3bed"
+    },
+    "vodka-0.7.5": {
+      "revision": "926b76cb0a931daeb6f8bf04cd99907f4ff2f1cf",
+      "version": "0.7.5",
+      "shaders": "714293da3bed"
+    },
+    "vodka-0.7.6": {
+      "revision": "0f331e0875b1fec4acfb663a098a4d4bd7bc0fdc",
+      "version": "0.7.6",
+      "shaders": "714293da3bed"
+    },
+    "vodka-0.7.7": {
+      "revision": "6a4f304a73eb96a7ba3504a956ec93f4d6527614",
+      "version": "0.7.7",
+      "shaders": "60e48268588c"
+    },
+    "vodka-0.8.0": {
+      "revision": "7fc1ea06e380a0159d895c24743615d24f23bcdc",
+      "version": "0.8.0",
+      "shaders": "28f96efe1d47"
+    },
+    "vodka-0.8.1": {
+      "revision": "da4549a766325faecbd58d7c0b830b1614d2b44b",
+      "version": "0.8.1",
+      "shaders": "28f96efe1d47"
+    },
+    "pascalvodka-0.7.8": {
+      "revision": "b4422dfa4b51890ef655adbeba906c6bff098210",
+      "version": "0.7.8",
+      "shaders": "0f4834939535"
+    },
+    "pascalvodka-0.8.0": {
+      "revision": "9bbfb71984cbde305eec06d095d738a2097b5258",
+      "version": "0.8.0",
+      "shaders": "a15aa62a8f0a"
+    },
+    "pascalvodka-0.8.1": {
+      "revision": "38f857fdbfc36da545080551413e8a7ffa3c0986",
+      "version": "0.8.1",
+      "shaders": "a15aa62a8f0a"
+    },
+    "pascalvodka-0.8.2": {
+      "revision": "e4ad4355e2a996431cbd9445e3c1eef1f9ff2e00",
+      "version": "0.8.2",
+      "shaders": "a15aa62a8f0a"
+    },
+    "pascalvodka-0.9.0": {
+      "revision": "e5380a4b79d5b10c20077e5640085d5b3e6f40ca",
+      "version": "0.9.0",
+      "shaders": "a8c89ed36e9e"
+    },
+    "pascalvodka-0.9.1": {
+      "revision": "c556df4163fe82606bb299d3f7ef3fb215944fb3",
+      "version": "0.9.1",
+      "shaders": "a8c89ed36e9e"
+    },
+    "pascalvodka-0.9.10": {
+      "revision": "4f3317707b3db115a647040944f58136899d0765",
+      "version": "0.9.10",
+      "shaders": "a8c89ed36e9e"
+    },
+    "pascalvodka-0.9.2": {
+      "revision": "bfea86d1aa9e35cbc8a9bf45a7f452e4b062c285",
+      "version": "0.9.2",
+      "shaders": "a8c89ed36e9e"
+    },
+    "pascalvodka-0.9.3": {
+      "revision": "4d2b180db0c12f2df52e1204fcbb8c4f3022381f",
+      "version": "0.9.3",
+      "shaders": "a8c89ed36e9e"
+    },
+    "pascalvodka-0.9.4": {
+      "revision": "742e47642a18bafff3a4aaf5f81f17f61e2c400c",
+      "version": "0.9.4",
+      "shaders": "a8c89ed36e9e"
+    },
+    "pascalvodka-0.9.5": {
+      "revision": "249288e68ca115126cc6eacca94011ba3a4128e8",
+      "version": "0.9.5",
+      "shaders": "a8c89ed36e9e"
+    },
+    "pascalvodka-0.9.6": {
+      "revision": "7115df1ec7c65e388724573cbd660deaee2d7220",
+      "version": "0.9.6",
+      "shaders": "a8c89ed36e9e"
+    },
+    "pascalvodka-0.9.7": {
+      "revision": "2422b97c53be42afb4703976dc6844db6b722635",
+      "version": "0.9.7",
+      "shaders": "a8c89ed36e9e"
+    },
+    "pascalvodka-0.9.8": {
+      "revision": "a5fa476559bdefc89d0ce0216f3d9bf9b48cb06c",
+      "version": "0.9.8",
+      "shaders": "a8c89ed36e9e"
+    },
+    "pascalvodka-0.9.9": {
+      "revision": "5cb78238da86f064735556fc617ceb9ca6287431",
+      "version": "0.9.9",
+      "shaders": "a8c89ed36e9e"
+    }
+  },
+  "sets": {
+    "714293da3bed": {
+      "add": [],
+      "remove": []
+    },
+    "60e48268588c": {
+      "add": [
+        "6f225b641c5b0708.compute.dxil"
+      ],
+      "remove": []
+    },
+    "28f96efe1d47": {
+      "add": [
+        "6f225b641c5b0708.compute.dxil"
+      ],
+      "remove": []
+    },
+    "0f4834939535": {
+      "add": [
+        "002e93a6cc2aa355.compute.miss.dxil",
+        "07c93bfb77fecebb.compute.miss.dxil",
+        "0e64f14fae060d04.compute.miss.dxil",
+        "96ccb14ef981fd85.compute.miss.dxil",
+        "dbdbf36298727135.compute.miss.dxil"
+      ],
+      "remove": [
+        "0aa7934094794dbf.compute.dxil",
+        "2dc364df5d3278b8.compute.cbvs",
+        "2dc364df5d3278b8.compute.srvs",
+        "2dc364df5d3278b8.compute.tsrvs",
+        "2dc364df5d3278b8.compute.tuavs",
+        "34fb51b8a0312e82.compute.cbvs",
+        "34fb51b8a0312e82.compute.srvs",
+        "34fb51b8a0312e82.compute.tsrvs",
+        "34fb51b8a0312e82.compute.tuavs",
+        "940c2635dc1312f4.compute.cbvs",
+        "940c2635dc1312f4.compute.srvs",
+        "940c2635dc1312f4.compute.tsrvs",
+        "940c2635dc1312f4.compute.tuavs",
+        "e4a9f58e3acfcf7b.compute.interface",
+        "f0c91b4d2578f5bf.compute.cbvs",
+        "f0c91b4d2578f5bf.compute.srvs",
+        "f0c91b4d2578f5bf.compute.tsrvs",
+        "f0c91b4d2578f5bf.compute.tuavs",
+        "nvidia-od/191ecaed66eea3b1.compute.dxil"
+      ]
+    },
+    "a15aa62a8f0a": {
+      "add": [
+        "002e93a6cc2aa355.compute.miss.dxil",
+        "07c93bfb77fecebb.compute.miss.dxil",
+        "0e64f14fae060d04.compute.miss.dxil",
+        "96ccb14ef981fd85.compute.miss.dxil",
+        "dbdbf36298727135.compute.miss.dxil"
+      ],
+      "remove": [
+        "0aa7934094794dbf.compute.dxil",
+        "2dc364df5d3278b8.compute.cbvs",
+        "2dc364df5d3278b8.compute.srvs",
+        "2dc364df5d3278b8.compute.tsrvs",
+        "2dc364df5d3278b8.compute.tuavs",
+        "34fb51b8a0312e82.compute.cbvs",
+        "34fb51b8a0312e82.compute.srvs",
+        "34fb51b8a0312e82.compute.tsrvs",
+        "34fb51b8a0312e82.compute.tuavs",
+        "940c2635dc1312f4.compute.cbvs",
+        "940c2635dc1312f4.compute.srvs",
+        "940c2635dc1312f4.compute.tsrvs",
+        "940c2635dc1312f4.compute.tuavs",
+        "e4a9f58e3acfcf7b.compute.interface",
+        "f0c91b4d2578f5bf.compute.cbvs",
+        "f0c91b4d2578f5bf.compute.srvs",
+        "f0c91b4d2578f5bf.compute.tsrvs",
+        "f0c91b4d2578f5bf.compute.tuavs"
+      ]
+    },
+    "a8c89ed36e9e": {
+      "add": [
+        "002e93a6cc2aa355.compute.miss.dxil",
+        "07c93bfb77fecebb.compute.miss.dxil",
+        "0e64f14fae060d04.compute.miss.dxil",
+        "96ccb14ef981fd85.compute.miss.dxil",
+        "dbdbf36298727135.compute.miss.dxil"
+      ],
+      "remove": []
+    }
+  }
+}

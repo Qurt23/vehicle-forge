@@ -63,7 +63,9 @@ def main():
             from light_assignments import resolve, resolve_auto, apply_edits, manual_bindings, surface_bindings
             manual=resolve(doc,binary,config)
             rear={}
-            candidates,regions,white_leds,led_regions=resolve_auto(source,doc,binary,config,rows,rear)
+            midline=[]
+            vehicle_bounds=[]
+            candidates,regions,white_leds,led_regions=resolve_auto(source,doc,binary,config,rows,rear,midline,vehicle_bounds)
             print("Rear lamp islands:",len(rear),flush=True)
             # A static emissive shader on an automatic stop lamp would falsely
             # signal braking continuously. Keep its source until state binding
@@ -72,7 +74,10 @@ def main():
             edits={**{k:v for k,v in rear.items() if v[3]["role"]=="tail"},**manual}
             white_leds.difference_update(idx for _,idx,_,_ in edits.values())
             print(summary(candidates),flush=True)
-            manual_bindings(doc,binary,config,bindings_edits,candidates,regions)
+            manual_bindings(doc,binary,config,bindings_edits,candidates,regions,midline[0] if midline else 0.)
+            from vehicle_lighting import prefer_source_channels, fit_emitters
+            fit_emitters(doc,binary,config,candidates,regions)
+            candidates=prefer_source_channels(doc,candidates,regions,manual,config.get("material_overrides") or {})
             lamp_map=None
             if config.get("import_mode","auto")!="manual":
                 from complex_drawable import compatible_samplers
@@ -101,11 +106,16 @@ def main():
                 lamp_map=selected
                 print(f"{name}: {len(selected)} lamp primitives (state response unverified)",flush=True)
                 fragment=ReferenceFragment(path)
-                from lamp_pose import targets, translate
+                from lamp_pose import translate, aim_headlights
+                import numpy as np
+                from emitter_layout import layout as emitter_layout, compile_layout
                 from complex_drawable import scene_instances
-                placement=scene_instances(doc,config,reference,placement_only=True)
-                positions=targets(placement,candidates,regions,lamp_map,config.get("light_positions",{}))
-                translate(fragment,reference["drawable"]["skeleton"],positions)
+                placement=np.asarray(scene_instances(doc,config,reference,placement_only=True))
+                bones=reference["drawable"]["skeleton"]
+                records=emitter_layout(doc,config,candidates,regions,lamp_map,bones,placement,vehicle_bounds)
+                positions,owners,aims=compile_layout(records,config,placement,candidates)
+                translate(fragment,bones,positions)
+                aim_headlights(fragment,bones,positions,owners,aims)
                 print("Positioned lamp assemblies:", ", ".join(sorted(positions)),flush=True)
                 compiler=MaterialCompiler(fragment,reference["drawable"],out/"textures",
                     args.base_color_tools.resolve()/"vehicle-texture-dictionary.exe")

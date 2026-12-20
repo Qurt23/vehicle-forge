@@ -9,12 +9,13 @@ import sys
 import tempfile
 import time
 
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QTextCharFormat, QTextCursor
 from PySide6.QtWidgets import (QApplication, QCheckBox, QFileDialog, QHBoxLayout,
-    QLabel, QProgressBar, QPushButton, QVBoxLayout, QWidget)
-from project import BUILDS, HOME, save, load
+    QLabel, QMessageBox, QProgressBar, QPushButton, QVBoxLayout, QWidget)
+from project import workspace_paths, HOME, save, load, package_storage
 
-TITLES = {"copy":"Install existing package", "validate":"Validation", "compile":"Compile", "install":"Compile + install",
+TITLES = {"requirements":"Build readiness", "copy":"Install existing package", "validate":"Validation", "compile":"Compile", "install":"Compile + install",
           "remove":"Uninstall", "stage":"Startup build", "launch":"Build + launch"}
 COLORS = {"info":"#b9ccdf", "success":"#67dba2", "warning":"#ffc66b", "error":"#ff8585"}
 
@@ -51,7 +52,7 @@ class BuildConsole:
         return panel
 
     def export_log(self):
-        name = QFileDialog.getSaveFileName(self, "Export build output", str(HOME/"build.log"),
+        name = QFileDialog.getSaveFileName(self, "Export build output", str(workspace_paths.location(HOME)/"build.log"),
                                            "Log files (*.log *.txt)")[0]
         if name:
             Path(name).write_text(self.log.toPlainText(), encoding="utf8")
@@ -86,11 +87,25 @@ class BuildConsole:
         self.console.setCurrentIndex(0)
         if self.proc:
             raise ValueError("A job is already running")
-        if action in ("compile", "install", "validate"):
+        if action in ("compile", "install", "validate", "requirements"):
             self.sync()
             data = self.p
+        self.last_error = ""
+        if action=="requirements":
+            self.ready_snapshot=None
+            self.requirements.setText("Checking project and compiler inputs…")
         self.snapshot = json.dumps(data, sort_keys=True)
-        self.work = Path(tempfile.mkdtemp(dir=BUILDS))
+        try:
+            if action in ("compile","install"):
+                root=package_storage.builds(HOME,write=True)
+            else:
+                root=workspace_paths.root(HOME)/"Jobs"
+                root.mkdir(exist_ok=True)
+            self.work = Path(tempfile.mkdtemp(dir=root))
+        except (OSError,ValueError) as exc:
+            self.say(str(exc),"error")
+            QMessageBox.warning(self,"Build directory",str(exc))
+            return
         save(self.work/"job.json", dict(action=action, data=data, runner=self.runner_key))
         self.output = self.work/"build.log"
         self.action = action
@@ -107,7 +122,7 @@ class BuildConsole:
         try:
             with self.output.open("ab", buffering=0) as log:
                 self.proc = subprocess.Popen([sys.executable, *args, "--worker", str(self.work)],
-                    creationflags=subprocess.CREATE_NO_WINDOW, stdin=subprocess.DEVNULL,
+                    creationflags=subprocess.CREATE_NO_WINDOW, stdin=subprocess.PIPE if action in ("install","copy") else subprocess.DEVNULL,
                     stdout=log, stderr=subprocess.STDOUT,
                     env=dict(os.environ, PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8"))
         except OSError as exc:
@@ -115,9 +130,12 @@ class BuildConsole:
             self.say("Worker failed to start: " + str(exc), "error")
             self.stage_label.setText("Start failed")
             return
+        self.stage_label.setObjectName("")
+        self.stage_label.style().polish(self.stage_label)
         self.stage_label.setText("Starting " + TITLES[action])
         self.elapsed.setText("00:00")
-        self.cancel_button.setEnabled(action in ("compile","install","validate"))
+        self.cancel_button.setEnabled(action in ("compile","install","validate","requirements"))
+        self.progress.show()
         self.set_steps(0)
         self.timer.start(60)
 
@@ -146,6 +164,8 @@ class BuildConsole:
         self.say("Cancelling build and child processes…", "warning")
 
     def output_line(self, line):
+        if line.startswith("Error:"):
+            self.last_error = line[6:].strip()
         if line.startswith("@@stage "):
             self.set_steps(self.steps)
             self.steps += 1
@@ -167,7 +187,43 @@ class BuildConsole:
                 self.output_line(line)
         del self.pending_lines[:120]
 
+    def review_install(self, path):
+        report = load(path)
+        blocked = bool(report["errors"])
+        parts = ["Package preflight · "+report["operation"], *report["notes"]]
+        for field,title in (("errors","Blocking conflicts"),("warnings","Warnings")):
+            if report[field]:
+                parts.extend(["",title,*report[field]])
+        box = QMessageBox(self)
+        box.setWindowTitle("Package preflight")
+        box.setTextFormat(Qt.PlainText)
+        if len(parts)>14:
+            box.setText("\n".join(parts[:12])+"\nSee details for the full report.")
+            box.setDetailedText("\n".join(parts))
+        else:
+            box.setText("\n".join(parts))
+        if blocked:
+            box.setIcon(QMessageBox.Warning)
+            box.setStandardButtons(QMessageBox.Ok)
+        else:
+            box.setInformativeText("Apply this change to the selected library? Startup will need rebuilding.")
+            box.setStandardButtons(QMessageBox.Yes | QMessageBox.Cancel)
+            box.setDefaultButton(QMessageBox.Cancel)
+        self.timer.stop()
+        try:
+            accept = box.exec()==QMessageBox.Yes and not blocked
+            if not accept and not blocked:
+                self.cancelled = True
+            self.proc.stdin.write(b"install\n" if accept else b"cancel\n")
+            self.proc.stdin.close()
+        except (BrokenPipeError,OSError) as exc:
+            self.say("Installer stopped: "+str(exc),"error")
+        finally:
+            self.timer.start(60)
+
     def poll(self):
+        if self.proc.poll() is None and self.proc.stdin and not self.proc.stdin.closed and (self.work/"preflight.json").is_file():
+            self.review_install(self.work/"preflight.json")
         seconds = int(time.monotonic() - self.started)
         self.elapsed.setText("%02d:%02d" % divmod(seconds, 60))
         if self.pending_lines:
@@ -189,6 +245,7 @@ class BuildConsole:
         if self.pending_lines or not end:
             return
         self.timer.stop()
+        self.progress.hide()
         self.proc = None
         self.cancel_button.setEnabled(False)
         status, level = ("Cancelled", "warning") if self.cancelled else (
@@ -198,6 +255,19 @@ class BuildConsole:
         self.set_steps(self.total if level == "success" else max(0, self.steps-1))
         summary = TITLES[self.action] + " · " + status
         self.stage_label.setText(summary)
+        self.stage_label.setObjectName(level)
+        self.stage_label.style().polish(self.stage_label)
+        if self.action=="requirements":
+            self.requirements.setText("Ready to compile this revision." if level=="success"
+                                      else self.last_error or summary)
+            if level=="success":
+                self.ready_snapshot=self.snapshot
+        if self.stack.currentIndex()==1:
+            if level=="error":
+                QMessageBox.warning(self,summary,self.log.toPlainText()[-900:])
+            else:
+                self.statusBar().showMessage(summary,6000)
+            self.refresh()
         self.say(summary + " in " + self.elapsed.text(), level)
         if self.action in ("validate","compile","install") and self.snapshot == json.dumps(self.p, sort_keys=True):
             self.validation_log.setPlainText(summary + "\n" + str(self.output))
@@ -210,5 +280,7 @@ class BuildConsole:
                 self.validation=status
             self.clean_state = self.snapshot
             self.update_status()
-        if not code and self.action in ("install", "copy", "remove", "stage", "launch"):
+        if self.action=="requirements" and self.snapshot!=json.dumps(self.p,sort_keys=True):
+            self.requirements.setText("Project changed. Check prerequisites again.")
+        if self.stack.currentIndex()!=1 and self.action in ("compile", "install", "copy", "remove", "stage", "launch"):
             self.refresh()

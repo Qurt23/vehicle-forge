@@ -2,13 +2,14 @@
 import struct,zlib,hashlib,shutil
 import xml.etree.ElementTree as ET
 from reference_data import stock_ids, environment, validated_changeset
-from project import HOME,LIB,load,digest,model_hash,save
+from project import HOME,load,digest,model_hash,save
 from pathlib import Path
 from metadata_control import ENTRY,STORED,hash32
 from metadata_append import BASE_SHA,pad_deflate
 from startup_family import extend
 from component_catalog import link_donor_info
-from .library import discover
+from .library import discover, installed
+from .package_storage import storage_id
 
 def original(env):
     with Path(env["archive"]).open("rb") as f:
@@ -63,7 +64,7 @@ def compile_set(out,profile=None):
     for row in entries:
         name=row["modelId"]
         donor=donors[name]
-        source=profile/"Installed"/name
+        source=installed(profile)/name
         # Older installations may pass their original file hashes but still
         # carry an undersized transform palette. Reject before staging.
         from native_preflight import check_package
@@ -126,7 +127,8 @@ def compile_set(out,profile=None):
         if name in handling:validate_presets(body,name)
     checksum=hashlib.sha256(body).hexdigest()
     if packages:
-        cache=HOME/"Compression"
+        import workspace_paths
+        cache=workspace_paths.root(HOME)/"Compression"
         cache.mkdir(exist_ok=True)
         dest=cache/(checksum+".deflate")
         if not dest.exists():
@@ -173,5 +175,7 @@ def compile_set(out,profile=None):
     (out/"resources.tsv").write_text("".join(f"{n}\t{h}\n" for n,h in resources),encoding="ascii")
     (out/"changesets").mkdir()
     (out/"changesets/ccs_core_vehicle_nonrpf.meta").write_bytes(xml)
-    save(out/"index.json",dict(body=checksum,donors=donors,models=[r["modelId"] for r in entries],handlingRevision=2 if handling else None,handling=overrides,handlingDigest=hashlib.sha256(catalog_data).hexdigest() if handling else None))
+    from .package_status import revision
+    staged_files={p.relative_to(out).as_posix():digest(p) for p in out.rglob("*") if p.is_file()}
+    save(out/"index.json",dict(donors=donors,packageStore=storage_id(profile),stagedFiles=staged_files,body=checksum,revisions={r["modelId"]:revision(r) for r in entries},models=[r["modelId"] for r in entries],handlingRevision=2 if handling else None,handling=overrides,handlingDigest=hashlib.sha256(catalog_data).hexdigest() if handling else None))
     return checksum

@@ -2,7 +2,7 @@
 import re
 import hub_recovery as recovery
 import numpy as np
-from viewport import array, affine, compose
+from viewport import array, affine, compose, OCCUPANT_COLOR
 
 def combined_tires(pieces, nodes, transforms, low, high):
     """Four circular tire envelopes in one material-merged mesh."""
@@ -217,7 +217,33 @@ def inspect_scene(doc,blob,cfg):
 
 
 
-def guides(doc,blob,cfg,report=None):
+def occupant_units(report):
+    """Estimate source units per metre offline, without moving the seat base."""
+    width,height,length=np.ptp(report["bounds"],axis=0)
+    # Body proportions and tire envelopes vote independently. Ignore a
+    # missing wheel or a bad mesh extent rather than using raw scene units.
+    sizes=[width/2.,height/1.5,length/4.6]
+    radii=[w["radius"] for w in report["wheels"].values() if w.get("radius",0)>0]
+    if radii:
+        sizes.append(np.median(radii)/.35)
+    valid=[d for d in sizes if np.isfinite(d) and d>0]
+    return float(np.median(valid)) if valid else 1.
+
+
+def guide_frame(cfg,report,source_bounds=None):
+    rot=np.asarray(affine({"rotation":cfg["orientation"]}))[:3,:3]
+    if source_bounds is None:
+        low,high=np.asarray(report["bounds"])
+        mid=(low+high)/2
+    else:
+        # The source viewport centers the unrotated scene, including
+        # any geometry omitted from the fitted vehicle bounds.
+        low,high=np.asarray(source_bounds)
+        mid=((low+high)/2)@rot.T
+    return mid,rot*(3.1/max(max(high-low),1e-8))
+
+
+def guides(doc,blob,cfg,report=None,*,occupants=True,frame=None,units=None):
     from itertools import product
     report=report or inspect_scene(doc,blob,cfg)
     for k,w in report["wheels"].items():
@@ -225,13 +251,10 @@ def guides(doc,blob,cfg,report=None):
         if spec.get("node") in report["matrices"]:
             w["anchor"]=(report["matrices"][spec["node"]]@np.r_[spec["point"],1])[:3]
     low,high=np.asarray(report["bounds"])
-    mid=(low+high)/2
-    rot=np.asarray(affine({"rotation":cfg["orientation"]}))[:3,:3]
-    extent=high-low
-    scale=3.1/max(extent)
+    mid,basis=guide_frame(cfg,report) if frame is None else frame
     lines=[]
     def line(a,b,color=(.25,.84,.83)):
-        lines.append((color,((np.asarray(a)-mid)@rot)*scale,((np.asarray(b)-mid)@rot)*scale))
+        lines.append((color,(np.asarray(a)-mid)@basis,(np.asarray(b)-mid)@basis))
     for corner in product([0,1],repeat=3):
         a=np.where(corner,high,low)
         for i,k in enumerate(corner):
@@ -246,12 +269,14 @@ def guides(doc,blob,cfg,report=None):
         for x in (-w["width"]/2,w["width"]/2):
             ring=[c+[x,w["radius"]*np.cos(t),w["radius"]*np.sin(t)] for t in np.linspace(0,2*np.pi,41)]
             for a,b in zip(ring,ring[1:]):line(a,b)
+    if not occupants:return lines
+    if units is None:units=occupant_units(report)
     for seat in cfg.get("seat_preview",{}).values():
         base=np.asarray(seat["position"])
-        angle=np.deg2rad(seat["yaw"])
+        angle=np.deg2rad(seat.get("yaw",0))
         turn=np.array([[np.cos(angle),0,np.sin(angle)],[0,1,0],[-np.sin(angle),0,np.cos(angle)]])
         def segment(a,b):
-            line(base+turn@a,base+turn@b,(1,.66,.17))
+            line(base+units*(turn@a),base+units*(turn@b),OCCUPANT_COLOR)
         hip=[0,.07,0]
         neck=[0,.62,.08]
         segment(hip,neck)

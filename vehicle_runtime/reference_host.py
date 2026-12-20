@@ -1,5 +1,6 @@
 """Optional deployment for a private, isolated 1.0.2.1 development copy."""
-import hashlib,os,subprocess,sys,tempfile,zlib
+import hashlib,os,shutil,subprocess,sys,tempfile,zlib
+import workspace_paths
 from pathlib import Path
 from reference_data import stock_ids, environment
 from project import HOME,load,save
@@ -12,6 +13,11 @@ def idle(profile):
         raise ValueError("Close the test host first")
 
 from . import runners
+from .package_storage import storage_id
+
+def same_volume(source, destination):
+    return source.stat().st_dev == destination.stat().st_dev
+
 
 def stage(key=runners.REFERENCE):
     base=runners.require(key)
@@ -29,11 +35,21 @@ def stage(key=runners.REFERENCE):
             checksum=compile_set(work,base)
             refresh(base)
         except BaseException:
-            import shutil
             shutil.rmtree(work)
             raise
         idle(cfg)
-        backup=Path(tempfile.mkdtemp(dir=HOME,prefix="restore-"))
+        backup=Path(tempfile.mkdtemp(dir=workspace_paths.root(HOME),prefix="restore-"))
+        # Rename live VFS directories only on the runner volume. Keep the
+        # durable restore copy on the workspace volume, verified before swap.
+        rollback=backup/"provider"
+        if target.exists() and not same_volume(target,backup):
+            from .package_storage import scan, copy_verified
+            for src,rel,info in scan(target,Path("provider")):
+                if info is None:
+                    (backup/rel).mkdir()
+                else:
+                    copy_verified(src,backup/rel)
+            rollback=target.parent/(".previous-"+backup.name)
         with archive.open("r+b") as f:
             f.seek(ENTRY)
             previous=f.read(STORED)
@@ -42,7 +58,7 @@ def stage(key=runners.REFERENCE):
             (backup/"previous.deflate").write_bytes(previous)
             save(backup/"profile.json",cfg)
             new=(work/"startup.deflate").read_bytes()
-            if target.exists():target.rename(backup/"provider")
+            if target.exists():target.rename(rollback)
             try:
                 work.rename(target)
                 if new!=previous:
@@ -57,11 +73,63 @@ def stage(key=runners.REFERENCE):
                 f.seek(ENTRY)
                 f.write(previous)
                 if target.exists():target.rename(work)
-                if (backup/"provider").exists():(backup/"provider").rename(target)
+                if rollback.exists():rollback.rename(target)
                 raise
+            if rollback.parent != backup and rollback.exists():
+                shutil.rmtree(rollback,ignore_errors=True)
     return backup
 
 if __name__=="__main__":print(stage())
+
+
+def verified_snapshot(provider, index, cfg):
+    from project import digest
+    from .library import ordinary_path
+    files = index.get("stagedFiles")
+    required = {"startup.deflate","resources.tsv","vehicles.lang",
+                "changesets/ccs_core_vehicle_nonrpf.meta"}
+    if not isinstance(files,dict) or not required.issubset(files):
+        return False
+    actual = {p.relative_to(provider).as_posix() for p in provider.rglob("*")
+              if p.is_file() and p.name!="index.json"}
+    if actual != set(files):
+        return False
+    for relative in actual:
+        file = provider/relative
+        ordinary_path(file)
+        if digest(file)!=files[relative]:
+            return False
+    archive = runners.isolated_archive(cfg["privateArchive"],environment(HOME)["archive"])
+    with archive.open("rb") as stream:
+        stream.seek(ENTRY)
+        return hashlib.sha256(zlib.decompress(stream.read(STORED))).hexdigest()==cfg["lastBody"]
+
+
+def launch_prepared(key=runners.REFERENCE):
+    """Reuse a current startup snapshot and stage pending package changes safely."""
+    from .library import discover
+    from .package_status import revision
+    base = runners.require(key)
+    cfg = load(base/"multi-host.json")
+    idle(cfg)
+    root = Path(cfg["root"]).resolve(strict=True)
+    provider = (root/cfg["provider"]).resolve()
+    if not provider.is_relative_to(root/"data") or provider.name!="vise_addons":
+        raise ValueError("Unsafe startup resource provider path")
+    rows = list(discover(base))
+    try:
+        index = load(provider/"index.json")
+        current = (index.get("packageStore")==storage_id(base) and
+                   index["body"] == cfg["lastBody"] and
+                   index["models"] == sorted(row["modelId"] for row in rows) and
+                   index.get("revisions") == {row["modelId"]:revision(row) for row in rows} and
+                   verified_snapshot(provider,index,cfg))
+    except (OSError,ValueError,TypeError,KeyError,zlib.error):
+        current = False
+    if not current:
+        print("Startup changes pending. Preparing verified snapshot.",flush=True)
+        stage(key)
+    return launch(key)
 
 
 def launch(key=runners.REFERENCE):
@@ -74,8 +142,13 @@ def launch(key=runners.REFERENCE):
         idle(cfg)
         index=load(provider/"index.json")
         rows=refresh(base)
+        if index.get("packageStore")!=storage_id(base):
+            raise ValueError("Package storage changed. Rebuild startup before launch.")
         if index["models"]!=sorted(row["modelId"] for row in rows) or index["body"]!=cfg["lastBody"]:
             raise ValueError("Installed set changed. Rebuild startup before launch.")
+        from .package_status import revision, record_launch
+        if "revisions" in index and index["revisions"]!={r["modelId"]:revision(r) for r in rows}:
+            raise ValueError("Package content changed. Rebuild startup before launch.")
         expected={r["modelId"]:r.get("handlingOverrides",{}) for r in rows if r.get("privateHandlingInfo")}
         if (expected and index.get("handlingRevision")!=2) or index.get("handling",{})!=expected or (expected and
                 index.get("handlingDigest")!=hashlib.sha256((provider/"sdk_addons/vehiclehandling.zmt").read_bytes()).hexdigest()):
@@ -98,7 +171,17 @@ def launch(key=runners.REFERENCE):
         env["VEHICLE_SDK_WORLD_CONTROL"]=str(check)
         env["VEHICLE_SDK_LOAD_GATE"]=str(logs/"studio-session.disabled")
         env["VISE_PRIVATE_EARLY_INFO"]="1"
-        with (logs/"studio-session.log").open("wb") as stream:
+        output=workspace_paths.root(HOME)
+        if output!=HOME:
+            output=output/"Logs"/base.parent.name
+            output.mkdir(parents=True,exist_ok=True)
+        else:
+            output=logs
+        with (output/"studio-session.log").open("wb") as stream:
             child=subprocess.Popen([str(runners.executable(key)),*cfg["arguments"]],
                          cwd=root,env=env,creationflags=subprocess.CREATE_NO_WINDOW,stdout=stream,stderr=subprocess.STDOUT)
+        try:
+            record_launch(base, child.pid, index)
+        except OSError as exc:
+            print("Warning: cannot save session status:",exc)
         return child.pid

@@ -13,6 +13,13 @@ RUNNER_PROFILES = {
 }
 
 
+REVISIONS = json.loads(Path(__file__).with_name("runner-revisions.json").read_text(encoding="utf-8"))
+RUNNER_PROFILES.update({
+    key: (entry["revision"], "vodka", entry["version"])
+    for key, entry in REVISIONS["profiles"].items()
+})
+
+
 def approval_path(executable):
     key = hashlib.sha256(str(executable.resolve()).casefold().encode("utf-8")).hexdigest()
     return Path(os.environ["LOCALAPPDATA"]) / "VehicleForge" / "LocalRunnerApprovals" / f"{key}.json"

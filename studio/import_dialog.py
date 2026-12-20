@@ -6,20 +6,38 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QDialog,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,QTreeWidget,
     QTreeWidgetItem,QFileDialog,QMessageBox,QHeaderView)
-from project import HOME,preflight
+from project import HOME,preflight,workspace_paths
 from import_rules import analyze,apply_verified
 
 
-def auto_import(ui):
-    path=ui.choose("Auto Import Vehicle","glTF 2.0 (*.glb *.gltf)")
+def auto_import(ui, path=None):
+    path=path or ui.choose("Auto Import Vehicle","Vehicle sources (*.glb *.gltf *.rar *.zip *.rpf)")
     if not path:return
+    path=Path(path)
+    if path.is_dir() or path.suffix.lower() in (".zip",".rar",".rpf"):
+        from gta5_import import import_vehicle
+        return import_vehicle(ui,path)
+    if open_source(ui,path):
+        diagnostics(ui, fresh=True)
+
+
+def open_source(ui, path):
+    from PySide6.QtWidgets import QApplication, QProgressDialog
+    progress=QProgressDialog("Reading geometry, materials and wheel anchors…","",0,0,ui)
+    progress.setWindowTitle("Import "+path.name)
+    progress.setCancelButton(None)
+    progress.setWindowModality(Qt.WindowModal)
+    progress.show()
+    QApplication.processEvents()
     try:
-        if ui.open(path) is not True:return
+        return ui.open(path)
     except (OSError,ValueError,TypeError,KeyError,IndexError) as exc:
         ui.say("Import blocked: "+str(exc),"error")
         QMessageBox.warning(ui,"Import blocked",str(exc)+"\nCheck linked assets and export an uncompressed glTF 2.0 triangle mesh.")
         return
-    diagnostics(ui, fresh=True)
+    finally:
+        progress.close()
+        progress.deleteLater()
 
 
 def diagnostics(ui, fresh=False):
@@ -144,7 +162,7 @@ def diagnostics(ui, fresh=False):
     def export_details():
         path, _ = QFileDialog.getSaveFileName(
             window, "Save detailed diagnostics locally",
-            str(HOME / (ui.p["model"] + "-diagnostics.json")), "JSON (*.json)",
+            str(workspace_paths.location(HOME) / (ui.p["model"] + "-diagnostics.json")), "JSON (*.json)",
             options=QFileDialog.Option.DontConfirmOverwrite)
         if not path:
             return
@@ -171,12 +189,12 @@ def diagnostics(ui, fresh=False):
     undo.setEnabled(False)
     button("Review manually",review)
     ignore=button("Hide warning",lambda:tree.currentItem().setHidden(True))
-    button("Sanitized support report…", export_support)
-    detailed = button("Save detailed diagnostics locally…", export_details)
-    detailed.setToolTip("May contain project paths, model and material names. Review before sharing.")
     actions.addStretch()
     actions=QHBoxLayout()
     layout.addLayout(actions)
+    button("Sanitized support report…", export_support)
+    detailed = button("Save detailed diagnostics locally…", export_details)
+    detailed.setToolTip("May contain project paths, model and material names. Review before sharing.")
     actions.addStretch()
     compile_button=button("Compile package",lambda:build())
     install_button=button("Compile + install",lambda:build(True))

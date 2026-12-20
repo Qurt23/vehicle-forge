@@ -20,12 +20,23 @@ def selected_spec(source, runner, revision):
     names = {p.with_suffix(".dxil").name if p.suffix == ".hlsl" else p.name
              for p in (source / "shaders/replace").iterdir()
              if p.is_file() and p.suffix in extensions}
+    if runner.startswith("pascalvodka-"):
+        # Pascal's build.rs also emits the alternate ray-miss form for
+        # shaders declaring LARP_RT_MISS directly or via a sibling include.
+        folder = source / "shaders/replace"
+        for shader in folder.glob("*.hlsl"):
+            text = shader.read_text(encoding="utf-8")
+            includes = re.findall(r'^\s*#include\s*"([^"/\\]+)"', text, re.M)
+            if "LARP_RT_MISS" in text or any(
+                    ordinary_file(folder / inc) and "LARP_RT_MISS" in
+                    (folder / inc).read_text(encoding="utf-8") for inc in includes):
+                names.add(shader.with_suffix(".miss.dxil").name)
     expected = set(spec["shaderFiles"])
     if names != {name for name in expected if "/" not in name}:
         raise ValueError("Shader sources differ from the selected runner runtime profile")
     # These are the exports and publisher pins used by this exact runner revision.
     agility = (source / "apps/larp/src/agility.rs").read_text(encoding="utf-8")
-    match = re.search(r"D3D12SDKVersion:\s*u32\s*=\s*(\d+)", agility)
+    match = re.search(r"D3D12SDKVersion:\s*(?:u32\s*=\s*|AtomicU32\s*=\s*AtomicU32::new\()(\d+)", agility)
     installer = source / "scripts/get-runtimes.ps1"
     if not match or int(match[1]) != spec["agilityExport"]:
         raise ValueError("Runner Agility export differs from the selected runtime profile")
@@ -79,7 +90,8 @@ def stage_runtime(destination, source, exe, runner, revision, upstream=None, run
     if spec is None:
         return
     shader_source = require_shader_source(
-        (source / "target/shader-replace", exe.parent / "shader-replace"), source, spec)
+        (source / "target/shader-replace", exe.parent / "shader-replace",
+         source.parent / "target/shader-replace"), source, spec)
     # First prepare a complete verified set. Never replace a user's conflicting
     # runtime files or an existing custom shader pack implicitly.
     with tempfile.TemporaryDirectory(dir=destination.parent) as temp:

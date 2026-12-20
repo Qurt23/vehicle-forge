@@ -1,5 +1,13 @@
 # Data flow
 
+### Workspace resolution
+
+`compiler/workspace_paths.py` resolves the active root from `%LOCALAPPDATA%/VehicleForge/workspace-v1.json`. The default retains legacy project and package mappings. A custom root must contain its matching install generation and project folder. Studio and worker processes share the selector. Qt cache, preferences, runner bindings, installation security backups, local pairing approvals and small session indexes remain independent.
+
+`studio/workspace_storage.py` stages copies under the destination, checks hashes and package identities, redirects internal project and reference paths and updates cache keys. Activation replaces the selector last. Runner installations are excluded. The startup index records the package store identity so the next launch regenerates stale VFS inputs. Live VFS files and game-side logs stay on the runner. Cross-volume startup staging verifies a durable workspace backup before swapping directories on the runner volume.
+
+### Vehicle pipeline
+
 GLB/glTF → project → validation → material and geometry compiler → native compatibility preflight → local installation → startup assembly.
 
 The editor launches a background worker with a job-specific output directory. Commands use a Windows job object and integrated logging. The source exchange format is a ZIP with vehicle.json and relative files under assets/. The importer checks member paths, type, count, duplicate names and total size. It accepts a maximum of 4096 members, 1 GiB uncompressed and 4 MiB of project JSON.

@@ -12,9 +12,9 @@ Vise Forge is a separate MIT-licensed project.
 
 [Roadmap](ROADMAP.md) · [Issues](https://github.com/zexrox/vehicle-forge/issues) · [P0 issues](https://github.com/zexrox/vehicle-forge/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22priority%3A%20P0%22) · [Good first issues](https://github.com/zexrox/vehicle-forge/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22)
 
-The immediate roadmap focuses on stock-like native add-on behavior, compatibility and stability, and setup and mod management for non-technical users. GLB/glTF is the reference path. GTA V conversion and additional formats are P2.
+The immediate roadmap focuses on stock-like native add-on behavior, compatibility and stability, and setup and mod management for non-technical users. GLB/glTF is the reference path. GTA V conversion is available as an experimental developer preview.
 
-Import a GLB/glTF vehicle, inspect its geometry and materials, and prepare a package for an isolated native session. The included Kestrel is an original four-wheel training model. Open it in the editor without installing a game.
+Use Vehicle Forge Studio to import GLB/glTF models or convert GTA V mods with the optional experimental reader. Inspect the vehicle in 3D, edit its properties and compile an independent add-on for an isolated native session. The included Kestrel is an original four-wheel training model. Open it in the editor without installing a game.
 
 ![Kestrel in the Vehicle Forge OpenGL editor](docs/screens/editor.png)
 
@@ -25,7 +25,7 @@ A native add-on has its own identity, streamed resources and vehicle definition.
 
 ## Launch the source preview on Windows
 
-Install [Python 3.12 x64](https://www.python.org/downloads/windows/) and, if needed, the
+Install [standard CPython 3.12–3.15 x64 for Windows](https://www.python.org/downloads/windows/) and, if needed, the
 [official Microsoft Visual C++ x64 Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist).
 Open PowerShell in your Vehicle Forge source checkout.
 
@@ -33,23 +33,43 @@ Open PowerShell in your Vehicle Forge source checkout.
 ./tools/Start-Studio.ps1
 ~~~
 
-The launcher installs the hash-pinned runtime wheels from PyPI into the local .venv and starts the editor. The source repository includes the launcher and synthetic Kestrel project. Qt, Python, the Microsoft runtime and wheels come from their own distributors. Native package compilation and game launch also require the local prerequisites in the [build guide](docs/BUILD.md).
+The launcher reuses a healthy project environment or selects the newest compatible stable interpreter and installs hash-pinned runtime wheels into a private checkout environment. Keep other Python versions installed. To choose a specific executable use `./tools/Start-Studio.ps1 -Python "C:\Python314\python.exe"`. See [startup troubleshooting](docs/BUILD.md#studio-interpreter-selection-and-recovery). The source repository includes the launcher and synthetic Kestrel project. Qt, Python, the Microsoft runtime and wheels come from their own distributors. Native package compilation and game launch also require the local prerequisites in the [build guide](docs/BUILD.md).
+
+**Workspace and game launch.** Choose **Settings → Workspace** to store projects, packages, prepared resources and build data together on a local drive. Existing custom locations stay active until you switch. Choose **Copy and verify** to migrate, or start empty and reopen the previous workspace later. Use **Launch Game** beside Compile + Install or on the welcome screen to prepare pending startup changes and start the selected compatible runner. See the [workspace guide](docs/WORKSPACE.md#workspace-location).
+
+**Package status.** Open [Vehicle library or Package Manager](docs/WORKSPACE.md#package-status-and-install-review) to see pending changes for the selected runner. Compile + install and copying an installed package both show a read-only review before changing the library.
 
 ## Try Kestrel
 
-Once Studio opens, choose **Open Kestrel when finished** in **Local setup** or open [kestrel.vehicle](examples/kestrel/kestrel.vehicle) directly. Orbit the model and run **Validate project**. Save a copy before making changes. No game data is needed for offline editing and source validation.
+With an empty library, select **Explore the Kestrel example**. You can also choose **Open Kestrel when finished** in **Local setup** or open [kestrel.vehicle](examples/kestrel/kestrel.vehicle) directly. Orbit the model and run **Validate project**. Save a copy before making changes. No game data is needed for offline editing and source validation.
 
-Auto Import reads supported GLB and glTF meshes. Inspect the inferred orientation, wheel labels, materials, component assignments and three detail tiers before accepting repairs. Source validation checks the project and reports issues. Native preflight examines the generated structures separately. The offline preview cannot certify reflected paint, collisions or occupant motion.
-
-![Material inspection](docs/screens/materials.png)
-
-## Lighting preview
+## Working in Studio
 
 Phoenix is the default donor. For a fitted two-door import on title 1.0.2.1, follow the [Deviant setup and panel selection guide](docs/DEVIANT.md). Save the project to keep your donor choice.
 
-Open **Vehicle → Lighting** to review detected lamp regions, edit individual surfaces and inspect fitted anchors. Compilation uses the imported geometry and materials to identify front LEDs and rear strips. Existing projects benefit when recompiled. Review ambiguous detections and preserve deliberate color overrides.
+Drop one model, project, source package or supported mod archive onto Studio, or choose **File > Auto Import Vehicle**. The [vehicle library](docs/WORKSPACE.md#vehicle-library) lets you search recent projects, distinguish installed packages from editable sources and reopen a project for compilation.
 
-Update [Vise Forge](https://github.com/zexrox/vise-forge) for paired hazard controls and per-vehicle donor corona suppression. Follow the [lighting update steps](docs/LIGHTING.md#updating-an-existing-installation) before installing. Imported rear emission is static. Dynamic brake intensity and complete LOD behavior are still open under [#14](https://github.com/zexrox/vehicle-forge/issues/14).
+**Material Preview** shows available textures, material colors, reflections and emission under studio lighting. Switch to **Solid** to inspect shapes or **Wireframe** to inspect topology. This is an approximation of native rendering. Check paint, lighting and transparency in-game. Review inferred orientation, wheel labels, materials and components before accepting repairs.
+
+Use **Build & Install > Check build prerequisites** before compiling. Source validation, compiler readiness and native gameplay are separate checks.
+
+![Material inspection](docs/screens/materials.png)
+
+## Import a GTA V vehicle (experimental developer preview)
+
+**File > Import GLB / glTF** remains the supported standalone workflow. It requires no GTA V reader.
+
+For authorized mod inputs, [build the optional CodeWalker helper](docs/GTA-V.md#local-reader-setup) using the .NET 8 SDK. In Studio, choose **File > Import GTA V Vehicle**, open a ZIP, supported RAR, OPEN DLC RPF or extracted folder, then select the model and Legacy or Enhanced edition. Studio converts readable YFT geometry and YTD textures into an editable GLB project. Check **Texture log** or **Build output** for missing images. Mods may depend on external shared dictionaries. Supply authorized same-edition dictionaries and reimport to recover those maps. Choose a unique add-on ID before compiling.
+
+[Import steps, shared textures and native test results](docs/GTA-V.md) cover nested packages, missing dictionaries and conversion limits. An isolated native access violation after vehicle contact remains unresolved and could not be reproduced. Full collision stability is unverified.
+
+## Lighting and occupant editing
+
+Open **Vehicle → Lighting → Light emitters** to position the 14 native lamp joints even when Studio cannot identify an emissive mesh. Drag a marker, aim a headlamp with the rotation rings or enter exact values. Use **Emissive surfaces** to edit the visible LEDs separately. Reopen existing GLB/glTF or GTA V projects, review automatic placements, save and recompile. No reimport is required.
+
+The Audi RS6 low-beam position change was confirmed in gameplay. Low and high beams still share an effective native position despite separate controls. Dynamic brake emission, independent output disabling and separate DRL, fog and center stop emitters remain open under [#14](https://github.com/zexrox/vehicle-forge/issues/14). See [lighting setup and limitations](docs/LIGHTING.md) for the existing Vise Forge pairing requirements.
+
+In **Seats & Occupants**, enable **Show Occupants** to inspect scaled driver and passenger guides through the body as you edit the anchors. See the [workspace guide](docs/WORKSPACE.md).
 
 ## From a project to a package
 
@@ -91,7 +111,12 @@ The direct path uses the helper you build with Vehicle Forge. A separate SixNG i
 | Host | Developer Preview status |
 | --- | --- |
 | Vodka 0.7.2 with Startup ABI 1 and title build 1.0.2.1 | Validated with integrated SixNG preparation, native registration, spawning and driving |
-| LARP City and newer Vodka builds | Experimental |
+| VODKA 0.8.1 | Gameplay validated with existing packages, including GLB and GTA V imports, and restart |
+| VODKA 0.7.7 and 0.8.0 | Native startup and registration verified, driving untested |
+| VODKA 0.7.3–0.7.6 | Experimental, Cargo checks only |
+| PascalVODKA and LARP City | Experimental. PascalVODKA 0.9.10 built and paired, GTX hardware untested |
+
+Open **Settings → Runner profiles and compatibility**. Select a detected installation or use **Add executable**, then **Set active runner**. A manual version stays selected while browsing. Resolve conflicts with **Use detected version** or select a matching executable before installing or launching. Studio remembers that profile for **Compile + Install** and **Launch Game**. Unknown executables stay unverified even when a target version is suggested. See the [Studio instructions](docs/WORKSPACE.md#runner-selection) and [full compatibility matrix](docs/RUNNER_PROFILES.md).
 
 Native startup requires a verified ABI-1 adapter. The stock Vodka executable does not provide the early startup notification. See the [release notes](docs/RELEASE.md) for the acceptance scope.
 

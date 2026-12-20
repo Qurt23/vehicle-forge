@@ -1,14 +1,78 @@
-# Kestrel workspace tour
+# Vehicle Forge Studio guide
 
 The screenshots come from the synthetic example running in the editor. They depict the source viewport and local diagnostics. No gameplay capture is included.
 
+![Studio welcome with the original Kestrel example](screens/welcome.png)
+
+## Vehicle library
+
+An empty library offers an interactive Kestrel example. Choose **Open project** for existing work, **Create new vehicle** for guided model setup or either dedicated import button. **File > Welcome** returns to the library. **Resume editing** takes you back to your current project.
+
+Search by name, ID or source. Filter for recent projects, installed vehicles, GLB/glTF, GTA V or compiled packages. Sort by modification time, name or source. Saved projects can have a local thumbnail. Older conversions may show GTA V without an edition.
+
+- **Project** identifies editable source. **Compiled** and **Installed** match a local build or the active runner's package by model ID. The badge cannot tell whether edits made since the last build have been compiled.
+- Select an editable row to open or recompile it. For an installed package without source, locate the original project to edit it. **Show files** opens the installed folder when present.
+- **Installed vehicles** filters the library for the selected runner. The list includes pending removals until startup is rebuilt.
+
+### Studio application data
+
+Studio uses `%LOCALAPPDATA%\VehicleForge` for local application data, including the Qt shader cache in `cache\qtshadercache-*`. On startup, Studio moves recognized shader cache directories or nonconflicting cache files from the former `%LOCALAPPDATA%\Vehicle Forge\cache` location. Existing destination files, linked folders, locked files and unrelated data are retained. Empty legacy directories are removed when possible. Qt may regenerate missing cache entries as needed. Shader caching stays enabled, and existing Studio settings and configured project library locations continue to work.
+
+### Workspace location
+
+Go to **Settings → Workspace**. The active location is shown above the folder selector. Choose **Browse…**, select an empty writable local folder (for example `D:\VehicleForge`), then **Save**. **Open Workspace Folder** opens the selected folder. Use a dedicated folder outside a Git checkout, your game and any existing library. Close the game and finish other Studio jobs before switching.
+
+- **Copy and verify** displays the source size and free space before copying. Allow extra space for filesystem overhead and rewritten indexes. Studio verifies files and installed manifests before activating the destination. Originals stay intact. If a copy fails, the old selection remains active. After a power loss, use an empty folder for a retry and inspect any incomplete destination separately.
+- **Without copying**, a new folder starts empty and needs its own resource preparation. Select the previous entry to reopen its data. **Reset to Default** restores the original AppData workspace, including any previous custom project or package locations. Switching back does not synchronize later edits or merge libraries.
+- Open projects retain their current paths. Reopen migrated projects from the library before editing. External GLB, glTF and game inputs stay where they were. Keep them accessible. Recent files can include external projects.
+- If the drive disconnects, reconnect it or explicitly select another saved workspace. Studio never substitutes an empty default for missing storage. **Launch Game** restages changed package sets before launching. Switching does not compile vehicles.
+
+| Folder | Contents |
+| --- | --- |
+| `Projects` | Saved projects, imported source packages and GTA V conversions |
+| `Builds` | Build output, intermediate files and separate installed sets under `.vf-installed-<id>` |
+| `GameData`, `References`, `Compression` | Local resource profiles, prepared inputs, reference data and startup compression cache |
+| `Jobs`, `Logs`, `error.log` | Job files, build and Studio session diagnostics |
+| `Thumbnails`, `Recovery`, `restore-*` | Previews, autosaves and startup rollback copies |
+| `RunnerBuilds` | New local runner builds. Existing runner installations remain at their registered paths. |
+
+Some folders appear only after first use. Legacy installs keep their existing layout until copied. Keep the workspace private. Generated files may contain game resources or local paths.
+
+### Package status and install review
+
+**Installed** is the local library. **Staged** is the provider snapshot prepared for startup. **Active session** means that a Studio-launched process with the recorded creation time is still running with that snapshot. It does not prove native registration, spawning or driving. Externally started sessions have no Studio launch record. Use **Refresh session status** after closing a runner.
+
+**Launch Game** is available beside **Compile + Install** and on the welcome screen. It launches the selected compatible profile using the existing ABI and component checks. If startup revisions differ, Studio stages the installed package set first. An existing runner process blocks a duplicate launch. Unsaved source edits stay open and require confirmation before launching the installed set. No vehicle compilation is performed by Launch Game.
+
+Close the runner before changing packages. Pending install, update and removal compare installed manifests against the staged snapshot, including resource hashes. Rebuild startup and restart to apply changes. Older snapshots without revisions require one rebuild for exact comparison.
+
+**Compile + install** and cross-profile installation both present package preflight. Read the selected profile, version, warnings and blockers before confirming. Reusing an installed ID means replacing that vehicle. Cancel and change the project ID before compiling if both vehicles should coexist. Restore a complete package for missing files, repair mismatched runner components and regenerate the stock index through Game Data & Resources when indicated. Compiling can create local build output. Reviewing or declining an installation does not publish to the library or stage startup.
+
 ## Open, import and inspect
+
+Drop one local file or an extracted mod directory onto Studio. Projects and source packages open directly. GLB/glTF drops start import diagnostics. ZIP, RAR, readable RPF and mod directories use the [experimental GTA V reader](GTA-V.md). Select the vehicle and edition, then check the conversion messages. **File > Import GLB / glTF** opens a model directly without the optional reader.
 
 Open examples/kestrel/kestrel.vehicle or select the sample during Local setup. To author a new vehicle, start with Auto Import Vehicle. Use glTF 2.0 surfaces with valid position accessors. For external glTF keep the single buffer and supported textures beneath the model file's directory. Local relative URIs can use spaces encoded as %20 and dot segments that stay inside that directory. Move or re-export dependencies into the model directory if they are outside it or reachable only via a symlink or junction. Export uncompressed triangles when the source depends on unavailable extensions. Retain the source separately before repair.
 
-Drag in the viewport to orbit, scroll to zoom and use Reset view to recover framing. Use the hierarchy to isolate body parts. Check forward direction using wheel labels and the measured axles. An automatic correction requires sufficient evidence. If labels disagree, assign corners and review the result. Inspect the dimensions in source units before interpreting physical size.
+Drag in the viewport to orbit, scroll to zoom and use **Reset** to recover framing. Use the hierarchy to isolate body parts. Check forward direction using wheel labels and the measured axles. An automatic correction requires sufficient evidence. If labels disagree, assign corners and review the result. Inspect the dimensions in source units before interpreting physical size.
 
 ![Kestrel editor](screens/editor.png)
+
+## Viewport modes
+
+Use the selector below the viewport. Changes here affect the preview only.
+
+| Mode | What to inspect |
+| --- | --- |
+| Material Preview (default) | Base color, UVs, normal maps, metallic and roughness channels, alpha and emission. Toggle **Emission** to compare surfaces. |
+| Solid | Neutral gray geometry, silhouette and shading continuity. |
+| Wireframe | Triangle edges and mesh density. The anchor editor also offers X-ray. |
+
+The editor uses studio reflections and a soft contact shadow. It approximates native rendering and cannot predict every in-game shader or dynamic lamp response. Fitted LOD views are estimates. Check all three compiled tiers in the target environment.
+
+PNG and JPEG maps use the source UV assignments. The preview limits each image to 4096 pixels per side or the GPU limit, whichever is smaller, and budgets 512 MiB for preview textures. Missing maps, unsupported KTX2 images or unusable UVs can leave only material factors visible. Open **Texture log** for details. Changes to watched external images reload locally. Reimport to replace embedded images or recover missing GTA V shared maps.
+
+Drag panel dividers to resize navigation, hierarchy, properties and output. **F11** toggles the side panels, **Ctrl+J** toggles output and **View > Restore layout** resets the panel layout.
 
 ### Source input and texture budgets
 
@@ -18,7 +82,7 @@ An encoded texture can be up to 272 MiB. This allows near-uncompressed 8K RGBA t
 
 ## Inspect import diagnostics and geometry
 
-Use Import diagnostics to review severity and confidence. Repair only understood findings. Compatibility Mode prioritizes a compatible native hierarchy. It cannot supply missing source geometry or prove that a new skeleton works. Return to the original project to compare changes. Blocking findings prevent compilation. In Model & Geometry inspect normals, scale and orientation. Check all three native tiers in LODs, including visible transitions in an authorized session.
+Use Import diagnostics to review severity and confidence. Repair only understood findings. Compatibility Mode prioritizes a compatible native hierarchy. It cannot supply missing source geometry or prove that a new skeleton works. Return to the original project to compare changes. Blocking findings prevent compilation. In **Geometry**, isolate selected meshes and check scale and orientation. Check all three native tiers in LODs, including visible transitions in an authorized session.
 
 ## Materials and components
 
@@ -30,7 +94,9 @@ If a window has no unique match, the build warns and keeps the visible geometry 
 
 ![Materials](screens/materials.png)
 
-Open Components to check inherited parts and dependencies. Keep a compatible primary skeleton and inspect wheel, brake and seat anchors relative to the body. Removing a visible part can remove a required association. Use Wheels & Suspension, Skeleton and Seats & Occupants for inspection. Independent seat rotation, arbitrary native wheel transformations and animated doors need separate verification.
+Open Components to check inherited parts and dependencies. Keep a compatible primary skeleton and inspect wheel, brake and seat anchors relative to the body. Removing a visible part can remove a required association. Use Wheels & Suspension, Advanced / Skeleton and Seats & Occupants for inspection. Enable **Show Occupants** for driver and passenger guides scaled to the vehicle. They follow anchor movement and rotation through the body. A missing anchor is indicated separately. These are editing guides. Independent native seat rotation, arbitrary native wheel transformations and animated doors need separate verification.
+
+In **Lighting**, use **Emissive surfaces** for visible materials and **Light emitters** for native anchors. Select a marker or list entry, drag an axis or plane, or edit XYZ. Headlamps also support yaw and pitch. Mirror edits only when both sides should change. Use undo, redo or reset to automatic before saving and recompiling. See [native results and limits](LIGHTING.md#native-results-and-limits) for shared beam origins and unverified controls.
 
 ![Components](screens/components.png)
 
@@ -54,13 +120,22 @@ Engine inertia is not a top-speed setting. Do not infer units from the labels. C
 
 ## Build and install
 
-Validate project first. Build & Install shows source diagnostics and compiler output. Compile produces a local build. Compile and install also needs complete startup inputs. Keep the runner stopped during library changes. After an update or removal, rebuild startup and verify the resulting list in a fresh session. Restore the backed-up profile if any component fails to validate.
+Use **Tools > Validate project** for offline checks. Under **Build & Install**, select **Check build prerequisites** to check local references, the encoder and the current project. Review the separate runner compatibility summary before installation. Expand output for diagnostics, stage progress and logs. Compile produces a local build. Compile and install also needs complete startup inputs. Keep the runner stopped during library changes. After an update or removal, rebuild startup and verify the resulting list in a fresh session. Restore the backed-up profile if any component fails to validate.
 
 ![Source validation](screens/diagnostics.png)
 
-In Runner profiles choose the matching executable and isolated copy. Studio shows the detected runner and version, title build, startup ABI, exact component pairing, runtime dependency availability and overall native add-on readiness separately. Follow the recovery instructions for each blocked check. Unknown hosts and recognized ABI-0 hosts cannot start native add-ons; use the supported ABI-1 build and pairing workflow in [BUILD.md](BUILD.md). Use Install / repair Vise Forge for a mismatched component set and the documented --repair-runtime command for missing Vodka runtime files. An unconfigured runner is expected offline. Passing runner preflight does not establish native gameplay or package registration.
+### Runner selection
 
-![Unconfigured Runner Manager](screens/runner.png)
+1. Open **Settings → Runner profiles and compatibility**. Studio checks the configured VODKA launcher, local VODKA and PascalVODKA version folders, managed builds and existing profiles. Use **Rescan** after installing a build, or **Add executable** for an installation elsewhere.
+2. Select **Runner version** to find a matching profile. The validation level describes evidence for the release. **Installed profile** identifies the concrete executable and its own checks. Choosing a target does not approve any binary. When the version is inconclusive, Studio suggests the newest listed standard VODKA target. File version and build report hints remain unverified.
+   A manual target stays selected when browsing or changing executables. If a verified executable belongs to a different release or family, **Use detected version** adopts its target. **Set active runner** can also save the conflicting choice for configuration only. Installation and launch stay blocked until the mismatch is resolved. The game title build is checked separately.
+3. For an absent version use **Prepare source** and select its trusted Git checkout and Vise Forge source. Studio can reuse previously approved local components. Otherwise select the authorized upstream VISE checkout and prepared title profiles. Install the [build prerequisites](BUILD.md) first. Review the build fingerprints in the approval console and confirm only the exact build you trust. No shell commands are needed to select an installed pair.
+4. Use **Update host** on the existing bound profile to keep its installed packages and session for a compatible same-family update. For a separate installation use **Add executable** and **Bind isolated game copy**. Separate profiles have independent installed sets. Switching does not move projects, change the library location or copy packages.
+5. Click **Set active runner**. Both **Compile + Install** and **Launch Game** use this saved choice. Without a saved selection or existing reference configuration, Studio prefers the newest ready standard VODKA release, then a complete pair needing a game binding. Experimental PascalVODKA requires manual selection.
+
+See the [version matrix and update procedure](RUNNER_PROFILES.md). Studio shows the detected runner and version, title build, startup ABI, exact component pairing, runtime dependency availability and overall native add-on readiness separately. Follow the recovery instructions for each blocked check. Unknown hosts and recognized ABI-0 hosts cannot start native add-ons; use the supported ABI-1 build and pairing workflow in [BUILD.md](BUILD.md). Use Install / repair Vise Forge for a mismatched component set and the documented --repair-runtime command for missing Vodka runtime files. An unconfigured runner is expected offline. Passing runner preflight does not establish native gameplay or package registration.
+
+
 
 ## Save diagnostics and choose what to share
 

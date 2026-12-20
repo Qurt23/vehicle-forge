@@ -100,3 +100,67 @@ setting only size to zero on the two left front instances of one vehicle
 removed both corresponding points. The other side, visible LED strips
 and projected cones remained. Restoring size brought both points back.
 This establishes the instance control independently of GPU filtering.
+
+### Brake surface follow-up on regular Vodka 0.7.2
+
+An isolated Kestrel probe sampled the high lamp declaration across a
+subdivided rear face with original slot 1 values, all four UV sets and
+the auxiliary streams including slot 17. On the left brake joint, 358 of
+501 vertices had slot 1 alpha 11 and slot 13 bytes FF FF FF 01. The
+corresponding tail joint had the same counts. These attributes alone
+cannot identify a stop lamp. With the vehicle moving at night and the
+regular lights switched off, a brake capture (3277) showed dotted red
+diagonals, absent after release (3333). This does not isolate reflection
+from surface emission. The probe was discarded. No verified intensity
+transition, central stop channel or low-detail shader mapping follows
+from the observation. Regular Fortuner, Audi and Skyline captures show
+environmental projection. Some visible origins remain below the optics.
+
+In the separate regular-compiler run the Audi rear crops before, during
+and after braking (2393, 2514, 2570) gave median display red 220, 210
+and 222 out of 255. Sample region in normalized image coordinates:
+0.64 < y < 0.78, 0.035 < abs(x - 0.51) < 0.125, R > 100 and
+R > 2 max(G,B). This is a screen-space check with motion, exposure and
+clipping, not a linear shader measurement. The ground lit up under braking
+without a corresponding visible increase across the two LED strips.
+
+### Isolated headlamp direction and brake instance tests, Vodka 0.7.2
+
+In the owned light array, +0x110 matched the 32-bit joint name hash.
+Low beam used headlight_l/r (observed float pair +0x0c, +0x2c =
+87.5, 11500). High used headlight_hi_l/r (140, 25000) plus separate
+short lights on headlight_l/r (0.5, 3000). Their local direction at
++0x20 was +Y. These observations identify states, not writable controls.
+
+An isolated ±45 degree yaw diagnostic split the previously centered
+road projection left and right at night (low frame 3016, high 3117).
+The compiler trial used ±25 degrees yaw and -12 degrees pitch with
+the left source raised by 0.4 oriented units (0.3932 m fitted).
+The high, medium and base local +Y rows read back as
+(±0.4134, 0.8865, -0.2079) on both beam types. The ground patches
+moved near the front, with the left patch reaching farther on the
+test field (low 2421, high 2509). Terrain limits precise distance
+comparisons. No runtime record writes or cone edits were used.
+
+Braking added brakelight_l/r instances (left hash df57adc1, right
+0785fe1d, +0x2c = 205), while taillight_l/r retained values 5 and 1
+in their two groups. A changing instance count cannot establish a
+material transition. Neither of the generic shader parameter hashes
+for emissiveMultiplier and emissiveColorMultiplier appeared among
+the inspected stock high lamp shader's reflected constants.
+
+### Cover-only negative control
+
+The stock high and medium brake glass children had two cover sections
+with shader 389206d1. The base had one. All used channels 0, 4, 9, 20,
+24–26, 28–31 and 33. The public window shader check expects fa9cc069.
+An isolated test checked the native cover type, bounds, stream widths
+and parent instead for those sections. It was removed after testing.
+
+With a sampled stock cover on the synthetic rear surface, mean display
+red in an 8 by 32 pixel left lamp crop at 640 by 360 was 11.1 while
+braking and 2.6 after release with headlights on (2424/2481), 10.5 and
+0.6 with headlights off (2650/2706). The lamp remained nearly black
+while the ground lit up. This is compatible with reflection and does
+not prove state-dependent self-emission. Neither a cover substitution
+nor a generic emission multiplier is a verified stop-light mapping.

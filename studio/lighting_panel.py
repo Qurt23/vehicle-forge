@@ -25,6 +25,18 @@ class LightingPanel(QWidget):
         self.png=None
         box=QVBoxLayout(self)
         box.setContentsMargins(0,0,0,0)
+        from emitter_panel import EmitterPanel
+        self.mode=QComboBox()
+        self.mode.addItems(["Emissive surfaces","Light emitters"])
+        box.addWidget(self.mode)
+        self.emitters=EmitterPanel(host)
+        box.addWidget(self.emitters)
+        self.emitters.hide()
+        self.surfaces=QWidget()
+        box.addWidget(self.surfaces)
+        box=QVBoxLayout(self.surfaces)
+        box.setContentsMargins(0,0,0,0)
+        self.mode.currentIndexChanged.connect(self.switch_mode)
         def label(value):
             w=QLabel(value)
             w.setWordWrap(True)
@@ -37,6 +49,7 @@ class LightingPanel(QWidget):
                 b.clicked.connect(lambda checked=False,f=fn:f())
                 row.addWidget(b)
             box.addLayout(row)
+        label("Emissive surfaces")
         actions(("Auto-detect Lighting",lambda:self.refresh(True)),("Reset all",self.reset))
         self.info=label("Open a vehicle to begin.")
         self.functions=QComboBox()
@@ -79,7 +92,7 @@ class LightingPanel(QWidget):
         actions(("Load PNG",self.choose_mask),("Apply to selection",self.apply))
         actions(("Exclude",lambda:self.change({"role":"ignore"})),("Restore auto",lambda:self.change(None)))
         actions(("Undo",lambda:self.history(False)),("Redo",lambda:self.history(True)),
-                ("XYZ anchors",host.lighting_dialog))
+                ("Advanced preview…",host.lighting_dialog))
         label("Exclude prevents automatic reassignment. Original material emission remains intact. Distant LOD uses diffuse only.")
         self.functions.currentIndexChanged.connect(self.filter)
         self.search.textChanged.connect(self.filter)
@@ -89,6 +102,13 @@ class LightingPanel(QWidget):
         self.mask.currentIndexChanged.connect(self.show_mask)
         self.strength.valueChanged.connect(self.highlight)
         self.paint_button()
+
+    def switch_mode(self,index):
+        self.surfaces.setVisible(index==0)
+        self.emitters.setVisible(index==1)
+        if not index:
+            self.emitters.stop()
+        self.refresh()
 
     def refresh(self,force=False):
         h=self.host
@@ -133,7 +153,11 @@ class LightingPanel(QWidget):
                 self.warning="Auto detection incomplete. "+str(exc)
             self.rear_roots={k.rsplit(":",1)[0] for k in self.rear}
             self.rebuild()
-        self.highlight()
+        if self.mode.currentIndex():
+            self.overlay=[]
+            self.emitters.start()
+        else:
+            self.highlight()
 
     @property
     def changes(self):
@@ -341,7 +365,7 @@ class LightingPanel(QWidget):
 
     def highlight(self,*_):
         self.overlay=[]
-        if not self.token:return
+        if not self.token or self.mode.currentIndex():return
         v=self.host.view
         selected=set(self.keys())
         role=self.functions.currentData()

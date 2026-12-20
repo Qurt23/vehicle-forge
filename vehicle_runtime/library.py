@@ -1,5 +1,6 @@
 """Private local installation catalog. Nothing here writes into a game directory."""
 from project import *
+from .package_storage import installed
 from contextlib import contextmanager
 import msvcrt
 import stat
@@ -19,11 +20,8 @@ def ordinary_path(path, *, missing=False):
 
 
 def check_build(path):
-    manifest = path/"package.json"
-    ordinary_path(manifest)
-    if not manifest.is_file() or manifest.stat().st_size > 4 * 1024**2:
-        raise ValueError("Invalid resource manifest")
-    item=load(manifest)
+    from .package_preflight import manifest
+    item=manifest(path)
     from donor_profiles import package_profile
     package_profile(item)
     import handling_catalog
@@ -53,7 +51,7 @@ def check_build(path):
 def discover(base=None):
     base=base or HOME
     hashes=set()
-    for path in (base/"Installed").glob("*/package.json"):
+    for path in installed(base).glob("*/package.json"):
         if path.parent.name.startswith("."):continue
         row=check_build(path.parent)
         if path.parent.name!=row["modelId"]:raise ValueError("Invalid installation folder")
@@ -73,9 +71,8 @@ def locked():
             f.seek(0)
             msvcrt.locking(f.fileno(),msvcrt.LK_UNLCK,1)
 
-def publish(model,source=None,base=None):
+def publish(model,source=None,base=None,*,reviewed=None):
     base=base or HOME
-    folder=base/"Installed"
     if not re.fullmatch("[a-z][a-z0-9_]{1,47}",model):raise ValueError("Bad model ID")
     if source:
         from native_preflight import check_package
@@ -87,6 +84,7 @@ def publish(model,source=None,base=None):
             check_inputs(metadata["donor"],environment(HOME,compile_only=True)["archive"])
         check_package(source,model)
     with locked():
+        folder=installed(base)
         target=folder/model
         backup=folder/(".previous-"+model)
         ordinary_path(target, missing=True)
@@ -100,7 +98,13 @@ def publish(model,source=None,base=None):
                 pending.mkdir()
                 for key in [*meta["files"],"package.json","startup.body"]:
                     shutil.copyfile(source/key,pending/key)
-                check_build(pending)
+                copied=check_build(pending)
+                if reviewed is not None:
+                    from .package_status import revision
+                    current={r["modelId"]:revision(r) for r in discover(base)}
+                    current[".incoming"]=revision(copied)
+                    if current!=reviewed:
+                        raise ValueError("Package or library changed during review. Repeat preflight.")
                 from native_preflight import check_package
                 check_package(pending,model)
             if target.exists():target.rename(backup)

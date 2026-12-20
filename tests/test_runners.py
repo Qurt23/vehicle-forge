@@ -23,6 +23,10 @@ class RunnerProfiles(unittest.TestCase):
         self.key=runners.add(self.exe)
         self.root=runners.directory(self.key)
 
+    def test_empty_setup_offers_runner_selection(self):
+        with self.assertRaisesRegex(ValueError, "Add executable.*Set active runner"):
+            runners.require(runners.REFERENCE)
+
     def test_filename_does_not_authorize_execution(self):
         self.assertEqual(self.key,runners.add(self.exe))
         self.assertEqual(runners.inspect(self.key)["abi"],0)
@@ -47,6 +51,8 @@ class RunnerProfiles(unittest.TestCase):
             }), encoding="utf-8")
             with patch.dict(runners.COMPONENTS, pair):
                 self.assertEqual(runners.inspect(self.key)["error"], "No isolated native game profile")
+                with self.assertRaisesRegex(ValueError, "Bind isolated game copy.*packs.rpf"):
+                    runners.require(self.key)
                 (self.exe.parent / "vise_core.dll").write_bytes(b"modified")
                 self.assertIn("vise_core.dll", runners.inspect(self.key)["missing"])
                 elsewhere = self.home / "other" / self.exe.name

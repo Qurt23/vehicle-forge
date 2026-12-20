@@ -95,7 +95,8 @@ def materialize(data, digest, suffix):
     from game_resources import check_output, home
     if hashlib.sha256(data).hexdigest() != digest:
         raise ValueError("The reconstructed input does not match the supported build.")
-    folder = home() / "GameData" / "VerifiedInputs"
+    import workspace_paths
+    folder = workspace_paths.root(home()) / "GameData" / "VerifiedInputs"
     check_output(folder)
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / (digest + suffix)
