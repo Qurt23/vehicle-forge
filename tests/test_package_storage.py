@@ -13,9 +13,11 @@ class PackageStorage(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.home = Path(tmp.name)/"VehicleForge"
+        # Windows CI may supply TEMP through an 8.3 alias.
+        root = Path(tmp.name).resolve(strict=True)
+        self.home = root/"VehicleForge"
         self.base = self.home/"Runners"/("a"*24)/"VehicleForge"
-        self.output = Path(tmp.name)/"packages"
+        self.output = root/"packages"
         self.projects = self.home/"Projects"
         self.build = self.home/"Builds"/"job"
         for folder in (self.build, self.projects, self.output, self.home/"Installed", self.base/"Installed"):
