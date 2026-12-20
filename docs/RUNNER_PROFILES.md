@@ -1,0 +1,129 @@
+# Runner updates and local evaluation
+
+Use an authorized checkout of [VODKA](https://github.com/skuza-oss/vodka)
+or [PascalVODKA](https://github.com/CheatoOfficial/pascalvodka). Check out
+the exact release tag. The upstream executable and Cargo package name can
+be identical in both families. Forge uses Git commit IDs for source and
+fingerprints plus path-bound approvals for binaries.
+
+## Build or update
+
+Follow [the build prerequisites](BUILD.md) including Rust, MSVC, DXC,
+Git, Vise Forge and the prepared local profiles. Only build trusted source.
+For a first build use the full source build in BUILD.md with selector
+`auto`, `--native-inputs`, `--profiles` and `--local-evaluation`.
+For a subsequent build with an approved local evaluation set:
+
+```powershell
+python tools/build_runner.py auto --upstream C:\Forge\runner --vise C:\Forge\vise-forge --output C:\Forge\next --check-patch
+python tools/build_runner.py auto --upstream C:\Forge\runner --vise C:\Forge\vise-forge --output C:\Forge\next --reuse-pair C:\Forge\previous\evaluation-pair --local-evaluation
+```
+
+Studio's [runner dialog](WORKSPACE.md#runner-selection) offers **Prepare source**.
+It prefers the selected local evaluation pair, then the active or another
+verified local evaluation pair, or prompts for the source inputs. Review the build report and type the exact host hash in
+the terminal. A different host always requires its own approval. For
+an already approved binary use **Add executable**. Use **Update host**
+on a bound, idle profile to switch to an approved host of the same family.
+Select the previous executable again to roll back. Never move an approved
+pair. A missing runtime can be repaired with the original build directory
+and `--repair-runtime` as described in BUILD.md.
+
+Updating the host preserves the profile's vehicles, saves and session cache.
+Upstream validates translations and driver pipeline blobs. Its pipeline
+queue includes replay and object creation, so the count is not a count of
+shader recompilations. No automatic import of unrelated launcher caches.
+Use separate profiles and isolated title copies for different families,
+GPUs or renderer configurations. Shader replacements are build resources,
+including Pascal's alternate miss variants. Keep Cargo outputs for repairs.
+Allow several GiB for each fresh build plus local title and runtime storage.
+
+## Compatibility matrix
+
+All listed revisions passed the title thread layout and patch checks.
+Release indicates a locked Windows x64 build. Check indicates Cargo type
+checking only. Pair means staged, hash-checked and locally approved.
+Only a live synchronous callback proves ABI execution.
+
+| Family | Tag | Commit | Build | Pair | ABI event | Gameplay |
+|---|---|---|---|---|---|---|
+| VODKA | 0.7.2 | `eeb86aee` | Release | Yes | Yes | Validated reference |
+| VODKA | 0.7.3 | `8ae22b02` | Check | — | — | Experimental |
+| VODKA | 0.7.4 | `18b1fcf3` | Check | — | — | Experimental |
+| VODKA | 0.7.5 | `926b76cb` | Check | — | — | Experimental |
+| VODKA | 0.7.6 | `0f331e08` | Check | — | — | Experimental |
+| VODKA | 0.7.7 | `6a4f304a` | Release | Yes | Yes | World and 337 models |
+| VODKA | 0.8.0 | `7fc1ea06` | Release | Yes | Yes | World and 337 models |
+| VODKA | 0.8.1 | `da4549a7` | Release | Yes | Yes | 337 models, GLB and GTA V driving, restart |
+| PascalVODKA | 0.7.8 | `b4422dfa` | — | — | — | Experimental |
+| PascalVODKA | 0.8.0 | `9bbfb719` | — | — | — | Experimental |
+| PascalVODKA | 0.8.1 | `38f857fd` | — | — | — | Experimental |
+| PascalVODKA | 0.8.2 | `e4ad4355` | — | — | — | Experimental |
+| PascalVODKA | 0.9.0 | `e5380a4b` | — | — | — | Experimental |
+| PascalVODKA | 0.9.1 | `c556df41` | — | — | — | Experimental |
+| PascalVODKA | 0.9.2 | `bfea86d1` | — | — | — | Experimental |
+| PascalVODKA | 0.9.3 | `4d2b180d` | — | — | — | Experimental |
+| PascalVODKA | 0.9.4 | `742e4764` | — | — | — | Experimental |
+| PascalVODKA | 0.9.5 | `249288e6` | — | — | — | Experimental |
+| PascalVODKA | 0.9.6 | `7115df1e` | — | — | — | Experimental |
+| PascalVODKA | 0.9.7 | `2422b97c` | — | — | — | Experimental |
+| PascalVODKA | 0.9.8 | `a5fa4765` | — | — | — | Experimental |
+| PascalVODKA | 0.9.9 | `5cb78238` | — | — | — | Experimental |
+| PascalVODKA | 0.9.10 | `4f331770` | Release | Yes | — | Experimental |
+
+A dash means unverified. Only the original 0.7.2 reference configuration
+has prior end-to-end acceptance. All other builds remain experimental.
+For unlisted Git revisions, run the source check first. A clean patch is
+insufficient for approval. Review the loader, dependency inventory and
+startup timing before admitting a revision. The Pascal fork's release
+tags differ from the version string in its Cargo package.
+
+## Bridge contract and upstream work
+
+The shared title-owner-v1 patch is in `tools/runner-patches/vodka-072.patch`.
+The loader calls on_start on title-main before attaching DLLs or running
+TLS callbacks. The current bridge records the owner and checks the title
+call chain and state (2, 2, -1) before synchronous dispatch. The Vise
+Forge dispatcher rejects wrong-thread and duplicate calls. Compare the
+owner and callback thread IDs, require status 4 and successful native mount,
+then independently check the live registry. Do not treat compilation or
+the presence of a symbol as evidence of notification.
+
+An upstream contribution could expose an optional synchronous, once-only
+callback on that thread before changeset jobs with a retained module
+reference. Keep title-specific matching in the adapter. No renderer
+change or Pascal shader substitution is required.
+
+## Hardware test record
+
+On GTX 1060, 1070, 1080 and 1080 Ti, record the exact card, VRAM, driver,
+OS, PascalVODKA commit, renderer settings and pairing hashes separately.
+Use an isolated profile, the matching shader inventory and authorized title.
+Verify owner/status and mount, all 327 originals, a GLB and a GTA V add-on,
+menu entry, driving, independent handling and nighttime projection. Repeat
+after restart and report missing geometry, mesh shader emulation errors,
+frame times and device removals. Share sanitized logs only. No GTX 10-series
+result is inferred from RTX 5080 testing.
+
+## Local validation record
+
+The isolated Windows run used title 1.0.2.1, Vise Forge dispatcher source
+`942c635` and the same previously approved local components for each new
+host. VODKA 0.7.7, 0.8.0 and both 0.8.1 launches produced identical
+registration results for all 327 original models and ten add-ons. Each
+reported owner-thread dispatch status 4, completed early fragments and
+published the native mount. The menu reached live script ticks on all three.
+
+On 0.8.1 the first run showed GLB vehicle entry and nighttime projection.
+After switching back from the other builds, Vise Forge logged spawn and
+entry for a GTA V import and the GLB Kestrel. Native frames showed movement
+and projected lights. The independent handling catalog and handling fragments
+loaded. This run did not measure individual handling parameters or compare
+emitter angles. Existing processed resources and installed vehicles were
+reused. No fresh GameData preparation or conversion is implied.
+
+The PascalVODKA 0.9.10 executable reports 0.7.5 through --version. Its
+release build and 201 runtime shader files were checked separately. Neither
+Pascal gameplay nor a GTX hardware test is claimed. 0.7.7 and 0.8.0 driving
+remain untested. The Studio and Python regression suites passed 229 tests
+with the authorized local archive input, and Studio offline verification passed.

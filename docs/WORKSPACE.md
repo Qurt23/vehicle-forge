@@ -110,9 +110,17 @@ Use **Tools > Validate project** for offline checks. Under **Build & Install**, 
 
 ![Source validation](screens/diagnostics.png)
 
-In Runner profiles choose the matching executable and isolated copy. Studio shows the detected runner and version, title build, startup ABI, exact component pairing, runtime dependency availability and overall native add-on readiness separately. Follow the recovery instructions for each blocked check. Unknown hosts and recognized ABI-0 hosts cannot start native add-ons; use the supported ABI-1 build and pairing workflow in [BUILD.md](BUILD.md). Use Install / repair Vise Forge for a mismatched component set and the documented --repair-runtime command for missing Vodka runtime files. An unconfigured runner is expected offline. Passing runner preflight does not establish native gameplay or package registration.
+### Runner selection
 
-![Unconfigured Runner Manager](screens/runner.png)
+1. Open **Settings → Runner profiles and compatibility**. Studio checks the configured VODKA launcher, local VODKA and PascalVODKA version folders, managed builds and existing profiles. Use **Rescan** after installing a build, or **Add executable** for an installation elsewhere.
+2. Select **Runner version** to find a matching profile. The validation level describes evidence for the release. **Installed profile** identifies the concrete executable and its own checks. Choosing a target does not approve any binary. When the version is inconclusive, Studio suggests the newest listed standard VODKA target. File version and build report hints remain unverified.
+3. For an absent version use **Prepare source** and select its trusted Git checkout and Vise Forge source. Studio can reuse previously approved local components. Otherwise select the authorized upstream VISE checkout and prepared title profiles. Install the [build prerequisites](BUILD.md) first. Review the build fingerprints in the approval console and confirm only the exact build you trust. No shell commands are needed to select an installed pair.
+4. Use **Update host** on the existing bound profile to keep its installed packages and session for a compatible same-family update. For a separate installation use **Add executable** and **Bind isolated game copy**. Separate profiles have independent installed sets. Switching does not move projects, change the library location or copy packages.
+5. Click **Set active runner**. Both **Compile + Install** and **Launch Game** use this saved choice. Without a saved selection or existing reference configuration, Studio prefers the newest ready standard VODKA release, then a complete pair needing a game binding. Experimental PascalVODKA requires manual selection.
+
+See the [version matrix and update procedure](RUNNER_PROFILES.md). Studio shows the detected runner and version, title build, startup ABI, exact component pairing, runtime dependency availability and overall native add-on readiness separately. Follow the recovery instructions for each blocked check. Unknown hosts and recognized ABI-0 hosts cannot start native add-ons; use the supported ABI-1 build and pairing workflow in [BUILD.md](BUILD.md). Use Install / repair Vise Forge for a mismatched component set and the documented --repair-runtime command for missing Vodka runtime files. An unconfigured runner is expected offline. Passing runner preflight does not establish native gameplay or package registration.
+
+
 
 ## Save diagnostics and choose what to share
 

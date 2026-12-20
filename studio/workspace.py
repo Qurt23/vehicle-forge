@@ -604,11 +604,22 @@ class Workspace:
         if self.proc:
             raise ValueError("Wait for the current job before changing runners")
         d=QDialog(self)
-        d.setWindowTitle("Runner profiles — LARP City / Vodka 0.7.2")
+        from vehicle_runtime.runner_selection import versions, description, preferred, version_hint
+        from vehicle_runtime.local_pairing import approval
+        d.setWindowTitle("Runner profiles — VODKA / PascalVODKA / LARP City")
         d.setMinimumWidth(580)
         box=QVBoxLayout(d)
+        box.addWidget(QLabel("Runner version · build target"))
+        version=QComboBox()
+        version.setObjectName("runnerVersion")
+        for item in versions():
+            version.addItem(description(item), item)
+        box.addWidget(version)
+        box.addWidget(QLabel("Installed profile · select an executable or prepare a source checkout"))
         combo=QComboBox()
+        combo.setObjectName("runnerProfile")
         box.addWidget(combo)
+        rows={}
         status=QLabel()
         status.setTextFormat(Qt.PlainText)
         status.setWordWrap(True)
@@ -621,31 +632,56 @@ class Workspace:
         box.addWidget(details)
         d.resize(760,560)
         def select(key):
+            rows.clear()
             with QSignalBlocker(combo):
                 combo.clear()
                 for k in runners.profiles():
-                    try: name=runners.inspect(k, display=True)["name"]
-                    except (OSError,KeyError,ValueError): name="Unavailable"
-                    label=runners.label(k)
-                    combo.addItem(name if name==label else name+" · "+label,k)
+                    try:
+                        info=rows[k]=runners.inspect(k, display=True)
+                        name=info["name"]+" · "+info["version"]
+                        label=runners.label(k)
+                    except (OSError,KeyError,ValueError):
+                        if k == runners.REFERENCE and not (HOME/"multi-host.json").exists():
+                            name,label="Local library","No runner configured"
+                        else:
+                            name,label="Unavailable",k[:8]
+                    combo.addItem(name+" · "+label,k)
                 combo.setCurrentIndex(combo.findData(key))
+            show()
+        def choose_version():
+            matches={k:s for k,s in rows.items() if s["profile_id"]==version.currentData()}
+            key=preferred(matches) or next((k for k,s in matches.items() if not s["error"]), next(iter(matches),None))
+            with QSignalBlocker(combo):
+                combo.setCurrentIndex(combo.findData(key) if key else -1)
             show()
         def show():
             k=combo.currentData()
-            if not k:return
+            for control in profile_controls:
+                control.setEnabled(bool(k))
+            if not k:
+                status.setText("No installation selected. The target version is unverified. Add an executable or choose Prepare source.")
+                return
             try:
                 s=runners.inspect(k, display=True)
+                rows[k]=s
+                with QSignalBlocker(version):
+                    version.setCurrentIndex(max(0, version.findData(s["profile_id"])))
+                prepare.setEnabled(version.currentData()!="larp-city")
+                evidence=("Release evidence · "+description(s["profile_id"]) if s["profile_id"] else
+                          version_hint(s["path"],s["sha256"]))
                 try:
                     packages=", ".join(r["modelId"] for r in library.discover(runners.directory(k)))
                 except (OSError,KeyError,ValueError) as exc:
                     packages="Unavailable · "+str(exc)
-                status.setText("\n".join([s["path"],format_status(s),
+                status.setText("\n".join([s["path"],evidence,format_status(s),
                     "Vise Forge · "+s["vise"]+"    Runtime component · "+s["runtime"],
                     "Capabilities · "+(", ".join(s["capabilities"]) or "none"),
                     s["limitations"],
                     "Library · "+(packages or "empty")]))
             except FileNotFoundError:
-                status.setText(unavailable_status("No local runner configured"))
+                with QSignalBlocker(version):
+                    version.setCurrentIndex(0)
+                status.setText(unavailable_status("No local runner configured. The suggested version is unverified."))
             except (OSError,KeyError,ValueError) as exc:
                 status.setText(unavailable_status(str(exc)))
         def add():
@@ -661,10 +697,74 @@ class Workspace:
                     show()
                 except (KeyError,ValueError,OSError) as exc:
                     QMessageBox.warning(d,"Cannot configure runner",str(exc))
+        def prepare_source():
+            import subprocess
+            from tools.runner_architecture import inspect_source
+            from tools.runner_dependencies import selected_spec
+            from vehicle_runtime.local_pairing import RUNNER_PROFILES
+            root = QFileDialog.getExistingDirectory(d, "Select a trusted upstream Git checkout")
+            if not root:
+                return
+            try:
+                profile, revision, present = inspect_source(Path(root))
+                if not profile:
+                    raise ValueError(f"{revision} matches the startup layout but is unlisted. Use --candidate for review only.")
+                spec = selected_spec(Path(root), profile, revision)
+                family = "PascalVODKA" if profile.startswith("pascal") else "VODKA"
+                if version.currentData() != profile:
+                    raise ValueError(f"Checkout is {family} {RUNNER_PROFILES[profile][2]}. Select its matching version first.")
+                current = rows.get(combo.currentData(), {})
+                if (current.get("pairing_status") == "verified" and current.get("dependency_status") == "available"
+                        and current.get("profile_id") == profile):
+                    QMessageBox.information(d, "Existing pair", "This profile already has a verified pair for this release. No rebuild needed.")
+                    return
+                text = (f"{family} {RUNNER_PROFILES[profile][2]} · {revision[:12]}\n"
+                        f"ABI 1 · {'existing bridge' if present else 'patch available'} · source check only\n"
+                        f"{len(spec['shaderFiles'])} shader files · Agility {spec['agilityPackage']}\n"
+                        "Cache · Update host keeps the current same-family session. Other families need a new profile.\n"
+                        "Build a separate host? Studio can reuse an approved local component set. "
+                        "Only build trusted sources. Review the new fingerprints in the console. "
+                        "For a first build use docs/BUILD.md.")
+                if QMessageBox.question(d, "Prepare runner", text, QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
+                    return
+                vise = QFileDialog.getExistingDirectory(d, "Select trusted Vise Forge source")
+                if not vise:
+                    return
+                build_args=[]
+                for key in dict.fromkeys((combo.currentData(),self.runner_key,*rows)):
+                    info=rows.get(key)
+                    if info and info["pairing_status"]=="verified" and approval(Path(info["path"]),info["sha256"]):
+                        build_args=["--reuse-pair",str(Path(info["path"]).parent)]
+                        break
+                if not build_args:
+                    inputs=QFileDialog.getExistingDirectory(d,"Select authorized upstream VISE checkout")
+                    if not inputs:return
+                    profiles=QFileDialog.getExistingDirectory(d,"Select prepared title profiles (two JSON files)")
+                    if not profiles:return
+                    build_args=["--native-inputs",inputs,"--profiles",profiles]
+                target = HOME / "RunnerBuilds"
+                target.mkdir(exist_ok=True)
+                output = target / (profile + "-" + str(time.time_ns()))
+                python = Path(sys.executable).with_name("python.exe")
+                script = Path(__file__).resolve().parents[1] / "tools/build_runner.py"
+                if not python.is_file() or not script.is_file():
+                    raise ValueError("Use the source checkout with its Python environment. See docs/BUILD.md.")
+                subprocess.Popen([str(python), "-i", str(script), profile, "--upstream", root,
+                                  "--vise", vise, *build_args,
+                                  "--local-evaluation", "--output", str(output)],
+                                 cwd=script.parent.parent, creationflags=subprocess.CREATE_NEW_CONSOLE)
+                QMessageBox.information(d, "Local build", f"After approval use Update host for the same family or Add executable for a new profile.\n{output}")
+            except (OSError, KeyError, ValueError, subprocess.CalledProcessError) as exc:
+                QMessageBox.warning(d, "Cannot prepare runner", str(exc))
         def manage(action):
             key=combo.currentData()
             try:
-                if action=="folder":
+                if action=="update":
+                    path = QFileDialog.getOpenFileName(d, "Select approved same-family host", "", "Runner (vodka.exe)")[0]
+                    if path and QMessageBox.question(d, "Update host", "Keep this profile, installed vehicles and upstream-managed cache? Use a new profile for a different GPU or renderer.", QMessageBox.Yes | QMessageBox.No, QMessageBox.No) == QMessageBox.Yes:
+                        runners.update_host(key, path)
+                        select(key)
+                elif action=="folder":
                     folder=QFileDialog.getExistingDirectory(d,"Choose runner directory")
                     if folder:select(runners.add(folder))
                 elif action=="edit":
@@ -699,21 +799,34 @@ class Workspace:
                         QMessageBox.information(d,"Integration",result)
             except (OSError,ValueError,KeyError) as exc:
                 QMessageBox.warning(d,"Runner profiles",str(exc))
+        profile_controls=[]
         combo.currentIndexChanged.connect(show)
-        select(self.runner_key)
+        version.currentIndexChanged.connect(choose_version)
         for group in ((("Add directory…","folder"),("Edit profile","edit"),("Remove profile","remove"),("Open directory","open")),
                       (("Check integration / diagnostics","check"),("Install / repair Vise Forge","repair"),("Restore backup","restore"))):
             line=QHBoxLayout()
             box.addLayout(line)
             for title,action in group:
-                button(line,title,lambda a=action:manage(a))
+                control=button(line,title,lambda a=action:manage(a))
+                if action!="folder":profile_controls.append(control)
         line=QHBoxLayout()
         box.addLayout(line)
+        def rescan():
+            runners.detect(auto_select=False)
+            select(self.runner_key)
+        button(line,"Rescan",rescan)
+        prepare=button(line,"Prepare source…",prepare_source)
+        version.currentIndexChanged.connect(lambda:prepare.setEnabled(version.currentData()!="larp-city"))
+        profile_controls.append(button(line,"Update host…",lambda:manage("update")))
         button(line,"Add executable…",add)
-        button(line,"Bind isolated game copy…",configure)
-        button(line,"Launch runner",lambda:manage("launch"))
-        button(line,"Set active runner",d.accept,True)
-        if d.exec():
+        line=QHBoxLayout()
+        box.addLayout(line)
+        profile_controls.append(button(line,"Bind isolated game copy…",configure))
+        profile_controls.append(button(line,"Launch runner",lambda:manage("launch")))
+        profile_controls.append(button(line,"Set active runner",d.accept,True))
+        select(self.runner_key)
+        if combo.currentIndex()<0:choose_version()
+        if d.exec() and combo.currentData():
             key=combo.currentData()
             save(HOME/"active-runner.json",dict(profile=key))
             self.runner_key=key
