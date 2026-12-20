@@ -8,6 +8,7 @@ from metadata_control import ENTRY,STORED,hash32
 from metadata_append import BASE_SHA,pad_deflate
 from startup_family import extend
 from component_catalog import link_donor_info
+from .donor_profiles import resolve
 from .library import discover, installed
 from .package_storage import storage_id
 
@@ -24,6 +25,7 @@ def compile_set(out,profile=None):
     env=environment(HOME)
     stock,packed=original(env)
     entries=sorted(discover(profile),key=lambda m:m["modelId"])
+    families, catalogs = resolve(entries, env["catalog"])
     identities={s.zfill(16) for s in stock_ids(HOME)}
     if len(identities)!=327:raise ValueError("Invalid local stock index")
     filters={m["modelId"]:m.get("omitVisuals",[]) for m in entries}
@@ -53,12 +55,13 @@ def compile_set(out,profile=None):
     overrides={}
     packages=[]
     resources=[]
-    catalog=Path(env["catalog"]).read_bytes()
     target=out/"sdk_addons"
     target.mkdir(parents=True)
     for row in entries:
-        name=row["modelId"]
-        if row["build"]!="1.0.2.1" or row["version"]!=1 or row["donor"]!="phoenix" or row.get("componentCatalog",{}).get("binding")!="startup":
+        name=row['modelId']
+        donor=row['donor']
+        catalog=catalogs[donor]
+        if row["build"]!="1.0.2.1" or row["version"]!=1 or row["componentCatalog"].get("profile")!=donor:
             raise ValueError("Incompatible package: "+name)
         source=installed(profile)/name
         # Older installations may pass their original file hashes but still
@@ -69,7 +72,7 @@ def compile_set(out,profile=None):
         suffixes=["","_hi","_mid","_vehicleinfostr"]
         if row.get("privateHandlingInfo"):
             from handling_info import clone
-            if (source/(name+"_handlinginfo.zmt")).read_bytes()!=clone(Path(env["archive"]),name):
+            if (source/(name+"_handlinginfo.zmt")).read_bytes()!=clone(Path(env["archive"]),name,donor):
                 raise ValueError("Incompatible private handling dependency: "+name)
             handling.add(name)
             overrides[name]=row.get("handlingOverrides",{})
@@ -95,23 +98,23 @@ def compile_set(out,profile=None):
             (target/filename).write_bytes(data)
             if digest(target/filename)!=row["files"][filename]:raise ValueError("Changed package during staging")
             resources.append((filename,hashval))
-        linked=link_donor_info(data,catalog,name)
+        linked=link_donor_info(data,catalog,name,donor)
         from native_materials import srgb
         colors=[r["linear"][:3] for r in row.get("materials",[]) if r.get("nativePart")==36]
         rgb=row.get("paintRGB",[srgb(c) for c in colors[0]] if colors else None)
-        single=extend(stock,name,localized=localized,years=years,handling=handling & {name},layouts=layouts,filters=filters,classes=classes,vehicle_info=info,own_body=True,early_info=linked,paint_rgb=rgb)
+        single=extend(stock,name,donor=donor,localized=localized,years=years,handling=handling & {name},layouts=layouts,filters=filters,classes=classes,vehicle_info=info,own_body=True,early_info=linked,paint_rgb=rgb)
         if hashlib.sha256(single).hexdigest()!=row["startupBody"]:
             # Recognize the exact Studio 26 private build for local migration.
             # Only the corrected set is ever passed to the native host.
             if name not in handling or row.get("handlingOverrides") or row.get("handlingRevision"):
                 raise ValueError("Rebuilt metadata does not match package: "+name)
-            old=extend(stock,name,localized=localized,years=years,handling={name},layouts=layouts,
+            old=extend(stock,name,donor=donor,localized=localized,years=years,handling={name},layouts=layouts,
                        filters=filters,classes=classes,vehicle_info=info,own_body=True,
                        early_info=linked,paint_rgb=rgb,_legacy_handling=True)
             if hashlib.sha256(old).hexdigest()!=row["startupBody"]:
                 raise ValueError("Unknown legacy handling metadata: "+name)
         packages.append((name,info,linked,rgb))
-    body=stock if not packages else extend(stock,packages[0][0],localized=localized,years=years,handling=handling,layouts=layouts,filters=filters,own_body=True,early_info=packages[0][2],_packages=packages,classes=classes)
+    body=stock if not packages else extend(stock,packages[0][0],donor=families,localized=localized,years=years,handling=handling,layouts=layouts,filters=filters,own_body=True,early_info=packages[0][2],_packages=packages,classes=classes)
     from handling_info import validate_binding,validate_presets
     for name,*_ in packages:
         validate_binding(body,name,name in handling)
@@ -142,7 +145,7 @@ def compile_set(out,profile=None):
     if handling:
         import handling_catalog
         source=Path(env["archive"]).with_name("data.rpf")
-        catalog_data=handling_catalog.extend(handling_catalog.original(source),handling,overrides)
+        catalog_data=handling_catalog.extend(handling_catalog.original(source),handling,overrides,{name:families[name] for name in handling})
         original_path=b"$(target)/data/vehiclehandling"
         if base.count(original_path)!=1 or not any(
             x.findtext("fileType")=="HANDLING_FILE" and

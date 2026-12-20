@@ -6,20 +6,28 @@ from late_vehicle_package import hash32
 
 DIGEST="b557fd1a32d332aa91acda45444fd41a4e16cbb54eba9a70c1bfd16eebdd0daa"
 
-def clone(archive, model):
+def profile(source):
+    if source=='italirsx':return 176295952,'4eae3f94d281bf9b751f73891b6f5bc3ea8d41160650c6801b7d257a76b49eaf'
+    if source=='schafter3':return 193450000,'66befbc8db9b81ebe26ab6fddbca1b4d02c5fa8a83aa33cd3c4c6df086b1970e'
+    if source=='phoenix':return 190263312,DIGEST
+    raise ValueError('Unknown handling donor')
+
+def clone(archive, model,source='phoenix'):
+    offset, expected_digest = profile(source)
     with archive.open("rb") as stream:
-        stream.seek(190263312)
-        data=bytearray(zlib.decompress(stream.read(2415)))
-    if hashlib.sha256(data).hexdigest()!=DIGEST:
-        raise ValueError("Unsupported local Phoenix handlinginfo resource")
+        stream.seek(offset)
+        data=bytearray(zlib.decompress(stream.read(65536)))
+    if hashlib.sha256(data).hexdigest()!=expected_digest:
+        raise ValueError("Unsupported local donor handlinginfo resource")
     key=hash32(model)
-    if not key or key==hash32("phoenix"):
+    if not key or key==hash32(source):
         raise ValueError("Reserved handling ID")
     # Two 528-byte groups, 16 controls and sixteen 32-byte slots per group.
     # Single occupied slot. Preserve the linked 0x103 map and all value bytes.
     start=14976
-    entry=data[start+544:start+576]
-    if struct.unpack_from("<I",entry)[0]!=hash32("phoenix"):
+    slot=start+16+528*((hash32(source)>>7)&1)
+    entry=data[slot:slot+32]
+    if struct.unpack_from("<I",entry)[0]!=hash32(source):
         raise ValueError("Unexpected donor handling ID")
     data[start:start+1056]=(bytes([128])*16+bytes(512))*2
     group=start+528*((key>>7)&1)
@@ -30,10 +38,10 @@ def clone(archive, model):
 
 
 
-def inspect_private(resource, model):
+def inspect_private(resource, model,source="phoenix"):
     """Prove an identity-only clone still has every donor link and secondary byte."""
     key=hash32(model)
-    if not key or key==hash32("phoenix"):
+    if not key or key==hash32(source):
         raise ValueError("Reserved handling ID")
     data=bytearray(resource[16:])
     if len(data)!=17840 or resource[:16]!=struct.pack("<4s4BII",b"RSC8",3,31,0,0,len(data),3):
@@ -50,11 +58,12 @@ def inspect_private(resource, model):
     data[group+16:group+48]=bytes(32)
     if data[start:start+1056]!=(bytes([128])*16+bytes(512))*2:
         raise ValueError("Unexpected additional handling entry")
-    donor=hash32("phoenix")
-    data[start+528]=donor&127
+    donor=hash32(source)
+    slot=start+528*((donor>>7)&1)
+    data[slot]=donor&127
     struct.pack_into("<I",entry,0,donor)
-    data[start+544:start+576]=entry
-    if hashlib.sha256(data).hexdigest()!=DIGEST:
+    data[slot+16:slot+48]=entry
+    if hashlib.sha256(data).hexdigest()!=profile(source)[1]:
         raise ValueError("Handling clone differs from the verified linked donor data")
     return key
 

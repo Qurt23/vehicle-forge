@@ -128,7 +128,7 @@ def check_handling(path,model):
         raise ValueError("Handling mode and local resource disagree for "+model)
     validate_binding((path/"startup.body").read_bytes(),model,private)
     if private:
-        inspect_private(resource.read_bytes(),model)
+        inspect_private(resource.read_bytes(),model,manifest.get("donor","phoenix"))
         if manifest.get("handlingRevision")==2:
             from handling_info import validate_presets
             validate_presets((path/"startup.body").read_bytes(),model)

@@ -77,7 +77,7 @@ def validate(values,private):
     return values
 
 
-def extend(stock,names,overrides=None):
+def extend(stock,names,overrides=None,source="phoenix"):
     names=tuple(names)
     overrides=overrides or {}
     if set(overrides).difference(names):
@@ -91,8 +91,17 @@ def extend(stock,names,overrides=None):
         raise ValueError('Unexpected root handling array')
     keys=[struct.unpack_from('<I',profiles,i*72+8)[0] for i in range(count)]
     table=bytearray(refs[:count*8])
-    donor=keys.index(hash32('phoenix'))*72
+    families=source if isinstance(source,dict) else {name:source for name in names}
+    if set(families)!=set(names):raise ValueError('Incomplete handling donor mapping')
     for name in sorted(names):
+        source=families[name]
+        if source not in ('phoenix','schafter3','italirsx'):raise ValueError('Unsupported handling donor')
+        donor=keys.index(hash32(source))*72
+        expected=set(STRIDES)
+        if source=='schafter3':expected.remove(20)
+        size=len(expected)
+        defaults={'fMass':2250.,'fSteeringLock':.725,'fBrakeForce':.405}
+        if source=="italirsx":defaults=dict(fMass=1770.,fSteeringLock=.71,fBrakeForce=.515,fEngineInertia=.1)
         values=validate(overrides.get(name,{}),True)
         key=hash32(name)
         if not key or key in keys:
@@ -101,10 +110,10 @@ def extend(stock,names,overrides=None):
         row=profiles[donor:donor+72]
         struct.pack_into('<I',row,8,key)
         n,used,child=struct.unpack_from('<IIQ',row,16)
-        if (n,used,child&0xfffff)!=(8,8,7):
+        if (n,used,child&0xfffff)!=(size,size,7):
             raise ValueError('Unsupported donor handling children')
         struct.pack_into('<Q',row,24,7|(len(refs)<<20))
-        for ref in struct.unpack_from('<8Q',refs,child>>20):
+        for ref in struct.unpack_from(f'<{size}Q',refs,child>>20):
             index,off=ref&0xfffff,ref>>20
             stride=STRIDES[index]
             block=blocks[index]
@@ -132,11 +141,15 @@ def extend(stock,names,overrides=None):
                             struct.pack_into("<f",pool,axle_start+offset,value)
             for field,value in values.items():
                 target,offset,default,_,_=FIELDS[field]
+                if source != "phoenix" and index == target:
+                    if field not in defaults:
+                        raise ValueError(f"Unverified {source} override: {field}")
+                    default = defaults[field]
                 if index==target:
                     if block[start+offset:start+offset+4]!=struct.pack("<f",default):
                         raise ValueError("Unexpected template coefficient for "+field)
                     struct.pack_into("<f",block,start+offset,value)
-        if set(x&0xfffff for x in struct.unpack_from("<8Q",refs,len(refs)-64))!=set(STRIDES):
+        if set(x&0xfffff for x in struct.unpack_from(f"<{size}Q",refs,len(refs)-8*size))!=expected:
             raise ValueError("Incomplete handling child set")
         table.extend(struct.pack('<Q',79|(len(profiles)<<20)))
         profiles.extend(row)

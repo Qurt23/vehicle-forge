@@ -74,7 +74,10 @@ def extend(stock, name, donor="phoenix", *, vehicle_info=None, own_body=False, e
                 or not set(handling).issubset({item[0] for item in packages})
                 or any(not key for key in ids32+dependencies)):
             raise ValueError("Invalid or colliding vehicle metadata identities")
+    families=donor if isinstance(donor,dict) else {item[0]:donor for item in packages}
+    if set(families)!={item[0] for item in packages}:raise ValueError('Incomplete donor mapping')
     for name,vehicle_info,early_info,paint_rgb in packages:
+        donor=families[name]
         if not name.isascii() or not name.isidentifier() or name.lower()!=name:
             raise ValueError("invalid package identity")
         if struct.pack("<Q",h64(name)) in stock or struct.pack("<I",hash32(name)) in stock:
@@ -128,7 +131,7 @@ def extend(stock, name, donor="phoenix", *, vehicle_info=None, own_body=False, e
                 if not n:return False
                 kind,off=address(ptr,t,4*n)
                 return kind==0x4a and key in struct.unpack_from(f"<{n}I",stock,off)
-            part,=[r for r in rows(119,72) if contains(r)]
+            part,=[r for r in rows(118 if donor=="italirsx" else 119,72) if contains(r)]
             parent_part=u("I",part,8)
             struct.pack_into("<I",part,8,unique(parent_part))
             exclude=(filters or {}).get(name,[])
@@ -259,21 +262,23 @@ def extend(stock, name, donor="phoenix", *, vehicle_info=None, own_body=False, e
         if year is not None:
             if type(year)!=int or not (year==-1 or 1000<=year<=9999):
                 raise ValueError("Invalid vehicle year")
-            if u("I",definition,20)!=1977:raise ValueError("Unexpected template year")
+            if u("I",definition,20)!=(2020 if donor=="italirsx" else 2008 if donor=="schafter3" else 1977):raise ValueError("Unexpected template year")
             struct.pack_into("<i",definition,20,year)
         if name in (localized or {}):
-            if (u("I",definition,176),u("I",definition,180))!=(hash32(donor),hash32("imponte")):
+            if (u("I",definition,176),u("I",definition,180))!=(hash32(donor),0x3d60c83d if donor=="italirsx" else 0xcfbb35aa if donor=="schafter3" else hash32("imponte")):
                 raise ValueError("Unexpected donor display fields")
             struct.pack_into("<II",definition,176,hash32("vsdk_name_"+name),
                              hash32("vsdk_make_"+name) if localized[name] else 0)
         apply_class(stock, definition, (classes or {}).get(name))
         layout=(layouts or {}).get(name)
         if layout:
-            if layout!="super_low":raise ValueError("Unsupported occupant layout")
+            profiles={"super_low":("tempesta",7,0x8b20ea40),"schafter3":("schafter3",6,0x5633cf1b)}
+            if layout not in profiles:raise ValueError("Unsupported occupant layout")
+            source,category,expected_layout=profiles[layout]
             # e59aa857.layout (hash 2f19c989, type 74), from the stock directory only.
-            src,_=model(stock,t,"tempesta")
-            if stock[src+568]!=7 or u("I",stock,src+256)!=0x8b20ea40:
-                raise ValueError("Incompatible supercar layout profile")
+            src,_=model(stock,t,source)
+            if stock[src+568]!=category or u("I",stock,src+256)!=expected_layout:
+                raise ValueError("Incompatible occupant layout profile")
             definition[256:260]=stock[src+256:src+260]
         struct.pack_into("<Q",definition,8,add(10,name.encode()+b"\0"))
         # Keep both dependency lookup keys for the existing donor metadata.
@@ -287,7 +292,7 @@ def extend(stock, name, donor="phoenix", *, vehicle_info=None, own_body=False, e
                 slices.append((field,loc,loc+cap*4))
             start=min(lo for _,lo,_ in slices)
             end=max(hi for _,_,hi in slices)
-            if end-start!=28 or t[53][0]!=0x4a:raise ValueError("unexpected donor allocation")
+            if end-start!=(40 if donor=="italirsx" else 28) or t[53][0]!=0x4a:raise ValueError("unexpected donor allocation")
             payload=bytearray(stock[start:end])
             if u("I",payload,0)!=hash32(donor+"/vehicleinfostr"):raise ValueError("wrong dependency")
             struct.pack_into("<I",payload,0,hash32(vehicle_info))
@@ -304,7 +309,7 @@ def extend(stock, name, donor="phoenix", *, vehicle_info=None, own_body=False, e
         linked_keys.update(ids.values())
     add(6,struct.pack("<"+"Q"*len(refs),*refs))
     changes={}
-    if len(packages)>1:
+    if len(packages)>1 or "italirsx" in families.values():
         from startup_weights import compact
         changes=compact(t,data,additions,extra)
     out=bytearray(stock)
@@ -351,6 +356,7 @@ def extend(stock, name, donor="phoenix", *, vehicle_info=None, own_body=False, e
     for ref in refs:
         address(ref,td,1)
     for name,*_ in packages:
+        donor=families[name]
         resolved,_=model(out,td,name)
         if name in (years or {}) and u("i",out,resolved+20)!=years[name]:
             raise ValueError("Vehicle year readback failed")
