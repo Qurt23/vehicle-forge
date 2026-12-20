@@ -12,9 +12,9 @@ Compare **Material Preview**, **Solid** and **Wireframe** below the vehicle. See
 
 ## Native setup checklist
 
-- [ ] Follow the [native build instructions](BUILD.md) and build the encoder with `./tools/Start-Studio.ps1 -BuildEncoder`. Studio should open with the encoder installed.
-- [ ] In **Game Data & Resources**, select your authorized game directory and run **Scan and prepare**. Confirm processing only if authorized. Check for three reference tiers, the stock identity index, component catalog and startup changeset. See [resource troubleshooting](RESOURCES.md) for missing inputs.
-- [ ] Select an approved ABI-1 pair in **Settings → Runner profiles and compatibility**. Use **Add executable** if missing, then **Bind isolated game copy** and **Set active runner**. Check [runner compatibility](RUNNER_PROFILES.md) and verify that the profile is ready for startup.
+- [ ] Open **Settings → Runner profiles and compatibility** and select your runner folder. Studio identifies the executable and shows its version and preparation status.
+- [ ] Continue to **Original game files**, select your authorized game directory and confirm processing. Studio prepares the local reader and required resources automatically. Wait for **Resources ready**. See [resource troubleshooting](RESOURCES.md) for missing inputs.
+- [ ] Click **Continue → Prepare**. Studio checks tools, prepares missing runner components and the compact modded game environment, and asks for approval of the exact local pairing if needed. Click **Finish** when ready. See the [Quick Start Guide](QUICK_START.md) and [runner compatibility](RUNNER_PROFILES.md).
 - [ ] Open a vehicle. In **Build & Install**, run **Check build prerequisites**, then **Compile + install**. Review the package preflight and confirm installation. The installed model should appear in that profile.
 - [ ] With the game closed, click **Launch Game**. Studio prepares pending startup changes and starts the selected runner. Check the vehicle list in Vise Forge. Keep the original game installation untouched. Only export authorized source packages. Do not share generated native output.
 

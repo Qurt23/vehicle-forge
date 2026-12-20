@@ -25,7 +25,7 @@ Moving files in Explorer does not change Studio's saved paths. If you moved the 
 For a fresh configuration, choose **Settings → Reset Studio Configuration**. This works even when the previous drive is missing. Select a managed folder to inspect its location or open it. Review the file list before **Reset and reopen setup**.
 
 - Preferences, recent files and panel layout reset. **Restore default workspace and library locations** also clears saved external workspace choices and legacy project and package locations. External workspaces stay intact and can be reopened later.
-- **Reset runner selection and remove local game bindings** is optional. Close runners first. Studio preserves the runner installations, approved fingerprints, projects, packages, prepared resources and original game files. Rebind the isolated game copy before launching.
+- **Reset runner selection and remove local game bindings** is optional. Close runners first. Studio preserves the runner installations, approved fingerprints, projects, packages, prepared resources and original game files. Prepare or select the modded game environment before launching.
 - Optional cleanup permanently removes only the listed generated Qt shader files and temporary Studio job files. It does not recursively delete folders or touch runner pipeline caches. Locked or changed files are skipped.
 - Settings backups are private and stored under `%LOCALAPPDATA%\VehicleForge\ResetBackups`. Changed project and reference metadata is backed up beside the originals. Do not share backups. Reopen projects from the library after recovery.
 
@@ -47,6 +47,7 @@ Go to **Settings → Workspace**. Type a full local folder path or use **Browse�
 | `GameData`, `References`, `Compression` | Local resource profiles, prepared inputs, reference data and startup compression cache |
 | `Jobs`, `Logs`, `error.log` | Job files, build and Studio session diagnostics |
 | `Thumbnails`, `Recovery`, `restore-*` | Previews, autosaves and startup rollback copies |
+| `RunnerSources`, `ToolBuilds` | Managed source checkouts and local helper build output. New preparation uses the active workspace. Existing source and tool build folders remain available at their former paths during a workspace copy. |
 | `RunnerBuilds` | New local runner builds. Existing runner builds, game bindings and approvals stay at their registered paths during a workspace copy. If you manually move a runner executable too, select it again and verify the new path. Path-bound approvals cannot be transferred. |
 
 Some folders appear only after first use. Legacy installs keep their existing layout until copied. Keep the workspace private. Generated files may contain game resources or local paths.

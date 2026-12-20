@@ -28,7 +28,7 @@ VODKA 0.7.2 and 0.8.1 have native validation evidence. Some intermediate release
 
 Choose the existing directory containing your authorized compatible title build (1.0.2.1) in Step 2. Confirm authorized processing. Studio detects the compatible title and required archives first, then builds or updates the local resource reader if required. It automatically verifies or prepares the required META/XML, component catalog, vehicle references and stock handling data in your workspace. Prepared resources are reused while the original files and their verified contents remain compatible. Wait until **Resources ready** appears, then select **Continue**. If preparation fails, use **Retry** or **Select existing META/XML file** to select an authorized stock export from any local folder. Studio verifies its exact stock declarations and caches it locally. You can also select a different game folder. Detailed errors and optional local diagnostic export are available through **Resource diagnostics**.
 
-Direct protected META/XML reading requires the supported title and matching common.rpf as well as a Windows x64 CPU with AVX2. Existing authorized XML remains available as a fallback. The modded game environment uses the original game files through protected shared references and copies only the required mutable startup archive, packs.rpf (approximately 4.5 GiB). It must reside on the same drive as the original game files. Studio displays the actual space needed. No second complete game installation is required.
+Direct protected META/XML reading requires the supported title and matching common.rpf as well as a Windows x64 CPU with AVX2. Existing authorized XML remains available as a fallback. The modded game environment uses the original game files through protected shared references and copies only the required mutable startup archive, packs.rpf (approximately 4.5 GiB). The compact game environment must reside on the original game files drive. Your workspace may be on another drive. Studio shows the planned location before preparation. Studio displays the actual space needed. No second complete game installation is required.
 
 ![Step 2 with verified resources and manual META/XML fallback](screens/quick-start-resources.png)
 
@@ -36,7 +36,7 @@ Direct protected META/XML reading requires the supported title and matching comm
 
 Select **Prepare**. Studio checks the requirements, obtains supported source files if necessary, prepares Vise Forge and the runner, validates runtime dependencies and creates the compact modded environment. The percentage counts verified or reused preparation tasks. Long builds can take several minutes.
 
-Review the pairing information if Studio asks you to approve a new local build. Approve only the exact build you trust. When Ready appears, click **Finish** to save the configuration and return to Studio. Managed source checkouts on exFAT receive only exact repository-scoped Git trust after validation. If Git cannot verify a manually supplied checkout, choose an owned NTFS checkout or let Studio download new sources. FAT32 is unsuitable for large build outputs, and the original game drive must support hardlinks for the compact environment.
+Review the pairing information if Studio asks you to approve a new local build. Approve only the exact build you trust. When Ready appears, click **Finish** to save the configuration and return to Studio. Studio manages source checkouts on exFAT with exact repository-scoped Git trust after validation. If Git cannot verify a manually supplied checkout, choose an owned NTFS checkout or let Studio download new sources. FAT32 is unsuitable for large build outputs, and the original game drive must support hardlinks for the compact environment.
 
 ![Ready page of the Runner Setup Wizard](screens/quick-start-ready.png)
 
@@ -44,7 +44,11 @@ Review the pairing information if Studio asks you to approve a new local build. 
 
 Select **GLB / glTF** on the home screen or drag an authorized model into Studio. Alternatively select **GTA V vehicle** to import supported ZIP, RAR, extracted mods or readable DLC packages. GTA V conversion is experimental and may need optional readers and shared textures. See [GTA V import](GTA-V.md).
 
+![Studio home screen with the Kestrel example](screens/welcome.png)
+
 Review geometry, materials, component assignments, wheels, seat anchors and lighting. Auto Import can recognize many parts. Correct ambiguous assignments in the relevant editor and save the project. Material Preview approximates native rendering; Solid and Wireframe help inspect geometry. Move the camera with left-drag, right-drag to pan and the mouse wheel to zoom.
+
+![Studio editor showing an editable Kestrel project](screens/editor.png)
 
 ## 7. Compile and install
 

@@ -245,9 +245,6 @@ class RunnerSetup(QDialog):
         self.manual_binding.clicked.connect(self.bind_existing)
         grid.addWidget(self.manual_binding,6,0,1,2)
         self.preparation_progress.connect(self.show_operation)
-        self.data_button = QPushButton("Original game files && resources…")
-        self.data_button.clicked.connect(lambda:self.open_data())
-        grid.addWidget(self.data_button,4,0,1,2)
         self.advanced.hide()
         self.details = text("")
         self.details.setTextInteractionFlags(Qt.TextSelectableByMouse)
@@ -437,6 +434,7 @@ class RunnerSetup(QDialog):
                 executable=QLabel(Path(value).name)
                 executable.setTextFormat(Qt.PlainText)
                 executable.setToolTip(value)
+                executable.setTextInteractionFlags(Qt.TextSelectableByMouse)
                 self.grid.addWidget(executable,index,1)
                 continue
             if caption in ("Location","Original game files","Modded game environment") and Path(value).is_absolute():
@@ -514,20 +512,22 @@ class RunnerSetup(QDialog):
         self.next.setVisible(self.page!=READY)
         self.next.setEnabled(True)
         self.accept_version.setVisible(different)
+        self.more.setVisible(self.page!=DATA)
+        if self.page==DATA:
+            self.advanced.hide()
         self.more.setText("▸  Advanced options" if self.advanced.isHidden() else "▾  Advanced options")
         for action,control in self.maintenance.items():
             control.setEnabled(action=="folder" or bool(self.key and (
                 action in ("open","check") or self.key!=runners.REFERENCE)))
         self.maintenance["remove"].setEnabled(bool(self.key and self.key not in (self.studio.runner_key,runners.REFERENCE)))
         relevant={SELECT:("folder","open","edit","remove","check"),
-                  DATA:("check",),PREPARE:("check","repair","restore"),
+                  DATA:(),PREPARE:("check","repair","restore"),
                   READY:("open","edit","update","check","repair","restore")}
         for action,control in self.maintenance.items():
             control.setVisible(action in relevant[self.page])
         self.source_options.setVisible(self.page==PREPARE and self.task=="source")
         self.manual_binding.setVisible(self.page==PREPARE and self.task=="bind")
         self.switch_shared.setVisible(self.page==READY and bool(binding and known))
-        self.data_button.setVisible(self.page==DATA)
         self.resource_controls.setVisible(self.page==DATA)
         self.details.hide()
         self.details.setText(format_status(row)+"\n"+row["limitations"] if row else "No verified installation selected.")
@@ -880,12 +880,6 @@ class RunnerSetup(QDialog):
         self.resource_result=("Preparation failed — Retry or select an existing file." if self.data_error
                               else "Resources ready ✓")
         self.select(self.key)
-
-    def open_data(self, browse=False):
-        self.studio.prepare_references(choose_folder=browse,close_when_ready=self.page==DATA)
-        self.requested_folder=""
-        self.resource_result=""
-        self.refresh_status()
 
     def refresh_status(self):
         self.folder, self.data_error = resources(self.home)
