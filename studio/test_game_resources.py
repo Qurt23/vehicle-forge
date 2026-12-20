@@ -193,14 +193,51 @@ class Profiles(unittest.TestCase):
         header[:4] = b"9FPR"
         header[0x2E] = 1
         self.title.with_name("common.rpf").write_bytes(header)
-        with patch("native_changeset.prepare_protected_changeset", return_value=self.xml) as reader:
+        def authorized_reader(title):
+            self.xml.write_bytes(bytes(1594))
+            return self.xml
+        with patch("native_changeset.prepare_protected_changeset", side_effect=authorized_reader) as reader:
             row, _ = res.discover(self.root)
             self.assertNotIn("changeset", row)
             reader.assert_not_called()
             row, notes = res.discover(self.root, authorized_protected_read=True)
-            self.assertEqual(Path(row["changeset"]), self.xml)
+            self.assertEqual(Path(row["changeset"]).read_bytes(), self.xml.read_bytes())
+            self.assertTrue(Path(row["changeset"]).is_relative_to(res.home()))
             self.assertTrue(any("integrated SixNG" in note for note in notes))
             reader.assert_called_once_with(self.title)
+
+    def test_automatic_changeset_cache_invalidated_when_archive_changes(self):
+        from local_game_resources import LocalGameResources
+        from provider_inputs import materialize
+        archive=self.title.with_name("common.rpf")
+        archive.write_bytes(b"synthetic archive")
+        provider=LocalGameResources(self.title)
+        data=self.xml.read_bytes()
+        path=materialize(data,hashlib.sha256(data).hexdigest(),".meta")
+        provider._remember(path,"common.rpf",provider._origin("common.rpf"))
+        self.assertEqual(provider.cached_changeset(),path)
+        archive.write_bytes(b"changed archive")
+        self.assertIsNone(provider.cached_changeset())
+        previous={"title":str(self.title),"changeset":str(path)}
+        row={"title":str(self.title)}
+        res.reuse_selected_originals(row,previous)
+        self.assertNotIn("changeset",row)
+
+    def test_handling_cache_reuses_only_verified_current_source(self):
+        from local_game_resources import LocalGameResources
+        import handling_catalog
+        archive=self.title.with_name("data.rpf")
+        archive.write_bytes(b"synthetic handling archive")
+        data=b"verified handling fixture"
+        provider=LocalGameResources(self.title)
+        with patch.object(handling_catalog,"STOCK",hashlib.sha256(data).hexdigest()), \
+                patch.object(handling_catalog,"original",return_value=data) as original:
+            self.assertEqual(provider.handling(),data)
+            self.assertEqual(provider.handling(),data)
+            original.assert_called_once_with(archive)
+            archive.write_bytes(b"changed handling archive")
+            self.assertEqual(provider.handling(),data)
+            self.assertEqual(original.call_count,2)
 
     def test_unmodified_archive_export_in_provider_zip(self):
         import zipfile
@@ -330,6 +367,50 @@ class Profiles(unittest.TestCase):
                     refs.prepare(self.title,self.cat,self.xml,profile=row)
             self.assertEqual(res.cache_path().read_bytes(),first)
             self.assertEqual(len(list((res.home()/"References").iterdir())),1)
+            (self.root/"packs.rpf").write_bytes(b"changed")
+            with self.assertRaisesRegex(ValueError,"Original game files changed"):
+                refs.environment(res.home())
+
+    def test_interrupted_preparation_retains_last_verified_reference_set(self):
+        row,_=res.discover(self.root)
+        for file in ("levels.rpf","packs.rpf"):
+            (self.root/file).touch()
+        res.save("Synthetic",row)
+        with patch("resource_packer.ResourcePacker.extract_streams",return_value=(None,[b"x"]*4)) as streams, \
+                patch("resource_packer.ResourcePacker.stored_vehicle_fragment",return_value=b"synthetic"), \
+                patch.object(refs,"generate",side_effect=lambda folder:dict(source=str(folder),records={},schema=1,build=res.BUILD)), \
+                patch.object(refs,"stock_index",return_value=[str(i) for i in range(327)]):
+            refs.prepare(self.title,self.cat,self.xml,profile=row)
+            before=res.cache_path().read_bytes()
+            streams.side_effect=KeyboardInterrupt
+            with self.assertRaises(KeyboardInterrupt):
+                refs.prepare(self.title,self.cat,self.xml,profile=row)
+            self.assertEqual(res.cache_path().read_bytes(),before)
+            self.assertEqual(len(list((res.home()/"References").iterdir())),1)
+            streams.side_effect=None
+            refs.prepare(self.title,self.cat,self.xml,profile=row)
+            self.assertEqual(len(refs.stock_ids(res.home())),327)
+
+    def test_verified_reference_preparation_reuses_unchanged_sources(self):
+        import handling_catalog
+        row,_=res.discover(self.root)
+        for file in ("levels.rpf","packs.rpf","data.rpf"):
+            (self.root/file).touch()
+        res.save("Synthetic",row)
+        handling=b"handling fixture"
+        with patch("resource_packer.ResourcePacker.extract_streams",return_value=(None,[b"x"]*4)) as read_streams, \
+                patch("resource_packer.ResourcePacker.stored_vehicle_fragment",return_value=b"synthetic"), \
+                patch.object(refs,"generate",side_effect=lambda folder:dict(source=str(folder),records={},schema=1,build=res.BUILD)), \
+                patch.object(refs,"stock_index",return_value=[str(i) for i in range(327)]), \
+                patch.object(handling_catalog,"STOCK",hashlib.sha256(handling).hexdigest()), \
+                patch.object(handling_catalog,"original",return_value=handling):
+            refs.prepare(self.title,self.cat,self.xml,profile=row,reuse=True)
+            count=read_streams.call_count
+            self.assertTrue(refs.handling_ready(res.home()))
+            first=res.cache_path().read_bytes()
+            refs.prepare(self.title,self.cat,self.xml,profile=row,reuse=True)
+            self.assertEqual(read_streams.call_count,count)
+            self.assertEqual(res.cache_path().read_bytes(),first)
 
     def test_provider_bundle_reassembles_verified_sections(self):
         import provider_inputs

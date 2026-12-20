@@ -46,6 +46,7 @@ def resources(home):
         if not game_resources.cache_path(home).is_file():
             return folder, "Select your original game files and run Scan and prepare."
         env = reference_data.environment(home)
+        reference_data.handling_ready(home)
         archive = Path(env["archive"])
         if not archive.is_file() or len(set(reference_data.stock_ids(home))) != 327:
             raise ValueError("Game files or stock index unavailable. Reconnect the drive or rescan the original game files.")
@@ -770,9 +771,7 @@ class RunnerSetup(QDialog):
                 QMessageBox.warning(self,"Cannot save local diagnostics",str(exc))
 
     def prepare_original(self,folder,*,manual=None):
-        from resource_dialog import authorize_scan, scan_resources
         from vehicle_runtime.filesystem import require_shared_game_volume, require_build_volume
-        from tools.setup_sources import prepare_encoder, encoder_path
         self.requested_folder=str(Path(folder).resolve())
         self.resource_notes=""
         self.resource_result=""
@@ -785,40 +784,65 @@ class RunnerSetup(QDialog):
                 self.resource_result="Existing resources detected. Resources ready ✓"
                 self.render()
                 return
+            self.resource_manual_path=manual
+            self.resource_status.setText("Detecting game files…")
+            self.progress.setRange(0,0)
+            self.completed.hide()
+            self.set_busy("Detecting game files…")
+            folder=self.requested_folder
+            self.worker=Work(self,lambda:game_resources.detect_title(folder,require_complete=True))
+            self.worker.finished.connect(self.original_detected)
+            self.worker.start()
+        except ERRORS as exc:
+            self.resource_failure(str(exc),str(exc))
+
+    def resource_failure(self,message,details):
+        self.progress.setRange(0,len(PREPARATION_TASKS))
+        self.completed.show()
+        self.set_busy("")
+        self.data_error=message
+        self.resource_notes=details
+        self.resource_result="Preparation failed — Retry or select an existing file."
+        self.render()
+
+    def original_detected(self):
+        from resource_dialog import authorize_scan,scan_resources
+        from tools.setup_sources import prepare_encoder,encoder_ready
+        worker,self.worker=self.worker,None
+        worker.deleteLater()
+        if worker.error:
+            self.resource_failure(worker.error.splitlines()[0],worker.diagnostics)
+            return
+        try:
+            title=worker.result
+            manual=self.resource_manual_path
             data=game_resources.read(self.home)
             name=data["active"] or "Default"
             vise=data["profiles"].get(name,{}).get("vise","")
             if manual:
-                helper_missing=not encoder_path().is_file()
+                helper_missing=not encoder_ready()
                 auth=(None,False,helper_missing) if not helper_missing or check_build_tools(self,encoder_only=True) else None
             else:
-                auth=authorize_scan(self)
+                auth=authorize_scan(self,require_helper=True)
             if auth is None:
-                self.data_error="Required reader tools are unavailable. Install them and retry, or select an existing META/XML file."
-                self.resource_result="Preparation paused — Retry or select an existing file."
-                self.render()
+                self.resource_failure("Required reader tools are unavailable. Install them and retry, or select an existing META/XML file.","Tool preparation cancelled.")
                 return
             port,authorized,helper=auth
             folder=self.requested_folder
             def prepare():
                 if helper:
-                    self.preparation_progress.emit("Building the local resource reader…")
-                    prepare_encoder()
+                    self.preparation_progress.emit("Preparing the local resource reader…")
+                    prepare_encoder(workspace=workspace_paths.root(self.home))
                 return scan_resources(folder,name,vise,authorized_provider_port=port,
                     authorized_protected_read=authorized,manual_changeset=manual,
-                    progress=self.preparation_progress.emit)
-            self.resource_status.setText("Checking game resources…")
-            self.progress.setRange(0,0)
-            self.completed.hide()
-            self.set_busy("Checking game resources…")
+                    progress=self.preparation_progress.emit,title_hint=title)
+            self.resource_status.setText("Reading game resources…")
+            self.set_busy("Reading game resources…")
             self.worker=Work(self,prepare)
             self.worker.finished.connect(self.original_prepared)
             self.worker.start()
         except ERRORS as exc:
-            self.data_error=str(exc)
-            self.resource_notes=str(exc)
-            self.resource_result="Preparation failed — Retry or select an existing file."
-            self.render()
+            self.resource_failure(str(exc),str(exc))
 
     def original_prepared(self):
         worker,self.worker=self.worker,None
@@ -844,9 +868,11 @@ class RunnerSetup(QDialog):
                 if not row.get("title"):
                     self.data_error="No compatible game executable found. Select the folder containing the supported original game files."
                 elif not row.get("changeset"):
-                    self.data_error="Startup META/XML could not be verified. Retry or select an existing verified file."
+                    reason=next((n for n in notes if n.startswith("Could not prepare the stock startup META/XML:")),"Startup META/XML could not be verified.")
+                    self.data_error=reason.splitlines()[0]+" Retry or select an existing verified file."
                 elif not row.get("catalog"):
-                    self.data_error="Component catalog could not be prepared. Check the original game files and resource diagnostics."
+                    reason=next((n for n in notes if n.startswith("Could not prepare the component catalog:")),"Component catalog could not be prepared.")
+                    self.data_error=reason.splitlines()[0]+" Check the original game files and resource diagnostics."
                 else:
                     self.data_error=error or "Required resources could not be verified. Check resource diagnostics and retry."
             else:

@@ -141,8 +141,8 @@ def compile_set(out,profile=None):
         raise ValueError("Expected unmodified stock changeset")
     if handling:
         import handling_catalog
-        source=Path(env["archive"]).with_name("data.rpf")
-        catalog_data=handling_catalog.extend(handling_catalog.original(source),handling,overrides)
+        from local_game_resources import LocalGameResources
+        catalog_data=handling_catalog.extend(LocalGameResources(env["title"],home=HOME).handling(),handling,overrides)
         original_path=b"$(target)/data/vehiclehandling"
         if base.count(original_path)!=1 or not any(
             x.findtext("fileType")=="HANDLING_FILE" and

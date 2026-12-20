@@ -11,7 +11,7 @@ import game_resources as resources
 from reference_data import prepare
 
 
-def authorize_scan(parent):
+def authorize_scan(parent,*,require_helper=False):
     """Ask once before an authorized protected-resource scan."""
     authorized_provider_port = None
     authorized_protected_read = False
@@ -33,10 +33,9 @@ def authorize_scan(parent):
     # A fresh source checkout has no native helper yet. Prepare it locally
     # only after the user has authorized protected resource processing.
     build_helper=False
-    if authorized_protected_read:
-        from tools.setup_sources import encoder_path
-        helper=encoder_path()
-        if not helper.is_file():
+    if authorized_protected_read or require_helper:
+        from tools.setup_sources import encoder_ready
+        if not encoder_ready():
             from runner_setup import check_build_tools
             if not check_build_tools(parent,encoder_only=True):
                 return None
@@ -45,7 +44,7 @@ def authorize_scan(parent):
 
 
 def scan_resources(directory,name,vise="",*,authorized_provider_port=None,
-                   authorized_protected_read=False,manual_changeset=None,progress=lambda message:None):
+                   authorized_protected_read=False,manual_changeset=None,progress=lambda message:None,title_hint=None):
     """One preparation path for the wizard and advanced resource editor."""
     manual=None
     if manual_changeset:
@@ -53,7 +52,9 @@ def scan_resources(directory,name,vise="",*,authorized_provider_port=None,
         from provider_inputs import materialize
         import hashlib
         content=validated_changeset(manual_changeset)
-        manual=str(materialize(content,hashlib.sha256(content).hexdigest(),".meta"))
+        cached=materialize(content,hashlib.sha256(content).hexdigest(),".meta")
+        resources.write_json(cached.with_suffix(cached.suffix+".source.json"),{"manual":True})
+        manual=str(cached)
     previous=resources.read()
     prior=previous["profiles"].get(name,{})
     if manual and previous["active"]==name and prior.get("changeset")==manual and prior.get("directory") and Path(prior["directory"]).resolve()==Path(directory).resolve():
@@ -64,10 +65,10 @@ def scan_resources(directory,name,vise="",*,authorized_provider_port=None,
             pass
         else:
             return dict(prior),["Selected startup META/XML verified. Existing resources reused."]
-    progress("Checking game resources…")
+    progress("Detecting game files…")
     row, notes = resources.discover(
         directory, authorized_provider_port=authorized_provider_port,
-        authorized_protected_read=authorized_protected_read)
+        authorized_protected_read=authorized_protected_read,progress=progress,title_hint=title_hint)
     if manual:
         row["changeset"]=manual
         notes.append("Selected startup META/XML verified and cached in the workspace.")
@@ -78,9 +79,9 @@ def scan_resources(directory,name,vise="",*,authorized_provider_port=None,
     if not row.get("vise") and vise:
         row["vise"] = vise
     try:
-        progress("Preparing required resources…")
+        progress("Preparing vehicle data…")
         prepare(row["title"], row.get("catalog",""), row.get("changeset",""),
-                profile=row, allow_partial=True)
+                profile=row, allow_partial=True,reuse=True,progress=progress)
         notes.append("Prepared three reference tiers and the stock identity index.")
         if not row.get("catalog") or not row.get("changeset"):
             if (prior.get("catalog") and prior.get("changeset")) or (
@@ -248,7 +249,8 @@ class Resources(QDialog):
         def run():
             if build_helper:
                 from tools.setup_sources import prepare_encoder
-                prepare_encoder()
+                from workspace_paths import root
+                prepare_encoder(workspace=root(resources.home()))
             if op == "discover":
                 if not fields["directory"]:
                     raise ValueError("Select a game data directory first.")

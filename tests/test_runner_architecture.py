@@ -44,6 +44,20 @@ class RunnerArchitecture(unittest.TestCase):
             (folder/"runtime.cpp").write_text("changed")
             self.assertNotEqual(source_state(folder,source_snapshot=True),state)
 
+    def test_helper_capabilities_distinguish_old_reader_and_unsupported_cpu(self):
+        from vehicle_runtime.helper_status import capabilities
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as work:
+            exe=Path(work)/"helper.exe"
+            self.assertIsNone(capabilities(exe))
+            exe.touch()
+            with patch("vehicle_runtime.helper_status.subprocess.run",return_value=SimpleNamespace(returncode=1,stdout=b"usage")):
+                self.assertIsNone(capabilities(exe))
+            with patch("vehicle_runtime.helper_status.subprocess.run",return_value=SimpleNamespace(returncode=0,stdout=b"vehicle-forge-helper-v1 stock-reader-v1 avx2=0\n")):
+                self.assertEqual(capabilities(exe),{"protectedReader":False})
+            with patch("vehicle_runtime.helper_status.subprocess.run",return_value=SimpleNamespace(returncode=0,stdout=b"vehicle-forge-helper-v1 stock-reader-v1 avx2=1\n")):
+                self.assertEqual(capabilities(exe),{"protectedReader":True})
+
     def test_builder_preserves_inherited_empty_git_config_values(self):
         import os
         import subprocess

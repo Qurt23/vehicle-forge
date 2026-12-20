@@ -105,22 +105,60 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def discover(directory, *, authorized_provider_port=None, authorized_protected_read=False):
-    from reference_data import CATALOG_SHA, CHANGESET_NAMES, CHANGESET_CANONICAL_SHA, changeset_checksums, validated_changeset, catalog_checksums, validated_input
+def detect_title(directory, *, require_complete=False):
+    """Locate a compatible title before expensive dependency or resource preparation."""
+    from vehicle_runtime.compatibility import TITLE
+    from local_game_resources import LocalGameResources
+    root=Path(directory).resolve(strict=True)
+    if not root.is_dir():
+        raise ValueError("Select the directory containing the original game files.")
+    managed=workspace_paths.root(home())
+    direct=root/"game_scarlett_master.exe"
+    if direct.is_file() and not direct.is_symlink() and digest(direct)==TITLE:
+        paths=[direct]
+    else:
+        paths=[]
+        for folder,dirs,files in root.walk():
+            dirs[:]=[n for n in dirs if folder/n!=managed and not (folder/n).is_symlink() and not (folder/n).is_junction()]
+            for name in files:
+                path=folder/name
+                if path.suffix.casefold()==".exe" and path.is_file() and not path.is_symlink() and digest(path)==TITLE:
+                    paths.append(path)
+    if len(paths)!=1:
+        if paths:
+            raise ValueError("Several compatible game executables were found. Select the folder containing one original game installation.")
+        raise ValueError("No compatible game executable found. Select the folder containing the supported 1.0.2.1 original game files.")
+    if require_complete:
+        reader=LocalGameResources(paths[0])
+        for archive in ("levels.rpf","packs.rpf","data.rpf"):
+            reader.archive(archive)
+    return paths[0]
+
+
+def discover(directory, *, authorized_provider_port=None, authorized_protected_read=False, progress=lambda message:None, title_hint=None):
+    from reference_data import CATALOG_SHA, CHANGESET_NAMES, changeset_checksums, validated_changeset
     from vehicle_runtime.compatibility import TITLE
     import zipfile
     import zlib
-    from provider_inputs import ExposedInputs, catalog_from_levels
+    from provider_inputs import ExposedInputs
+    from local_game_resources import LocalGameResources
     exposed = ExposedInputs()
     changesets = changeset_checksums()
     root = Path(directory).resolve(strict=True)
     if not root.is_dir():
         raise ValueError("Select a local game data directory.")
+    progress("Detecting game files…")
+    managed=workspace_paths.root(home())
     matches = {k: [] for k in FIELDS[1:]}
+    if title_hint is not None:
+        candidate=Path(title_hint).resolve(strict=True)
+        if not candidate.is_relative_to(root) or digest(candidate)!=TITLE:
+            raise ValueError("The selected game executable changed during preparation.")
+        matches["title"].append(candidate)
     warnings = []
     bundles = []
     for folder, dirs, names in root.walk(on_error=lambda e: warnings.append(str(e))):
-        dirs[:] = [n for n in dirs if not (folder/n).is_symlink() and not (folder/n).is_junction()]
+        dirs[:] = [n for n in dirs if folder/n!=managed and not (folder/n).is_symlink() and not (folder/n).is_junction()]
         for n in names:
             path = folder/n
             try:
@@ -143,7 +181,7 @@ def discover(directory, *, authorized_provider_port=None, authorized_protected_r
                         exposed.inspect(size, stream)
                 elif n.lower().endswith(".zip"):
                     bundles.append(path)
-                elif n.lower().endswith(".exe") and digest(path) == TITLE:
+                elif title_hint is None and n.lower().endswith(".exe") and digest(path) == TITLE:
                     matches["title"].append(path)
                 elif n == BUILD+".json" and (folder/("natives."+n)).is_file():
                     matches["vise"].append(folder)
@@ -156,31 +194,15 @@ def discover(directory, *, authorized_provider_port=None, authorized_protected_r
             except (OSError, EOFError, ValueError, RuntimeError, zipfile.BadZipFile, zlib.error):
                 warnings.append("Skipped unreadable provider ZIP: " + path.name)
         exposed.complete(matches, warnings)
-    if len(matches["title"])==1:
-        # A previously verified input may be available even when its resource
-        # profile was reset. Verify bytes again before using it.
-        cached=workspace_paths.root(home())/"GameData"/"VerifiedInputs"
-        check_output(cached)
-        for field,suffix,hashes,validate in (
-            ("changeset",".meta",[*changesets.values(),CHANGESET_CANONICAL_SHA],validated_changeset),
-            ("catalog",".psin",catalog_checksums().values(),
-             lambda path:validated_input(path,catalog_checksums().values(),"component catalog")),
-            ("catalog",".pso",(CATALOG_SHA,),
-             lambda path:validated_input(path,catalog_checksums().values(),"component catalog")),
-        ):
-            if matches[field]:
-                continue
-            for checksum in hashes:
-                path=cached/(checksum+suffix)
-                if not path.is_file() or path.is_symlink() or path.is_junction():
-                    continue
-                try:
-                    validate(path)
-                except (OSError,ValueError):
-                    continue
-                matches[field].append(path)
-                warnings.append("Reused a verified workspace "+("startup META/XML." if field=="changeset" else "component catalog."))
-                break
+    progress("Reading game resources…")
+    reader=LocalGameResources(matches["title"][0]) if len(matches["title"])==1 else None
+    if reader:
+        for field,lookup in (("changeset",reader.cached_changeset),("catalog",reader.cached_catalog)):
+            if not matches[field]:
+                cached=lookup()
+                if cached is not None:
+                    matches[field].append(cached)
+                    warnings.append("Reused a verified workspace "+("startup META/XML." if field=="changeset" else "component catalog."))
     port = os.environ.get("VEHICLE_FORGE_STOCK_PORT")
     if port and not matches["changeset"] and len(matches["title"]) == 1:
         if authorized_provider_port != port:
@@ -198,7 +220,7 @@ def discover(directory, *, authorized_provider_port=None, authorized_protected_r
             else:
                 warnings.append("Verified the original startup changeset from the local provider.")
     if not matches["changeset"] and len(matches["title"]) == 1:
-        from provider_inputs import sixng_installation, sixng_stock_export
+        from provider_inputs import sixng_stock_export
         output = os.environ.get("VEHICLE_FORGE_SIXNG_OUTPUT")
         if output:
             try:
@@ -207,45 +229,22 @@ def discover(directory, *, authorized_provider_port=None, authorized_protected_r
                 warnings.append("Check VEHICLE_FORGE_SIXNG_OUTPUT and the original common index for 1.0.2.1, or use Advanced.")
             else:
                 warnings.append("Verified the original startup changeset from SixNG output.")
-        elif sixng_installation():
-            warnings.append("SixNG detected. Set VEHICLE_FORGE_SIXNG_OUTPUT to an authorized export folder containing toc_files.")
-    if not matches["changeset"] and len(matches["title"]) == 1:
-        from provider_inputs import materialize
-        from sixng_clear_changeset import ProtectedArchive, stock_entry
-        archive = matches["title"][0].with_name("common.rpf")
-        if archive.is_file() and not archive.is_symlink():
-            try:
-                with archive.open("rb") as stream:
-                    data = stock_entry(stream)
-                matches["changeset"].append(materialize(data, hashlib.sha256(data).hexdigest(), ".meta"))
-            except ProtectedArchive:
-                if authorized_protected_read is not True:
-                    warnings.append("Confirm authorized resource processing to read the protected stock startup XML "
-                                    "or select an authorized export under Advanced.")
-                else:
-                    from native_changeset import prepare_protected_changeset
-                    try:
-                        matches["changeset"].append(prepare_protected_changeset(Path(matches["title"][0])))
-                    except (OSError, ValueError) as exc:
-                        warnings.append(f"Could not prepare the protected stock startup XML: {exc} "
-                                        "Select an authorized export under Advanced if needed.")
-                    else:
-                        warnings.append("Prepared and verified the stock startup XML with the integrated SixNG reader.")
-            except (OSError, ValueError, zlib.error):
-                warnings.append("common.rpf did not contain a verified clear stock changeset for build 1.0.2.1. "
-                                "Select an authorized export under Advanced.")
-            else:
-                warnings.append("Prepared the verified stock startup changeset from clear common.rpf.")
-    if not matches["catalog"] and len(matches["title"]) == 1:
-        levels = matches["title"][0].with_name("levels.rpf")
-        if levels.is_file() and not levels.is_symlink():
-            try:
-                matches["catalog"].append(catalog_from_levels(levels))
-            except (OSError, ValueError, zlib.error):
-                warnings.append("levels.rpf does not expose the verified catalog streams for build 1.0.2.1. "
-                                "Supply an authorized catalog export under Advanced.")
-            else:
-                warnings.append("Prepared the verified component catalog prefix from levels.rpf.")
+    if reader and not matches["changeset"]:
+        try:
+            path,note=reader.changeset(authorized_protected_read=authorized_protected_read)
+        except (OSError,ValueError,zlib.error) as exc:
+            warnings.append(f"Could not prepare the stock startup META/XML: {exc}")
+        else:
+            matches["changeset"].append(path)
+            warnings.append(note)
+    if reader and not matches["catalog"]:
+        try:
+            path,note=reader.catalog()
+        except (OSError,ValueError,zlib.error) as exc:
+            warnings.append(f"Could not prepare the component catalog: levels.rpf does not expose the verified catalog streams. {exc}")
+        else:
+            matches["catalog"].append(path)
+            warnings.append(note)
     row = {"directory": str(root)}
     for k, paths in matches.items():
         if len(paths) == 1:
@@ -270,18 +269,22 @@ def reuse_selected_originals(row, previous):
         return notes
     if not same_title:
         return notes
-    for field, validate, label in (
+    from local_game_resources import LocalGameResources
+    reader=LocalGameResources(row["title"])
+    for field, validate, label, archive in (
         ("catalog", lambda path: validated_input(path,catalog_checksums().values(),"component catalog PSO"),
-         "component catalog PSO"),
-        ("changeset", validated_changeset, "ccs_core_vehicle_nonrpf.meta"),
+         "component catalog PSO","levels.rpf"),
+        ("changeset", validated_changeset, "ccs_core_vehicle_nonrpf.meta","common.rpf"),
     ):
         path = previous.get(field)
         if row.get(field) or not path or not Path(path).is_absolute():
             continue
         try:
             validate(path)
+            if not reader.input_current(Path(path),archive):
+                raise ValueError("Original archive changed")
         except (OSError, ValueError):
-            notes.append(f"Saved {label} is unavailable or has changed. Check the original under Advanced.")
+            notes.append(f"Saved {label} or its original archive has changed. Retry automatic preparation or select an authorized existing file.")
         else:
             row[field] = path
             notes.append(f"Verified the saved {label} for this title.")
