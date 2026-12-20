@@ -40,7 +40,12 @@ def validate(path, home):
 
 def require(home):
     try:
-        return validate(location(home),home)
+        path=location(home)
+        if path==home/"Projects" and not path.exists():
+            from vehicle_runtime.library import ordinary_path
+            ordinary_path(path,missing=True)
+            path.mkdir()
+        return validate(path,home)
     except (OSError,ValueError,KeyError) as exc:
         raise ValueError(f"Project library unavailable: {exc}. Reconnect the drive or change Settings > Workspace.") from exc
 

@@ -24,7 +24,7 @@ from vehicle_runtime.runner_selection import (versions, description, preferred, 
 from workspace import button, text
 
 SELECT, DATA, PREPARE, READY = range(4)
-TITLES = ("Select runner", "Configure GameData", "Prepare runner", "Ready")
+TITLES = ("Select runner", "Original game files", "Prepare runner", "Ready")
 PREPARATION_TASKS = {
     "sources": "Source files and Rust inputs",
     "tools": "Development tool validation",
@@ -44,11 +44,11 @@ def resources(home):
         row = data["profiles"].get(data["active"], {})
         folder = row.get("directory", "")
         if not game_resources.cache_path(home).is_file():
-            return folder, "Choose your game data folder and run Scan and prepare."
+            return folder, "Select your original game files and run Scan and prepare."
         env = reference_data.environment(home)
         archive = Path(env["archive"])
         if not archive.is_file() or len(set(reference_data.stock_ids(home))) != 327:
-            raise ValueError("Game files or stock index unavailable. Reconnect the drive or rescan GameData.")
+            raise ValueError("Game files or stock index unavailable. Reconnect the drive or rescan the original game files.")
         return folder or str(archive.parent), ""
     except ERRORS as exc:
         return folder, str(exc)
@@ -143,7 +143,7 @@ class RunnerSetup(QDialog):
         bar.setSpacing(5)
         outer.addLayout(bar)
         self.steps = []
-        for i, caption in enumerate(("Runner","GameData","Prepare","Ready")):
+        for i, caption in enumerate(("Runner","Game files","Prepare","Ready")):
             label = QLabel(f"{i+1}   {caption}")
             label.setAlignment(Qt.AlignCenter)
             bar.addWidget(label,1)
@@ -205,6 +205,7 @@ class RunnerSetup(QDialog):
         self.accept_version = button(layout,"Use detected version",self.accept_detected)
         self.use_pair = button(layout,"Use verified installation",self.select_pair)
         self.more = button(layout,"Advanced options",self.toggle)
+        button(layout,"Quick Start Guide",lambda:self.studio.guide())
         self.more.setObjectName("more")
         self.advanced = QWidget()
         layout.addWidget(self.advanced)
@@ -220,17 +221,17 @@ class RunnerSetup(QDialog):
             control.clicked.connect(lambda _,a=action:self.manage(a))
             self.maintenance[action] = control
             grid.addWidget(control,i//2,i%2)
-        self.switch_shared = QPushButton("Use compact game view…")
+        self.switch_shared = QPushButton("Prepare compact modded environment…")
         self.switch_shared.clicked.connect(lambda:self.prepare_environment(replace=True))
         grid.addWidget(self.switch_shared,7,0,1,2)
         self.source_options=QPushButton("Choose local build sources…")
         self.source_options.clicked.connect(self.choose_build_sources)
         grid.addWidget(self.source_options,8,0,1,2)
-        self.manual_binding = QPushButton("Use existing isolated game…")
+        self.manual_binding = QPushButton("Use existing modded environment…")
         self.manual_binding.clicked.connect(self.bind_existing)
         grid.addWidget(self.manual_binding,6,0,1,2)
         self.preparation_progress.connect(self.show_operation)
-        self.data_button = QPushButton("Game Data && Resources…")
+        self.data_button = QPushButton("Original game files && resources…")
         self.data_button.clicked.connect(lambda:self.open_data())
         grid.addWidget(self.data_button,4,0,1,2)
         self.advanced.hide()
@@ -418,7 +419,13 @@ class RunnerSetup(QDialog):
             caption_label = text(caption)
             caption_label.setWordWrap(False)
             self.grid.addWidget(caption_label,index,0,Qt.AlignTop)
-            if caption in ("Location","GameData","Game copy") and Path(value).is_absolute():
+            if caption=="Executable" and Path(value).is_absolute():
+                executable=QLabel(Path(value).name)
+                executable.setTextFormat(Qt.PlainText)
+                executable.setToolTip(value)
+                self.grid.addWidget(executable,index,1)
+                continue
+            if caption in ("Location","Original game files","Modded game environment") and Path(value).is_absolute():
                 self.grid.addWidget(PathLabel(value),index,1)
                 continue
             label = QLabel()
@@ -467,7 +474,7 @@ class RunnerSetup(QDialog):
         for i,label in enumerate(self.steps):
             fg,bg = (("#102624","#63dfc7") if i==self.page else
                      ("#8be2ce","#203c39") if i<self.page else ("#9baabb","#222c35"))
-            label.setText(f"{i+1}  {('Runner','GameData','Prepare','Ready')[i]}" + ("  ✓" if i<self.page else ""))
+            label.setText(f"{i+1}  {('Runner','Game files','Prepare','Ready')[i]}" + ("  ✓" if i<self.page else ""))
             label.setStyleSheet(f"background:{bg};color:{fg};font-weight:600;padding:7px 0;border-radius:5px")
         self.picker.setVisible(self.page==SELECT)
 
@@ -498,6 +505,16 @@ class RunnerSetup(QDialog):
             control.setEnabled(action=="folder" or bool(self.key and (
                 action in ("open","check") or self.key!=runners.REFERENCE)))
         self.maintenance["remove"].setEnabled(bool(self.key and self.key not in (self.studio.runner_key,runners.REFERENCE)))
+        relevant={SELECT:("folder","open","edit","remove","check"),
+                  DATA:("check",),PREPARE:("check","repair","restore"),
+                  READY:("open","edit","update","check","repair","restore")}
+        for action,control in self.maintenance.items():
+            control.setVisible(action in relevant[self.page])
+        self.source_options.setVisible(self.page==PREPARE and self.task=="source")
+        self.manual_binding.setVisible(self.page==PREPARE and self.task=="bind")
+        self.switch_shared.setVisible(self.page==READY and bool(binding and known))
+        self.data_button.setVisible(self.page==DATA)
+        self.details.hide()
         self.details.setText(format_status(row)+"\n"+row["limitations"] if row else "No verified installation selected.")
         warning = ""
         title = "Continue"
@@ -509,25 +526,20 @@ class RunnerSetup(QDialog):
             if row:
                 status = ("Build target mismatch" if conflict and profile else
                           "Compatible" if self.task in ("ready","bind") else
-                          "Preparation needed" if known else "No verified startup support")
-                values = [("Detected",release),("Location",str(Path(row["path"]).parent)),("Architecture",executable_architecture(row["path"]) or "Unverified"),
-                          ("Add-on support","Verified" if known else "Preparation required"),("Status",status)]
+                          "Preparation needed")
+                values = [("Detected runner",f"{row['name']} {row['version']}" if profile else "Version unverified"),("Executable",row["path"]),
+                          ("Location",str(Path(row["path"]).parent)),("Architecture",executable_architecture(row["path"]) or "Unverified"),
+                          ("Status","Version unverified" if not profile else status)]
                 if conflict and profile:
                     warning = runners.target_error(self.manual,row)
                     if self.pair_key:
                         warning += "\nVerified alternative: "+self.rows[self.pair_key]["path"]
                     self.next.setEnabled(False)
                 elif not known:
-                    warning = ("This runner needs preparation before it can load add-on vehicles. "
-                               "Continue to GameData, then Studio will guide you through preparation.")
                     if different:
-                        warning += "\nStudio will prepare your selected build target. You can also use the detected version."
+                        warning = "The selected runner differs from the detected version. Use the detected version or continue to prepare your selected build target."
                     elif not profile:
-                        warning += "\nNo verified runner identity yet. The selected build target will be checked during preparation."
-                    if self.pair_key:
-                        warning += "\nVerified alternative: "+self.rows[self.pair_key]["path"]
-                    elif not profile:
-                        warning += "\n"+version_hint(row["path"],row["sha256"])
+                        warning = "No verified runner identity. Choose a matching runner version; Studio will verify it during preparation."
                     title = "Continue"
                 elif self.ready:
                     title = "Continue"
@@ -539,13 +551,13 @@ class RunnerSetup(QDialog):
             if not row or not profile:
                 warning = warning or "The build target is a suggestion until the executable is verified."
         elif self.page==DATA:
-            hint = "Select your existing GameData. Studio prepares a compact private game view using the original files."
-            values = [("GameData",self.folder or "No folder selected"),
+            hint = "Select your existing game directory once. Studio copies only the required archive (about 4.5 GiB) into a modded environment and protects the original game files."
+            values = [("Original game files",self.folder or "No folder selected"),
                       ("Resources","Need attention" if self.data_error else "Prepared and verified"),
-                      ("Game copy",binding or "Not bound yet")]
+                      ("Modded game environment",binding or "Will be prepared automatically")]
             if self.data_error:
                 warning = self.data_error
-                title = "Choose GameData…"
+                title = "Select original game files…"
             else:
                 hint = "Game resources are verified. Continue to prepare your runner."
         elif self.page==PREPARE:
@@ -557,7 +569,7 @@ class RunnerSetup(QDialog):
             warning = {"source":"Studio will prepare the selected runner for add-ons, using a compatible existing build when available.",
                        "repair":"Studio will restore the matching Vise Forge components.",
                        "runtime":"Studio will restore missing runner files.",
-                       "bind":"Studio will create a compact private game view using your existing GameData.",
+                       "bind":"Studio will prepare the modded game environment using your original game files.",
                        "check":(row["error"] or row["runtime_recovery"]) if row else ""}.get(self.task,"")
         else:
             hint = "This installation is active." if self.key==self.studio.runner_key else "Finish to use this runner in Studio."
@@ -569,7 +581,7 @@ class RunnerSetup(QDialog):
                 count = "Unavailable"
                 warning = str(exc)
                 self.finish.setEnabled(False)
-            values = [("Runner",release),("Location",str(Path(row["path"]).parent)),
+            values = [("Runner",release),("Executable",row["path"]),("Location",str(Path(row["path"]).parent)),
                       ("Game build",row["game"]),("Integration","ABI 1  ·  Vise Forge verified"),
                       ("Vehicles",count)]
         self.hint.setText(hint)
@@ -637,9 +649,9 @@ class RunnerSetup(QDialog):
 
     def bind_existing(self):
         if not self.key or self.data_error or self.task!="bind":
-            QMessageBox.warning(self,"Game environment","Select a verified runner and prepare GameData first.")
+            QMessageBox.warning(self,"Game environment","Select a verified runner and prepare the original game files first.")
             return
-        path=QFileDialog.getOpenFileName(self,"Select the isolated game executable","","Windows programs (*.exe)")[0]
+        path=QFileDialog.getOpenFileName(self,"Select the executable in your existing modded environment","","Windows programs (*.exe)")[0]
         if path:
             try:
                 from vehicle_runtime.game_environment import ensure_idle
@@ -647,7 +659,7 @@ class RunnerSetup(QDialog):
                 runners.configure(self.key,path)
                 self.refresh_status()
             except ERRORS as exc:
-                QMessageBox.warning(self,"Cannot bind game copy",str(exc))
+                QMessageBox.warning(self,"Cannot use modded game environment",str(exc))
 
     def prepare_environment(self, *, replace=False):
         from vehicle_runtime import game_environment
@@ -669,16 +681,16 @@ class RunnerSetup(QDialog):
             import shutil
             available=shutil.disk_usage(next(p for p in (destination,*destination.parents) if p.is_dir())).free
             if required>available:
-                raise ValueError(f"Need {required/1024**3:.2f} GiB, only {available/1024**3:.2f} GiB available. Choose a workspace on a larger drive or use an existing isolated game.")
-            if QMessageBox.question(self,"Prepare Game Environment",
-                    f"Use your authorized game installation at {title.parent}?\n"
-                    f"Private game view: {destination}\n"
+                raise ValueError(f"Need {required/1024**3:.2f} GiB, only {available/1024**3:.2f} GiB available. Free space on the original game files drive or use an existing modded environment under Advanced options.")
+            if QMessageBox.question(self,"Prepare modded game environment",
+                    f"Use your authorized original game files at {title.parent}?\n"
+                    f"Modded game environment: {destination}\n"
                     f"Additional space: {required/1024**3:.2f} GiB. Available: {available/1024**3:.2f} GiB. "
-                    "Only packs.rpf is copied. Existing game files and runner caches are retained. The view must be on the GameData drive.",
+                    "Only packs.rpf is copied. Existing game files and runner caches are retained. The modded environment must be on the original game files drive.",
                     QMessageBox.Yes|QMessageBox.Cancel,QMessageBox.Cancel)!=QMessageBox.Yes:
                 self.continue_preparation("bind",False)
                 return
-            self.set_busy("Preparing isolated game environment…")
+            self.set_busy("Preparing modded game environment…")
             self.progress.setToolTip("Creating shared file references and verifying the private startup archive.")
             self.worker=Work(self,lambda:game_environment.prepare(self.home,key,self.preparation_progress.emit,replace=replace))
             self.worker.finished.connect(self.environment_prepared)
@@ -995,7 +1007,11 @@ class RunnerSetup(QDialog):
                 os.startfile(runners.executable(key).parent)
             elif action=="check":
                 self.refresh_status()
-                QMessageBox.information(self,"Integration diagnostics",runners.diagnostics(key))
+                dialog=QMessageBox(self)
+                dialog.setWindowTitle("Runner diagnostics")
+                dialog.setText("Technical compatibility information for the selected runner.")
+                dialog.setDetailedText(runners.diagnostics(key))
+                dialog.exec()
             elif action=="finish":
                 actual=runners.inspect(key)
                 conflict = runners.target_error(self.manual,actual)

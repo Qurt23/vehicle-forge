@@ -75,6 +75,12 @@ def builds(home, *, write=False):
         path = Path(data["directory"]) if data else home/"Builds"
         if data:
             check_folder(path/data["generation"])
+        elif not path.exists():
+            from .library import ordinary_path
+            ordinary_path(path,missing=True)
+            if not write:
+                return path  # A fresh default library has no generated output yet.
+            path.mkdir()
         return check_folder(path, write=write)
     except (OSError, ValueError, KeyError, TypeError) as exc:
         reason = "check the folder and write permissions" if isinstance(exc, OSError) else str(exc)
@@ -85,6 +91,16 @@ def profile(base):
     if base.parent.parent.name == "Runners" and base.name == "VehicleForge":
         return base.parents[2], base.parent.name
     return base, "reference"
+
+
+def runtime_data(base):
+    """Generated runtime catalog under the currently selected workspace."""
+    import workspace_paths
+    home,key=profile(base)
+    root=workspace_paths.root(home)
+    if root==home:
+        return base
+    return root/"RunnerSessions"/key/"VehicleForge"
 
 
 def installed(base, *, checked=True):

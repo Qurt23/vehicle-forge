@@ -28,6 +28,15 @@ class WorkspaceStorage(unittest.TestCase):
         self.enterContext(patch.object(game_resources,"home",return_value=self.home))
         self.row = fixture(self.profile/"Installed/example")
 
+    def test_new_runtime_index_uses_selected_workspace(self):
+        storage.activate(self.home,self.dest,action="create")
+        library.refresh(self.profile)
+        output=packages.runtime_data(self.profile)
+        self.assertEqual(output,self.dest/"RunnerSessions"/("a"*24)/"VehicleForge")
+        self.assertTrue((output/"addons.tsv").is_file())
+        self.assertTrue((output/"catalog.json").is_file())
+        self.assertFalse((self.profile/"addons.tsv").exists())
+
     def test_legacy_sources_profiles_recovery_and_cache(self):
         projects = self.base/"old projects"
         packages_dir = self.base/"old output"

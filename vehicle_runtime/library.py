@@ -71,6 +71,9 @@ def publish(model,source=None,base=None,*,reviewed=None):
     if not re.fullmatch("[a-z][a-z0-9_]{1,47}",model):raise ValueError("Bad model ID")
     with locked():
         folder=installed(base)
+        if not folder.exists():
+            ordinary_path(folder,missing=True)
+            folder.mkdir()
         target=folder/model
         backup=folder/(".previous-"+model)
         ordinary_path(target, missing=True)
@@ -114,11 +117,18 @@ def refresh(base=None):
         meta=row["identity"]
         name=display_name(meta)
         records.append(row["modelId"]+"\t"+row["modelHash"]+"\t"+name[:100]+"\n")
-    catalog_path = base/"catalog.json"
-    index_path = base/"addons.tsv"
+    from .package_storage import runtime_data
+    output=runtime_data(base)
+    for folder in reversed((output,*output.parents)):
+        if not folder.exists():
+            ordinary_path(folder,missing=True)
+            folder.mkdir()
+    ordinary_path(output)
+    catalog_path = output/"catalog.json"
+    index_path = output/"addons.tsv"
     ordinary_path(catalog_path, missing=True)
     ordinary_path(index_path, missing=True)
-    with tempfile.TemporaryDirectory(dir=base, prefix=".index-") as work:
+    with tempfile.TemporaryDirectory(dir=output, prefix=".index-") as work:
         pending = Path(work)
         staged_catalog = pending/"catalog.json"
         staged_index = pending/"addons.tsv"

@@ -19,10 +19,10 @@ def source_title(home):
     from project import load
     title = Path(load(settings(home))["title"]) if settings(home).is_file() else archive.parent/"game_scarlett_master.exe"
     if title.parent.resolve()!=archive.parent.resolve():
-        raise ValueError("The prepared title and archive are in different folders. Rescan GameData.")
+        raise ValueError("The prepared title and archive are in different folders. Rescan the original game files.")
     library.ordinary_path(title)
     if digest(title) != runners.TITLE:
-        raise ValueError("Select the compatible game installation in Game Data & Resources.")
+        raise ValueError("Select the compatible game installation in Original game files & resources.")
     for name in ("packs.rpf","levels.rpf"):
         library.ordinary_path(title.parent/name)
         if not (title.parent/name).is_file():
@@ -79,7 +79,7 @@ def validate_view(source,view):
         elif rel==Path("packs.rpf"):
             runners.isolated_archive(dst,src)
         elif not dst.is_file() or not dst.samefile(src):
-            raise ValueError("GameData changed. Restore the shared game view: "+str(rel))
+            raise ValueError("Original game files changed. Restore the modded game environment: "+str(rel))
     known={rel for _,rel,_ in expected}
     for path,rel,info in scan(view,Path(".")):
         if rel not in known and info is not None and path.stat().st_nlink!=1:
@@ -97,7 +97,7 @@ def prepare(home,key,progress=lambda message: None, *, replace=False):
         if config.exists() and replace:
             from project import load
             if load(config).get("sharedGameSource"):
-                raise ValueError("This runner already uses shared GameData.")
+                raise ValueError("This runner already uses the compact modded game environment.")
         library.ordinary_path(destination.parent,missing=True)
         destination.parent.mkdir(exist_ok=True)
         check_folder(destination.parent,write=True,required=required)

@@ -195,7 +195,7 @@ class Workspace:
         cmd("View","Viewport only",self.full_view,None,"F11")
         cmd("View","Restore layout",self.restore_layout)
         cmd("View","Output panel",self.toggle_console,None,"Ctrl+J")
-        cmd("Help","Vehicle Forge guide",self.guide,project=False)
+        cmd("Help","Quick Start Guide",self.guide,project=False)
         cmd("Help","GTA V import guide",lambda:os.startfile("https://github.com/zexrox/vehicle-forge/blob/main/docs/GTA-V.md"),project=False)
         spacer=QWidget()
         spacer.setStyleSheet("background:transparent")
@@ -316,7 +316,7 @@ class Workspace:
                 self.requirements=text("Native prerequisites have not been checked.")
                 box.addWidget(self.requirements)
                 button(box,"Check build prerequisites",lambda:self.start_job("requirements"))
-                button(box,"Game Data && Resources…",self.prepare_references)
+                button(box,"Original game files && resources…",self.prepare_references)
                 self.runner_label=text(self.runner_summary())
                 self.runner_label.setWordWrap(True)
                 box.addWidget(self.runner_label)
@@ -733,7 +733,7 @@ class Workspace:
             current = workspace_paths.location(HOME)
             workspace_paths.root(HOME)
             package_storage.builds(HOME)
-            unavailable = not location(HOME).is_dir()
+            unavailable = not location(HOME).is_dir() and location(HOME)!=HOME/"Projects"
         except (OSError,ValueError,TypeError,KeyError):
             from studio_recovery import selection
             state=selection(HOME)
@@ -777,7 +777,7 @@ class Workspace:
         button(controls,"Reset to Default",lambda:select(HOME))
         note=text("")
         layout.addRow(note)
-        button(layout,"Game Data && Resources…",self.prepare_references)
+        button(layout,"Original game files && resources…",self.prepare_references)
         initial_seconds=seconds.value()
         def configure_runner():
             if self.runner_dialog() and Path(folder.currentText().strip())==current and seconds.value()==initial_seconds:
@@ -821,7 +821,8 @@ class Workspace:
             self.backup.start(seconds.value()*1000)
             break
     def guide(self):
-        QMessageBox.information(self,"Vehicle Forge guide","Choose GLB / glTF or GTA V Vehicle (experimental) from File, or drop a model or mod archive here. Confirm its identity and inspect the wheel roots. Check fitted geometry before enabling native seat bases. Validate, compile and install between sessions. Build startup before launching.\n\nOrbit with left drag, pan with right drag, zoom with the wheel. Select a seat or wheel and drag a colored handle. Ctrl snaps, Shift fine-tunes. F frames the anchor. F11 hides panels. Ctrl+J opens output.\n\nOnly export source assets you have permission to share.")
+        from quick_start import show
+        show(self)
     def wizard(self):
         src=self.choose("Choose a model","glTF (*.glb *.gltf)")
         if not src:return

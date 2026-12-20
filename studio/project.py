@@ -18,8 +18,7 @@ BUILDS=HOME/"Builds"
 LIB=HOME/"Installed"
 import workspace_paths
 from vehicle_runtime import package_storage
-for folder in (HOME/"Projects",BUILDS,LIB):
-    folder.mkdir(parents=True,exist_ok=True)
+HOME.mkdir(parents=True,exist_ok=True)
 def project_directory():
     from project_library import require
     return require(HOME)
@@ -323,7 +322,7 @@ def native_build_inputs():
         stock_index(Path(paths["archive"]))
     except (OSError,ValueError,KeyError,struct_error,zlib_error) as exc:
         raise ValueError(f"Native build prerequisites: {exc}. "
-                         "Run Game Data & Resources > Scan and prepare for the matching title. "
+                         "Run Original game files & resources > Scan and prepare for the matching title. "
                          "If the encoder is missing, run tools/Start-Studio.ps1 -BuildEncoder (docs/BUILD.md).") from exc
     print("Native build prerequisites passed: encoder, reference tiers and stock metadata.",flush=True)
     return paths

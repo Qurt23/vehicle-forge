@@ -19,7 +19,7 @@ def isolated_archive(archive, source):
     if (archive.name!="packs.rpf" or archive.parent==source.parent
             or not archive.is_file() or archive.samefile(source)
             or archive.stat().st_nlink!=1 or archive.stat().st_size!=source.stat().st_size):
-        raise ValueError("The selected game is not a separate writable test copy. Use Prepare Game Environment in Runner setup, or select a verified existing isolated installation.")
+        raise ValueError("The selected game is not a separate writable test copy. Use Prepare modded game environment in Runner setup, or select a verified existing isolated installation.")
     return archive
 
 
@@ -174,7 +174,7 @@ def add(path):
     while (root/"runner.json").exists():
         key=hashlib.sha256((key+str(path).casefold()).encode()).hexdigest()[:24]
         root=directory(key)
-    (root/"Installed").mkdir(parents=True,exist_ok=True)
+    root.mkdir(parents=True,exist_ok=True)
     if (root/"inactive.json").exists():
         (root/"inactive.json").replace(root/"runner.json")
     else:
@@ -257,7 +257,7 @@ def inspect(key, *, display=False):
     elif missing:
         error="Missing or incompatible components: "+", ".join(missing)
     elif not config.exists():
-        error="No isolated native game profile"
+        error="No modded game environment configured"
     try:
         if config.exists():
             cfg=load(config)
@@ -279,11 +279,14 @@ def inspect(key, *, display=False):
                 if cfg.get("sharedGameSource"):
                     source=Path(cfg["sharedGameSource"]).resolve(strict=True)
                     if source!=Path(environment(HOME)["archive"]).resolve().parent:
-                        raise ValueError("Shared game view belongs to different GameData")
+                        raise ValueError("The modded game environment belongs to different original game files")
                     from .game_environment import validate_view
                     validate_view(source,title.parent)
-                if base!=root.parent/"session" or archive_in_use(archive,key):
-                    error="A separate private game copy and profile session are required"
+                from workspace_paths import state
+                locations=state(HOME)["locations"].values()
+                allowed={root.parent/"session",*(Path(p)/"RunnerSessions"/key/"session" for p in locations)}
+                if base not in allowed or archive_in_use(archive,key):
+                    error="A separate modded game environment and runner session are required"
                 if args!=["run",str(title),"--execute","--","-skipToIIS"]:
                     error="Unexpected title invocation"
                 if cfg["provider"]!=PROVIDER or (base/cfg["provider"]).resolve()!=base/cfg["provider"]:
@@ -346,11 +349,11 @@ def diagnostics(key):
 def require(key):
     if key == REFERENCE and not (directory(key)/"multi-host.json").is_file():
         raise ValueError("No runner configured. Open Settings > Runner profiles and compatibility, "
-                         "choose Select runner folder, then Prepare Game Environment and Finish.")
+                         "choose Select runner folder, then Prepare modded game environment and Finish.")
     status=inspect(key)
-    if status["error"] == "No isolated native game profile":
-        raise ValueError("No isolated native game profile. Prepare Game Data & Resources, then open "
-                         "Settings > Runner profiles and compatibility > Prepare Game Environment. "
+    if status["error"] == "No modded game environment configured":
+        raise ValueError("No modded game environment configured. Prepare the original game files, then open "
+                         "Settings > Runner profiles and compatibility > Prepare modded game environment. "
                          "Advanced users may select an isolated copy with its own packs.rpf.")
     if status["error"]:
         raise ValueError(status["error"])
@@ -407,9 +410,10 @@ def configure(key, title, *, shared_game_source=None):
         raise ValueError("Choose the supported title executable in the isolated copy")
     pack=isolated_archive(title.parent/"packs.rpf",environment(HOME)["archive"])
     if archive_in_use(pack,key):
-        raise ValueError("Game copy already bound to another runner")
+        raise ValueError("This modded game environment is already assigned to another runner")
     original({"archive":str(pack)})
-    base=home.parent/"session"
+    from .package_storage import runtime_data
+    base=runtime_data(home).parent/"session"
     provider=PROVIDER
     if (base/provider).resolve()!=base/provider or not (base/provider).is_relative_to(base/"data"):
         raise ValueError("Unsafe mount path")
@@ -423,7 +427,7 @@ def configure(key, title, *, shared_game_source=None):
     if shared_game_source is not None:
         source=Path(shared_game_source).resolve(strict=True)
         if source!=Path(environment(HOME)["archive"]).resolve().parent:
-            raise ValueError("Shared GameData does not match the prepared title")
+            raise ValueError("Original game files do not match the prepared title")
         from .game_environment import validate_view
         validate_view(source,title.parent)
         cfg["sharedGameSource"]=str(source)

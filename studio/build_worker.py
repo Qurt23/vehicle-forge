@@ -135,6 +135,6 @@ def run(work):
             traceback.print_exc(file=diagnostic)
         print("Error:",str(exc) or type(exc).__name__)
         if job.get("action")=="launch":
-            print("Check Runner profiles, Game Data & Resources and the startup status. Close any running game before retrying.")
+            print("Check Runner profiles, Original game files & resources and the startup status. Close any running game before retrying.")
         print("Developer diagnostics:",work/"developer.log")
         return 1

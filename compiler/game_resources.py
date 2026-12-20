@@ -313,7 +313,7 @@ def diagnostics(row):
     else:
         messages.append("Vise Forge profiles optional for offline editing.")
     if not catalog_ready or not changeset_ready:
-        messages.append("Ask your authorized resource provider for the missing originals and rescan GameData. "
+        messages.append("Ask your authorized resource provider for the missing originals and rescan the original game files. "
                         "Advanced can select original files outside the scanned folder.")
     return messages
 

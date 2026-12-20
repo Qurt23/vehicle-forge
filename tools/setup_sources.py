@@ -78,9 +78,11 @@ def prepare_sources(parent,target,runner=None,vise=None,inputs=None,profiles=Non
         inputs=Path(inputs)
         if not verified_profiles(profiles):
             # Reuse the official importer with its existing pinned fingerprint checks.
+            env=build_environment()
+            env["LOCALAPPDATA"]=str(parent)
             subprocess.run([sys.executable,str(vise/"tools/import_profiles.py"),str(inputs)],
-                           check=True,creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
-            profiles=Path(os.environ["LOCALAPPDATA"])/"ViseForge"/"profiles"
+                           check=True,env=env,creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
+            profiles=parent/"ViseForge"/"profiles"
             if not verified_profiles(profiles):
                 raise ValueError("Required verified Vise Forge title profiles are unavailable. Choose authorized local inputs.")
     progress("Checking the required Rust toolchain...")

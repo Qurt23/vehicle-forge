@@ -67,7 +67,7 @@ class StudioLibrary(QWidget):
         title.addWidget(heading("Vehicle Forge", "hero"))
         title.addWidget(text("Create native GTA VI vehicles from GLB, glTF and GTA V mods."))
         header.addLayout(title, 1)
-        for label, fn, glyph in [("Launch Game", ui.launch_game, 0xe768), ("Guide", ui.guide, 0xe82d), ("Settings", ui.settings_dialog, 0xe713)]:
+        for label, fn, glyph in [("Launch Game", ui.launch_game, 0xe768), ("Quick Start", ui.guide, 0xe82d), ("Settings", ui.settings_dialog, 0xe713)]:
             button(header, label, fn).setIcon(icon(glyph))
         outer.addLayout(header)
         body = QHBoxLayout()

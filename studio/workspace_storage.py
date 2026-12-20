@@ -38,11 +38,14 @@ def inventory(home):
     current = paths.root(home)
     projects = project_library.location(home)
     builds = packages.builds(home)
-    library.ordinary_path(projects)
-    if not projects.is_dir() or projects == Path(projects.anchor):
+    if projects.exists():
+        library.ordinary_path(projects)
+        if not projects.is_dir() or projects == Path(projects.anchor):
+            raise ValueError("Reconnect the project library before copying.")
+        yield projects, Path("Projects")
+    elif projects!=home/"Projects":
         raise ValueError("Reconnect the project library before copying.")
-    yield projects, Path("Projects")
-    for item in builds.iterdir():
+    for item in builds.iterdir() if builds.is_dir() else ():
         if item.name.startswith((".vf-installed-", ".vf-copy-")):
             continue
         if builds == current/"Builds" or (item/"native/package.json").is_file() or (item/"job.json").is_file():
@@ -58,6 +61,8 @@ def inventory(home):
                      if re.fullmatch("[0-9a-f]{24}", p.name) and (p/"VehicleForge").is_dir())
     for base in bases:
         store = packages.installed(base)
+        if not store.exists() and store==base/"Installed":
+            continue
         packages.check_folder(store)
         for entry in store.iterdir():
             if entry.name.startswith(".") or not (entry/"package.json").is_file():

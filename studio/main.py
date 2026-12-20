@@ -92,7 +92,7 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         forge_menu.addAction("Local setup...", lambda: setup(self))
         from support_report import preview
         forge_menu.addAction("Preview support report...", lambda: preview(self))
-        forge_menu.addAction("Game Data && Resources...", self.prepare_references)
+        forge_menu.addAction("Original game files && resources...", self.prepare_references)
         area=self.screen().availableGeometry()
         self.resize(min(1550,int(area.width()*.92)),min(960,int(area.height()*.9)))
         self.p=self.path=self.proc=None

@@ -32,7 +32,13 @@ def profiles(home):
 def directories(home):
     yield "Studio data",home
     yield "Studio installation",Path(__file__).resolve().parents[1]
-    yield "Temporary files",Path(tempfile.gettempdir())/"vehicle-forge-local"
+    yield "Legacy temporary files",Path(tempfile.gettempdir())/"vehicle-forge-local"
+    try:
+        root=paths.location(home)
+        yield "Workspace jobs",root/"Jobs"
+        yield "Workspace runner sessions",root/"RunnerSessions"
+    except (OSError,ValueError,KeyError,TypeError):
+        pass
     for name in ("Runners","LocalRunnerApprovals","cache","ResetBackups"):
         yield name,home/name
     for base in profiles(home):

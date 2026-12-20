@@ -129,3 +129,6 @@ Native startup requires a verified ABI-1 adapter. The stock Vodka executable doe
 [Developer quick start](docs/DEVELOPER.md) · [Interfaces](docs/API.md) · [Windows build](docs/BUILD.md) · [Roadmap](ROADMAP.md) · [Security](SECURITY.md) · [Release notes](docs/RELEASE.md)
 
 ![Contributors welcome](assets/branding/contributors.svg)
+
+
+New to Studio? Follow the [Quick Start Guide](docs/QUICK_START.md) for setup, importing, compiling and launching.

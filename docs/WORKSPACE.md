@@ -167,3 +167,6 @@ See the [version matrix and update procedure](RUNNER_PROFILES.md). Studio shows 
 Use Vehicle Forge → Preview support report. Review the JSON before saving a new file. Only known host labels, adapter state, issue levels and fixed event categories can appear. Custom names, raw messages, paths, credentials and model data are omitted. Classification by keyword can be approximate. Add the precise synthetic reproduction steps by hand. Raw build logs remain private.
 
 For setup and recovery see [resource preparation](RESOURCES.md) and [release notes](RELEASE.md).
+
+
+On first startup Studio creates only application settings and lightweight runner profile metadata. Default Projects, Builds and Installed folders are initialized when needed. A custom workspace receives all new projects, packages, prepared resources, runner builds, and Studio job output. New runner sessions store their data and cache under RunnerSessions in that workspace. Previously bound runner sessions retain their validated paths and caches; changing workspace does not duplicate or move them. The compact modded game environment must be on the original game files volume so its protected shared references work.

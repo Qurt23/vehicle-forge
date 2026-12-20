@@ -151,8 +151,11 @@ def launch(key=runners.REFERENCE):
             raise ValueError("Handling catalog changed or missing. Rebuild startup before launch.")
         env=os.environ.copy()
         env.update(cfg["environment"])
+        from .package_storage import runtime_data
+        runtime_home=runtime_data(base)
+        if key!=runners.REFERENCE or runtime_home!=base:
+            env["LOCALAPPDATA"]=str(runtime_home.parent)
         if key!=runners.REFERENCE:
-            env["LOCALAPPDATA"]=str(base.parent)
             env.pop("LARP_MODS_DIR",None)
         if rows:
             env["VISE_PRIVATE_STARTUP_ADDONS"]="1"

@@ -1,0 +1,59 @@
+# Vehicle Forge Quick Start Guide
+
+Vehicle Forge Studio creates independent GTA VI vehicle add-ons. Vise Forge is the companion runtime that registers and spawns them in the game. Studio prepares its integration during runner setup.
+
+## 1. Start Studio
+
+Extract the entire Developer Preview source ZIP into a dedicated folder. Install official [64-bit CPython for Windows](https://www.python.org/downloads/windows/) (stable 3.12–3.15). Right-click **tools/Start-Studio.ps1** and choose **Run with PowerShell**. The launcher creates an isolated Python environment and installs the pinned dependencies. See the [Windows build guide](BUILD.md) if the launcher reports an issue.
+
+A first native build may need Git, Rust, Visual Studio C++ Build Tools, CMake and the Windows SDK. Studio identifies missing tools and offers official installer links. Install the requested components and select **Recheck tools**. Existing verified installations are reused.
+
+## 2. Choose storage
+
+On the first setup screen select **Choose workspace**. You can also open **Settings** from the home screen and use **Workspace location → Browse → Save**. Select a dedicated local folder with free space, preferably on a large drive.
+
+When changing an existing workspace, choose **Copy existing data** to copy and verify it, **Use without copying** for an empty workspace, or **Open existing workspace** if you already moved your files. Cancel leaves the previous selection active. Studio retains your originals. Reconnect a disconnected drive or reopen its workspace in Settings before importing or compiling.
+
+## 3. Configure the runner
+
+Open **Settings → Runner profiles and compatibility**. In the first step, select the folder of your existing VODKA installation. Studio finds the executable and shows the detected runner identity, executable filename, and selected version. If you have several installations, choose the intended one. Manual executable selection is available under Advanced options.
+
+The screenshots use fictional local paths for illustration.
+
+![Runner Setup Wizard showing the detected executable](screens/quick-start-runner.png)
+
+VODKA 0.7.2 and 0.8.1 have native validation evidence. Some intermediate releases have ABI and registration evidence; PascalVODKA remains experimental. See [runner compatibility](RUNNER_PROFILES.md) for precise support. Unknown executables require verification.
+
+## 4. Select original game files
+
+Choose the existing directory containing your authorized compatible title build (1.0.2.1). Confirm authorized processing and run **Scan and prepare**. Studio builds the local resource reader if required and verifies the resources.
+
+The modded game environment uses the original game files through protected shared references and copies only the required mutable startup archive, packs.rpf (approximately 4.5 GiB). It must reside on the same drive as the original game files. Studio displays the actual space needed. No second complete game installation is required.
+
+## 5. Prepare and finish
+
+Select **Prepare**. Studio checks the requirements, obtains supported source files if necessary, prepares Vise Forge and the runner, validates runtime dependencies and creates the compact modded environment. The percentage counts verified or reused preparation tasks. Long builds can take several minutes.
+
+Review the pairing information if Studio asks you to approve a new local build. Approve only the exact build you trust. When Ready appears, click **Finish** to save the configuration and return to Studio.
+
+![Ready page of the Runner Setup Wizard](screens/quick-start-ready.png)
+
+## 6. Import and edit a vehicle
+
+Select **GLB / glTF** on the home screen or drag an authorized model into Studio. Alternatively select **GTA V vehicle** to import supported ZIP, RAR, extracted mods or readable DLC packages. GTA V conversion is experimental and may need optional readers and shared textures. See [GTA V import](GTA-V.md).
+
+Review geometry, materials, component assignments, wheels, seat anchors and lighting. Auto Import can recognize many parts. Correct ambiguous assignments in the relevant editor and save the project. Material Preview approximates native rendering; Solid and Wireframe help inspect geometry. Move the camera with left-drag, right-drag to pan and the mouse wheel to zoom.
+
+## 7. Compile and install
+
+Use the main toolbar **Compile + Install** action. Review prerequisite or conflict messages and correct the indicated issue. The compiler builds all three LODs, verifies package integrity and prepares the installed vehicle when required. An installed package is separate from the editable project and becomes available in a newly launched compatible game session.
+
+Use **Launch Game** to start your configured runner. Studio prepares pending startup changes and checks the runner, runtime dependencies and pairing. Once in the game, open Vise Forge with F4, choose Vehicle Menu → Vehicle Spawner, select your installed vehicle and choose Spawn and enter. Native damage, glass interaction and dynamic lighting remain incomplete; see the README for limitations.
+
+## 8. Updates and troubleshooting
+
+Extract an updated source ZIP into a dedicated installation folder and use its launcher. Keep your Studio settings and workspace. Do not copy previously generated binaries into the new installation. Reopen Settings to confirm your workspace and runner or use the Runner Setup Wizard to prepare only missing components.
+
+If preparation fails, use the displayed recovery action or expand technical details. **Advanced options → Diagnostics** opens runner compatibility details. The Build / Output panel exposes compiler and startup logs; export sanitized diagnostics before sharing them with contributors. Do not share private paths, project assets, keys or proprietary resources. If you cannot access your workspace, reconnect it or use **Settings → Reset Studio Configuration**; projects and game files are retained by default.
+
+See the [workspace guide](WORKSPACE.md), [build instructions](BUILD.md), and [resource prerequisites](RESOURCES.md) for more detail.
