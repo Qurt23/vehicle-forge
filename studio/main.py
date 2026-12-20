@@ -77,9 +77,9 @@ from identity_editor import IdentityEditor,migrate
 from build_console import BuildConsole
 
 class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
-    def prepare_references(self, *, choose_folder=False):
+    def prepare_references(self, *, choose_folder=False, close_when_ready=False):
         from resource_dialog import Resources
-        dialog = Resources(self)
+        dialog = Resources(self,close_when_ready=close_when_ready)
         if choose_folder and dialog.controls.isEnabled():
             QTimer.singleShot(0, lambda: dialog.browse("directory"))
         dialog.exec()

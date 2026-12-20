@@ -10,11 +10,13 @@ fingerprints plus path-bound approvals for binaries.
 
 Existing LARP City reference profiles remain supported. Automatic creation is available for verified locally bound ABI-1 profiles, including VODKA and experimental PascalVODKA. The reference profile uses its existing separately configured host and binding.
 
+A fresh local setup test began with the stock VODKA 0.7.2 executable and no Forge configuration. With authorized local source checkouts and an installed toolchain, Studio prepared GameData, built both native components (45 Vise Forge and two Runtime CTests passed), built the runner, requested approval in Studio, obtained and checked its runtime dependencies, and prepared the compact game view. Finish and restart restored the verified profile. Kestrel compiled and installed successfully. Gameplay was not repeated for this setup-only change.
+
 Runner setup opens at **Ready** for a configured installation. Use **Change runner** to switch. Otherwise follow the numbered steps.
 
 1. **Select runner** — review the detected installation or select the installed runner folder. Studio looks for reviewed 64-bit executable fingerprints and local approvals. Choose among verified installations if several are found. ABI preparation takes place in step 3.
-2. **Configure GameData** — reuse prepared resources or select authorized GameData and run **Scan and prepare**. Click **Prepare Game Environment** when prompted, or select an existing isolated installation in Advanced options. Studio displays the additional storage requirement, creates only a private startup archive, and references unchanged files on the same drive. Studio protects shared files during launch. See [Runner selection](WORKSPACE.md#runner-selection).
-3. **Prepare runner** — follow the prompts for missing components or runtime files. Studio checks available component sets against the selected host before suggesting reuse. Confirm the source and destination. Keep the original build directory and pairing report for runtime repair.
+2. **Configure GameData** — reuse prepared resources or select authorized GameData and run **Scan and prepare**. Once resources are verified, click **Continue**.
+3. **Prepare runner** — click **Prepare**. Studio reuses a compatible prepared host where available. Otherwise it obtains the supported public source checkouts and prepares the authorized title profiles, checks build tools, builds the runner and Vise Forge, and stages runtime files. Explicitly approve a new local build in the Studio dialog. Missing tools or authorized inputs are shown with recovery instructions. Studio then prepares the compact game view after confirmation. Keep its original build directory and pairing report for repairs.
 4. **Ready** — click **Finish** to save the active runner and return to Studio. When you want to test a vehicle, use **Launch Game** on the main toolbar. It runs the normal startup checks.
 
 Completed setup can skip directly to the summary. Expand **Advanced options** for diagnostics, repairs, host updates and backup restoration.
@@ -23,7 +25,7 @@ In **Settings → Runner profiles and compatibility**, use **Rescan** or **Selec
 
 ### If the executable is unverified
 
-Standard VODKA and experimental PascalVODKA can both be named `vodka.exe`. Select the build target, then browse to the original approved `evaluation-pair/vodka.exe` or reviewed `verified-pair/vodka.exe`. A Cargo output or moved copy can have identical bytes but no approval at that location. **Use verified installation** explicitly switches to the suggested checked path. Review its location before continuing. If unavailable, use **Prepare source** with the matching supported checkout and review the exact pair locally. Version metadata and build reports alone never authorize execution. Manual EXE selection remains under **Advanced options → Add executable**.
+Standard VODKA and experimental PascalVODKA can both be named `vodka.exe`. Select the build target, then browse to the original approved `evaluation-pair/vodka.exe` or reviewed `verified-pair/vodka.exe`. A Cargo output or moved copy can have identical bytes but no approval at that location. **Use verified installation** explicitly switches to the suggested checked path. Review its location before continuing. If unavailable, continue to step 3 and use **Prepare**. Studio obtains the supported source checkout and requests approval of the exact local build. Version metadata and build reports alone never authorize execution. A stock runner may continue to step 3 even when it lacks the add-on startup integration. The selected runner must pass all checks before Finish, Compile + Install or Launch Game. Manual EXE selection remains under **Advanced options → Add executable**.
 
 Complete the game binding and click **Finish**. For unresolved cases share the selected target, version metadata, executable SHA-256, pairing status and sanitized diagnostic output. Omit private paths and game files. PascalVODKA gameplay still needs testing on compatible GTX hardware.
 
@@ -44,7 +46,7 @@ python tools/build_runner.py auto --upstream C:\Forge\runner --vise C:\Forge\vis
 python tools/build_runner.py auto --upstream C:\Forge\runner --vise C:\Forge\vise-forge --output C:\Forge\next --reuse-pair C:\Forge\previous\evaluation-pair --local-evaluation
 ```
 
-Studio's [runner dialog](WORKSPACE.md#runner-selection) offers **Prepare source**.
+Studio's [runner dialog](WORKSPACE.md#runner-selection) offers **Prepare** in step 3.
 It prefers the selected local evaluation pair, then the active or another
 verified local evaluation pair, or prompts for the source inputs. Review the build report and type the exact host hash in
 the terminal. A different host always requires its own approval. For

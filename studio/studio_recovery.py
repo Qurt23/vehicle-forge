@@ -52,7 +52,7 @@ def directories(home):
     for root in [home,*map(Path,selection(home)["locations"].values())]:
         yield "Workspace",root
         for name in ("Projects","Builds","GameData","References","Compression","Jobs","Thumbnails",
-                     "Logs","Recovery","RunnerBuilds","GameEnvironments"):
+                     "Logs","Recovery","RunnerBuilds","RunnerSources","GameEnvironments"):
             yield name,root/name
         for path in (root/"Builds").glob(".vf-installed-*"):
             yield "Installed packages",path

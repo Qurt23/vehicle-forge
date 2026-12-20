@@ -26,7 +26,7 @@ def digest(path):
 
 
 def pairing(output, exe, components, runner, revision, provenance=None, evaluate=False,
-            *, upstream=None, runtime_source=None):
+            *, upstream=None, runtime_source=None, approval_stdin=False):
     host = digest(exe)
     if runner != "larp-city":
         expected_host, expected = VODKA_NATIVE_HOST, VODKA_NATIVE_PAIR
@@ -56,7 +56,7 @@ def pairing(output, exe, components, runner, revision, provenance=None, evaluate
         if any(value is None for value in actual.values()) or any(
                 actual[name] != expected[name] for name in actual if name.startswith("profiles/")):
             raise ValueError("Missing component or unverified title profile")
-        if not sys.stdin.isatty():
+        if not sys.stdin.isatty() and not approval_stdin:
             raise ValueError("Local evaluation approval requires an interactive terminal")
         print(json.dumps(report, indent=2))
         if input("Review the build and hashes above. Type the full host SHA-256 to authorize local native evaluation: ").strip() != host:
@@ -196,10 +196,13 @@ def main():
     parser.add_argument("--check-prerequisites", action="store_true", help="Report native build prerequisites without building or launching")
     parser.add_argument("--check-patch", action="store_true", help="Check a newer revision without building it")
     parser.add_argument("--candidate", action="store_true", help="Build an unlisted revision for review only")
+    parser.add_argument("--approval-stdin", action="store_true", help="Studio explicitly confirms the displayed build report over stdin")
     parser.add_argument("--local-evaluation", action="store_true", help="Offer explicit local approval after building and testing both components")
     parser.add_argument("--rust-toolchain", help="Explicit rustup toolchain, for example 1.100.0")
     parser.add_argument("--output", required=True, type=Path, help="A new local build directory")
     args = parser.parse_args()
+    if args.approval_stdin and not args.local_evaluation:
+        parser.error("--approval-stdin requires --local-evaluation")
     def input_directory(path, flag, action):
         if path is None:
             return None
@@ -338,7 +341,8 @@ def main():
         raise ValueError("Approved components changed during compilation")
     print("Build bytes:", sum(p.stat().st_size for p in output.rglob("*") if p.is_file()))
     pairing(output, target / TARGET / "release" / f"{binary}.exe", components, args.runner, head,
-            provenance, args.local_evaluation, upstream=upstream, runtime_source=runtime_source)
+            provenance, args.local_evaluation, upstream=upstream, runtime_source=runtime_source,
+            approval_stdin=args.approval_stdin)
 
 
 if __name__ == "__main__":

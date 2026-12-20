@@ -150,6 +150,12 @@ class RunnerSetup(QDialog):
         actions = QHBoxLayout()
         form.addLayout(actions,2,0,1,2)
         self.source_folder = None
+        self.preparation_chain = False
+        self.vise_source=None
+        self.native_inputs=None
+        self.prepared_profiles=None
+        self.sources_ready=False
+        self.approval_reviewed=False
         self.browse = button(actions,"Select runner folder…",self.browse_folder)
         button(actions,"Rescan",self.rescan)
 
@@ -185,6 +191,9 @@ class RunnerSetup(QDialog):
         self.switch_shared = QPushButton("Use compact game view…")
         self.switch_shared.clicked.connect(lambda:self.prepare_environment(replace=True))
         grid.addWidget(self.switch_shared,7,0,1,2)
+        self.source_options=QPushButton("Choose local build sources…")
+        self.source_options.clicked.connect(self.choose_build_sources)
+        grid.addWidget(self.source_options,8,0,1,2)
         self.manual_binding = QPushButton("Use existing isolated game…")
         self.manual_binding.clicked.connect(self.bind_existing)
         grid.addWidget(self.manual_binding,6,0,1,2)
@@ -265,6 +274,7 @@ class RunnerSetup(QDialog):
 
     def choose_version(self):
         self.manual = self.version.currentData()
+        self.sources_ready=False
         if self.key not in self.rows:
             matches = {k:s for k,s in self.rows.items() if s["profile_id"]==self.manual}
             key = preferred(matches) or next(iter(matches),None)
@@ -287,6 +297,7 @@ class RunnerSetup(QDialog):
         try:
             found,hints=folder_candidates(folder)
             self.source_folder=Path(folder) if (Path(folder)/"Cargo.toml").is_file() else None
+            self.sources_ready=False
             keys=[runners.add(path) for path in (found or hints)]
             if keys:
                 rows={key:runners.inspect(key,display=True) for key in keys}
@@ -305,6 +316,7 @@ class RunnerSetup(QDialog):
         if path:
             try:
                 self.source_folder=None
+                self.sources_ready=False
                 key = runners.add(path)
                 self.select(key)
                 row = self.rows.get(key)
@@ -356,7 +368,10 @@ class RunnerSetup(QDialog):
         profile = row["profile_id"] if row else None
         with QSignalBlocker(self.version):
             self.version.setCurrentIndex(max(0,self.version.findData(self.manual or profile)))
-        conflict = bool(row and profile and self.manual and self.manual!=profile)
+        # A stock executable identifies a starting installation. Only a
+        # prepared host can conflict with the selected build target.
+        different = bool(row and profile and self.manual and self.manual!=profile)
+        conflict = bool(different and row["abi"])
         known = bool(row and row["abi"] and row["recognized"])
         binding = ""
         if self.key:
@@ -410,7 +425,7 @@ class RunnerSetup(QDialog):
         self.finish.setVisible(self.page==READY)
         self.next.setVisible(self.page!=READY)
         self.next.setEnabled(True)
-        self.accept_version.setVisible(bool(conflict and profile))
+        self.accept_version.setVisible(different)
         self.more.setText("▸  Advanced options" if self.advanced.isHidden() else "▾  Advanced options")
         for action,control in self.maintenance.items():
             control.setEnabled(action=="folder" or bool(self.key and (
@@ -429,16 +444,19 @@ class RunnerSetup(QDialog):
                           "Compatible" if self.task in ("ready","bind") else
                           "Preparation needed" if known else "No verified startup support")
                 values = [("Detected",release),("Location",str(Path(row["path"]).parent)),("Architecture",executable_architecture(row["path"]) or "Unverified"),
-                          ("Startup ABI","ABI-1 verified" if known else "Preparation required"),("Status",status)]
+                          ("Add-on support","Verified" if known else "Preparation required"),("Status",status)]
                 if conflict and profile:
                     warning = runners.target_error(self.manual,row)
                     if self.pair_key:
                         warning += "\nVerified alternative: "+self.rows[self.pair_key]["path"]
                     self.next.setEnabled(False)
                 elif not known:
-                    warning = runners.target_error(self.manual or profile,row) or (
-                        "Unverified executable. Choose the approved staged file or use Prepare source.")
-                    warning += " Saving only remembers this configuration. Install and launch are blocked."
+                    warning = ("This runner needs preparation before it can load add-on vehicles. "
+                               "Continue to GameData, then Studio will guide you through preparation.")
+                    if different:
+                        warning += "\nStudio will prepare your selected build target. You can also use the detected version."
+                    elif not profile:
+                        warning += "\nNo verified runner identity yet. The selected build target will be checked during preparation."
                     if self.pair_key:
                         warning += "\nVerified alternative: "+self.rows[self.pair_key]["path"]
                     elif not profile:
@@ -461,20 +479,18 @@ class RunnerSetup(QDialog):
             if self.data_error:
                 warning = self.data_error
                 title = "Choose GameData…"
-            elif self.task=="bind":
-                title = "Prepare Game Environment"
-                hint = "Studio prepares a separate game environment from your configured GameData."
+            else:
+                hint = "Game resources are verified. Continue to prepare your runner."
         elif self.page==PREPARE:
             hint = "Only missing components need preparation."
-            values = [("Runner",release),("Startup","ABI 1 verified" if known else "Unavailable"),
+            values = [("Runner",release),("Add-on support","Verified" if known else "Needs preparation"),
                       ("Vise Forge","Verified pair" if row and row["pairing_status"]=="verified" else "Requires attention"),
                       ("Runtime",row["dependency_status"].replace("-"," ").capitalize() if row else "Pending")]
-            title = {"repair":"Prepare Vise Forge…","runtime":"Prepare runtime…",
-                     "check":"Check again","bind":"Prepare Game Environment",
-                     "ready":"Continue","source":"Prepare source…"}[self.task]
-            warning = {"repair":"Choose a folder containing the matching verified component set.",
-                       "runtime":"Restore missing runtime files from this runner’s original build.",
-                       "bind":"Prepare a private game environment from your selected GameData.",
+            title = "Continue" if self.task=="ready" else "Prepare" if self.task!="check" else "Check again"
+            warning = {"source":"Studio will prepare the selected runner for add-ons, using a compatible existing build when available.",
+                       "repair":"Studio will restore the matching Vise Forge components.",
+                       "runtime":"Studio will restore missing runner files.",
+                       "bind":"Studio will create a compact private game view using your existing GameData.",
                        "check":(row["error"] or row["runtime_recovery"]) if row else ""}.get(self.task,"")
         else:
             hint = "This installation is active." if self.key==self.studio.runner_key else "Finish to use this runner in Studio."
@@ -503,21 +519,43 @@ class RunnerSetup(QDialog):
             if self.key not in self.rows and not self.source_folder:
                 self.browse_folder()
                 return
-            self.goto(READY if self.ready else DATA)
-        elif self.page==DATA and self.data_error:
-            self.open_data(True)
-        elif self.page==DATA and self.task!="bind":
-            self.goto(READY if self.ready else PREPARE)
-        elif self.task=="bind":
-            self.prepare_environment()
-        elif self.task=="runtime":
-            self.repair_runtime()
-        elif self.task=="repair":
-            self.manage("prepare")
-        elif self.task=="source":
+            self.goto(DATA)
+        elif self.page==DATA:
+            if self.data_error:
+                self.open_data(True)
+            else:
+                self.goto(PREPARE)
+        elif self.page==PREPARE:
+            self.preparation_chain=True
+            self.run_preparation()
+
+    def run_preparation(self):
+        if self.page!=PREPARE or self.worker is not None:
+            return
+        if self.ready:
+            self.preparation_chain=False
+            self.goto(READY)
+            return
+        previous=self.task
+        if previous=="source":
             self.prepare_source()
+        elif previous=="repair":
+            self.manage("prepare")
+        elif previous=="runtime":
+            self.repair_runtime()
+        elif previous=="bind":
+            self.prepare_environment()
         else:
             self.refresh_status()
+        if self.worker is None and not (getattr(self,"watch",None) and self.watch.isActive()):
+            self.continue_preparation(previous)
+
+    def continue_preparation(self, previous, success=True):
+        if not success or self.task==previous:
+            self.preparation_chain=False
+            return
+        if self.preparation_chain and self.page==PREPARE:
+            QTimer.singleShot(0,self.run_preparation)
 
     def bind_existing(self):
         if not self.key or self.data_error or self.task!="bind":
@@ -562,12 +600,13 @@ class RunnerSetup(QDialog):
         worker.deleteLater()
         self.set_busy("")
         self.refresh_status()
+        self.continue_preparation("bind",not worker.error)
         if worker.error:
             QMessageBox.warning(self,"Game environment preparation failed",worker.error+
                                 "\nCheck free space, drive access and close running games before retrying.")
 
     def open_data(self, browse=False):
-        self.studio.prepare_references(choose_folder=browse)
+        self.studio.prepare_references(choose_folder=browse,close_when_ready=self.page==DATA)
         self.refresh_status()
 
     def refresh_status(self):
@@ -615,6 +654,7 @@ class RunnerSetup(QDialog):
         worker.deleteLater()
         self.set_busy("")
         self.refresh_status()
+        self.continue_preparation("runtime",not worker.error)
         if worker.error:
             QMessageBox.warning(self,"Runtime preparation failed",worker.error+"\nRestore the original build output and retry.")
 
@@ -628,7 +668,44 @@ class RunnerSetup(QDialog):
         else:
             super().closeEvent(event)
 
+    def choose_build_sources(self):
+        runner=QFileDialog.getExistingDirectory(self,"Select runner source checkout")
+        if runner:self.source_folder=Path(runner)
+        vise=QFileDialog.getExistingDirectory(self,"Select Vise Forge source checkout")
+        if vise:self.vise_source=Path(vise)
+        inputs=QFileDialog.getExistingDirectory(self,"Select authorized VISE source checkout")
+        if inputs:self.native_inputs=Path(inputs)
+        self.sources_ready=False
+
     def watch_build(self):
+        try:
+            with self.build_log.open("rb") as stream:
+                stream.seek(max(0,self.build_log.stat().st_size-4096))
+                lines=stream.read().decode("utf-8",errors="replace").splitlines()
+            if lines and not self.approval_reviewed:
+                last=next((line.strip() for line in reversed(lines) if line.strip()),"")
+                self.hint.setText("Preparing runner… "+last[:140])
+        except OSError:
+            pass
+        if not self.approval_reviewed and (self.output/"pairing-report.json").is_file() and self.build.poll() is None:
+            try:
+                report=load(self.output/"pairing-report.json")
+                fingerprint=report["hostSha256"]
+                if report["mismatches"] and report["startupAbi"]==1:
+                    self.approval_reviewed=True
+                    answer=QMessageBox(self)
+                    answer.setWindowTitle("Approve the locally prepared runner")
+                    answer.setText("The runner build is complete. Approve this exact local build for testing your add-ons?")
+                    import json
+                    answer.setDetailedText(json.dumps(report,indent=2))
+                    answer.setStandardButtons(QMessageBox.Yes|QMessageBox.Cancel)
+                    answer.setDefaultButton(QMessageBox.Cancel)
+                    response=answer.exec()
+                    self.build.stdin.write((fingerprint if response==QMessageBox.Yes else "")+"\n")
+                    self.build.stdin.flush()
+                    self.build.stdin.close()
+            except (OSError,ValueError,KeyError):
+                pass
         for folder in ("evaluation-pair","verified-pair"):
             exe = self.output/folder/"vodka.exe"
             if exe.is_file():
@@ -639,7 +716,8 @@ class RunnerSetup(QDialog):
                         self.watch.stop()
                         self.set_busy("")
                         self.select(key)
-                        self.goto(DATA)
+                        self.goto(PREPARE if not self.ready else READY)
+                        self.continue_preparation("source")
                         return
                 except ERRORS:
                     pass
@@ -647,19 +725,63 @@ class RunnerSetup(QDialog):
             self.watch.stop()
             self.set_busy("")
             self.render()
-            QMessageBox.warning(self,"Build incomplete","No verified pair was found. Check the build console, source revision and local approval, then retry.")
+            self.preparation_chain=False
+            try:
+                detail=self.build_log.read_text(encoding="utf-8",errors="replace")[-3500:]
+            except OSError:
+                detail="Build log unavailable."
+            QMessageBox.warning(self,"Preparation could not finish",
+                "Check the missing requirements below, then select Prepare again.\\n"+detail)
+
+    def sources_prepared(self):
+        worker,self.worker=self.worker,None
+        worker.deleteLater()
+        self.set_busy("")
+        if worker.error:
+            self.preparation_chain=False
+            QMessageBox.warning(self,"Source preparation needs attention",
+                worker.error+"\nChoose existing authorized source folders under Advanced options or retry.")
+            return
+        self.source_folder,self.vise_source,self.native_inputs,self.prepared_profiles=worker.result
+        self.sources_ready=True
+        self.prepare_source()
 
     def prepare_source(self):
         from tools.runner_architecture import inspect_source
         from tools.runner_dependencies import selected_spec
-        root = str(self.source_folder or QFileDialog.getExistingDirectory(self, "Select a trusted upstream Git checkout"))
-        if not root:
+        target=self.manual or (self.rows.get(self.key) or {}).get("profile_id") or self.version.currentData()
+        existing={k:r for k,r in self.rows.items() if r["profile_id"]==target and r["abi"]==1
+                  and r["pairing_status"]=="verified"}
+        if existing:
+            key=preferred_in_folder(existing,target)
+            self.select(key)
             return
+        if not self.sources_ready:
+            from tools.setup_sources import prepare_sources
+            data=game_resources.read(self.home)
+            profiles=data["profiles"].get(data["active"],{}).get("vise","")
+            needs_inputs=not any(r["pairing_status"]=="verified" and approval(Path(r["path"]),r["sha256"])
+                                 for r in self.rows.values())
+            if not (self.source_folder and self.vise_source and (self.native_inputs or not needs_inputs)):
+                if QMessageBox.question(self,"Prepare runner files",
+                    "Studio can download the supported public runner and Vise Forge source code. "
+                    "A first build also needs the official VISE native inputs. Continue only if you are authorized "
+                    "to use those local resources. Existing installations are retained.",
+                    QMessageBox.Yes|QMessageBox.Cancel,QMessageBox.Cancel)!=QMessageBox.Yes:
+                    return
+            self.set_busy("Preparing the source files and checking local resources…")
+            self.worker=Work(self,lambda:prepare_sources(workspace_paths.root(self.home)/"RunnerSources",
+                             target,self.source_folder,self.vise_source,self.native_inputs,profiles,
+                             needs_inputs=needs_inputs))
+            self.worker.finished.connect(self.sources_prepared)
+            self.worker.start()
+            return
+        root=str(self.source_folder)
         try:
             profile, revision, present = inspect_source(Path(root))
             if not profile:
                 raise ValueError(f"{revision} matches the startup layout but is unlisted. Use --candidate for review only.")
-            spec = selected_spec(Path(root), profile, revision)
+            selected_spec(Path(root), profile, revision)
             family = "PascalVODKA" if profile.startswith("pascal") else "VODKA"
             if self.manual and self.manual != profile:
                 raise ValueError(f"Checkout is {family} {RUNNER_PROFILES[profile][2]}. Select its matching version first.")
@@ -667,25 +789,7 @@ class RunnerSetup(QDialog):
                 self.manual=profile
                 with QSignalBlocker(self.version):
                     self.version.setCurrentIndex(self.version.findData(profile))
-            current = next((r for r in self.rows.values() if r["profile_id"]==profile and r["pairing_status"]=="verified" and r["dependency_status"]=="available"), {})
-            if current:
-                if QMessageBox.question(self,"Reuse verified build",
-                        f"Use the existing verified {family} installation at {current['path']}?",
-                        QMessageBox.Yes|QMessageBox.Cancel,QMessageBox.Cancel)!=QMessageBox.Yes:
-                    return
-                self.select(next(k for k,r in self.rows.items() if r is current))
-                self.goto(READY if self.ready else DATA)
-                return
-            text = (f"{family} {RUNNER_PROFILES[profile][2]} · {revision[:12]}\n"
-                    f"ABI 1 · {'existing bridge' if present else 'patch available'} · source check only\n"
-                    f"{len(spec['shaderFiles'])} shader files · Agility {spec['agilityPackage']}\n"
-                    "Cache · Update host keeps the current same-family session. Other families need a new profile.\n"
-                    "Build a separate host? Studio can reuse an approved local component set. "
-                    "Only build trusted sources. Review the new fingerprints in the console. "
-                    "For a first build use docs/BUILD.md.")
-            if QMessageBox.question(self, "Prepare runner", text, QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
-                return
-            vise = QFileDialog.getExistingDirectory(self, "Select trusted Vise Forge source")
+            vise = str(self.vise_source)
             if not vise:
                 return
             build_args=[]
@@ -695,9 +799,12 @@ class RunnerSetup(QDialog):
                     build_args=["--reuse-pair",str(Path(info["path"]).parent)]
                     break
             if not build_args:
-                inputs=QFileDialog.getExistingDirectory(self,"Select authorized upstream VISE checkout")
+                inputs=str(self.native_inputs or QFileDialog.getExistingDirectory(self,"Select authorized VISE source folder for the required native headers"))
                 if not inputs:return
-                profiles=QFileDialog.getExistingDirectory(self,"Select prepared title profiles (two JSON files)")
+                data=game_resources.read(self.home)
+                configured=data["profiles"].get(data["active"],{}).get("vise","")
+                profiles=str(self.prepared_profiles or configured) if self.prepared_profiles or (configured and Path(configured).is_dir()) else QFileDialog.getExistingDirectory(
+                    self,"Select the two authorized Vise Forge title profile files' folder")
                 if not profiles:return
                 build_args=["--native-inputs",inputs,"--profiles",profiles]
             target = workspace_paths.root(self.home) / "RunnerBuilds"
@@ -707,12 +814,19 @@ class RunnerSetup(QDialog):
             script = Path(__file__).resolve().parents[1] / "tools/build_runner.py"
             if not python.is_file() or not script.is_file():
                 raise ValueError("Use the source checkout with its Python environment. See docs/BUILD.md.")
-            self.build = subprocess.Popen([str(python), "-i", str(script), profile, "--upstream", root,
-                              "--vise", vise, *build_args,
-                              "--local-evaluation", "--output", str(output)],
-                             cwd=script.parent.parent, creationflags=subprocess.CREATE_NEW_CONSOLE)
+            self.build_log=target/(output.name+".log")
+            self.approval_reviewed=False
+            from tools.setup_sources import build_environment
+            env=build_environment()
+            with self.build_log.open("wb") as stream:
+                self.build = subprocess.Popen([str(python), str(script), profile, "--upstream", root,
+                                  "--vise", vise, *build_args,
+                                  "--local-evaluation", "--approval-stdin", "--output", str(output)],
+                                 cwd=script.parent.parent, creationflags=subprocess.CREATE_NO_WINDOW,
+                                 stdin=subprocess.PIPE,stdout=stream,stderr=subprocess.STDOUT,
+                                 text=True,encoding="utf-8",env=env)
             self.output = output
-            self.set_busy("Building… Review the fingerprints in the console. Close the console after approval or if the build fails.")
+            self.set_busy("Preparing the runner and Vise Forge. Studio will ask you to approve the finished build.")
             self.watch = QTimer(self)
             self.watch.timeout.connect(self.watch_build)
             self.watch.start(1200)

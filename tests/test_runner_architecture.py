@@ -10,6 +10,30 @@ from vehicle_runtime.runner_dependencies import requirements
 
 
 class RunnerArchitecture(unittest.TestCase):
+    def test_cached_source_checkout_must_match_requested_revision(self):
+        from tools.setup_sources import checkout
+        with tempfile.TemporaryDirectory() as work:
+            folder=Path(work)/"vodka-072"
+            folder.mkdir()
+            with patch("tools.setup_sources.git",return_value="wrong"):
+                with self.assertRaisesRegex(ValueError,"does not match"):
+                    checkout(Path(work),"vodka-072","unused","expected")
+            with patch("tools.setup_sources.git",return_value="expected"):
+                self.assertEqual(checkout(Path(work),"vodka-072","unused","expected"),folder)
+
+    def test_prepared_title_profiles_are_fingerprint_checked(self):
+        import hashlib
+        from tools.setup_sources import verified_profiles
+        with tempfile.TemporaryDirectory() as work:
+            folder=Path(work)
+            data=b"fixture"
+            (folder/"profile.json").write_bytes(data)
+            expected={"profiles/profile.json":hashlib.sha256(data).hexdigest()}
+            with patch("tools.setup_sources.COMPONENTS",expected):
+                self.assertTrue(verified_profiles(folder))
+                (folder/"profile.json").write_bytes(b"modified")
+                self.assertFalse(verified_profiles(folder))
+
     def test_inventory_and_family(self):
         for name, (revision, binary, _) in RUNNER_PROFILES.items():
             if binary == "vodka":

@@ -24,8 +24,9 @@ class Work(QThread):
 
 
 class Resources(QDialog):
-    def __init__(self, parent):
+    def __init__(self, parent, *, close_when_ready=False):
         super().__init__(parent)
+        self.close_when_ready=close_when_ready
         self.setWindowTitle("Game Data & Resources")
         self.resize(800, 570)
         layout = QVBoxLayout(self)
@@ -235,6 +236,10 @@ class Resources(QDialog):
         except (OSError, ValueError) as exc:
             notes.append(str(exc))
         self.output.setPlainText("\n".join(notes))
+        if self.close_when_ready:
+            from runner_setup import resources as ready_resources
+            if not ready_resources(resources.home())[1]:
+                self.accept()
 
     def reject(self):
         if self.task is None:

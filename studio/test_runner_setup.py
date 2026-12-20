@@ -62,8 +62,39 @@ class RunnerSetupTests(unittest.TestCase):
         self.assertEqual(d.page,setup.DATA)
         d.next.click()
         self.assertEqual(d.page,setup.PREPARE)
-        self.assertEqual(d.next.text(),"Prepare source…")
+        self.assertEqual(d.next.text(),"Prepare")
         self.assertFalse(d.finish.isEnabled())
+
+    def test_stock_preparation_chains_to_game_binding(self):
+        from vehicle_runtime import game_environment
+        stock=self.install("0.8.0",abi=0,pairing_status="not-authorized")
+        (runners.directory(stock)/"multi-host.json").unlink()
+        self.rows[stock]["error"]="No verified startup adapter"
+        self.host.runner_key=stock
+        d=self.dialog()
+        d.advance()
+        self.assertEqual(d.page,setup.DATA)
+        d.advance()
+        self.assertEqual(d.page,setup.PREPARE)
+        def built():
+            self.rows[stock].update(abi=1,pairing_status="verified",
+                                    error="No isolated native game profile")
+            d.select(stock)
+        def bind(*args,**kwargs):
+            save(runners.directory(stock)/"multi-host.json",dict(arguments=["run","game.exe"]))
+            self.rows[stock]["error"]=""
+        with patch.object(d,"prepare_source",side_effect=built) as build, \
+                patch.object(game_environment,"plan",return_value=(self.root/"game.exe",self.root/"copy",0)), \
+                patch.object(game_environment,"prepare",side_effect=bind) as prep, \
+                patch.object(QMessageBox,"question",return_value=QMessageBox.Yes):
+            d.next.click()
+            for _ in range(100):
+                if d.page==setup.READY:break
+                QTest.qWait(20)
+            build.assert_called_once()
+            prep.assert_called_once()
+            self.assertEqual(d.page,setup.READY)
+            self.assertTrue(d.finish.isEnabled())
 
     def test_fresh_rescan_switch_and_recheck(self):
         d = self.dialog()
@@ -76,6 +107,10 @@ class RunnerSetupTests(unittest.TestCase):
             detect.assert_called_once_with(auto_select=False)
         self.assertEqual(d.key, latest)
         d.combo.setCurrentIndex(d.combo.findData(old))
+        d.advance()
+        self.assertEqual(d.page,setup.DATA)
+        d.advance()
+        self.assertEqual(d.page,setup.PREPARE)
         d.advance()
         self.assertEqual((d.key, d.page), (old, setup.READY))
         with patch.object(runners, "require", side_effect=ValueError("changed")), \
@@ -115,7 +150,10 @@ class RunnerSetupTests(unittest.TestCase):
         d=self.dialog()
         d.advance()
         self.assertEqual(d.page,setup.DATA)
-        self.assertEqual(d.next.text(),"Prepare Game Environment")
+        self.assertEqual(d.next.text(),"Continue")
+        d.advance()
+        self.assertEqual(d.page,setup.PREPARE)
+        self.assertEqual(d.next.text(),"Prepare")
         def bind(*args, **kwargs):
             save(runners.directory(key)/"multi-host.json",dict(arguments=["run","game.exe"]))
             self.rows[key]["error"]=""
