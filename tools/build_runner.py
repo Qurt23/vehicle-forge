@@ -307,6 +307,7 @@ def main():
         verify_bridge(source)
     runner_preflight(source, vise, components, inputs, profiles, expected, toolchain,
                      candidate=args.candidate)
+    print("@@prepare tools", flush=True)
     provenance = {
         "vehicleForgeSource": source_state(ROOT),
         "viseForgeSource": source_state(vise),
@@ -335,10 +336,12 @@ def main():
         provenance["viseForgeBuiltRevision"] = version("git", "-C", str(vise_build_source), "rev-parse", "HEAD")
         provenance["cmake"] = version("cmake", "--version")
         provenance["componentTests"] = "Release CTest (both repositories), Vehicle Forge Runtime ABI smoke"
+    print("@@prepare components", flush=True)
     command("cargo", *toolchain, "build", "--release", "--locked", "--target", TARGET, "-p", "larp",
             "--bin", binary, cwd=source, env=env)
     if reused and any(digest(components / n) != h for n,h in expected.items()):
         raise ValueError("Approved components changed during compilation")
+    print("@@prepare host", flush=True)
     print("Build bytes:", sum(p.stat().st_size for p in output.rglob("*") if p.is_file()))
     pairing(output, target / TARGET / "release" / f"{binary}.exe", components, args.runner, head,
             provenance, args.local_evaluation, upstream=upstream, runtime_source=runtime_source,

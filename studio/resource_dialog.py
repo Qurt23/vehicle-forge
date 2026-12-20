@@ -168,7 +168,22 @@ class Resources(QDialog):
                 authorized_protected_read = True
                 if provider_ready:
                     authorized_provider_port = port
+        # A fresh source checkout has no native helper yet. Prepare it locally
+        # only after the user has authorized protected resource processing.
+        build_helper=False
+        if op=="discover" and authorized_protected_read:
+            from tools.setup_sources import encoder_path
+            helper=encoder_path()
+            if not helper.is_file():
+                from runner_setup import check_build_tools
+                if not check_build_tools(self,encoder_only=True):
+                    self.output.setPlainText("Native helper preparation cancelled. Install the listed tools and run Scan and prepare again, or use an authorized export under Advanced.")
+                    return
+                build_helper=True
         def run():
+            if build_helper:
+                from tools.setup_sources import prepare_encoder
+                prepare_encoder()
             if op == "discover":
                 if not fields["directory"]:
                     raise ValueError("Select a game data directory first.")
@@ -214,7 +229,8 @@ class Resources(QDialog):
             return None, ["Active profile: " + name, *notes]
         self.controls.setEnabled(False)
         self.progress.show()
-        self.output.setPlainText("Checking local inputs and preparing references…" if op == "discover" else "Working…")
+        self.output.setPlainText("Building the local resource reader and preparing references. This may take a while..." if build_helper else
+                                 "Checking local inputs and preparing references…" if op == "discover" else "Working…")
         self.task = Work(self, run)
         self.task.finished.connect(self.finish_work)
         self.task.start()

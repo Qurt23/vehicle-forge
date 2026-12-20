@@ -539,7 +539,10 @@ class Profiles(unittest.TestCase):
         with patch.dict(os.environ,QT_QPA_PLATFORM="offscreen"), \
                 patch("resource_dialog.QMessageBox.question", return_value=QMessageBox.StandardButton.Yes), \
                 patch("resource_dialog.QFileDialog.getExistingDirectory",return_value=str(self.root)), \
-                patch("resource_dialog.prepare") as prepare:
+                patch("resource_dialog.prepare") as prepare, \
+                patch("runner_setup.check_build_tools",return_value=True), \
+                patch("tools.setup_sources.encoder_path",return_value=self.root/"missing-helper.exe"), \
+                patch("tools.setup_sources.prepare_encoder") as build_helper:
             app = QApplication.instance() or QApplication([])
             editor=Resources(None)
             self.assertTrue(editor.advanced.isHidden())
@@ -554,6 +557,7 @@ class Profiles(unittest.TestCase):
             timer.stop()
             app.processEvents()
             self.assertIsNone(editor.task)
+            build_helper.assert_called_once()
             prepare.assert_called_once()
             self.assertEqual(prepare.call_args.args,tuple(map(str,(self.title,self.cat,self.xml))))
             self.assertEqual(res.read()["active"],"Default")

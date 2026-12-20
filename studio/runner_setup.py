@@ -5,7 +5,8 @@ import subprocess
 import sys
 import time
 
-from PySide6.QtCore import Qt, QSignalBlocker, QTimer, Signal
+from PySide6.QtCore import Qt, QSignalBlocker, QTimer, Signal, QUrl
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (QComboBox, QDialog, QFileDialog, QFrame, QGridLayout,
     QHBoxLayout, QInputDialog, QLabel, QMessageBox, QProgressBar, QPushButton,
     QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
@@ -24,6 +25,14 @@ from workspace import button, text
 
 SELECT, DATA, PREPARE, READY = range(4)
 TITLES = ("Select runner", "Configure GameData", "Prepare runner", "Ready")
+PREPARATION_TASKS = {
+    "sources": "Source files and Rust inputs",
+    "tools": "Development tool validation",
+    "components": "Vise Forge components",
+    "host": "Runner startup support",
+    "pair": "Integration and runtime verification",
+    "environment": "Private game environment",
+}
 ERRORS = (OSError, ValueError, KeyError, TypeError, IndexError, subprocess.CalledProcessError)
 
 
@@ -74,6 +83,28 @@ def task_for(info, bound):
     if not bound:
         return "bind"
     return "check" if info["error"] else "ready"
+
+
+def check_build_tools(parent,*,needs_inputs=True,encoder_only=False):
+    from tools.setup_sources import missing_build_tools
+    while True:
+        missing=missing_build_tools(needs_inputs=needs_inputs,encoder_only=encoder_only)
+        if not missing:
+            return True
+        dialog=QDialog(parent)
+        dialog.setWindowTitle("Install required development tools")
+        layout=QVBoxLayout(dialog)
+        layout.addWidget(text("Preparing local native files requires the following free tools. Open their official download pages, install the listed tools, then recheck here. Existing prepared runners do not need these tools."))
+        for name,instructions,url in missing:
+            layout.addWidget(text(name+"\n"+instructions))
+            button(layout,"Open "+name+" download",lambda link=url:QDesktopServices.openUrl(QUrl(link)))
+        row=QHBoxLayout()
+        layout.addLayout(row)
+        button(row,"Cancel",dialog.reject)
+        button(row,"Recheck tools",dialog.accept,True)
+        dialog.resize(540,dialog.sizeHint().height())
+        if dialog.exec()!=QDialog.Accepted:
+            return False
 
 
 class PathLabel(QLabel):
@@ -139,7 +170,7 @@ class RunnerSetup(QDialog):
         form.setColumnStretch(1,1)
         self.combo, self.version = QComboBox(), QComboBox()
         for i,(name, caption, control) in enumerate((
-                ("runnerProfile","Installation",self.combo),("runnerVersion","Build target",self.version))):
+                ("runnerProfile","Installation",self.combo),("runnerVersion","Runner version",self.version))):
             control.setObjectName(name)
             control.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
             control.setMinimumContentsLength(12)
@@ -151,6 +182,7 @@ class RunnerSetup(QDialog):
         form.addLayout(actions,2,0,1,2)
         self.source_folder = None
         self.preparation_chain = False
+        self.completed_tasks = set()
         self.vise_source=None
         self.native_inputs=None
         self.prepared_profiles=None
@@ -197,7 +229,7 @@ class RunnerSetup(QDialog):
         self.manual_binding = QPushButton("Use existing isolated game…")
         self.manual_binding.clicked.connect(self.bind_existing)
         grid.addWidget(self.manual_binding,6,0,1,2)
-        self.preparation_progress.connect(lambda message:self.hint.setText(message))
+        self.preparation_progress.connect(self.show_operation)
         self.data_button = QPushButton("Game Data && Resources…")
         self.data_button.clicked.connect(lambda:self.open_data())
         grid.addWidget(self.data_button,4,0,1,2)
@@ -207,10 +239,20 @@ class RunnerSetup(QDialog):
         grid.addWidget(self.details,5,0,1,2)
         layout.addStretch()
         self.progress = QProgressBar()
-        self.progress.setRange(0,0)
-        self.progress.setFixedHeight(4)
-        self.progress.hide()
-        outer.addWidget(self.progress)
+        self.progress.setRange(0,len(PREPARATION_TASKS))
+        self.progress.setTextVisible(True)
+        self.progress.setFormat("%p%")
+        self.progress.setMinimumHeight(20)
+        self.progress_panel = QWidget()
+        progress_layout = QVBoxLayout(self.progress_panel)
+        progress_layout.setContentsMargins(0,0,0,0)
+        self.operation = text("Ready to prepare.")
+        self.completed = text("")
+        progress_layout.addWidget(self.operation)
+        progress_layout.addWidget(self.progress)
+        progress_layout.addWidget(self.completed)
+        outer.addWidget(self.progress_panel)
+        self.progress_panel.hide()
         footer = QHBoxLayout()
         outer.addLayout(footer)
         self.back = button(footer,"Back",self.previous)
@@ -287,15 +329,37 @@ class RunnerSetup(QDialog):
         self.render()
 
     def rescan(self):
-        runners.detect(auto_select=False)
-        self.select(self.key,prefer=True)
+        self.set_busy("Searching for existing runner installations…")
+        self.worker=Work(self,lambda:runners.detect(auto_select=False))
+        self.worker.finished.connect(self.rescan_finished)
+        self.worker.start()
+
+    def rescan_finished(self):
+        worker,self.worker=self.worker,None
+        worker.deleteLater()
+        self.set_busy("")
+        if worker.error:
+            QMessageBox.warning(self,"Cannot rescan runners",worker.error)
+        else:
+            self.select(self.key,prefer=True)
 
     def browse_folder(self):
         folder=QFileDialog.getExistingDirectory(self,"Select runner folder")
         if not folder:
             return
+        self.set_busy("Searching the selected folder for compatible runners…")
+        self.worker=Work(self,lambda:folder_candidates(folder))
+        self.worker.finished.connect(lambda:self.folder_scanned(folder))
+        self.worker.start()
+
+    def folder_scanned(self,folder):
+        worker,self.worker=self.worker,None
+        worker.deleteLater()
+        self.set_busy("")
         try:
-            found,hints=folder_candidates(folder)
+            if worker.error:
+                raise ValueError(worker.error)
+            found,hints=worker.result
             self.source_folder=Path(folder) if (Path(folder)/"Cargo.toml").is_file() else None
             self.sources_ready=False
             keys=[runners.add(path) for path in (found or hints)]
@@ -333,6 +397,9 @@ class RunnerSetup(QDialog):
         self.select(self.pair_key)
 
     def goto(self, page):
+        if page==SELECT:
+            self.completed_tasks.clear()
+            self.show_operation("Ready to prepare.")
         self.page = page
         if not self.advanced.isHidden():
             self.toggle()
@@ -472,7 +539,7 @@ class RunnerSetup(QDialog):
             if not row or not profile:
                 warning = warning or "The build target is a suggestion until the executable is verified."
         elif self.page==DATA:
-            hint = "GameData supplies the original resources. The runner uses a separate game copy."
+            hint = "Select your existing GameData. Studio prepares a compact private game view using the original files."
             values = [("GameData",self.folder or "No folder selected"),
                       ("Resources","Need attention" if self.data_error else "Prepared and verified"),
                       ("Game copy",binding or "Not bound yet")]
@@ -506,6 +573,9 @@ class RunnerSetup(QDialog):
                       ("Game build",row["game"]),("Integration","ABI 1  ·  Vise Forge verified"),
                       ("Vehicles",count)]
         self.hint.setText(hint)
+        self.progress_panel.setVisible(self.page==PREPARE)
+        if self.page==PREPARE:
+            self.update_progress()
         self.summary(values)
         self.warning.setText(warning)
         self.warning.setVisible(bool(warning))
@@ -533,10 +603,17 @@ class RunnerSetup(QDialog):
         if self.page!=PREPARE or self.worker is not None:
             return
         if self.ready:
+            self.complete(*PREPARATION_TASKS)
             self.preparation_chain=False
             self.goto(READY)
             return
         previous=self.task
+        if previous!="source":
+            self.complete("sources","tools","host")
+        if previous in ("runtime","bind"):
+            self.complete("components")
+        if previous=="bind":
+            self.complete("pair")
         if previous=="source":
             self.prepare_source()
         elif previous=="repair":
@@ -553,6 +630,7 @@ class RunnerSetup(QDialog):
     def continue_preparation(self, previous, success=True):
         if not success or self.task==previous:
             self.preparation_chain=False
+            self.show_operation("Preparation paused. Review the message and select Prepare to retry.")
             return
         if self.preparation_chain and self.page==PREPARE:
             QTimer.singleShot(0,self.run_preparation)
@@ -573,8 +651,21 @@ class RunnerSetup(QDialog):
 
     def prepare_environment(self, *, replace=False):
         from vehicle_runtime import game_environment
+        key=self.key
+        self.set_busy("Checking the game files and required disk space…")
+        self.worker=Work(self,lambda:game_environment.plan(self.home,key,replace=replace))
+        self.worker.finished.connect(lambda:self.environment_planned(key,replace))
+        self.worker.start()
+
+    def environment_planned(self,key,replace):
+        from vehicle_runtime import game_environment
+        worker,self.worker=self.worker,None
+        worker.deleteLater()
+        self.set_busy("")
         try:
-            title,destination,required=game_environment.plan(self.home,self.key,replace=replace)
+            if worker.error:
+                raise ValueError(worker.error)
+            title,destination,required=worker.result
             import shutil
             available=shutil.disk_usage(next(p for p in (destination,*destination.parents) if p.is_dir())).free
             if required>available:
@@ -585,20 +676,23 @@ class RunnerSetup(QDialog):
                     f"Additional space: {required/1024**3:.2f} GiB. Available: {available/1024**3:.2f} GiB. "
                     "Only packs.rpf is copied. Existing game files and runner caches are retained. The view must be on the GameData drive.",
                     QMessageBox.Yes|QMessageBox.Cancel,QMessageBox.Cancel)!=QMessageBox.Yes:
+                self.continue_preparation("bind",False)
                 return
-            key=self.key
             self.set_busy("Preparing isolated game environment…")
             self.progress.setToolTip("Creating shared file references and verifying the private startup archive.")
             self.worker=Work(self,lambda:game_environment.prepare(self.home,key,self.preparation_progress.emit,replace=replace))
             self.worker.finished.connect(self.environment_prepared)
             self.worker.start()
         except ERRORS as exc:
+            self.continue_preparation("bind",False)
             QMessageBox.warning(self,"Game environment unavailable",str(exc))
 
     def environment_prepared(self):
         worker,self.worker=self.worker,None
         worker.deleteLater()
         self.set_busy("")
+        if not worker.error:
+            self.complete("environment")
         self.refresh_status()
         self.continue_preparation("bind",not worker.error)
         if worker.error:
@@ -613,15 +707,31 @@ class RunnerSetup(QDialog):
         self.folder, self.data_error = resources(self.home)
         self.select(self.key)
         if self.ready:
+            self.complete(*PREPARATION_TASKS)
             self.goto(READY)
 
+    def update_progress(self):
+        count=len(self.completed_tasks)
+        self.progress.setValue(count)
+        names=[label for key,label in PREPARATION_TASKS.items() if key in self.completed_tasks]
+        self.completed.setText(f"{count} of {len(PREPARATION_TASKS)} tasks complete or reused.\n"+(" · ".join(names) if names else "No tasks completed yet."))
+
+    def complete(self, *tasks):
+        self.completed_tasks.update(tasks)
+        self.update_progress()
+
+    def show_operation(self, message):
+        self.operation.setText(message)
+
     def set_busy(self, message):
-        self.progress.setVisible(bool(message))
-        self.scroll.setEnabled(not message)
+        self.progress_panel.setVisible(bool(message) or self.page==PREPARE)
+        self.scroll.widget().setEnabled(not message)
         for control in (self.next,self.finish,self.back,self.change,self.active):
             control.setEnabled(not message)
         if message:
-            self.hint.setText(message)
+            self.show_operation(message)
+        elif self.page!=PREPARE:
+            self.progress_panel.hide()
 
     def repair_runtime(self):
         from tools.build_runner import repair_runtime
@@ -653,17 +763,19 @@ class RunnerSetup(QDialog):
         worker,self.worker = self.worker,None
         worker.deleteLater()
         self.set_busy("")
+        if not worker.error:
+            self.complete("pair")
         self.refresh_status()
         self.continue_preparation("runtime",not worker.error)
         if worker.error:
             QMessageBox.warning(self,"Runtime preparation failed",worker.error+"\nRestore the original build output and retry.")
 
     def reject(self):
-        if self.worker is None:
+        if self.worker is None and not (self.build and self.build.poll() is None):
             super().reject()
 
     def closeEvent(self, event):
-        if self.worker is not None:
+        if self.worker is not None or (self.build and self.build.poll() is None):
             event.ignore()
         else:
             super().closeEvent(event)
@@ -680,11 +792,19 @@ class RunnerSetup(QDialog):
     def watch_build(self):
         try:
             with self.build_log.open("rb") as stream:
-                stream.seek(max(0,self.build_log.stat().st_size-4096))
-                lines=stream.read().decode("utf-8",errors="replace").splitlines()
-            if lines and not self.approval_reviewed:
-                last=next((line.strip() for line in reversed(lines) if line.strip()),"")
-                self.hint.setText("Preparing runner… "+last[:140])
+                stream.seek(self.build_log_offset)
+                data=stream.read()
+                self.build_log_offset=stream.tell()
+            lines=(self.build_log_pending+data.decode("utf-8",errors="replace")).split("\n")
+            self.build_log_pending=lines.pop()
+            for line in lines:
+                if line.startswith("@@prepare "):
+                    task=line.split()[-1]
+                    if task in ("tools","components","host"):
+                        self.complete(task)
+                        self.show_operation({"tools":"Preparing Vise Forge components…",
+                            "components":"Building the runner. This can take a while…",
+                            "host":"Verifying the runner and preparing runtime files…"}[task])
         except OSError:
             pass
         if not self.approval_reviewed and (self.output/"pairing-report.json").is_file() and self.build.poll() is None:
@@ -714,6 +834,7 @@ class RunnerSetup(QDialog):
                     row = runners.inspect(key,display=True)
                     if row["pairing_status"]=="verified" and row["profile_id"]==self.version.currentData():
                         self.watch.stop()
+                        self.complete("sources","tools","components","host","pair")
                         self.set_busy("")
                         self.select(key)
                         self.goto(PREPARE if not self.ready else READY)
@@ -726,12 +847,13 @@ class RunnerSetup(QDialog):
             self.set_busy("")
             self.render()
             self.preparation_chain=False
+            self.show_operation("Preparation failed. Review the error and retry.")
             try:
                 detail=self.build_log.read_text(encoding="utf-8",errors="replace")[-3500:]
             except OSError:
                 detail="Build log unavailable."
             QMessageBox.warning(self,"Preparation could not finish",
-                "Check the missing requirements below, then select Prepare again.\\n"+detail)
+                "Check the missing requirements below, then select Prepare again.\n"+detail)
 
     def sources_prepared(self):
         worker,self.worker=self.worker,None
@@ -744,7 +866,11 @@ class RunnerSetup(QDialog):
             return
         self.source_folder,self.vise_source,self.native_inputs,self.prepared_profiles=worker.result
         self.sources_ready=True
+        self.complete("sources")
         self.prepare_source()
+
+    def check_build_tools(self,needs_inputs=True):
+        return check_build_tools(self,needs_inputs=needs_inputs)
 
     def prepare_source(self):
         from tools.runner_architecture import inspect_source
@@ -762,6 +888,8 @@ class RunnerSetup(QDialog):
             profiles=data["profiles"].get(data["active"],{}).get("vise","")
             needs_inputs=not any(r["pairing_status"]=="verified" and approval(Path(r["path"]),r["sha256"])
                                  for r in self.rows.values())
+            if not self.check_build_tools(needs_inputs):
+                return
             if not (self.source_folder and self.vise_source and (self.native_inputs or not needs_inputs)):
                 if QMessageBox.question(self,"Prepare runner files",
                     "Studio can download the supported public runner and Vise Forge source code. "
@@ -772,7 +900,7 @@ class RunnerSetup(QDialog):
             self.set_busy("Preparing the source files and checking local resources…")
             self.worker=Work(self,lambda:prepare_sources(workspace_paths.root(self.home)/"RunnerSources",
                              target,self.source_folder,self.vise_source,self.native_inputs,profiles,
-                             needs_inputs=needs_inputs))
+                             needs_inputs=needs_inputs,progress=self.preparation_progress.emit))
             self.worker.finished.connect(self.sources_prepared)
             self.worker.start()
             return
@@ -815,6 +943,8 @@ class RunnerSetup(QDialog):
             if not python.is_file() or not script.is_file():
                 raise ValueError("Use the source checkout with its Python environment. See docs/BUILD.md.")
             self.build_log=target/(output.name+".log")
+            self.build_log_offset=0
+            self.build_log_pending=""
             self.approval_reviewed=False
             from tools.setup_sources import build_environment
             env=build_environment()
@@ -878,8 +1008,23 @@ class RunnerSetup(QDialog):
                         return
                 prompt="Restore the previous components" if action=="restore" else f"Install Vise Forge components from {component_source}"
                 if QMessageBox.question(self,"Confirm integration change",f"{prompt} in {folder}? Existing files will be backed up. This does not add a startup adapter to a stock runner.",QMessageBox.Yes|QMessageBox.No,QMessageBox.No)==QMessageBox.Yes:
-                    result=change(key,restore=action=="restore",component_source=component_source)
-                    self.refresh_status()
-                    QMessageBox.information(self,"Integration",result)
+                    self.set_busy("Checking and preparing the Vise Forge components…")
+                    self.worker=Work(self,lambda:change(key,restore=action=="restore",component_source=component_source))
+                    self.worker.finished.connect(lambda:self.integration_finished(action))
+                    self.worker.start()
         except ERRORS as exc:
             QMessageBox.warning(self,"Runner profiles",str(exc))
+
+    def integration_finished(self,action):
+        worker,self.worker=self.worker,None
+        worker.deleteLater()
+        self.set_busy("")
+        if worker.error:
+            self.continue_preparation("repair",False)
+            QMessageBox.warning(self,"Integration could not finish",worker.error)
+            return
+        self.refresh_status()
+        if action=="prepare" and self.preparation_chain:
+            self.continue_preparation("repair")
+        else:
+            QMessageBox.information(self,"Integration",str(worker.result))

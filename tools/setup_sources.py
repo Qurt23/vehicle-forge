@@ -14,7 +14,7 @@ from .runner_architecture import inspect_source
 
 def git(*args):
     try:
-        return subprocess.check_output(["git","--no-replace-objects",*map(str,args)],
+        return subprocess.check_output([shutil.which("git",path=build_environment()["PATH"]) or "git","--no-replace-objects",*map(str,args)],
                                        text=True,encoding="utf-8",stderr=subprocess.STDOUT,
                                        creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0)).strip()
     except subprocess.CalledProcessError as exc:
@@ -47,13 +47,14 @@ def verified_profiles(path):
                for name,checksum in COMPONENTS.items() if name.startswith("profiles/"))
 
 
-def prepare_sources(parent,target,runner=None,vise=None,inputs=None,profiles=None,*,needs_inputs=True):
+def prepare_sources(parent,target,runner=None,vise=None,inputs=None,profiles=None,*,needs_inputs=True,progress=lambda message:None):
     parent=Path(parent)
     parent.mkdir(parents=True,exist_ok=True)
     if target=="larp-city":
         raise ValueError("LARP City still requires the existing reference runner configuration.")
-    if not shutil.which("git"):
+    if not shutil.which("git",path=build_environment()["PATH"]):
         raise ValueError("Install Git for Windows, restart Studio and click Prepare again.")
+    progress("Checking or downloading runner source files...")
     if runner is None:
         url=("https://github.com/CheatoOfficial/pascalvodka.git" if target.startswith("pascal")
              else "https://github.com/skuza-oss/vodka.git")
@@ -62,12 +63,14 @@ def prepare_sources(parent,target,runner=None,vise=None,inputs=None,profiles=Non
     detected,revision,_=inspect_source(runner)
     if detected!=target or revision!=RUNNER_PROFILES[target][0]:
         raise ValueError("Choose source files for the selected runner version.")
+    progress("Checking or downloading Vise Forge source files...")
     if vise is None:
         vise=checkout(parent,"vise-forge","https://github.com/zexrox/vise-forge.git")
     vise=Path(vise)
     if not (vise/"adapters/startup/dispatcher.hpp").is_file():
         raise ValueError("Vise Forge source is incomplete. Choose its public source checkout in Advanced options.")
     if needs_inputs:
+        progress("Preparing verified VISE native inputs...")
         import json
         manifest=json.loads((vise/"tools/native-headers.json").read_text(encoding="utf-8"))
         if inputs is None:
@@ -80,25 +83,38 @@ def prepare_sources(parent,target,runner=None,vise=None,inputs=None,profiles=Non
             profiles=Path(os.environ["LOCALAPPDATA"])/"ViseForge"/"profiles"
             if not verified_profiles(profiles):
                 raise ValueError("Required verified Vise Forge title profiles are unavailable. Choose authorized local inputs.")
+    progress("Checking the required Rust toolchain...")
     ensure_rust_target(runner)
     return runner,vise,inputs,profiles
 
 def build_environment():
     """Find already installed build tools using their normal Windows locations."""
     env=dict(os.environ,PYTHONUNBUFFERED="1",PYTHONIOENCODING="utf-8")
-    folders=[Path.home()/".cargo/bin"]
+    folders=[Path(env.get("CARGO_HOME",str(Path.home()/".cargo")))/"bin"]
+    local_programs=Path(env.get("LOCALAPPDATA",str(Path.home()/"AppData/Local")))/"Programs"
+    folders.extend((local_programs/"Git/cmd",local_programs/"CMake/bin"))
     program_files=Path(os.environ.get("ProgramFiles",r"C:\Program Files"))
     folders.extend((program_files/"Git/cmd",program_files/"CMake/bin"))
     installer=Path(os.environ.get("ProgramFiles(x86)",r"C:\Program Files (x86)"))/"Microsoft Visual Studio/Installer/vswhere.exe"
     if installer.is_file():
         try:
-            root=subprocess.check_output([str(installer),"-latest","-products","*","-property","installationPath"],
+            root=subprocess.check_output([str(installer),"-latest","-products","*","-requires","Microsoft.VisualStudio.Component.VC.Tools.x86.x64","-property","installationPath"],
                                          text=True,encoding="utf-8",creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0)).strip()
             if root:
                 folders.append(Path(root)/"Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin")
         except (OSError,subprocess.CalledProcessError):
             pass
-    env["PATH"]=os.pathsep.join([str(path) for path in folders if path.is_dir()]+[env.get("PATH","")])
+    updated_paths=[]
+    if os.name=="nt":
+        import winreg
+        for hive,key in ((winreg.HKEY_CURRENT_USER,"Environment"),
+                         (winreg.HKEY_LOCAL_MACHINE,r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment")):
+            try:
+                with winreg.OpenKey(hive,key) as entry:
+                    updated_paths.append(os.path.expandvars(winreg.QueryValueEx(entry,"Path")[0]))
+            except OSError:
+                pass
+    env["PATH"]=os.pathsep.join([str(path) for path in folders if path.is_dir()]+[env.get("PATH",""),*updated_paths])
     return env
 
 def ensure_rust_target(source):
@@ -128,3 +144,66 @@ def ensure_rust_target(source):
                                     text=True,**options)
     if target not in targets.split():
         subprocess.run([rustup,"target","add","--toolchain",channel,target],check=True,**options)
+
+def missing_build_tools(*,needs_inputs=True,encoder_only=False):
+    """Identify missing installations before downloading or compiling sources.
+
+    The native build preflight still checks versions and actual compiler operation.
+    """
+    env=build_environment()
+    def available(name):
+        return bool(shutil.which(name,path=env["PATH"]))
+    missing=[]
+    if not available("git"):
+        missing.append(("Git for Windows","Install Git using its default options.","https://git-scm.com/download/win"))
+    if not (available("rustup") or (available("cargo") and available("rustc"))):
+        missing.append(("Rust","Install Rust using rustup. Studio prepares the required toolchain.","https://rustup.rs/"))
+    if not encoder_only and needs_inputs and not (available("cmake") and available("ctest")):
+        missing.append(("CMake","Install CMake including its CTest tool.","https://cmake.org/download/"))
+    kits=Path(os.environ.get("ProgramFiles(x86)",r"C:\Program Files (x86)"))/"Windows Kits/10"
+    installer=Path(os.environ.get("ProgramFiles(x86)",r"C:\Program Files (x86)"))/"Microsoft Visual Studio/Installer/vswhere.exe"
+    msvc=available("cl")
+    if installer.is_file() and not msvc:
+        try:
+            msvc=bool(subprocess.check_output([str(installer),"-latest","-products","*","-requires",
+                "Microsoft.VisualStudio.Component.VC.Tools.x86.x64","-property","installationPath"],
+                text=True,creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0)).strip())
+        except (OSError,subprocess.CalledProcessError):
+            pass
+    if not msvc or not any(kits.glob("Include/*/um/Windows.h")):
+        missing.append(("Visual Studio C++ Build Tools and Windows SDK","In the installer select Desktop development with C++ including the Windows SDK.","https://visualstudio.microsoft.com/downloads/"))
+    if not encoder_only and not (available("dxc") or Path(env.get("DXC","!")).is_file() or any(kits.glob("bin/*/x64/dxc.exe"))):
+        missing.append(("DirectX Shader Compiler","Install DXC using the Windows SDK or official release. Use the SDK installer for automatic discovery.","https://github.com/microsoft/DirectXShaderCompiler/releases"))
+    return missing
+
+def encoder_path():
+    return Path(__file__).resolve().parents[1]/"tools/vehicle-texture-dictionary.exe"
+
+
+def prepare_encoder():
+    """Build the existing local resource reader and encoder only when missing."""
+    root=Path(__file__).resolve().parents[1]
+    helper=encoder_path()
+    if helper.is_file():
+        return helper
+    env=build_environment()
+    options=dict(cwd=root,env=env,creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
+    def run(command):
+        result=subprocess.run(command,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,**options)
+        if result.returncode:
+            raise ValueError("Native helper preparation failed. Check the build requirements and retry.\n"+
+                             result.stdout.decode("utf-8",errors="replace")[-3500:])
+    python=Path(sys.executable).with_name("python.exe")
+    run([str(python),str(root/"tools/build_preflight.py"),"encoder"])
+    run(["cargo","build","--locked","--release","--manifest-path",
+         "compiler/texture_dictionary/Cargo.toml","--target-dir","build/cargo",
+         "--bin","vehicle-texture-dictionary"])
+    with tempfile.TemporaryDirectory(prefix=".helper-",dir=helper.parent) as temp:
+        stage=Path(temp)/helper.name
+        shutil.copy2(root/"build/cargo/release"/helper.name,stage)
+        # On Windows rename will not replace an existing helper.
+        try:
+            stage.rename(helper)
+        except FileExistsError:
+            pass
+    return helper

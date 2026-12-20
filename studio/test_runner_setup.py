@@ -56,6 +56,9 @@ class RunnerSetupTests(unittest.TestCase):
         with patch.object(QFileDialog,"getExistingDirectory",return_value=str(exe.parent)), \
                 patch.object(setup,"folder_candidates",return_value=([exe],[])):
             d.next.click()
+            for _ in range(100):
+                if d.worker is None:break
+                QTest.qWait(20)
         self.assertEqual(d.key,key)
         self.assertEqual(d.next.text(),"Continue")
         d.next.click()
@@ -64,6 +67,49 @@ class RunnerSetupTests(unittest.TestCase):
         self.assertEqual(d.page,setup.PREPARE)
         self.assertEqual(d.next.text(),"Prepare")
         self.assertFalse(d.finish.isEnabled())
+
+    def test_missing_tools_dialog_recheck_and_progress(self):
+        from PySide6.QtWidgets import QDialog, QPushButton
+        from PySide6.QtCore import QTimer
+        import time
+        from tools import setup_sources
+        stock=self.install("0.8.0",abi=0,pairing_status="not-authorized")
+        self.host.runner_key=stock
+        d=self.dialog()
+        d.advance()
+        d.advance()
+        self.assertEqual(d.page,setup.PREPARE)
+        self.assertEqual(d.progress.value(),0)
+        def recheck(dialog):
+            self.assertEqual(dialog.windowTitle(),"Install required development tools")
+            controls={b.text():b for b in dialog.findChildren(QPushButton)}
+            self.assertIn("Open Git download",controls)
+            controls["Recheck tools"].click()
+            return dialog.result()
+        with patch.object(setup_sources,"missing_build_tools",side_effect=[[("Git","Install Git","https://git-scm.com/download/win")],[]]), \
+                patch.object(QDialog,"exec",recheck):
+            self.assertTrue(d.check_build_tools())
+        d.complete("sources","tools")
+        d.show_operation("Building the runner")
+        self.assertEqual(d.progress.value(),2)
+        self.assertIn("2 of 6",d.completed.text())
+        self.assertEqual(d.operation.text(),"Building the runner")
+        self.assertIn("Source files",d.completed.text())
+        # The GUI event loop remains active while filesystem preparation runs.
+        ticks=[]
+        d.set_busy("Checking files")
+        d.worker=setup.Work(d,lambda:time.sleep(.12))
+        timer=QTimer(d)
+        timer.timeout.connect(lambda:ticks.append(True))
+        timer.start(10)
+        d.worker.start()
+        QTest.qWait(180)
+        timer.stop()
+        d.worker.wait()
+        d.worker.deleteLater()
+        d.worker=None
+        d.set_busy("")
+        self.assertGreater(len(ticks),0)
 
     def test_stock_preparation_chains_to_game_binding(self):
         from vehicle_runtime import game_environment
@@ -104,6 +150,9 @@ class RunnerSetupTests(unittest.TestCase):
         latest = self.install()
         with patch.object(runners, "detect") as detect:
             d.rescan()
+            for _ in range(100):
+                if d.worker is None:break
+                QTest.qWait(20)
             detect.assert_called_once_with(auto_select=False)
         self.assertEqual(d.key, latest)
         d.combo.setCurrentIndex(d.combo.findData(old))

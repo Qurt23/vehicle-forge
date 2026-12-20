@@ -10,13 +10,13 @@ Use stable standard CPython 3.12 through 3.15 for Windows x64. Start at the repo
 ./tools/Start-Studio.ps1 -BuildEncoder
 ~~~
 
-Close the editor before rebuilding. The final command compiles the encoder with the Cargo lockfile, copies it to tools and opens Studio. Dependency resolution may require network access. The Developer Preview is source only. Keep the local build output on your machine.
+For first-time users, Scan and prepare in Studio offers the official tool installers and builds the missing local helper after authorization. The command above is also available for manual development builds. Close the editor before manually rebuilding. The final command compiles the encoder with the Cargo lockfile, copies it to tools and opens Studio. Dependency resolution may require network access. The Developer Preview is source only. Keep the local build output on your machine.
 
 ### Existing installations
 
 Keep your workspace, runner and approval files in place. Start the updated checkout with the same launcher. Existing project and build locations remain available in the default workspace. For another drive, select a destination in **Settings → Workspace**, click **Save**, then **Copy existing data**. If the files have already been moved, use **Open existing workspace** instead. Reopen copied projects before editing.
 
-Use the [runner selector](RUNNER_PROFILES.md) to check the installed executable. An unchanged verified pair needs no rebuild. If the game is unbound, prepare the authorized resources and use **Bind isolated game copy**. Follow the [offline or native checklist](GETTING_STARTED.md) for the expected results.
+Use the [runner selector](RUNNER_PROFILES.md) to check the installed executable. An unchanged verified pair needs no rebuild. If the game is unbound, prepare the authorized resources and use **Prepare** in the Runner Setup Wizard. Follow the [offline or native checklist](GETTING_STARTED.md) for the expected results.
 
 ### Windows path-length workaround
 

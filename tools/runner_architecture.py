@@ -1,5 +1,6 @@
 """Source inspection only. Never infer executable trust from tags or source layout."""
 import re
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -9,7 +10,9 @@ PATCH = Path(__file__).parent / "runner-patches/vodka-072.patch"
 
 
 def git(root, *args):
-    return subprocess.check_output(["git", "-C", str(root), *args], text=True,
+    from tools.setup_sources import build_environment
+    git_path=shutil.which("git") or shutil.which("git",path=build_environment()["PATH"]) or "git"
+    return subprocess.check_output([git_path, "-C", str(root), *args], text=True,
                                    encoding="utf-8", stderr=subprocess.PIPE).strip()
 
 
