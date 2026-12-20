@@ -18,6 +18,17 @@ Search by name, ID or source. Filter for recent projects, installed vehicles, GL
 
 Studio uses `%LOCALAPPDATA%\VehicleForge` for local application data, including the Qt shader cache in `cache\qtshadercache-*`. On startup, Studio moves recognized shader cache directories or nonconflicting cache files from the former `%LOCALAPPDATA%\Vehicle Forge\cache` location. Existing destination files, linked folders, locked files and unrelated data are retained. Empty legacy directories are removed when possible. Qt may regenerate missing cache entries as needed. Shader caching stays enabled, and existing Studio settings and configured project library locations continue to work.
 
+### Recover settings or a missing workspace
+
+Moving files in Explorer does not change Studio's saved paths. If you moved the entire workspace back to `%LOCALAPPDATA%\VehicleForge`, choose **Settings → Workspace → Reset to Default → Save → Open existing workspace**. Studio checks for a returned installation folder and repairs managed project sources and resource paths when it finds the corresponding local files. Keep the hidden installation folders inside Builds. Do not mix multiple workspaces in one folder.
+
+For a fresh configuration, choose **Settings → Reset Studio Configuration**. This works even when the previous drive is missing. Select a managed folder to inspect its location or open it. Review the file list before **Reset and reopen setup**.
+
+- Preferences, recent files and panel layout reset. **Restore default workspace and library locations** also clears saved external workspace choices and legacy project and package locations. External workspaces stay intact and can be reopened later.
+- **Reset runner selection and remove local game bindings** is optional. Close runners first. Studio preserves the runner installations, approved fingerprints, projects, packages, prepared resources and original game files. Rebind the isolated game copy before launching.
+- Optional cleanup permanently removes only the listed generated Qt shader files and temporary Studio job files. It does not recursively delete folders or touch runner pipeline caches. Locked or changed files are skipped.
+- Settings backups are private and stored under `%LOCALAPPDATA%\VehicleForge\ResetBackups`. Changed project and reference metadata is backed up beside the originals. Do not share backups. Reopen projects from the library after recovery.
+
 ### Workspace location
 
 Go to **Settings → Workspace**. Type a full local folder path or use **Browse…**. Close the game and finish other Studio jobs before switching. Click **Save** to see the actions available for that folder. **Cancel** leaves the current settings and files unchanged.

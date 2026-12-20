@@ -16,6 +16,13 @@ def state(home):
             or not isinstance(data.get("active"), str)
             or data["active"] and data["active"] not in data["locations"]):
         raise ValueError("Invalid workspace settings. Restore " + str(home/SETTINGS))
+    if "returned" in data and (not isinstance(data["returned"], str) or
+                               not re.fullmatch("[0-9a-f]{32}", data["returned"])):
+        raise ValueError("Invalid returned package store")
+    returned = data.get("returnedStores", [])
+    if not isinstance(returned,list) or not all(isinstance(p,str) and
+            re.fullmatch("reference|[0-9a-f]{24}",p) for p in returned):
+        raise ValueError("Invalid returned installation settings")
     stores = data.get("stores", {})
     legacy = data.get("legacy", {})
     if not isinstance(stores, dict) or not isinstance(legacy, dict):

@@ -266,7 +266,10 @@ class StudioLibrary(QWidget):
             state = self.ui.package_states.get(model,"Compiled" if compiled else "Project")
             item = QTreeWidgetItem([name+"\n"+model, kind, state])
             item.setData(0, Qt.UserRole, row)
-            image = thumbnail(file) if file else None
+            try:
+                image = thumbnail(file) if file else None
+            except (OSError,ValueError,KeyError,TypeError):
+                image = None
             if image and not image.is_file():
                 image = file.with_suffix(".png")
             item.setIcon(0, QIcon(str(image)) if image and image.is_file() else icon(0xe804, "#64d9c2"))

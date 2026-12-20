@@ -167,6 +167,87 @@ def destination(home, target, state):
     raise ValueError("Select the workspace root containing Projects and Builds, or choose an empty folder.")
 
 
+def metadata_paths(old, target, known, *, recovering=False):
+    mappings = [] if recovering else [(old/name, target/name) for name in
+                ("Projects","Builds","Recovery","References","GameData","Thumbnails","Jobs","Compression")]
+    files = {}
+    for name in ("Projects","Recovery","GameData","Thumbnails","References","reference-v1.json"):
+        if not (target/name).exists():
+            continue
+        for path, rel, info in scan(target/name, Path(name)):
+            project_file = name in ("Projects","Recovery") and (
+                path.suffix.lower()==".vehicle" or path.name=="vehicle.json")
+            index = name=="reference-v1.json" or (
+                rel.parent==Path("GameData") and re.fullmatch("reference-[0-9a-f]{64}.json", path.name))
+            if not info or not (project_file or index):
+                continue
+            files[rel] = (old/rel, info)
+            if known:
+                continue
+            try:
+                data = load(path)
+            except (ValueError, TypeError):
+                if not recovering:
+                    raise
+                files.pop(rel)
+                continue
+            if not isinstance(data, dict):
+                raise ValueError(f"Invalid workspace metadata. Check {rel}.")
+            src = Path(data.get("source",""))
+            if not src.is_absolute() or ".." in src.parts:
+                continue
+            # A new installation might not know the previous absolute location.
+            for parent in src.parents:
+                if recovering and (parent.parent==target or (old!=target and parent.parent!=old) or (old==target and src.exists())):
+                    continue
+                if parent.name != ("Projects" if project_file else "References"):
+                    continue
+                local = target/src.relative_to(parent.parent)
+                if (project_file and local.is_file()) or (index and local.is_dir()):
+                    pair = (parent,target/parent.name)
+                    if pair not in mappings:
+                        mappings.insert(0,pair)
+                    files[rel] = (parent.parent/rel, info)
+                    break
+    return files, mappings
+
+
+def restore_home(home, state, *, reset=False):
+    """Repair only returned managed content. Keep AppData as the default root."""
+    markers = [p for p in (home/"Builds").glob(STORE+"*")
+               if re.fullmatch("[0-9a-f]{32}", p.name[len(STORE):])]
+    key = state.get("active")
+    for folder in (home/"Projects",home/"Builds",home/"Installed"):
+        library.ordinary_path(folder,missing=True)
+        folder.mkdir(exist_ok=True)
+    match = next((p for p in markers if p.name==STORE+key), None)
+    if not match and len(markers)==1:
+        match = markers[0]
+    if match:
+        library.ordinary_path(match)
+        state["returned"] = match.name[len(STORE):]
+    old = Path(state["locations"].get(match.name[len(STORE):] if match else key, home))
+    result = {"schema":1,"active":"","locations":{}} if reset else state
+    result["active"] = ""
+    if match:
+        result["returned"] = state["returned"]
+        result["returnedStores"] = [folder.name for folder in match.iterdir()
+                                    if re.fullmatch("reference|[0-9a-f]{24}",folder.name) and folder.is_dir()]
+        for field in ("locations","legacy","stores"):
+            result.get(field,{}).pop(state["returned"],None)
+    if not match:
+        result.pop("returned",None)
+        result.pop("returnedStores",None)
+    if not match and (old==home or (old/"Projects").is_dir()):
+        atomic_json(home/paths.SETTINGS,result)
+        return []
+    files, mappings = metadata_paths(old, home, False, recovering=True)
+    if old!=home:
+        mappings.extend((old/name,home/name) for name in ("GameData","Recovery","Projects")
+                        if (home/name).is_dir() and match)
+    return commit_metadata(home, files, mappings, lambda: atomic_json(home/paths.SETTINGS,result))
+
+
 def open_workspace(home, target, state, marker, confirm):
     """Adopt a relocated workspace. Only changed path metadata needs a backup."""
     key = marker or uuid.uuid4().hex
@@ -211,41 +292,27 @@ def open_workspace(home, target, state, marker, confirm):
             if library.check_build(package)["modelId"] != package.name:
                 raise ValueError("Check installed package " + package.name)
 
-    mappings = [(old/name, target/name) for name in
-                ("Projects","Builds","Recovery","References","GameData","Thumbnails","Jobs","Compression")]
-    files = {}
-    for name in ("Projects","Recovery","GameData","Thumbnails","References","reference-v1.json"):
-        if not (target/name).exists():
-            continue
-        for path, rel, info in scan(target/name, Path(name)):
-            project_file = name in ("Projects","Recovery") and (
-                path.suffix.lower()==".vehicle" or path.name=="vehicle.json")
-            index = name=="reference-v1.json" or (
-                rel.parent==Path("GameData") and re.fullmatch("reference-[0-9a-f]{64}.json", path.name))
-            if not info or not (project_file or index):
-                continue
-            files[rel] = (old/rel, info)
-            if key in state["locations"]:
-                continue
-            data = load(path)
-            if not isinstance(data, dict):
-                raise ValueError(f"Invalid workspace metadata. Check {rel}.")
-            src = Path(data.get("source",""))
-            if not src.is_absolute() or ".." in src.parts:
-                continue
-            # A new installation might not know the previous absolute location.
-            for parent in src.parents:
-                if parent.name != ("Projects" if project_file else "References"):
-                    continue
-                local = target/src.relative_to(parent.parent)
-                if (project_file and local.is_file()) or (index and local.is_dir()):
-                    pair = (parent,target/parent.name)
-                    if pair not in mappings:
-                        mappings.insert(0,pair)
-                    files[rel] = (parent.parent/rel, info)
-                    break
+    files, mappings = metadata_paths(old, target, key in state["locations"])
+    def publish():
+        if not marker:
+            store.mkdir()
+        try:
+            paths.verify(target,key)
+            state.setdefault("stores", {})[key] = list(stores)
+            if legacy:
+                state.setdefault("legacy", {})[key] = list(legacy)
+            state["locations"][key] = str(target)
+            state["active"] = key
+            atomic_json(home/paths.SETTINGS,state)
+        except BaseException:
+            if not marker:
+                store.rmdir()
+            raise
+    return commit_metadata(target, files, mappings, publish)
+
+
+def commit_metadata(target, files, mappings, publish):
     backups = []
-    created = []
     def write(path, data):
         if load(path)==data:
             return
@@ -256,21 +323,10 @@ def open_workspace(home, target, state, marker, confirm):
 
     try:
         remap(target,target,files,mappings,write=write)
-        if not marker:
-            store.mkdir()
-            created.append(store)
-        paths.verify(target,key)
-        state.setdefault("stores", {})[key] = list(stores)
-        if legacy:
-            state.setdefault("legacy", {})[key] = list(legacy)
-        state["locations"][key] = str(target)
-        state["active"] = key
-        atomic_json(home/paths.SETTINGS,state)
+        publish()
     except BaseException:
         for path,backup in reversed(backups):
             backup.replace(path)
-        for folder in created:
-            folder.rmdir()
         raise
     return mappings
 
@@ -299,9 +355,7 @@ def activate(home, target, *, migrate=False, confirm=None, action=None):
         if kind=="open":
             packages.check_folder(target,write=True)
             if target == home:
-                state["active"] = ""
-                atomic_json(home/paths.SETTINGS,state)
-                return []
+                return restore_home(home,state)
             return open_workspace(home,target,state,marker,confirm)
         migrate = action=="move"
         path = packages.location(home)

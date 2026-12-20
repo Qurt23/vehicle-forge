@@ -91,6 +91,14 @@ def installed(base, *, checked=True):
     home, key = profile(base)
     data = config(home)
     if not data:
+        import workspace_paths
+        selection = workspace_paths.state(home)
+        returned = selection.get("returned")
+        if returned and key in selection.get("returnedStores",[]):
+            store = home/"Builds"/(".vf-installed-"+returned)/key
+            if checked:
+                check_folder(store)
+            return store
         return base/"Installed"
     root = Path(data["directory"])/data["generation"]
     path = Path(data["stores"].get(key, root/key))

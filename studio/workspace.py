@@ -554,7 +554,10 @@ class Workspace:
             self.ready_snapshot=None
             self.requirements.setText("Project changed. Recheck prerequisites.")
         if state!=self.clean_state:self.validation="Unchecked"
-        status="Installed" if (self.package_library()/self.p["model"]/"package.json").is_file() else "Local project"
+        try:
+            status="Installed" if (self.package_library()/self.p["model"]/"package.json").is_file() else "Local project"
+        except (OSError,ValueError,KeyError,TypeError):
+            status="Storage unavailable"
         self.status.setText("    ·    ".join([self.p["model"],"Modified" if changed else "Saved",self.lod.currentText(),self.validation,status]))
         self.build_state.setText("Project: "+self.validation+"   ·   "+status+
                                  "\nCompile checks local prerequisites before geometry processing.")
@@ -674,6 +677,45 @@ class Workspace:
             record=choices[label]
             self.start_job("copy",record)
 
+    def refresh_storage(self, mappings=()):
+        if mappings:
+            from workspace_storage import redirect
+            recent=self.prefs.value("recent",[],type=list)
+            self.prefs.setValue("recent",[redirect(p,mappings) for p in recent])
+            if self.p and self.path and not self.path.exists():
+                moved=Path(redirect(str(self.path),mappings))
+                if moved.is_file():
+                    self.path=moved
+                    self.p["source"]=redirect(self.p["source"],mappings)
+                    if self.saved:
+                        saved=json.loads(self.saved)
+                        saved["source"]=redirect(saved["source"],mappings)
+                        self.saved=json.dumps(saved,sort_keys=True)
+        self.ready_snapshot=None
+        self.requirements.setText("Storage changed. Check prerequisites again.")
+        self.runner_label.setText(self.runner_summary())
+        self.refresh()
+        self.landing.reload()
+        self.update_status()
+
+    def recovery_dialog(self, settings):
+        from studio_recovery import Recovery
+        if self.proc:
+            QMessageBox.warning(settings,"Studio busy","Finish the current job before resetting Studio.")
+            return
+        dialog=Recovery(settings,HOME,self.prefs)
+        if not dialog.exec():
+            return
+        settings.reject()
+        if dialog.bindings.isChecked():
+            self.runner_key=runners.REFERENCE
+        self.backup.start(120000)
+        self.restore_layout()
+        self.refresh_storage(dialog.mappings)
+        self.home()
+        from first_launch import setup
+        QTimer.singleShot(0,lambda:setup(self))
+
     def settings_dialog(self):
         d=QDialog(self)
         d.setWindowTitle("Vehicle Forge settings")
@@ -686,11 +728,24 @@ class Workspace:
         layout.addRow("Autosave interval (s)",seconds)
         import workspace_storage
         from project_library import location
-        state = workspace_paths.state(HOME)
-        current = workspace_paths.location(HOME)
+        try:
+            state = workspace_paths.state(HOME)
+            current = workspace_paths.location(HOME)
+            workspace_paths.root(HOME)
+            package_storage.builds(HOME)
+            unavailable = not location(HOME).is_dir()
+        except (OSError,ValueError,TypeError,KeyError):
+            from studio_recovery import selection
+            state=selection(HOME)
+            current=Path(state["locations"].get(state["active"],HOME))
+            unavailable=True
         layout.addRow(text("WORKSPACE"))
         layout.addRow("Active workspace",text(str(current)))
-        if current == HOME:
+        reset=button(layout,"Reset Studio Configuration…",lambda:self.recovery_dialog(d))
+        if unavailable:
+            layout.addRow(text("Storage unavailable. Reconnect the drive, open a relocated workspace or reset Studio to restore AppData."))
+            reset.setObjectName("primary")
+        if current == HOME and not unavailable:
             layout.addRow("Projects",text(str(location(HOME))))
             layout.addRow("Compiled packages",text(str(package_storage.location(HOME))))
         folder = QComboBox()
@@ -755,11 +810,9 @@ class Workspace:
                     if mode is None:
                         return
                     mappings=workspace_storage.activate(HOME,target,action=mode)
-                    if mappings:
-                        recent=self.prefs.value("recent",[],type=list)
-                        self.prefs.setValue("recent",[workspace_storage.redirect(p,mappings) for p in recent])
-                    self.refresh()
-                self.landing.reload()
+                    self.refresh_storage(mappings)
+                else:
+                    self.landing.reload()
             except (OSError,ValueError,KeyError,TypeError) as exc:
                 QMessageBox.warning(self,"Storage settings",workspace_storage.message(exc))
                 update()

@@ -78,7 +78,11 @@ def setup(window):
     details.setWidget(state)
     profiles.addWidget(details, 1)
 
-    last = page("Local library", "Projects, generated packages and build logs are stored under " + str(workspace_paths.location(HOME)))
+    try:
+        location = "Projects, generated packages and build logs are stored under " + str(workspace_paths.root(HOME))
+    except (OSError,ValueError,KeyError,TypeError):
+        location = "Storage unavailable. Open Settings → Reset Studio Configuration to recover."
+    last = page("Local library", location)
     last.addWidget(QLabel("Open Build / Output to inspect validation and compiler diagnostics."))
     last.addStretch()
     result = wizard.exec()
