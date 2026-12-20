@@ -113,6 +113,16 @@ class RunnerArchitecture(unittest.TestCase):
             origin=root/"origin"
             origin.mkdir()
             env=dict(os.environ)
+            # Hosted Windows images can have a globally trusted wildcard.
+            # Use an empty fixture configuration so the negative ownership
+            # assertion actually exercises the authorization boundary.
+            config=root/"gitconfig"
+            config.touch()
+            env["GIT_CONFIG_GLOBAL"]=str(config)
+            env["GIT_CONFIG_NOSYSTEM"]="1"
+            for name in tuple(env):
+                if name in ("GIT_CONFIG_COUNT","GIT_CONFIG_PARAMETERS") or name.startswith(("GIT_CONFIG_KEY_","GIT_CONFIG_VALUE_")):
+                    env.pop(name)
             subprocess.run(["git","init",str(origin)],check=True,capture_output=True,env=env)
             (origin/"README.md").write_text("fixture")
             subprocess.run(["git","-C",str(origin),"add","README.md"],check=True,env=env)
