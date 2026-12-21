@@ -61,7 +61,8 @@ class OccupantGuides(unittest.TestCase):
         with patch("occupant_pose.current",side_effect=ValueError("offline")), \
              patch("occupant_pose.cached",return_value=capture), \
              patch("occupant_pose.placement",return_value=np.eye(4)), \
-             patch("offline_passenger.load",return_value=None):
+             patch("offline_passenger.load",return_value=None), \
+             patch("offline_passenger.load_driver",return_value=None):
             host.navigate(4)
             self.assertEqual(host.pose_state.currentData(),"moving")
             self.assertIs(host.native_occupant_pose,capture)
@@ -80,7 +81,8 @@ class OccupantGuides(unittest.TestCase):
             self.assertEqual(len(segments()),len(before))
         with patch("occupant_pose.current",side_effect=ValueError("offline")), \
              patch("occupant_pose.cached",side_effect=ValueError("no capture")), \
-             patch("offline_passenger.load",return_value=None):
+             patch("offline_passenger.load",return_value=None), \
+             patch("offline_passenger.load_driver",return_value=None):
             host.pose_state.setCurrentIndex(host.pose_state.findData("stationary"))
             self.assertIsNone(host.native_occupant_pose)
             self.assertFalse(any(c==OCCUPANT_COLOR for c,_,_ in host.view.lines))
@@ -97,18 +99,48 @@ class OccupantGuides(unittest.TestCase):
         reference=("classic",{"SKEL_Pelvis":np.array([0.,.1,0.]),"SKEL_Head":np.array([0.,.6,0.])})
         with patch("occupant_pose.current",side_effect=ValueError("offline")), \
              patch("occupant_pose.cached",side_effect=ValueError("no capture")), \
-             patch("offline_passenger.load",return_value=reference):
+             patch("offline_passenger.load",return_value=reference), \
+             patch("offline_passenger.load_driver",return_value=reference):
             host.navigate(4)
             v=host.view
             def segments():return np.array([(a,b) for c,a,b in v.lines if c==OCCUPANT_COLOR])
             before=segments()
-            self.assertEqual(len(before),1)
+            self.assertEqual(len(before),2)
             self.assertIn("native classic reference animation",host.seat_status.text())
             v.pick("right");v.nudge(0,1)
-            self.assertEqual(len(segments()),1)
+            self.assertEqual(len(segments()),2)
             self.assertFalse(np.allclose(segments(),before))
             v.history(False)
             np.testing.assert_allclose(segments(),before)
+        host.hide()
+        host.deleteLater()
+        app.processEvents()
+
+    def test_offline_steering_phase_uses_native_frames_without_runtime(self):
+        app=QApplication.instance() or QApplication([])
+        with patch("main.runners.detect"):
+            host=Studio()
+        host.setAttribute(Qt.WA_DontShowOnScreen)
+        host.open(Path(__file__).resolve().parents[1]/"examples/kiri86/kiri86.vehicle")
+        frames=[(0.,("classic",{"SKEL_Pelvis":np.array([0.,.1,0.]),"SKEL_Head":np.array([0.,.6,0.])})),
+                (.8,("classic",{"SKEL_Pelvis":np.array([0.,.1,0.]),"SKEL_Head":np.array([.1,.6,0.])}))]
+        with patch("occupant_pose.current",side_effect=ValueError("offline")) as live, \
+             patch("occupant_pose.cached",side_effect=ValueError("offline")), \
+             patch("offline_passenger.load",return_value=None), \
+             patch("offline_passenger.load_driver",return_value=None), \
+             patch("offline_passenger.load_steering_sequence",return_value=frames):
+            host.navigate(4)
+            live.reset_mock()
+            host.pose_state.setCurrentIndex(host.pose_state.findData("offline_fixed_grip"))
+            self.assertTrue(host.steering_phase.isEnabled())
+            def segments():return np.array([(a,b) for c,a,b in host.view.lines if c==OCCUPANT_COLOR])
+            first=segments();host.steering_phase.setValue(1)
+            self.assertEqual(len(first),1)
+            self.assertEqual(len(segments()),1)
+            self.assertFalse(np.allclose(first,segments()))
+            self.assertIn("runtime blend",host.seat_status.text())
+            self.assertIn("0.800",host.steering_phase_label.text())
+            live.assert_not_called()
         host.hide()
         host.deleteLater()
         app.processEvents()

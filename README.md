@@ -14,7 +14,7 @@ Create independent GTA VI vehicle add-ons from your own 3D models. Vehicle Forge
 
 - Import, edit and preview vehicles with textures in an interactive 3D workspace.
 - Configure wheels, seats, handling, materials, components and light emitters, including manual adjustments.
-- Edit native seat and steering targets, inspect recorded occupant poses and use locally prepared passenger reference animations. See the [occupant positioning research](research/OCCUPANT_POSITIONING.md) for experimental setup and limits.
+- Edit native seat and steering targets (including steering orientation), inspect recorded driver and passenger poses with fingers and native proportions, and preview locally prepared fixed-grip steering animations. Independently modeled steering wheels can use the native rotating joint across all three LODs. Native seat yaw, full runtime blending and exact hand IK remain unresolved. See the [occupant positioning research](research/OCCUPANT_POSITIONING.md) for experimental setup and limits.
 - Generate three native LODs and install independent add-ons with unique vehicle identities.
 - Set up a compatible runner, prepare required local game resources and launch the game from Studio.
 - Manage projects, installed packages and build data in a workspace on a drive of your choice.

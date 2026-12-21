@@ -19,12 +19,24 @@ uint64_t sample{};
 vise_str_view_t view(const char* x) { return {x, std::strlen(x)}; }
 
 constexpr const char* occupant_bones[] = {
-    "SKEL_Pelvis", "SKEL_Spine_Root", "SKEL_Spine0", "SKEL_Spine1",
+    "SKEL_ROOT", "SKEL_Pelvis", "SKEL_Spine_Root", "SKEL_Spine0", "SKEL_Spine1",
     "SKEL_Spine2", "SKEL_Spine3", "SKEL_Neck_1", "SKEL_Head",
     "SKEL_L_Clavicle", "SKEL_L_UpperArm", "SKEL_L_Forearm", "SKEL_L_Hand",
     "SKEL_R_Clavicle", "SKEL_R_UpperArm", "SKEL_R_Forearm", "SKEL_R_Hand",
     "SKEL_L_Thigh", "SKEL_L_Calf", "SKEL_L_Foot", "SKEL_L_Toe0",
-    "SKEL_R_Thigh", "SKEL_R_Calf", "SKEL_R_Foot", "SKEL_R_Toe0"
+    "SKEL_R_Thigh", "SKEL_R_Calf", "SKEL_R_Foot", "SKEL_R_Toe0",
+    "IK_L_Hand", "IK_R_Hand", "IK_L_Foot", "IK_R_Foot",
+    // Native human skeleton names, also present in the decoded animation-only rig.
+    "SKEL_L_Finger00", "SKEL_L_Finger01", "SKEL_L_Finger02",
+    "SKEL_L_Finger10", "SKEL_L_Finger11", "SKEL_L_Finger12", "SKEL_L_Finger13",
+    "SKEL_L_Finger20", "SKEL_L_Finger21", "SKEL_L_Finger22", "SKEL_L_Finger23",
+    "SKEL_L_Finger30", "SKEL_L_Finger31", "SKEL_L_Finger32", "SKEL_L_Finger33",
+    "SKEL_L_Finger40", "SKEL_L_Finger41", "SKEL_L_Finger42", "SKEL_L_Finger43",
+    "SKEL_R_Finger00", "SKEL_R_Finger01", "SKEL_R_Finger02",
+    "SKEL_R_Finger10", "SKEL_R_Finger11", "SKEL_R_Finger12", "SKEL_R_Finger13",
+    "SKEL_R_Finger20", "SKEL_R_Finger21", "SKEL_R_Finger22", "SKEL_R_Finger23",
+    "SKEL_R_Finger30", "SKEL_R_Finger31", "SKEL_R_Finger32", "SKEL_R_Finger33",
+    "SKEL_R_Finger40", "SKEL_R_Finger41", "SKEL_R_Finger42", "SKEL_R_Finger43"
 };
 constexpr const char* vehicle_bones[] = {
     "seat_dside_f", "seat_pside_f", "seat_base_lf", "seat_base_rf",
@@ -57,6 +69,16 @@ std::optional<vise::Vec3> bone_point(const vise::game::NativeInvoker& inv,
     return position ? local_point(inv,car,*position) : std::nullopt;
 }
 
+// Both rotation natives take a vehicle handle, bone index, boolean and rotation order.
+// Keep the raw world rotations together with chassis rotation for offline comparison.
+std::optional<vise::Vec3> bone_rotation(const vise::game::NativeInvoker& inv,
+                                       vise::NativeHandle entity, const char* name, bool drawn) {
+    const auto index = inv.try_call<int32_t>(ENTITY::GET_ENTITY_BONE_INDEX_BY_NAME,entity,vise::game::joaat32(name));
+    if (!index || *index < 0) return std::nullopt;
+    return inv.try_call<vise::Vec3>(drawn ? ENTITY::_GET_LAST_DRAWN_ROTATION_OF_ENTITY_BONE :
+        ENTITY::_GET_WORLD_ROTATION_OF_ENTITY_BONE,entity,*index,false,int32_t{0});
+}
+
 void VISE_CALL observe(void*,double) {
     std::lock_guard lock(callback_mutex);
     if (!api) return;
@@ -73,6 +95,18 @@ void VISE_CALL observe(void*,double) {
                   static_cast<unsigned long long>(++sample), static_cast<unsigned long long>(car.model_hash()), car.speed());
     std::string line(header);
     for (const char* name : vehicle_bones) append_point(line,name,bone_point(inv,car.handle(),car.handle(),name));
+    line += "},\"steeringAngle\":";
+    const auto angle = inv.try_call<float>(VEHICLE::_GET_VEHICLE_STEERING_ANGLE,car.handle());
+    if (angle && std::isfinite(*angle)) {
+        char value[32]; std::snprintf(value,sizeof(value),"%.7g",*angle); line += value;
+    } else line += "null";
+    line += ",\"vehicleRotations\":{";
+    append_point(line,"steeringWorld",bone_rotation(inv,car.handle(),"steeringwheel",false));
+    append_point(line,"steeringDrawn",bone_rotation(inv,car.handle(),"steeringwheel",true));
+    append_point(line,"chassisWorld",bone_rotation(inv,car.handle(),"chassis",false));
+    append_point(line,"chassisDrawn",bone_rotation(inv,car.handle(),"chassis",true));
+    for (const char* name : {"seat_pside_f", "seat_base_rf", "seat_base_rf_mover", "seat_dside_f", "seat_base_lf", "seat_base_lf_mover"})
+        append_point(line,name,bone_rotation(inv,car.handle(),name,true));
     line += "},\"occupants\":{";
     for (const int seat : {-1,0}) {
         if (seat == 0) line += ',';
@@ -81,9 +115,14 @@ void VISE_CALL observe(void*,double) {
         if (!handle || !handle->valid()) { line += "null"; continue; }
         const vise::game::Ped ped(inv,*handle);
         if (!ped.exists()) { line += "null"; continue; }
-        char model[96];
-        std::snprintf(model,sizeof(model),"{\"model\":\"%016llx\",\"joints\":{",static_cast<unsigned long long>(ped.model_hash()));
+        char model[128];
+        const float heading = std::remainder(ped.heading_rad()-car.heading_rad(), 6.28318530718f);
+        std::snprintf(model,sizeof(model),"{\"model\":\"%016llx\",\"headingRad\":",static_cast<unsigned long long>(ped.model_hash()));
         line += model;
+        if (std::isfinite(heading)) {
+            char value[32]; std::snprintf(value,sizeof(value),"%.7g",heading); line += value;
+        } else line += "null";
+        line += ",\"joints\":{";
         const auto origin = inv.try_call<vise::Vec3>(ENTITY::GET_ENTITY_COORDS,*handle,true);
         append_point(line,"origin",origin ? local_point(inv,car.handle(),*origin) : std::nullopt);
         for (const char* name : occupant_bones) append_point(line,name,bone_point(inv,car.handle(),*handle,name));

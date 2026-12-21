@@ -211,7 +211,7 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
                 body.addWidget(self.occupant)
                 self.apply_seats=QCheckBox("Compile native occupant anchors")
                 body.addWidget(self.apply_seats)
-                body.addWidget(label("XYZ adjusts native seat and steering targets. Yaw is preview only. Native animations may change the observed pose."))
+                body.addWidget(label("XYZ adjusts native seat and steering targets. Seat yaw is preview-only because the native animation determines occupant heading."))
                 body.addWidget(label("SEATS   /   X Y Z YAW°"))
                 self.seat_fields={}
                 for side in ("left","right"):
@@ -226,10 +226,23 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
                 self.steering_field.editingFinished.connect(self.preview)
                 body.addWidget(self.steering_field)
                 action(body,"Detect steering target",self.detect_steering_target)
+                body.addWidget(label("STEERING PLANE NORMAL / X Y Z (experimental)"))
+                self.steering_normal_field=QLineEdit()
+                self.steering_normal_field.setPlaceholderText("Automatic from the recognized wheel plane")
+                self.steering_normal_field.editingFinished.connect(self.preview)
+                body.addWidget(self.steering_normal_field)
                 self.pose_state=QComboBox()
-                for title,state in (("Native driving pose","moving"),("Native stationary pose","stationary"),("Latest native pose","latest"),("Estimated editing guides","estimated")):
+                for title,state in (("Native driving pose","moving"),("Native stationary pose","stationary"),("Latest native pose","latest"),("Offline fixed-grip animation","offline_fixed_grip"),("Estimated editing guides","estimated")):
                     self.pose_state.addItem(title,state)
                 body.addWidget(self.pose_state)
+                self.steering_phase_label=QLabel("Fixed-grip animation sample")
+                self.steering_phase=QSlider(Qt.Horizontal)
+                self.steering_phase.setRange(0,0)
+                self.steering_phase.valueChanged.connect(lambda _:anchor_editor.update(self) if self.p and self.guides.isChecked() else None)
+                body.addWidget(self.steering_phase_label)
+                body.addWidget(self.steering_phase)
+                self.steering_phase_label.hide()
+                self.steering_phase.hide()
                 self.pose_state.currentIndexChanged.connect(lambda _:anchor_editor.read_native_pose(self,quiet=True) if self.p else None)
                 action(body,"Read native pose",lambda:anchor_editor.read_native_pose(self))
                 action(body,"Reset seat preview",self.reset_seats)
@@ -554,6 +567,7 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         else:self.p["fit"].pop("omit_visuals",None)
         if self.apply_seats.isChecked():cfg["apply_seat_anchors"]=True
         else:cfg.pop("apply_seat_anchors",None)
+        cfg.pop("apply_seat_yaw",None)
         for side,field in self.seat_fields.items():
             if field.text().strip():
                 x,y,z,yaw=coords(field,4)
@@ -562,6 +576,8 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
             else:cfg.get("seat_preview",{}).pop(side,None)
         if self.steering_field.text().strip():cfg["steering_target"]=coords(self.steering_field,3)
         else:cfg.pop("steering_target",None)
+        if self.steering_normal_field.text().strip():cfg["steering_normal"]=coords(self.steering_normal_field,3)
+        else:cfg.pop("steering_normal",None)
         cfg["orientation"]=coords(self.orientation,4)
         cfg["import_mode"]=self.import_mode.currentData()
         for k,(combo,pt) in self.wheels.items():
@@ -634,6 +650,8 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
             f.setText(", ".join(map(str,[*s["position"],s["yaw"]])) if s else "")
         target=self.p["config"].get("steering_target")
         self.steering_field.setText(", ".join(map(str,target)) if target is not None else "")
+        normal=self.p["config"].get("steering_normal")
+        self.steering_normal_field.setText(", ".join(map(str,normal)) if normal is not None else "")
     def detect_steering_target(self):
         if not self.p:return
         from seat_group import steering_target
@@ -651,6 +669,7 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         self.apply_seats.setChecked(False)
         self.p["config"].pop("seat_preview",None)
         self.p["config"].pop("steering_target",None)
+        self.p["config"].pop("steering_normal",None)
         self.load_seats()
         self.preview()
     def configure_vehicle(self,mode,operations=None):
@@ -731,7 +750,7 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         cfg,fit=json.loads(json.dumps(state))
         self.orientation.setText(", ".join(map(str,cfg["orientation"])))
         self.import_mode.setCurrentIndex(self.import_mode.findData(cfg.get("import_mode","auto")))
-        for key in ("orientation","wheels","seat_preview","steering_target","wheel_measurements","wheel_meshes","anchor_only","uniform_fit","ground_planes","recovery_method","wheel_source","import_mode"):
+        for key in ("orientation","wheels","seat_preview","steering_target","steering_normal","wheel_measurements","wheel_meshes","anchor_only","uniform_fit","ground_planes","recovery_method","wheel_source","import_mode"):
             if key in cfg:self.p["config"][key]=cfg[key]
             else:self.p["config"].pop(key,None)
         for key in ("omit_visuals","brake_scale","orient_right_wheels"):

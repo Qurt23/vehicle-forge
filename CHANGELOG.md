@@ -2,6 +2,10 @@
 
 ## Unreleased · Guided setup, independent storage and experimental Deviant donor
 
+- Native driver and passenger reference poses with body scale and finger joints from locally prepared animation resources; captured poses remain separate from offline predictions.
+- Editable native steering position and wheel plane orientation, with independent steering geometry bound to the rotating native joint across three LODs.
+- Offline fixed-grip steering sequence preview and runtime-validated phase calculation from measured angle and range. Full motion blending, passenger heading and exact hand IK remain experimental research.
+
 - Four-step Runner Setup Wizard detects runner folders, prepares missing tools, ABI-1 integration and runtime dependencies, and saves the ready configuration without launching the game.
 - Integrated local resource preparation builds and reuses the SixNG helper, validates META/XML and prepares donor references from the authorized title.
 - New runner builds use early startup archive redirection across filesystems. Only the private 4.47 GiB packs.rpf is copied; unchanged GameData is read directly with original file protection.

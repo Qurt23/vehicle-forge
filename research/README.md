@@ -9,6 +9,9 @@ These tools are separate from Studio compilation, startup assembly and the valid
 | `reference_body.py` | Historical rigid body fitting utility. Its Python API `prepare_body` accepts an original vehicle model, a caller-supplied wheel-mount mapping and explicit vertex and index budgets. It returns glTF structures and buffer bytes in memory for offline comparison. |
 | `attachment_layout.py` | Inspect an already exported loose stored version 0x62 fragment using the layout from the reference attachment and damage-panel experiments. Reports page and LOD geometry counts and checks buffer bounds. Takes no archive and writes no resource. |
 | `occupant_pose_observer.cpp`, `occupant_pose_readback.py` | Read-only native occupant joint capture and exact source-space readback. See [occupant positioning research](OCCUPANT_POSITIONING.md). |
+| `prepare_passenger_pose.py` | Generate local driver and passenger reference poses and fixed-grip samples from authorized resources using the optional SixNG reader. |
+| `compare_occupant_animation.py`, `inspect_movenet_dependencies.py`, `trace_occupant_graph.js` | Experimental offline comparison and opt-in read-only runtime graph diagnostics for the documented title revision. |
+| `occupant_mover_trial.py` | Isolated research-only subtree rotation experiment; native occupant heading did not follow the edited mover. |
 | `handling_observer.cpp` | Optional Vise SDK plugin that records model identity, position and velocity in the local Vise log while seated. Provides motion samples for comparative runs. It does not read live handling coefficients. |
 
 From the repository root with the documented Python environment:

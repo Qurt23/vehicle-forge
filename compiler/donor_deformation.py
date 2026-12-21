@@ -69,6 +69,32 @@ def bindings(f, lod, donor, skeleton):
     return result
 
 
+def steering_binding(f,lod,donor,skeleton):
+    """Use native steering-wheel records, including a matching higher tier if absent."""
+    from reference_fragment import ReferenceFragment
+    from reference_data import reference
+    bone,=(b for b in skeleton if b["name"]=="steeringwheel")
+    joint=bone["index"]
+    def collect(fragment,level):
+        rows=[(points[ids==joint],values[ids==joint]) for ids,points,values in rigid_samples(fragment,level) if (ids==joint).any()]
+        if not rows:return None
+        points,values=(np.concatenate(items) for items in zip(*rows))
+        if not np.all((values&0xffff)==(0x8000|joint)):
+            raise ValueError("Invalid native steering deformation owner")
+        return points,values
+    result=collect(f,lod)
+    if result is None:
+        # Stock base tiers can omit the cabin wheel. Verified high-tier geometry
+        # uses the same named joint, bind matrix and per-vertex owner encoding.
+        path,ref=reference(donor+"_hi.zft")
+        candidate,=(b for b in ref["drawable"]["skeleton"] if b["name"]=="steeringwheel")
+        if candidate["index"]!=joint or not np.allclose(candidate["bind_matrix"],bone["bind_matrix"],atol=3e-6):
+            raise ValueError("Incompatible steering joint across donor tiers")
+        result=collect(ReferenceFragment(path),0)
+    if result is None:raise ValueError("No native deformation samples for the steering wheel")
+    return {joint:result}
+
+
 def transfer(samples, bone, points):
     if bone not in samples:
         raise ValueError(f"No deformation binding for joint {bone}")

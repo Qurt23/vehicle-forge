@@ -48,6 +48,6 @@ def source_pose(sample, placement, vehicle_hash):
         "speed": sample.get("speed"),
         "vehicleJoints": source_points(sample["vehicleJoints"],placement),
         "occupants": {side: None if occupant is None else {
-            "model": occupant["model"], "joints": source_points(occupant["joints"],placement)
+            "model": occupant["model"], "headingRad": occupant.get("headingRad"), "joints": source_points(occupant["joints"],placement)
         } for side, occupant in sample["occupants"].items()},
     }

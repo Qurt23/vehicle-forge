@@ -74,9 +74,10 @@ def turn_vehicle(cfg):
             a,b,c = seat["position"]
             seats[{"left":"right","right":"left"}[side]] = dict(seat,position=[-a,b,-c])
         cfg["seat_preview"] = seats
-    if "steering_target" in cfg:
-        a,b,c=cfg["steering_target"]
-        cfg["steering_target"]=[-a,b,-c]
+    for key in ("steering_target","steering_normal"):
+        if key in cfg:
+            a,b,c=cfg[key]
+            cfg[key]=[-a,b,-c]
 
 
 def correct_axes(doc, blob, cfg):
@@ -225,6 +226,11 @@ def validate(p, *, source_only=False):
         raise ValueError("Unsupported Deviant fit. Use native wheels, retained windows and default private handling")
     if p["config"].get("apply_seat_anchors") and not (p["config"].get("seat_preview") or "steering_target" in p["config"]):
         raise ValueError("Set a seat or steering anchor before enabling native occupant translation")
+    if "steering_normal" in p["config"]:
+        import numpy as np
+        normal=np.asarray(p["config"]["steering_normal"],dtype=float)
+        if normal.shape!=(3,) or not np.isfinite(normal).all() or np.linalg.norm(normal)<1e-8:
+            raise ValueError("Steering plane normal must be a nonzero finite XYZ vector")
     if type(p["fit"].get("private_handling_info",False)) is not bool:
         raise ValueError("Invalid handling profile mode")
     import handling_catalog
@@ -425,7 +431,7 @@ def finish(p,raw,out):
     fit["native_labels"]=bool(p["manufacturer"].strip())
     if "modelYear" in p:
         fit["model_year"]=int(p["modelYear"] or -1)
-    if any(key in fit for key in ("seat_group_offsets","steering_target","steering_rotation")):raise ValueError("Use source occupant anchors")
+    if any(key in fit for key in ("seat_group_offsets","seat_group_yaws","steering_target","steering_rotation")):raise ValueError("Use source occupant anchors")
     if p["config"].get("apply_seat_anchors"):
         from seat_group import anchor_offsets, steering_position, steering_orientation
         from reference_data import reference as load_reference
@@ -438,6 +444,9 @@ def finish(p,raw,out):
             fit["steering_target"]=steering
             rotation=steering_orientation(doc,blob,p["config"],ref)
             if rotation is not None:fit["steering_rotation"]=rotation
+            elif "steering_normal" in p["config"]:raise ValueError("Cannot map this steering plane normal to the native steering joint")
+        elif "steering_normal" in p["config"]:
+            raise ValueError("Set a steering target before compiling the steering plane normal")
         if "seat_group_offsets" not in fit and steering is None:
             raise ValueError("Set a seat or steering anchor before enabling native occupant translation")
     import reference_data
