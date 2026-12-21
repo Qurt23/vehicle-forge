@@ -52,13 +52,67 @@ def cache_path(style, role="passenger"):
     return workspace_paths.root(project.HOME)/"GameData"/"OccupantPoses"/(style+{"passenger":"-front-right.json", "driver":"-front-left.json"}[role])
 
 
-def sample_reference(path, style, role="passenger"):
-    """Evaluate the first keyframe of a SixNG animation-only GLB in glTF Y-up metres."""
+def model_body_scale(index, character):
+    """Read the selected reference character's default outfit scale from SixNG metadata."""
+    import json
+    data=json.loads(Path(index).read_text(encoding="utf-8"))
+    if data.get("version")!=5:
+        raise ValueError("Unsupported SixNG ped model index version")
+    row=data["by_model"][str(hash32(character.lower()))]
+    variation,_,scale=row["outfits"][0]
+    if not np.isfinite(scale) or scale<=0:
+        raise ValueError("Invalid native outfit body scale")
+    return variation,float(scale)
+
+
+def scaled_joints(joints, scale):
+    """Apply body proportions about the clip root, preserving root motion."""
+    if not np.isfinite(scale) or scale<=0:
+        raise ValueError("Invalid native outfit body scale")
+    points={name:np.asarray(point,dtype=float) for name,point in joints.items()}
+    if scale==1:return points
+    root=points["SKEL_ROOT"]
+    return {name:root+(point-root)*scale if name.startswith("SKEL_") else point
+            for name,point in points.items()}
+
+
+def sample_channel(times, values, time, interpolation, *, rotation=False):
+    """Evaluate one native-exported glTF channel at a valid clip time."""
+    times=np.asarray(times,dtype=float).reshape(-1)
+    values=np.asarray(values,dtype=float)
+    if not len(times) or len(values)!=len(times) or not np.isfinite(times).all() or not np.isfinite(values).all():
+        raise ValueError("Invalid animation channel")
+    if np.any(np.diff(times)<=0) or interpolation not in ("LINEAR","STEP") or not np.isfinite(time):
+        raise ValueError("Unsupported animation channel")
+    if time<times[0]-1e-5 or time>times[-1]+1e-5:
+        raise ValueError("Animation time outside channel")
+    right=int(np.searchsorted(times,time,side="right"))
+    if right==0:return values[0]
+    if right==len(times) or interpolation=="STEP":return values[right-1]
+    left=right-1
+    weight=(time-times[left])/(times[right]-times[left])
+    a,b=values[left],values[right]
+    if not rotation:return (1-weight)*a+weight*b
+    # glTF rotation tracks interpolate with shortest-path unit quaternions.
+    na,nb=np.linalg.norm(a),np.linalg.norm(b)
+    if min(na,nb)<1e-8:raise ValueError("Invalid animation quaternion")
+    a=a/na;b=b/nb
+    dot=float(a@b)
+    if dot<0:b=-b;dot=-dot
+    if dot>0.9995:
+        value=(1-weight)*a+weight*b
+        return value/np.linalg.norm(value)
+    angle=np.arccos(np.clip(dot,-1,1))
+    return (np.sin((1-weight)*angle)*a+np.sin(weight*angle)*b)/np.sin(angle)
+
+
+def sample_reference(path, style, role="passenger", *, animation=None, time=0.):
+    """Evaluate a SixNG animation-only GLB in glTF Y-up metres."""
     from glb_geometry import read_glb, rows, entry
     from vehicle_scene import affine
     doc,blob=read_glb(path)
     nodes=doc["nodes"]
-    anim,=[a for a in doc["animations"] if a.get("name")==clip_name(style,role)]
+    anim,=[a for a in doc["animations"] if a.get("name")==(animation or clip_name(style,role))]
     animated=set()
     for channel in anim["channels"]:
         target=channel["target"]
@@ -66,12 +120,9 @@ def sample_reference(path, style, role="passenger"):
         if prop not in ("translation","rotation","scale"):continue
         sampler=entry(anim["samplers"],channel["sampler"])
         times=rows(doc,blob,sampler["input"],"SCALAR",{5126})
-        if sampler.get("interpolation","LINEAR") not in ("LINEAR","STEP") or not np.isclose(times[0][0],0,atol=1e-5):
-            raise ValueError("Unsupported reference animation sample")
         values=rows(doc,blob,sampler["output"],"VEC4" if prop=="rotation" else "VEC3",{5126})
-        if len(values)!=len(times) or not np.isfinite(values).all():raise ValueError("Invalid animation channel")
         node=entry(nodes,target["node"])
-        node[prop]=values[0]
+        node[prop]=sample_channel(times,values,time,sampler.get("interpolation","LINEAR"),rotation=prop=="rotation")
         if prop=="rotation":animated.add(node.get("name",""))
     points={}; visited=set()
     names={name.casefold():name for chain in CHAINS for name in chain}
@@ -102,7 +153,7 @@ def load(p,doc,role="passenger"):
     if style is None:return None
     record=project.load(cache_path(style,role))
     if record.get("build")!="1.0.2.1" or record.get("clip")!=clip_name(style,role):return None
-    joints=record["joints"]
+    joints=scaled_joints(record["joints"],record.get("bodyScale",1.0))
     fit=placement(p,doc)
     # SixNG exports RAGE native metres as X right, Y up, Z rear, exactly
     # the coordinate basis of the compiler placement. Transform vectors only:

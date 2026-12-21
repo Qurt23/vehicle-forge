@@ -13,7 +13,7 @@ import tempfile
 ROOT=Path(__file__).resolve().parents[1]
 sys.path[:0]=[str(ROOT/p) for p in ("studio","compiler","research",".")]
 from game_resources import detect_title, write_json
-from offline_passenger import LAYOUTS, cache_path, clip_name, sample_reference
+from offline_passenger import LAYOUTS, cache_path, clip_name, sample_reference, model_body_scale
 
 
 def run():
@@ -28,13 +28,19 @@ def run():
     cmd=[str(args.sixng.resolve(strict=True)),"--game",str(title.parent),"--work",str(work),"--quiet"]
     for archive in ("anim","packs"):
         subprocess.run([*cmd,"index",archive],check=True)
+    character="player_story000_01"
+    ped_index=work/"index"/"ped_models.json"
+    packs_index=work/"index"/"packs.json"
+    if not ped_index.is_file() or ped_index.stat().st_mtime_ns<packs_index.stat().st_mtime_ns:
+        subprocess.run([*cmd,"characters","--kind","model","--name",f"^{character}$"],check=True)
+    variation,scale=model_body_scale(ped_index,character)
     for style in sorted(set(LAYOUTS.values())):
         for role in ("passenger","driver"):
             with tempfile.TemporaryDirectory(dir=work) as temporary:
                 glb=Path(temporary)/"occupant.glb"
                 clip=clip_name(style,role)
-                subprocess.run([*cmd,"outfit","player_story000_01","-o",str(glb),"--anim-only","--clip",clip],check=True)
-                record=dict(build="1.0.2.1",clip=clip,character="player_story000_01",
+                subprocess.run([*cmd,"outfit",character,"-o",str(glb),"--anim-only","--clip",clip],check=True)
+                record=dict(build="1.0.2.1",clip=clip,character=character,bodyScale=scale,outfitVariation=variation,
                             sha256=hashlib.sha256(glb.read_bytes()).hexdigest(),joints=sample_reference(glb,style,role))
                 write_json(cache_path(style,role),record)
                 print("Prepared",style,role,"reference with",len(record["joints"]),"native joints",flush=True)

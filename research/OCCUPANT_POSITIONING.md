@@ -94,3 +94,48 @@ The `MoVE` v19 animation network reader in the existing local SixNG checkout dec
 Studio now accepts an optional steering plane normal in oriented source XYZ coordinates. The compiler uses the inverse-transpose of the same fitted placement matrix to transform the plane normal, retains the native lateral roll convention and writes the rigid steering joint consistently across resource tiers. Leave the field empty to use geometry-derived orientation. The preview shows the requested plane direction. This control is experimental pending runtime verification of orientation and hand contact. A nonzero finite normal and a valid target are required.
 
 A third local validation project, a GTA V-derived Urus, already had source seat joints and separately modeled steering geometry. A manual steering target offset and 20-degree change to the source plane were compiled alongside an experimental -12-degree passenger yaw. All three generated tiers and both medium internal levels contain 3,575 steering-bound vertices. The serialized wheel pivot is approximately (-0.3371, 0.3866, 0.5587) m, the wheel axis approximately (-0.0007, 0.9975, -0.0704), and the passenger marker yaw -12 degrees. Structural and package preflight passed. The original source project was not edited.
+
+
+## Runtime adjustment and animation phase investigation
+
+The regular isolated VODKA 0.8.1 session captured 117 Urus driver observations, including 17 above 1 m/s and steering input in both directions. The character model identifier matches the decoded `player_story000_01` rig. This allowed separation of native character proportions, parent joint motion and animation pose differences without changing the add-on or runner.
+
+### Native body scale
+
+The appearance model's locally decoded outfit list records the default outfit's body scale. In the captured character's case the value is 1.027. The observed upper-arm, forearm, thigh, calf and finger lengths were approximately 2.7% larger than the unscaled clip. The metadata-derived scale reduced the median long-limb length ratio (observed / predicted) to 1.00004 in Kiri, 0.99995 in the Deviant test, 1.00004 in Urus and 1.00008 in the available moving stock Phoenix sample. The correction is now read from the selected reference character's native outfit entry during local preparation and applied about the clip root, preserving root motion. No model-specific offset or empirical scale is embedded. Older generated reference files can be refreshed with the existing preparation helper. Different outfits/characters may require their own reference and scale.
+
+### Native mover hierarchy
+
+The compiled bind transforms and observed joint coordinates were compared in vehicle space. The native driver entity origin tracks the **live** seat marker, which can move after entry. The following median moving observations are displacements from each package's own serialized bind pose (X right, Y forward, Z up, metres):
+
+| Validation case | Driver seat mover | Steering reach mover |
+| --- | --- | --- |
+| Kiri / Phoenix | (-0.0000, -0.0198, -0.0750) | (-0.0000, -0.0316, 0.0148) |
+| Urus / Phoenix | (0.0000, -0.0198, -0.0750) | (0.0000, -0.0317, 0.0148) |
+| Original Phoenix | (0.0002, -0.0200, -0.0750) | (-0.0000, -0.0321, 0.0148) |
+| Deviant test add-on | (-0.0005, -0.0033, -0.0468) | Not present in this skeleton |
+
+These are runtime measurements, not compiler offsets. The Urus driver seat marker, seat base and seat back all inherited the mover's translation. The passenger mover remained at bind while unoccupied; the actual last-drawn passenger marker and base both retained the exactly serialized -12-degree yaw. Previous occupied passenger captures showed zero relative entity heading despite serialized marker yaw. This confirms that marker orientation alone is insufficient to identify the native task's heading constraint; a newly occupied Urus passenger capture is still pending.
+
+The Urus steering column shifted approximately (-0.0002, -0.0318, 0.0148) m in a centered stationary sample, and the wheel's drawn X rotation shifted from the serialized approximately -0.0704 rad to -0.1265 rad. Applying the measured differential rotation to the wheel's bind offset from the observed column pivot reconstructs the live wheel pivot with approximately 0.22 mm residual in that sample. This establishes that parent reach/rake adjustments explain the apparent discrepancy even when the child joint is serialized correctly. The same offsets must not be baked into other vehicles; Deviant has a different hierarchy and runtime adjustment. The native metadata or task parameters that choose the mover values offline remain unresolved.
+
+### Animation phase and IK limits
+
+The animation sampler now evaluates distinct channel timestamps using glTF linear or step interpolation and shortest-path quaternion interpolation, so the 25 exported samples of the Classic `steer_fixed_grip_no_lean` clip can be compared consistently. The local `compare_occupant_animation.py` tool fits a rigid alignment using torso landmarks alone, holds hands and feet out of the fit, and compares the static reference against the best torso-matching phase. After the metadata-derived scale correction, residual hand/foot errors remained substantial:
+
+| Case | Moving samples | Median left/right hand error, torso-aligned reference | Median left/right hand error, best torso phase |
+| --- | ---: | --- | --- |
+| Kiri | 17 | 188 / 137 mm | 159 / 176 mm |
+| Urus | 17 | 174 / 152 mm | 242 / 219 mm |
+| Deviant | 12 | 165 / 373 mm | 262 / 285 mm |
+| Stock Phoenix | 1 | 202 / 202 mm | 202 / 202 mm |
+
+Phase selection here uses the actual observed torso and therefore is an optimistic diagnostic, not an offline predictor. The Urus left hand and `IK_L_Hand` were coincident in the captured moving observations, whereas the right hand and `IK_R_Hand` differed by a median approximately 1.03 m. The helper is not necessarily active for both hands; forcing both hands to those positions would be incorrect. The native `IS_ENTITY_PLAYING_ANIM` and `GET_ENTITY_ANIM_CURRENT_TIME` wrappers in title build 1.0.2.1 accept a 16-byte entity handle and two 32-bit identifiers (the former also a flags word). Their shared query helper compares a resolved animation object to one pointer in the selected animation task. Static analysis does not show enumeration of a blended MoVE graph or evaluation of all IK constraints. A second lookup against decoded MoVE **node hashes** (rather than static dictionary names) located the actual steering subnetwork in `anim.rpf@105ae8000`: root `74d5e091` hashes to `steering`, and its Clip node `4fa8ca8d` matches `steer_fixed_grip_no_lean`. It resolves its input from parameter `e71bd32a` (`clip`), not a fixed dictionary entry. The containing resource also has a `motiontree` network with an IK node, PoseModifier, SecondaryMotion, capture/merge/filter nodes and transitions gated by runtime requests and flags. One such flag `512ab651` has a unique immediate reference in the title executable at RVA `0x04F991EC`; the surrounding routine passes the flag and zero to the graph parameter setter at RVA `0x04FFB0B0`, which looks up a typed field and stores a value. This is direct static evidence of externally supplied graph state. The decoded graph alone does not provide the live parameter values, input frames or solver results. Consequently the animation phase, blend weights, active IK constraints and runtime mover state cannot yet be reconstructed from the available static reference alone. The code does not claim exact offline poses or modify the native solver.
+
+To reproduce the offline comparison, supply a locally captured observer log, the matching compiled or original fragment, the decoded reference clip, and the local SixNG ped model index:
+
+```powershell
+python research/compare_occupant_animation.py --log <vise.log> --model-hash <native-model-hash> --fragment <matching.zft> --style classic --role driver --character <native-character-name> --ped-index <ped_models.json> --reference <reference.glb> --phase-clip <fixed-grip.glb> --min-speed 1
+```
+
+Only locally authorized resources are used. The tool reports residuals and joint displacements without changing a project or native installation. Issues #30 and #31 remain open.

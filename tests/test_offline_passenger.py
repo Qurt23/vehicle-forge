@@ -25,6 +25,42 @@ class OfflinePassengerTests(unittest.TestCase):
         with patch("offline_passenger.layout_for",return_value=0):
             self.assertIsNone(load(p,{}))
 
+    def test_metadata_scale_preserves_root_and_scales_bone_lengths(self):
+        import json
+        from tempfile import TemporaryDirectory
+        from offline_passenger import model_body_scale, scaled_joints
+        with TemporaryDirectory() as directory:
+            index=Path(directory)/"ped_models.json"
+            index.write_text(json.dumps({"version":5,"by_model":{str(hash32("person")):{"outfits":[[123,9,1.08],[456,9,.9]]}}}))
+            variation,scale=model_body_scale(index,"person")
+        self.assertEqual(variation,123)
+        joints=scaled_joints({"SKEL_ROOT":[1,2,3],"SKEL_L_Hand":[1,2.4,3],"IK_L_Hand":[1,2.4,3]},scale)
+        np.testing.assert_allclose(joints["SKEL_ROOT"],[1,2,3])
+        np.testing.assert_allclose(joints["SKEL_L_Hand"],[1,2.432,3])
+        np.testing.assert_allclose(joints["IK_L_Hand"],[1,2.4,3])
+
+    def test_animation_channel_interpolation(self):
+        from offline_passenger import sample_channel
+        np.testing.assert_allclose(sample_channel([0,1],[[0,0,0],[1,2,3]],.25,"LINEAR"),[.25,.5,.75])
+        np.testing.assert_allclose(sample_channel([0,1],[[0,0,0],[1,2,3]],.25,"STEP"),[0,0,0])
+        q=sample_channel([0,1],[[0,0,0,1],[0,0,-1,0]],.5,"LINEAR",rotation=True)
+        np.testing.assert_allclose(q,[0,0,-2**-.5,2**-.5])
+        q=sample_channel([0,1],[[0,0,0,1],[0,0,0,-1]],.5,"LINEAR",rotation=True)
+        np.testing.assert_allclose(q,[0,0,0,1])
+        with self.assertRaises(ValueError):sample_channel([0,0],[[0],[1]],0,"LINEAR")
+
+    def test_runtime_torso_alignment_does_not_fit_hands(self):
+        from compare_occupant_animation import score_pose, LIMBS
+        reference={"SKEL_Pelvis":np.array([0.,0.,0.]),"SKEL_Spine0":np.array([0.,0.,1.]),
+                   "SKEL_L_Clavicle":np.array([1.,0.,1.])}
+        reference.update({name:np.array([i,1.,.5]) for i,name in enumerate(LIMBS)})
+        rotation=np.array([[0.,1.,0.],[-1.,0.,0.],[0.,0.,1.]])
+        actual={name:point@rotation+np.array([2.,3.,4.]) for name,point in reference.items()}
+        actual["SKEL_L_Hand"]+=np.array([.15,0.,0.])
+        torso,error=score_pose(reference,actual)
+        self.assertAlmostEqual(torso,0.)
+        np.testing.assert_allclose(error,[.15,0,0,0],atol=1e-10)
+
     def test_driver_animation_reference_is_independent_of_passenger(self):
         from offline_passenger import load_driver, cache_path
         p={"template":"different", "fit":{}}
