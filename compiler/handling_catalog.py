@@ -65,7 +65,13 @@ FIELDS = {
 }
 
 
-def validate(values,private):
+DONOR_DEFAULTS = {
+    "schafter3": dict(fMass=2250., fSteeringLock=.725, fBrakeForce=.405),
+    "italirsx": dict(fMass=1770., fSteeringLock=.71, fBrakeForce=.515, fEngineInertia=.1),
+}
+
+
+def validate(values,private,*,donor="phoenix"):
     if not isinstance(values,dict) or (values and private is not True):
         raise ValueError("Handling overrides require a private profile")
     for field,value in values.items():
@@ -74,6 +80,10 @@ def validate(values,private):
         low,high=FIELDS[field][-2:]
         if not low<=value<=high:
             raise ValueError(f"{field} must be between {low} and {high}")
+    if donor in DONOR_DEFAULTS:
+        unsupported = sorted(set(values) - DONOR_DEFAULTS[donor].keys())
+        if unsupported:
+            raise ValueError("Unverified handling override for "+donor+": "+", ".join(unsupported))
     return values
 
 
@@ -102,13 +112,8 @@ def extend(stock,names,overrides=None,*,donors=None):
         if profile=="schafter3":
             expected.remove(20)
         size=len(expected)
-        defaults={
-            "schafter3":dict(fMass=2250.,fSteeringLock=.725,fBrakeForce=.405),
-            "italirsx":dict(fMass=1770.,fSteeringLock=.71,fBrakeForce=.515,fEngineInertia=.1),
-        }.get(profile)
-        values=validate(overrides.get(name,{}),True)
-        if defaults is not None and set(values)-defaults.keys():
-            raise ValueError("Unverified handling override for "+profile)
+        defaults=DONOR_DEFAULTS.get(profile)
+        values=validate(overrides.get(name,{}),True,donor=profile)
         donor=keys.index(hash32(profile))*72
         key=hash32(name)
         if not key or key in keys:

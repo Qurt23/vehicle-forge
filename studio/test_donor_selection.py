@@ -45,6 +45,31 @@ class DonorSelectionTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"native wheels"):
                 project.validate(p,source_only=True)
 
+    def test_incompatible_handling_fails_before_reference_preparation(self):
+        before = deepcopy(self.original)
+        with patch.object(project, "native_build_inputs") as prepare:
+            with self.assertRaisesRegex(ValueError, "schafter3.*fEngineInertia"):
+                candidate(self.original, "schafter3", {}, self.doc, self.data)
+            prepare.assert_not_called()
+            result = candidate(self.original, "italirsx", {}, self.doc, self.data)
+            self.assertEqual(result["fit"]["handling_overrides"], {"fEngineInertia": .3})
+        self.assertEqual(self.original, before)
+
+    def test_donor_controls_match_occupant_support(self):
+        with patch("main.runners.detect"):
+            ui = main.Studio()
+        self.addCleanup(ui.hide)
+        for donor in ("phoenix", "deviant", "schafter3", "italirsx"):
+            with self.subTest(donor=donor):
+                ui.p = deepcopy(self.original)
+                ui.p["template"] = donor
+                ui.p["config"]["donor"] = donor
+                ui.p["fit"] = {"private_handling_info": True}
+                ui.load_donor()
+                self.assertEqual(ui.apply_seats.isEnabled(), donor in ("phoenix", "deviant"))
+                self.assertEqual(ui.clean_components.isEnabled(), donor == "phoenix")
+                self.assertEqual(ui.occupant.isEnabled(), donor != "deviant")
+
     def test_defaults_and_incompatible_overrides(self):
         before = deepcopy(self.original)
         self.assertEqual(candidate(self.original, "phoenix", {}, self.doc, self.data), before)

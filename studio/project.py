@@ -233,7 +233,7 @@ def validate(p, *, source_only=False):
     if type(p["fit"].get("private_handling_info",False)) is not bool:
         raise ValueError("Invalid handling profile mode")
     import handling_catalog
-    handling_catalog.validate(p["fit"].get("handling_overrides",{}),p["fit"].get("private_handling_info",False))
+    handling_catalog.validate(p["fit"].get("handling_overrides",{}),p["fit"].get("private_handling_info",False),donor=donor)
     h=model_hash(model)
     if not source_only or has_index(HOME):
         from reference_data import stock_ids

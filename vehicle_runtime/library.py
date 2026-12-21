@@ -23,9 +23,9 @@ def check_build(path):
     from .package_preflight import manifest
     item=manifest(path)
     from donor_profiles import package_profile
-    package_profile(item)
+    donor=package_profile(item)
     import handling_catalog
-    handling_catalog.validate(item.get("handlingOverrides",{}),item.get("privateHandlingInfo",False))
+    handling_catalog.validate(item.get("handlingOverrides",{}),item.get("privateHandlingInfo",False),donor=donor)
     model=item["modelId"]
     if not re.fullmatch("[a-z][a-z0-9_]{1,47}",model) or model_hash(model)!=item["modelHash"]:
         raise ValueError("Invalid native identity")
