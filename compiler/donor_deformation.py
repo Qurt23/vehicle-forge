@@ -42,7 +42,7 @@ def rigid_samples(f, lod):
             yield ids, xyz, records(f.v, f.p, decl, offset, length, count)
 
 
-def bindings(f, lod, donor, skeleton):
+def bindings(f, lod, donor, skeleton, *, panel_roles=None):
     from vehicle_lighting import is_lamp_joint
     bones = {b["name"]: b["index"] for b in skeleton}
     samples = list(rigid_samples(f, lod))
@@ -50,7 +50,8 @@ def bindings(f, lod, donor, skeleton):
         raise ValueError(f"No rigid donor geometry at LOD {lod}")
     ids, points, values = (np.concatenate(rows) for rows in zip(*samples))
     result = {}
-    for name in ("chassis", *JOINTS.values()):
+    roles = JOINTS if panel_roles is None else panel_roles
+    for name in ("chassis", *(JOINTS[role] for role in roles)):
         joint = bones[name]
         selected = ids == joint
         # The base Deviant stores its lids on bonnet and boot directly.
@@ -59,6 +60,8 @@ def bindings(f, lod, donor, skeleton):
         if not selected.any():
             raise ValueError(f"No donor deformation samples for {name} at LOD {lod}")
         result[joint] = points[selected], values[selected]
+    if panel_roles is not None:
+        return result
     # A lamp surface split out of a panel belongs to the lamp. Only use
     # records on that exact joint at this level, never the enclosing panel.
     for name, joint in bones.items():
