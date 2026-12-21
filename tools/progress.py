@@ -162,8 +162,8 @@ def ci_label(results, ci):
         return f"Regression status: {ci} (no per-test results)"
     counts = Counter(outcome for result in results.values() for outcome in result.get("tests", {}).values())
     available = sum(bool(result.get("tests")) for result in results.values())
-    label = "Local regression" if set(results) == {"local"} else "Regression"
-    return f"{label}: {ci} | {counts['passed']} passed, {counts['failed']} failed, {counts['skipped']} skipped ({available}/{len(results)} runs)"
+    label = "Local regression" if set(results) == {"local"} else "CI cumulative executions"
+    return f"{label}: {ci} | {counts['passed']:,} passed, {counts['failed']:,} failed, {counts['skipped']:,} skipped ({available}/{len(results)} runs)"
 
 
 def svg(registry, revision, results=None, ci="not recorded", last_validated=None):
