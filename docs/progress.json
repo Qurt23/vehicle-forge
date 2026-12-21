@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "audited_revision": "2d09ff39665414dedea75c18e930fa076dc19f77",
+  "audited_revision": "cf0a18264c371888638783fd9103c282dd6b2159",
   "categories": [
     {
       "id": "registration",
@@ -399,12 +399,14 @@
           "state": "automated_test_validated",
           "native_required": false,
           "evidence": {
-            "summary": "Panel selection, ownership, hierarchy and hinge constraints.",
+            "summary": "Panel selection, ownership, hierarchy and hinge constraints; joint descriptor XYZ checked against local bind transforms, with per-panel donor deformation record ownership verified during glass remapping.",
             "files": [
               "docs/DEVIANT.md"
             ],
             "tests": [
-              "tests/test_panels.py::test_wrong_side_wrong_end_and_detached"
+              "tests/test_panels.py::test_wrong_side_wrong_end_and_detached",
+              "tests/test_panel_preflight.py::test_stale_local_translation_with_consistent_inverse_bind",
+              "tests/test_donor_deformation.py::test_selected_panels_exclude_other_owners_and_refresh_each_lod"
             ],
             "issues": [
               "#13"
@@ -989,11 +991,13 @@
           "state": "not_implemented",
           "native_required": true,
           "evidence": {
-            "summary": "No validated native deformation pipeline.",
+            "summary": "Per-owner deformation records are transferred during compilation; native dents, bullet damage, vehicle-specific zones and repair remain unverified.",
             "files": [
               "ROADMAP.md"
             ],
-            "tests": [],
+            "tests": [
+              "tests/test_donor_deformation.py::test_selected_panels_exclude_other_owners_and_refresh_each_lod"
+            ],
             "issues": [
               "#24"
             ]
@@ -1514,7 +1518,7 @@
         },
         {
           "id": "intermediate",
-          "title": "Complete native gameplay across 0.7.3–0.8.0",
+          "title": "Complete native gameplay across 0.7.3ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“0.8.0",
           "state": "in_development",
           "native_required": true,
           "evidence": {
@@ -1622,12 +1626,16 @@
           "state": "automated_test_validated",
           "native_required": false,
           "evidence": {
-            "summary": "Prerequisite and duplicate-launch checks.",
+            "summary": "Prerequisite and duplicate-launch checks; matching launcher storage is reused, existing save conflicts are blocked and a managed startup provider is verified before launch. A local VODKA 0.7.2 launch registered an installed add-on and used the existing launcher settings; the user confirmed saves and display settings. A repeated Studio launch reached zero pending pipelines, loaded the existing renderer library and retained the savegames; the private cache file counts were unchanged.",
             "files": [
-              "docs/WORKSPACE.md"
+              "docs/WORKSPACE.md",
+              "docs/QUICK_START.md"
             ],
             "tests": [
-              "tests/test_launch_prepared.py::test_stage_only_when_pending_and_reject_running"
+              "tests/test_launch_prepared.py::test_stage_only_when_pending_and_reject_running",
+              "tests/test_runner_storage.py::test_matching_launcher_uses_one_save_and_cache_directory",
+              "tests/test_runner_storage.py::test_preserve_old_private_save_and_reject_divergence",
+              "tests/test_runner_storage.py::test_unmanaged_provider_and_interrupted_swap_preserved"
             ],
             "issues": []
           }
@@ -1678,13 +1686,15 @@
           "state": "automated_test_validated",
           "native_required": false,
           "evidence": {
-            "summary": "Transactional status and package preflight.",
+            "summary": "Transactional status and package preflight, including first installation without an existing library directory and rejection of missing previously populated libraries. A fresh Kiri GLB import compiled all three native tiers, installed into an initially absent library and passed a subsequent update in an isolated local library.",
             "files": [
               "docs/WORKSPACE.md"
             ],
             "tests": [
               "tests/test_package_status.py::test_transactions_and_same_version_update",
-              "tests/test_package_preflight.py::test_resource_collision"
+              "tests/test_package_preflight.py::test_resource_collision",
+              "tests/test_package_preflight.py::test_first_install_on_fresh_runner_creates_library_only_after_approval",
+              "tests/test_package_preflight.py::test_missing_previous_library_cannot_be_treated_as_fresh"
             ],
             "issues": [
               "#3",

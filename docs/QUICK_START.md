@@ -58,6 +58,8 @@ Use the main toolbar **Compile + Install** action. Review prerequisite or confli
 
 Use **Launch Game** to start your configured runner. Studio prepares pending startup changes and checks the runner, runtime dependencies and pairing. Once in the game, open Vise Forge with F4, choose Vehicle Menu → Vehicle Spawner, select your installed vehicle and choose Spawn and enter. Native damage, glass interaction and dynamic lighting remain incomplete; see the README for limitations.
 
+When Studio detects a matching verified runner and original game directory in the existing VODKA launcher configuration, Launch Game uses the same save, settings and cache directories. The managed add-on provider is verified and published to its dedicated folder; original GameData stays protected. The first launch of a newly built host may still prepare pipelines because VODKA's warm-manifest identity includes the executable hash and runtime configuration. Studio does not bypass this validation. Future launches of the same host reuse compatible entries. If older Studio sessions contain different saves, back up both locations and reconcile them with the launcher's save manager before continuing. Studio never replaces newer saves with an older copy. Close VODKA before launching through Studio.
+
 ## 8. Updates and troubleshooting
 
 Extract an updated source ZIP into a dedicated installation folder and use its launcher. Keep your Studio settings and workspace. Do not copy previously generated binaries into the new installation. Reopen Settings to confirm your workspace and runner or use the Runner Setup Wizard to prepare only missing components.
