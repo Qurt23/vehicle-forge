@@ -79,7 +79,7 @@ def build(source,archive,model,info=None,catalog=None,*,fit=None,donor="phoenix"
                 from seat_group import translate
                 from reference_data import reference
                 section=translate(section,reference(donor+suffix+".zft")[1]["drawable"]["skeleton"],
-                                  fit.get("seat_group_offsets",{}),not suffix,steering=fit.get("steering_target"),steering_rotation=fit.get("steering_rotation"),seat_yaws=fit.get("seat_group_yaws"))
+                                  fit.get("seat_group_offsets",{}),not suffix,steering=fit.get("steering_target"),steering_rotation=fit.get("steering_rotation"))
             graphics=data[end:]
             if paint:
                 section=bind_vehicle_paint(section,count,slots,accents)

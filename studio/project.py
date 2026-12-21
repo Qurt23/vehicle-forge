@@ -231,10 +231,6 @@ def validate(p, *, source_only=False):
         normal=np.asarray(p["config"]["steering_normal"],dtype=float)
         if normal.shape!=(3,) or not np.isfinite(normal).all() or np.linalg.norm(normal)<1e-8:
             raise ValueError("Steering plane normal must be a nonzero finite XYZ vector")
-    if p["config"].get("apply_seat_yaw"):
-        from seat_group import yaw_matrix
-        if not p["config"].get("apply_seat_anchors"):raise ValueError("Enable native occupant anchors before experimental seat yaw")
-        for seat in p["config"].get("seat_preview",{}).values():yaw_matrix(seat.get("yaw",0))
     if type(p["fit"].get("private_handling_info",False)) is not bool:
         raise ValueError("Invalid handling profile mode")
     import handling_catalog
@@ -443,8 +439,6 @@ def finish(p,raw,out):
         ref=load_reference(p["template"]+".zft")[1]
         if p["config"].get("seat_preview"):
             fit["seat_group_offsets"]=anchor_offsets(doc,p["config"],ref)
-            if p["config"].get("apply_seat_yaw"):
-                fit["seat_group_yaws"]={side:seat.get("yaw",0) for side,seat in p["config"]["seat_preview"].items()}
         steering=steering_position(doc,blob,p["config"],ref)
         if steering is not None:
             fit["steering_target"]=steering

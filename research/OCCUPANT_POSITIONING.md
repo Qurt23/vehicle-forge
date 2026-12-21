@@ -69,7 +69,7 @@ The helper validates the selected title, uses the local archive indexes and cach
 
 The local observer now records each front seat independently, including 38 optional named finger joints and heading relative to the vehicle. Studio retains the most recent matching sample for each occupant in the selected movement state. These samples need not be simultaneous; the UI identifies the recorded sample for each seat. Missing joints and older captures remain supported.
 
-The seat compiler can experimentally rotate the paired marker and seat-base leaves in the common native coordinate frame. This opt-in serializes the rotation consistently across all three tiers; it does not change the default behavior of existing projects. The game continued to set the occupant's heading independently. The editor identifies yaw as experimental and cannot promise a rotated native occupant. The native `VEHICLE_LAYOUT_SET_FILE` resource was identified in the authorized local title data, but its hashed mapping to runtime animation tasks and hand targets is unresolved. No speculative IK or animation override is applied.
+The isolated seat compiler experiment rotated the paired marker and seat-base leaves in the common native coordinate frame across all three tiers. The game continued to set the occupant's heading independently. The production compiler no longer exposes this trial; saved yaw remains a preview value. The low-level research rotation helper and mover trial are retained for reproducibility. The native `VEHICLE_LAYOUT_SET_FILE` resource was identified in the authorized local title data, but its hashed mapping to runtime animation tasks and hand targets is unresolved. No speculative IK or animation override is applied.
 
 A uniquely identified separate steering-wheel mesh is assigned to the donor's native `steeringwheel` joint and retains the native per-vertex deformation ownership encoding. Lower tiers without original steering geometry can reuse the selected donor's higher-tier records only when the joint index and bind matrix match. Ambiguous or combined meshes are not automatically assigned. The implementation uses each donor's own data and does not change the stock vehicle resources.
 
@@ -172,14 +172,14 @@ A bounded Frida observation of the existing approved isolated process checked th
 
 | Sample | Graph angle | Last-drawn wheel spin | Time gap | Phase |
 | --- | ---: | ---: | ---: | ---: |
-| 119 | 114.07° | 108.18° | -108 ms | 0.6056 |
-| 120 | -108.31° | -108.31° | -48 ms | 0.3997 |
-| 121 | 37.21° | 49.41° | +13 ms | 0.5344 |
-| 122 | -11.16° | -28.56° | -155 ms | 0.4897 |
+| 119 | 114.07Â° | 108.18Â° | -108 ms | 0.6056 |
+| 120 | -108.31Â° | -108.31Â° | -48 ms | 0.3997 |
+| 121 | 37.21Â° | 49.41Â° | +13 ms | 0.5344 |
+| 122 | -11.16Â° | -28.56Â° | -155 ms | 0.4897 |
 
 These time matches support the relationship between the native wheel angle and graph phase; the graph trace does not itself identify the individual occupant or vehicle. The ranges are live measured inputs, not constants for future imports. `studio/offline_passenger.py` now shares the verified normalizer and can evaluate the decoded fixed-grip clip at a supplied native angle/range, using the actual clip duration, local animation channels, skeleton hierarchy and reference character scale. This is the verified clip evaluation stage. There is no default guessed range or synthetic IK. The comparison tool can consume a graph trace and timed pose JSONL locally.
 
-Even with the measured phase, the four time-matched Urus samples had torso-alignment errors of about 4–12 mm and held-out wrist errors from 47 to 226 mm. Feet remained 265–396 mm away from the raw fixed-grip reference. The active motion graph still supplies additional input and constraint state. The trace confirmed initialization of flag `512ab651=0` and four integer fields at -1; no nondefault values or actual blend weights were observed on these setter paths. This is not a capture of active IK targets. The native skeleton measurements continue to show that the IK helper can coincide with a hand or be far away depending on the active animation. Neither exact grip nor full evaluation order is established.
+Even with the measured phase, the four time-matched Urus samples had torso-alignment errors of about 4â€“12 mm and held-out wrist errors from 47 to 226 mm. Feet remained 265â€“396 mm away from the raw fixed-grip reference. The active motion graph still supplies additional input and constraint state. The trace confirmed initialization of flag `512ab651=0` and four integer fields at -1; no nondefault values or actual blend weights were observed on these setter paths. This is not a capture of active IK targets. The native skeleton measurements continue to show that the IK helper can coincide with a hand or be far away depending on the active animation. Neither exact grip nor full evaluation order is established.
 
 The comparison utility also transforms the actual compiled rigid steering geometry through its inverse bind matrix and observed last-drawn joint transform. On the captured moving Kiri frames (4), median left/right wrist-to-nearest-wheel-vertex distances were approximately 146/178 mm and nearest finger-joint-to-vertex distances 34/87 mm. On Urus (8), distances were approximately 97/97 mm and 17/31 mm respectively. This is vertex proximity, an upper bound on geometric surface proximity, not a triangle contact test or evidence of grip correctness.
 

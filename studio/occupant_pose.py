@@ -35,7 +35,7 @@ def record_build(p,folder):
         revision=revision(row),donor=p["template"],inputs=inputs(p),placement=placement(p,doc).tolist(),
         orientation=p["config"]["orientation"],seats=p["config"].get("seat_preview",{}),steering=target,
         steeringNormal=p["config"].get("steering_normal"),
-        compiledAnchors=bool(p["config"].get("apply_seat_anchors")),compiledYaw=bool(p["config"].get("apply_seat_yaw"))))
+        compiledAnchors=bool(p["config"].get("apply_seat_anchors")),compiledYaw=False))
 
 
 def cache_folder():
