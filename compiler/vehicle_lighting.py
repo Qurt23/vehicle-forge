@@ -172,9 +172,13 @@ def detect(doc, blob, cfg, include=(), *, regions=None, front_emitters=None, led
         # on the same atlas can stretch the aggregate past the front fascia.
         if led_regions is not None and material >= 0:
             x,y,z = ((lo+hi)/2-lower)/span
-            if (z < .25 and .16 < y < .89 and (hi-lo)[2] < .35*span[2]
-                    and not set(roles)-{"low","high","daytime"}):
-                led_regions[key] = (material, {-1:"left",0:"center",1:"right"}[side], list(ids))
+            front = z < .25 and .16 < y < .89 and not set(roles)-{"low","high","daytime"}
+            reverse = z > .75 and .05 < y < .89 and roles == ["reverse"] and emission
+            if (front or reverse) and (hi-lo)[2] < .35*span[2]:
+                region = (material, {-1:"left",0:"center",1:"right"}[side], list(ids))
+                if reverse or roles == ["daytime"]:
+                    region += (False, roles[0])
+                led_regions[key] = region
         region = (key.rsplit(":",1)[0], side, (lo[2]+hi[2])/2 < middle[2])
         if region in clusters:
             old, a, b, *_, prev = clusters[region]

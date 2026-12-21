@@ -148,7 +148,7 @@ def filter_atlas(source,doc,blob,rows,regions):
     from glb_geometry import primitive_streams
     from PIL import Image
     by_material={}
-    for key,(idx,side,ids) in regions.items():
+    for key,(idx,side,ids,*_) in regions.items():
         if not any(rows[idx]["emission"]):
             by_material.setdefault(idx,[]).append(key)
     for idx,keys in by_material.items():
@@ -194,7 +194,7 @@ def filter_emissive_regions(source, doc, blob, rows, regions, white, overrides):
     from native_materials import neutral_map
     from PIL import Image
     images = {}
-    for key, (idx, side, ids) in list(regions.items()):
+    for key, (idx, side, ids, *flags) in list(regions.items()):
         row = rows[idx]
         mat = doc["materials"][idx]
         ref = mat.get("emissiveTexture")
@@ -218,7 +218,7 @@ def filter_emissive_regions(source, doc, blob, rows, regions, white, overrides):
             faces = triangles(doc,blob,prim)
             selected = faces[np.isin(faces,ids).all(1)]
             if selected.size and neutral_emission(image,uv,selected.ravel()) is not None:
-                regions[key] = (idx,side,ids,True)
+                regions[key] = (idx,side,ids,True,*flags[1:])
                 continue
         except (KeyError,ValueError):
             pass

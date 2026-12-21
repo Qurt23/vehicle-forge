@@ -147,7 +147,9 @@ class LightingPanel(QWidget):
                     key="%s:%s"%pair
                     if any(preview["automotive"][slot].get("ledIslands") for slot in set(indices.values())):
                         self.island_mask[key]=set(indices)
-                    self.auto.setdefault(key,set()).add(("daytime","medium"))
+                    for slot in set(indices.values()):
+                        role=preview["automotive"][slot].get("neutralRole") or "daytime"
+                        self.auto.setdefault(key,set()).add((role,"medium"))
                     self.auto[key].discard(("review","low"))
             except (ValueError,KeyError,IndexError,OSError) as exc:
                 self.warning="Auto detection incomplete. "+str(exc)

@@ -172,8 +172,14 @@ neutral, the tail images red and indicator images amber. The base LOD used the
 verified diffuse-only fallback with the source tint. A GLB Audi and an
 additional Enhanced GTA V SUV compiled and installed alongside the original
 package. The unchanged VODKA 0.7.2 ABI-1 host mounted the new packages, and the
-native log reported zero pending pipelines in the loaded world. Rendered lamp
-appearance and day/night light-state comparisons await manual observation.
+native log reported zero pending pipelines in the loaded world. Manual night screenshots of the Enhanced import confirmed red main tail strips,
+but four residual violet segments remained. Source channel IDs 12 and 13 locate
+reverse-light geometry at the corresponding upper and lower rear positions.
+The shared neutral qualification now includes identified reverse emitters and
+uses the existing automatic LED emission level for dedicated neutral DRLs.
+Serialized high and medium resources verified both calibration bindings and the
+higher DRL multiplier; base remains diffuse-only. Actual corrected brightness,
+reverse color and state transitions still require manual confirmation.
 
 ## Rear surfaces (experimental)
 

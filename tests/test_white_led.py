@@ -80,6 +80,20 @@ class WhiteLedTests(unittest.TestCase):
         self.assertEqual(appearance["materials"][0],mat)
         self.assertEqual(white,{1})
 
+    def test_dedicated_neutral_drl_and_reverse_variants(self):
+        from native_materials import front_variants
+        mat=dict(emissiveFactor=[.7]*3,extensions={"KHR_materials_emissive_strength":{"emissiveStrength":3.}})
+        rows=[dict(name="shared",role="light",emission=[2.1]*3,notes=[])]
+        appearance=dict(materials=[mat],automotive=rows)
+        regions={"0:0:0":(0,"left",[0,1,2],True,"daytime"),"1:0:0":(0,"right",[0,1,2],True,"reverse")}
+        white=set()
+        slots=front_variants(appearance,regions,{},white)
+        self.assertEqual(set(slots[0,0].values()),{1})
+        self.assertEqual(set(slots[1,0].values()),{2})
+        self.assertEqual(appearance["materials"][1]["extensions"]["KHR_materials_emissive_strength"]["emissiveStrength"],10.)
+        self.assertEqual(appearance["materials"][2],mat)
+        self.assertEqual(white,{1,2})
+
     def test_led_mask(self):
         from native_materials import led_mask
         from PIL import Image
