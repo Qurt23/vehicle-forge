@@ -8,6 +8,7 @@ CHAINS=(
     ("SKEL_Pelvis","SKEL_Spine_Root","SKEL_Spine0","SKEL_Spine1","SKEL_Spine2","SKEL_Spine3","SKEL_Neck_1","SKEL_Head"),
     *(("SKEL_Spine3",f"SKEL_{side}_Clavicle",f"SKEL_{side}_UpperArm",f"SKEL_{side}_Forearm",f"SKEL_{side}_Hand") for side in ("L","R")),
     *(("SKEL_Pelvis",f"SKEL_{side}_Thigh",f"SKEL_{side}_Calf",f"SKEL_{side}_Foot",f"SKEL_{side}_Toe0") for side in ("L","R")),
+    *((f"SKEL_{side}_Hand",*(f"SKEL_{side}_Finger{digit}{joint}" for joint in range(3 if digit==0 else 4))) for side in ("L","R") for digit in range(5)),
 )
 
 
@@ -33,7 +34,7 @@ def record_build(p,folder):
     project.save(folder/"occupant-fit.json",dict(model=row["modelId"],modelHash=row["modelHash"],
         revision=revision(row),donor=p["template"],inputs=inputs(p),placement=placement(p,doc).tolist(),
         orientation=p["config"]["orientation"],seats=p["config"].get("seat_preview",{}),steering=target,
-        compiledAnchors=bool(p["config"].get("apply_seat_anchors"))))
+        compiledAnchors=bool(p["config"].get("apply_seat_anchors")),compiledYaw=bool(p["config"].get("apply_seat_yaw"))))
 
 
 def cache_folder():
@@ -95,14 +96,22 @@ def current(p,key,state="latest"):
         raise ValueError("Ambiguous source fit for captured package. Recompile the current project.")
     log=runners.executable(key).parent/"vise.log"
     found=None
+    seat_samples={}
     for sample in samples(log):
         if sample["vehicle"].lower()!=row["modelHash"].lower() or not any(sample["occupants"].values()):continue
         speed=sample.get("speed")
         if state=="moving" and (speed is None or speed<=.1):continue
         if state=="stationary" and (speed is None or speed>.1):continue
         found=sample
+        for seat,occupant in sample["occupants"].items():
+            if occupant is not None:seat_samples[seat]=sample
     if found is None:raise ValueError("No matching native pose for this state. Load the local observer and enter or drive this vehicle.")
-    capture=dict(pose=source_pose(found,fit["placement"],row["modelHash"]),fit=fit)
+    pose=source_pose(found,fit["placement"],row["modelHash"])
+    pose["seatSamples"]={}
+    for seat,sample in seat_samples.items():
+        pose["occupants"][seat]=source_pose(sample,fit["placement"],row["modelHash"])["occupants"][seat]
+        pose["seatSamples"][seat]=dict(sample=sample["sample"],speed=sample.get("speed"))
+    capture=dict(pose=pose,fit=fit)
     try:remember(capture,state)
     except (OSError,ValueError):pass
     return capture
@@ -124,7 +133,7 @@ def lines(capture,mid,basis,cfg):
         if not capture["fit"].get("compiledAnchors",True) and occupant["joints"].get("origin") is not None:
             base=np.asarray(occupant["joints"]["origin"])
         target=np.asarray(new["position"])
-        yaw=np.deg2rad(new.get("yaw",0)-(old or {}).get("yaw",0))
+        yaw=np.deg2rad(new.get("yaw",0)-((old or {}).get("yaw",0) if capture["fit"].get("compiledYaw") else 0))
         turn=np.array([[np.cos(yaw),0,np.sin(yaw)],[0,1,0],[-np.sin(yaw),0,np.cos(yaw)]])
         moved=not np.allclose(target,base) or not np.isclose(yaw,0)
         prediction|=moved

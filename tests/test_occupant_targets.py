@@ -55,6 +55,37 @@ class OccupantTargets(unittest.TestCase):
         np.testing.assert_allclose(frame[1],normal,atol=1e-8)
         np.testing.assert_allclose(frame@frame.T,np.eye(3),atol=1e-8)
 
+    def test_seat_yaw_rotates_sibling_base_about_the_editable_seat_marker(self):
+        from seat_group import translate as seat_translate, yaw_matrix
+        marker=dict(name="seat_pside_f",index=1,parent=0,pivot=[.4,0,.1],bind_matrix=np.eye(4))
+        base=dict(name="seat_base_rf",index=2,parent=0,pivot=[.4,-.2,0],bind_matrix=np.eye(4))
+        with patch("reference_fragment.FragmentView",return_value=SimpleNamespace(v=bytearray(b"test"))), \
+             patch("joint_pose.translate") as transfer,patch("joint_pose.rotate_leaf") as rotate:
+            seat_translate(b"test",[dict(name="root",index=0,parent=None),marker,base],{"right":[0,.03,0]},False,seat_yaws={"right":15})
+            positions=transfer.call_args.args[2]
+            np.testing.assert_allclose(positions["seat_pside_f"],[.4,.03,.1])
+            np.testing.assert_allclose(positions["seat_base_rf"],np.array([.4,.03,.1])+np.array([0,-.2,-.1])@yaw_matrix(15))
+            self.assertEqual(rotate.call_count,2)
+            for call in rotate.call_args_list:np.testing.assert_allclose(call.args[3],yaw_matrix(15))
+        with self.assertRaises(ValueError):yaw_matrix(31)
+
+    def test_semantic_steering_geometry_only_binds_unique_non_road_wheel(self):
+        from complex_drawable import parts
+        from vehicle_scene import IDENTITY
+        doc=dict(nodes=[dict(name="steering_wheel",mesh=0),dict(name="dashboard",mesh=1)],
+                 meshes=[dict(primitives=[dict(material=0)]),dict(primitives=[dict(material=0)])],materials=[{}])
+        ref=dict(drawable=dict(skeleton=[dict(name="chassis",index=0),dict(name="steeringwheel",index=1)]))
+        vertices=[(0.,0.,0.),(.01,0.,0.),(0.,.01,0.)]
+        streams=(vertices,[(0.,0.,1.)]*3,None,{"TEXCOORD_0":[(0,0),(1,0),(0,1)]},[0,1,2])
+        cfg=dict(wheel_source="native",apply_seat_anchors=True)
+        with patch("complex_drawable.scene_instances",return_value=[(0,IDENTITY,None),(1,IDENTITY,None)]), \
+             patch("complex_drawable.scene_nodes",return_value=([(0,IDENTITY,None),(1,IDENTITY,None)],{})), \
+             patch("panels.assignments",return_value={}),patch("complex_drawable.primitive_streams",return_value=streams):
+            for grid in (0,.025,.08):
+                out=list(parts(doc,b"",cfg,ref,grid));self.assertIn(1,[item[-2] for item in out])
+            cfg["apply_seat_anchors"]=False
+            self.assertTrue(all(item[-2]==0 for item in parts(doc,b"",cfg,ref,0)))
+
     def test_one_pose_moves_without_duplicate_or_capture_mutation(self):
         capture={"fit":{"seats":{"left":{"position":[0,0,0]}}},"pose":{"occupants":{"driver":{"joints":{
             "SKEL_Pelvis":[0,.1,0],"SKEL_Spine0":[0,.3,0]}},"passenger":None},"vehicleJoints":{}}}

@@ -225,6 +225,10 @@ def validate(p, *, source_only=False):
         raise ValueError("Unsupported Deviant fit. Use native wheels, retained windows and default private handling")
     if p["config"].get("apply_seat_anchors") and not (p["config"].get("seat_preview") or "steering_target" in p["config"]):
         raise ValueError("Set a seat or steering anchor before enabling native occupant translation")
+    if p["config"].get("apply_seat_yaw"):
+        from seat_group import yaw_matrix
+        if not p["config"].get("apply_seat_anchors"):raise ValueError("Enable native occupant anchors before experimental seat yaw")
+        for seat in p["config"].get("seat_preview",{}).values():yaw_matrix(seat.get("yaw",0))
     if type(p["fit"].get("private_handling_info",False)) is not bool:
         raise ValueError("Invalid handling profile mode")
     import handling_catalog
@@ -425,7 +429,7 @@ def finish(p,raw,out):
     fit["native_labels"]=bool(p["manufacturer"].strip())
     if "modelYear" in p:
         fit["model_year"]=int(p["modelYear"] or -1)
-    if any(key in fit for key in ("seat_group_offsets","steering_target","steering_rotation")):raise ValueError("Use source occupant anchors")
+    if any(key in fit for key in ("seat_group_offsets","seat_group_yaws","steering_target","steering_rotation")):raise ValueError("Use source occupant anchors")
     if p["config"].get("apply_seat_anchors"):
         from seat_group import anchor_offsets, steering_position, steering_orientation
         from reference_data import reference as load_reference
@@ -433,6 +437,8 @@ def finish(p,raw,out):
         ref=load_reference(p["template"]+".zft")[1]
         if p["config"].get("seat_preview"):
             fit["seat_group_offsets"]=anchor_offsets(doc,p["config"],ref)
+            if p["config"].get("apply_seat_yaw"):
+                fit["seat_group_yaws"]={side:seat.get("yaw",0) for side,seat in p["config"]["seat_preview"].items()}
         steering=steering_position(doc,blob,p["config"],ref)
         if steering is not None:
             fit["steering_target"]=steering

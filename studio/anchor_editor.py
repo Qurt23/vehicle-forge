@@ -195,6 +195,8 @@ def update(ui,refresh=False):
             measured,predicted=lines(capture,mid,v.basis,cfg)
             v.lines+=measured
             status=f"{'Saved native' if capture.get('recorded') else 'Native captured'} pose #{capture['pose']['sample']} (orange; speed {capture['pose'].get('speed') or 0:.2f})."
+            samples=capture["pose"].get("seatSamples",{})
+            if samples:status+=" Seats: "+", ".join(f"{seat} #{sample['sample']}" for seat,sample in samples.items())+"."
             if predicted:status+=" Edited position preview. Recompile and capture to verify."
             if estimated_sides:status+=" Estimated: "+", ".join("Driver" if side=="left" else "Passenger" for side in sorted(estimated_sides))+"."
             ui.seat_status.setText(status+" Green: measured steering target. Blue: requested target.")

@@ -18,27 +18,34 @@ def anchor_offsets(doc,cfg,reference):
 
 
 
-def steering_component(doc,data,cfg):
-    """Return the unique separately modeled steering surface in oriented source space."""
+def steering_instance(doc,cfg):
+    """Resolve one separately modeled steering wheel, excluding road wheels."""
     from complex_drawable import scene_nodes
-    from glb_geometry import primitive_streams
-    from vehicle_scene import point
     import re
-    candidates=[]
     instances,_=scene_nodes(doc,cfg)
+    selected=[]
     for i,m,corner in instances:
         if corner:continue
         node=doc["nodes"][i]
         mesh=doc["meshes"][node["mesh"]]
-        if not re.search(r"steer(?:ing)?[ _-]*wheel",node.get("name","")+" "+mesh.get("name",""),re.I):continue
-        points=[]
-        for prim in mesh["primitives"]:
-            for x,y,z in primitive_streams(doc,data,prim)[0]:
-                points.append(point(m,(x,z,-y)))
-        if points:
-            pts=np.asarray(points)
-            if np.isfinite(pts).all() and (np.ptp(pts,axis=0)>0).sum()>=2:candidates.append(pts)
-    return candidates[0] if len(candidates)==1 else None
+        if re.search(r"steer(?:ing)?[ _-]*wheel",node.get("name","")+" "+mesh.get("name",""),re.I):
+            selected.append((i,m))
+    return selected[0] if len(selected)==1 else None
+
+
+def steering_component(doc,data,cfg):
+    """Return the unique separately modeled steering surface in oriented source space."""
+    from glb_geometry import primitive_streams
+    from vehicle_scene import point
+    selected=steering_instance(doc,cfg)
+    if selected is None:return None
+    i,m=selected
+    mesh=doc["meshes"][doc["nodes"][i]["mesh"]]
+    points=[point(m,(x,z,-y)) for prim in mesh["primitives"] for x,y,z in primitive_streams(doc,data,prim)[0]]
+    if points:
+        pts=np.asarray(points)
+        if np.isfinite(pts).all() and (np.ptp(pts,axis=0)>0).sum()>=2:return pts
+    return None
 
 
 def steering_target(doc, data, cfg):
@@ -83,12 +90,20 @@ def steering_orientation(doc,data,cfg,reference):
     return np.array([x,normal,np.cross(x,normal)]).tolist()
 
 
-def translate(section, bones, offsets, base, steering=None, steering_rotation=None):
+def yaw_matrix(degrees):
+    if not np.isfinite(degrees) or abs(degrees)>30:
+        raise ValueError("Seat yaw is outside the experimental +/-30 degree range")
+    t=np.deg2rad(degrees);c,s=np.cos(t),np.sin(t)
+    return np.array([[c,s,0],[-s,c,0],[0,0,1.]])
+
+
+def translate(section, bones, offsets, base, steering=None, steering_rotation=None, seat_yaws=None):
     from reference_fragment import FragmentView
     from joint_pose import translate as translate_joints
     names={"left":("seat_dside_f","seat_base_lf"),
            "right":("seat_pside_f","seat_base_rf")}
     positions={}
+    rotations={}
     for side,xyz in offsets.items():
         delta=np.asarray(xyz,dtype=float)
         if delta.shape!=(3,) or not np.isfinite(delta).all() or np.linalg.norm(delta)>.35:
@@ -100,8 +115,12 @@ def translate(section, bones, offsets, base, steering=None, steering_rotation=No
             group.append(matches[0])
         if group[0]["parent"]!=group[1]["parent"]:
             raise ValueError("Seat marker and seat base do not share the verified mover")
+        yaw=(seat_yaws or {}).get(side,0)
+        turn=yaw_matrix(yaw)
+        pivot=np.asarray(group[0]["pivot"])
         for b in group:
-            positions[b["name"]]=np.asarray(b["pivot"])+delta
+            positions[b["name"]]=pivot+delta+(np.asarray(b["pivot"])-pivot)@turn
+            if yaw:rotations[b["name"]]=np.asarray(b["bind_matrix"]).reshape(4,4)[:3,:3]@turn
     if steering is not None:
         matches=[b for b in bones if b["name"]=="steeringwheel"]
         target=np.asarray(steering,dtype=float)
@@ -112,7 +131,8 @@ def translate(section, bones, offsets, base, steering=None, steering_rotation=No
         positions["steeringwheel"]=target
     fragment=FragmentView(bytearray(section),b"")
     translate_joints(fragment,bones,positions)
+    from joint_pose import rotate_leaf
+    for name,rotation in rotations.items():rotate_leaf(fragment,bones,name,rotation)
     if steering_rotation is not None:
-        from joint_pose import rotate_leaf
         rotate_leaf(fragment,bones,"steeringwheel",steering_rotation)
     return bytes(fragment.v)

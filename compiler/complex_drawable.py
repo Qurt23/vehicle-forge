@@ -129,6 +129,9 @@ def parts(doc,data,config,reference,grid,lamps=None,led_slots=None,*,panel_secti
         raise ValueError(f"unknown wheel_source {wheel_source!r}")
     instances=scene_instances(doc,config,reference,with_nodes=True)
     selected=assignments(doc,config,instances)
+    from seat_group import steering_instance
+    steering=steering_instance(doc,config) if config.get("apply_seat_anchors") else None
+    steering_node=steering[0] if steering is not None and "steeringwheel" in bones else None
     collapsed={}
     surviving=set()
     section=0
@@ -159,12 +162,12 @@ def parts(doc,data,config,reference,grid,lamps=None,led_slots=None,*,panel_secti
             lamp = None if corner or not lamps else lamps.get((node,index))
             leds = None if corner or not led_slots else led_slots.get((node,index))
             source_ix=ix
-            if grid and not lamp and not leds:
+            if grid and not lamp and not leds and node!=steering_node:
                 representatives={}
                 remap=[representatives.setdefault(tuple(round(a/grid) for a in p),i) for i,p in enumerate(pts)]
                 ix=[v for j in range(0,len(ix),3) for face in [tuple(remap[k] for k in ix[j:j+3])]
                     if len(set(face))==3 for v in face]
-            binding = "wheel_"+corner if corner else "chassis"
+            binding = "wheel_"+corner if corner else "steeringwheel" if node==steering_node and not role else "chassis"
             if role:
                 binding=JOINTS[role]
                 if binding not in bones:
@@ -203,6 +206,7 @@ class DrawableWriter:
     def __init__(self,f,slot_base):
         self.f=f;self.slot_base=slot_base
         self.deformation=None
+        self.steering_deformation={}
         self.digests=set()
         self.level=f.ptr(f.draw+80)
         self.model=f.ptr(f.ptr(self.level))
@@ -240,7 +244,10 @@ class DrawableWriter:
             tangent.extend(struct.pack("<I",tangent_word(frame)))
         joint_width=max(self.channels[8][1],2 if bone>255 else 1)
         payload={0:packed,2:normal,11:tangent,8:bone.to_bytes(joint_width,"little")*count}
-        if self.deformation is not None:
+        if bone in self.steering_deformation:
+            from donor_deformation import transfer
+            payload[17]=transfer(self.steering_deformation,bone,pts)
+        elif self.deformation is not None:
             from donor_deformation import transfer
             payload[17]=transfer(self.deformation,bone,pts)
         promoted_uv=set()
@@ -342,6 +349,12 @@ class DrawableWriter:
             at=f.draw+80+8*lod
             if struct.unpack_from("<Q",f.v,at)[0]:
                 # Each present native LOD owns its model list and buffer descriptors.
+                from seat_group import steering_instance
+                steering=steering_instance(doc,config) if config.get("apply_seat_anchors") else None
+                self.steering_deformation={}
+                if steering is not None and "steeringwheel" in bones and 17 in self.channels:
+                    from donor_deformation import steering_binding
+                    self.steering_deformation=steering_binding(f,lod,donor,skeleton)
                 items=parts(doc,data,config,reference,grid,lamps,led_slots)
                 if preserve:
                     self.deformation=bindings(f,lod,donor,skeleton)

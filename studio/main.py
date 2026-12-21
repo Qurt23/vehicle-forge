@@ -211,7 +211,9 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
                 body.addWidget(self.occupant)
                 self.apply_seats=QCheckBox("Compile native occupant anchors")
                 body.addWidget(self.apply_seats)
-                body.addWidget(label("XYZ adjusts native seat and steering targets. Yaw is preview only. Native animations may change the observed pose."))
+                self.apply_seat_yaw=QCheckBox("Compile seat yaw (experimental)")
+                body.addWidget(self.apply_seat_yaw)
+                body.addWidget(label("XYZ adjusts native seat and steering targets. Experimental yaw writes native seat joints (+/-30 degrees). Native occupant heading did not change in validation; use yaw as a preview."))
                 body.addWidget(label("SEATS   /   X Y Z YAW°"))
                 self.seat_fields={}
                 for side in ("left","right"):
@@ -503,6 +505,7 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         self.edits.clear()
         self.redos.clear()
         self.apply_seats.setChecked(cfg.get("apply_seat_anchors",False))
+        self.apply_seat_yaw.setChecked(cfg.get("apply_seat_yaw",False))
         self.occupant.setCurrentIndex(1 if p["fit"].get("occupant_layout")=="super_low" else 0)
         self.load_seats()
         self.private_info.setChecked(p["fit"].get("private_handling_info",False))
@@ -554,6 +557,8 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         else:self.p["fit"].pop("omit_visuals",None)
         if self.apply_seats.isChecked():cfg["apply_seat_anchors"]=True
         else:cfg.pop("apply_seat_anchors",None)
+        if self.apply_seats.isChecked() and self.apply_seat_yaw.isChecked():cfg["apply_seat_yaw"]=True
+        else:cfg.pop("apply_seat_yaw",None)
         for side,field in self.seat_fields.items():
             if field.text().strip():
                 x,y,z,yaw=coords(field,4)
@@ -649,6 +654,7 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
     def reset_seats(self):
         if not self.p:return
         self.apply_seats.setChecked(False)
+        self.apply_seat_yaw.setChecked(False)
         self.p["config"].pop("seat_preview",None)
         self.p["config"].pop("steering_target",None)
         self.load_seats()

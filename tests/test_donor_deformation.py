@@ -48,6 +48,20 @@ class DonorDeformation(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "door_pside_f"):
                 bindings(None, 0, "deviant", skeleton)
 
+    def test_steering_binding_uses_same_named_donor_joint_when_base_has_no_samples(self):
+        from donor_deformation import steering_binding
+        joint=dict(name="steeringwheel",index=12,bind_matrix=np.eye(4).ravel())
+        stock=(np.array([12,99]),np.array([[1.,2.,3.],[0,0,0]]),np.array([0x800c,99],dtype="<u8"))
+        with patch("donor_deformation.rigid_samples",side_effect=[[],[stock]]), \
+             patch("reference_data.reference",return_value=(None,{"drawable":{"skeleton":[joint]}})), \
+             patch("reference_fragment.ReferenceFragment"):
+            result=steering_binding(None,0,"example",[joint])
+            self.assertEqual(transfer(result,12,[(1,2,3)]),struct.pack("<Q",0x800c))
+        bad=dict(joint,index=13)
+        with patch("donor_deformation.rigid_samples",return_value=[]), \
+             patch("reference_data.reference",return_value=(None,{"drawable":{"skeleton":[bad]}})):
+            with self.assertRaisesRegex(ValueError,"Incompatible steering joint"):steering_binding(None,0,"example",[joint])
+
     def test_slot_and_declaration_must_agree_with_allocation(self):
         decl = bytearray(320)
         decl[208+33], decl[260+33] = 8, 16
