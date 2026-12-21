@@ -33,6 +33,35 @@ class PackagePreflight(unittest.TestCase):
         self.assertEqual(state,self.state())
         return report
 
+    def test_first_install_on_fresh_runner_creates_library_only_after_approval(self):
+        for key, existing_empty_index in (("a"*24, False), ("b"*24, True)):
+            with self.subTest(existing_empty_index=existing_empty_index):
+                base = self.base/"VehicleForge/Runners"/key/"VehicleForge"
+                base.mkdir(parents=True)
+                if existing_empty_index:
+                    project.save(base/"catalog.json", [])
+                    (base/"addons.tsv").write_text("", encoding="utf-8")
+                state = self.state()
+                report = pre.inspect_package(self.source,base,"example",())
+                self.assertEqual(state,self.state())
+                self.assertFalse(report["errors"])
+                self.assertEqual(report["operation"],"Install")
+                self.assertFalse((base/"Installed").exists())
+                library.publish("example",self.source,base,reviewed=report["revisions"])
+                self.assertEqual(list(library.discover(base)),[self.row])
+                self.assertTrue((base/"Installed/example/package.json").is_file())
+
+    def test_missing_previous_library_cannot_be_treated_as_fresh(self):
+        (self.base/"Installed").rmdir()  # Only the empty synthetic test directory.
+        project.save(self.base/"catalog.json", [{"model":"example"}])
+        with self.assertRaisesRegex(ValueError,"Installed library is missing"):
+            pre.inspect_package(self.source,self.base,"example",())
+        with self.assertRaisesRegex(ValueError,"Installed library is missing"):
+            library.publish("example",self.source,self.base)
+        with self.assertRaisesRegex(ValueError,"Installed library is missing"):
+            list(library.discover(self.base))
+        self.assertFalse((self.base/"Installed").exists())
+
     def test_update_and_changed_library(self):
         report = self.report()
         self.assertFalse(report["errors"])
