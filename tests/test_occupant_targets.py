@@ -55,6 +55,17 @@ class OccupantTargets(unittest.TestCase):
         np.testing.assert_allclose(frame[1],normal,atol=1e-8)
         np.testing.assert_allclose(frame@frame.T,np.eye(3),atol=1e-8)
 
+    def test_manual_steering_plane_normal_uses_inverse_transpose(self):
+        ref={"drawable":{"skeleton":[{"name":"steeringwheel","bind_matrix":np.eye(4).ravel()}]}}
+        cfg={"steering_normal":[.2,.3,-1.]}
+        fit=np.diag([2.,3.,4.,1.])
+        with patch("complex_drawable.scene_instances",return_value=fit):
+            frame=np.asarray(steering_orientation({},b"",cfg,ref))
+            expected=np.array([.2/2,1./4,.3/3]);expected/=np.linalg.norm(expected)
+            np.testing.assert_allclose(frame[1],expected)
+            np.testing.assert_allclose(frame@frame.T,np.eye(3),atol=1e-8)
+            with self.assertRaises(ValueError):steering_orientation({},b"",{"steering_normal":[0,0,0]},ref)
+
     def test_seat_yaw_rotates_sibling_base_about_the_editable_seat_marker(self):
         from seat_group import translate as seat_translate, yaw_matrix
         marker=dict(name="seat_pside_f",index=1,parent=0,pivot=[.4,0,.1],bind_matrix=np.eye(4))

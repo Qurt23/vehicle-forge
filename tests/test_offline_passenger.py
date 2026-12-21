@@ -20,7 +20,22 @@ class OfflinePassengerTests(unittest.TestCase):
         second=lines((style,points),dict(position=[2.,2.,3.]),np.zeros(3),np.eye(3))
         self.assertEqual(len(first),len(second))
         np.testing.assert_allclose(second[0][1]-first[0][1],[1,0,0])
+        rotated=lines((style,points),dict(position=[1.,2.,3.],yaw=30),np.zeros(3),np.eye(3))
+        np.testing.assert_allclose(rotated[0][1:],first[0][1:])
         with patch("offline_passenger.layout_for",return_value=0):
+            self.assertIsNone(load(p,{}))
+
+    def test_driver_animation_reference_is_independent_of_passenger(self):
+        from offline_passenger import load_driver, cache_path
+        p={"template":"different", "fit":{}}
+        record=dict(build="1.0.2.1",clip=clip_name("sports","driver"),joints={"SKEL_L_Hand":[1,.6,0],"IK_L_Hand":[1,.6,0]})
+        with patch("offline_passenger.layout_for",return_value=hash32("layout_car_sports")), \
+             patch("offline_passenger.cache_path",return_value=Path("fixture")) as path, \
+             patch("project.load",return_value=record), patch("offline_passenger.placement",return_value=np.diag([2.,3.,4.,1.])):
+            style,points=load_driver(p,{})
+            self.assertEqual(style,"sports")
+            path.assert_called_once_with("sports","driver")
+            np.testing.assert_allclose(points["SKEL_L_Hand"],[.5,.2,0])
             self.assertIsNone(load(p,{}))
 
     def test_real_animation_sampler_hierarchy(self):

@@ -1,4 +1,4 @@
-"""Offline passenger reference pose sampled from a locally decoded native clip."""
+"""Offline front occupant reference poses sampled from locally decoded native clips."""
 from functools import lru_cache
 import hashlib
 from pathlib import Path
@@ -18,8 +18,9 @@ LAYOUTS = {hash32("layout_car_"+name): style for name,style in (
     ("standard", "standard"), ("sports", "sports"))}
 
 
-def clip_name(style):
-    return f"gameplay@vehicles@car@in_seat@{style}@default@front_right@normal@base/reference"
+def clip_name(style, role="passenger"):
+    suffix={"passenger":"front_right@normal@base", "driver":"front_left@normal@steer@two_hand"}[role]
+    return f"gameplay@vehicles@car@in_seat@{style}@default@{suffix}/reference"
 
 
 @lru_cache(maxsize=8)
@@ -45,19 +46,19 @@ def layout_for(p):
     return stock_layout(str(archive),stamp.st_size,stamp.st_mtime_ns,donor)
 
 
-def cache_path(style):
+def cache_path(style, role="passenger"):
     import project,workspace_paths
     if style not in LAYOUTS.values():raise ValueError("Unknown animation layout style")
-    return workspace_paths.root(project.HOME)/"GameData"/"OccupantPoses"/(style+"-front-right.json")
+    return workspace_paths.root(project.HOME)/"GameData"/"OccupantPoses"/(style+{"passenger":"-front-right.json", "driver":"-front-left.json"}[role])
 
 
-def sample_reference(path, style):
+def sample_reference(path, style, role="passenger"):
     """Evaluate the first keyframe of a SixNG animation-only GLB in glTF Y-up metres."""
     from glb_geometry import read_glb, rows, entry
     from vehicle_scene import affine
     doc,blob=read_glb(path)
     nodes=doc["nodes"]
-    anim,=[a for a in doc["animations"] if a.get("name")==clip_name(style)]
+    anim,=[a for a in doc["animations"] if a.get("name")==clip_name(style,role)]
     animated=set()
     for channel in anim["channels"]:
         target=channel["target"]
@@ -75,6 +76,8 @@ def sample_reference(path, style):
     points={}; visited=set()
     names={name.casefold():name for chain in CHAINS for name in chain}
     names["skel_root"]="SKEL_ROOT"
+    for name in ("IK_L_Hand","IK_R_Hand","IK_L_Foot","IK_R_Foot"):
+        names[name.casefold()]=name
     def visit(i,parent):
         if i in visited:raise ValueError("Ambiguous skeleton hierarchy")
         visited.add(i)
@@ -93,12 +96,12 @@ def sample_reference(path, style):
     return points
 
 
-def load(p,doc):
+def load(p,doc,role="passenger"):
     import project
     style=LAYOUTS.get(layout_for(p))
     if style is None:return None
-    record=project.load(cache_path(style))
-    if record.get("build")!="1.0.2.1" or record.get("clip")!=clip_name(style):return None
+    record=project.load(cache_path(style,role))
+    if record.get("build")!="1.0.2.1" or record.get("clip")!=clip_name(style,role):return None
     joints=record["joints"]
     fit=placement(p,doc)
     # SixNG exports RAGE native metres as X right, Y up, Z rear, exactly
@@ -110,14 +113,18 @@ def load(p,doc):
     return style, points
 
 
+def load_driver(p,doc):
+    return load(p,doc,"driver")
+
+
 def lines(reference,seat,mid,basis):
     from viewport import OCCUPANT_COLOR
     _,points=reference
-    yaw=np.deg2rad(seat.get("yaw",0))
-    turn=np.array([[np.cos(yaw),0,np.sin(yaw)],[0,1,0],[-np.sin(yaw),0,np.cos(yaw)]])
+    # Native heading is not yet controlled by seat yaw. Keep the authentic
+    # animation orientation in this reference rather than rotating it artificially.
     base=np.asarray(seat["position"],dtype=float)
     result=[]
     for chain in CHAINS:
-        joints=[(base+turn@points[name]-mid)@basis for name in chain if name in points]
+        joints=[(base+points[name]-mid)@basis for name in chain if name in points]
         result.extend((OCCUPANT_COLOR,a,b) for a,b in zip(joints,joints[1:]))
     return result

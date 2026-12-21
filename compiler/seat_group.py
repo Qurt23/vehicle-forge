@@ -71,17 +71,25 @@ def steering_position(doc,data,cfg,reference):
 def steering_orientation(doc,data,cfg,reference):
     """Fit the wheel plane; leave donor orientation if no unique planar surface is found."""
     from complex_drawable import scene_instances
-    pts=steering_component(doc,data,cfg)
-    if pts is None:return None
     matrix=np.asarray(scene_instances(doc,cfg,reference,placement_only=True))
-    fitted=(np.c_[pts,np.ones(len(pts))]@matrix.T)[:,:3]
-    native=fitted[:,[0,2,1]]*[1,-1,1]
-    _,scales,axes=np.linalg.svd(native-native.mean(0),full_matrices=False)
-    if len(scales)!=3 or scales[1]<=0 or scales[2]>.5*scales[1]:return None
+    if "steering_normal" in cfg:
+        source=np.asarray(cfg["steering_normal"],dtype=float)
+        if source.shape!=(3,) or not np.isfinite(source).all() or np.linalg.norm(source)<1e-8:
+            raise ValueError("Invalid steering plane normal")
+        fitted=np.linalg.solve(matrix[:3,:3].T,source)
+        normal=fitted[[0,2,1]]*[1,-1,1]
+        normal/=np.linalg.norm(normal)
+    else:
+        pts=steering_component(doc,data,cfg)
+        if pts is None:return None
+        fitted=(np.c_[pts,np.ones(len(pts))]@matrix.T)[:,:3]
+        native=fitted[:,[0,2,1]]*[1,-1,1]
+        _,scales,axes=np.linalg.svd(native-native.mean(0),full_matrices=False)
+        if len(scales)!=3 or scales[1]<=0 or scales[2]>.5*scales[1]:return None
+        normal=axes[-1]
     wheel=[b for b in reference["drawable"]["skeleton"] if b["name"]=="steeringwheel"]
     if len(wheel)!=1:return None
     donor=np.asarray(wheel[0]["bind_matrix"]).reshape(4,4)[:3,:3]
-    normal=axes[-1]
     if normal@donor[1]<0:normal=-normal
     # The donor wheel rotates about its local Y axis. Preserve lateral roll.
     x=donor[0]-normal*(donor[0]@normal)

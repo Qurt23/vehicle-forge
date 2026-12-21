@@ -1,4 +1,4 @@
-"""Prepare local front-passenger reference poses with a source-built SixNG CLI.
+"""Prepare local front-occupant reference poses with a source-built SixNG CLI.
 
 Only generated joint coordinates go into the selected workspace. None of the
 original resources or exported GLB files are committed or bundled.
@@ -29,13 +29,15 @@ def run():
     for archive in ("anim","packs"):
         subprocess.run([*cmd,"index",archive],check=True)
     for style in sorted(set(LAYOUTS.values())):
-        with tempfile.TemporaryDirectory(dir=work) as temporary:
-            glb=Path(temporary)/"passenger.glb"
-            subprocess.run([*cmd,"outfit","player_story000_01","-o",str(glb),"--anim-only","--clip",clip_name(style)],check=True)
-            record=dict(build="1.0.2.1",clip=clip_name(style),character="player_story000_01",
-                        sha256=hashlib.sha256(glb.read_bytes()).hexdigest(),joints=sample_reference(glb,style))
-            write_json(cache_path(style),record)
-            print("Prepared",style,"reference with",len(record["joints"]),"native joints",flush=True)
+        for role in ("passenger","driver"):
+            with tempfile.TemporaryDirectory(dir=work) as temporary:
+                glb=Path(temporary)/"occupant.glb"
+                clip=clip_name(style,role)
+                subprocess.run([*cmd,"outfit","player_story000_01","-o",str(glb),"--anim-only","--clip",clip],check=True)
+                record=dict(build="1.0.2.1",clip=clip,character="player_story000_01",
+                            sha256=hashlib.sha256(glb.read_bytes()).hexdigest(),joints=sample_reference(glb,style,role))
+                write_json(cache_path(style,role),record)
+                print("Prepared",style,role,"reference with",len(record["joints"]),"native joints",flush=True)
 
 
 if __name__=="__main__":run()
