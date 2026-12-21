@@ -15,7 +15,7 @@ sys.path[:0]=[str(ROOT/p) for p in ("studio","compiler","research",".")]
 from glb_geometry import read_glb
 from occupant_pose_readback import samples
 from occupant_pose import CHAINS
-from offline_passenger import model_body_scale, sample_reference, scaled_joints, sample_sequence
+from offline_passenger import model_body_scale, sample_reference, scaled_joints, sample_sequence, native_steering_phase, sample_steering_state
 from reference_data import extract
 
 TORSO=("SKEL_Pelvis","SKEL_Spine_Root","SKEL_Spine0","SKEL_Spine1","SKEL_Spine2","SKEL_Spine3",
@@ -68,14 +68,6 @@ def segment_angles(reference,actual):
     return result
 
 
-def native_steering_phase(angle_radians, limit_degrees):
-    """The observed title normalizer requires a runtime angle and its positive limit."""
-    if not np.isfinite(angle_radians) or not np.isfinite(limit_degrees) or limit_degrees<=0:
-        raise ValueError("Invalid native steering angle range")
-    limit=np.deg2rad(limit_degrees)
-    return float(np.clip((limit+angle_radians)/(2*limit),0,1))
-
-
 def drawn_rotation(euler):
     """Native last-drawn order 0, verified by the steering-axis invariance test."""
     x,y,z=np.asarray(euler,dtype=float)
@@ -101,6 +93,42 @@ def steering_observations(observations):
         deviation=np.degrees(np.arccos(np.clip(axis@current[:,1],-1,1)))
         result.append(dict(sample=sample["sample"],input=sample["steeringAngle"],spinDegrees=float(np.degrees(spin)),axisErrorDegrees=float(deviation)))
     return result
+
+
+def wheel_vertex_proximity(fragment,observations):
+    """Measure hand/finger distances to the actual drawn rigid-wheel vertices.
+
+    This is vertex proximity, not a triangle contact or a claim of correct grip.
+    """
+    from reference_fragment import ReferenceFragment
+    from donor_deformation import rigid_samples
+    bone,=(b for b in extract(fragment)["drawable"]["skeleton"] if b["name"]=="steeringwheel")
+    joint=bone["index"]
+    view=ReferenceFragment(fragment)
+    regions=[points[ids==joint] for ids,points,_ in rigid_samples(view,0) if (ids==joint).any()]
+    if not regions:return None
+    points=np.concatenate(regions)
+    bind=np.asarray(bone["bind_matrix"]).reshape(4,4)
+    local=(np.c_[points,np.ones(len(points))]@np.linalg.inv(bind))[:,:3]
+    values={}
+    for sample in observations:
+        occupant=sample["occupants"].get("driver")
+        rotation=sample.get("vehicleRotations",{}).get("steeringDrawn")
+        pivot=sample["vehicleJoints"].get("steeringwheel")
+        if occupant is None or rotation is None or pivot is None:continue
+        wheel=local@drawn_rotation(rotation).T+np.asarray(pivot)
+        joints=occupant["joints"]
+        for side in ("L","R"):
+            hand=joints.get(f"SKEL_{side}_Hand")
+            if hand is not None:
+                distance=np.linalg.norm(wheel-np.asarray(hand),axis=1).min()
+                values.setdefault(side+"_wrist",[]).append(float(distance))
+            fingers=[point for name,point in joints.items() if name.startswith(f"SKEL_{side}_Finger") and point is not None]
+            if fingers:
+                distance=np.linalg.norm(wheel[None,:,:]-np.asarray(fingers)[:,None,:],axis=2).min()
+                values.setdefault(side+"_nearestFingerJoint",[]).append(float(distance))
+    return {"vertices":len(points),"observations":{k:len(v) for k,v in values.items()},
+            "medianDistanceMetres":{k:float(np.median(v)) for k,v in values.items()}}
 
 
 def clip_poses(path,style,role,scale):
@@ -150,6 +178,8 @@ def main():
     parser.add_argument("--reference",required=True,type=Path)
     parser.add_argument("--phase-clip",type=Path)
     parser.add_argument("--min-speed",type=float,default=0.)
+    parser.add_argument("--graph-trace",type=Path,help="Local time-stamped steering observations")
+    parser.add_argument("--timed-poses",type=Path,help="Time-stamped native pose JSONL")
     args=parser.parse_args()
     character_hash=f"{mmh3.hash64(args.character.lower(),signed=False)[0]:016x}"
     selected=[s for s in samples(args.log) if s["vehicle"].lower()==args.model_hash.lower()
@@ -166,6 +196,32 @@ def main():
     # of the requested speed filter on the occupant pose observations.
     all_vehicle=[s for s in samples(args.log) if s["vehicle"].lower()==args.model_hash.lower()]
     result["steeringObservations"]=steering_observations(all_vehicle)
+    if args.role=="driver":result["drawnWheelVertexProximity"]=wheel_vertex_proximity(args.fragment,selected)
+    if args.graph_trace or args.timed_poses:
+        if not (args.graph_trace and args.timed_poses and args.phase_clip and args.role=="driver"):
+            raise ValueError("Phase comparison requires graph trace, timed driver poses and phase clip")
+        graph=[x for x in json.loads(args.graph_trace.read_text(encoding="utf-8-sig")) if x.get("kind")=="steering"]
+        if not graph:raise ValueError("No observed steering graph records")
+        matched=[]
+        measured_wheel={x["sample"]:x for x in result["steeringObservations"] or []}
+        with args.timed_poses.open(encoding="utf-8") as stream:
+            for line in stream:
+                sample=json.loads(line)
+                occupant=sample["occupants"].get("driver")
+                if sample["vehicle"].lower()!=args.model_hash.lower() or not occupant or occupant["model"].lower()!=character_hash or sample["speed"]<args.min_speed:continue
+                closest=min(graph,key=lambda x:abs(x["time"]-sample["observedTimeMs"]))
+                delay=closest["time"]-sample["observedTimeMs"]
+                if abs(delay)>250:continue
+                limits=[value for value in closest["limits"] if abs(native_steering_phase(closest["angle"],value)-closest["phase"])<1e-6]
+                if len(set(limits))!=1:continue
+                phase,joints=sample_steering_state(args.phase_clip,args.style,closest["angle"],limits[0],scale)
+                torso,limbs=score_pose(native_points(joints),occupant["joints"])
+                wheel=measured_wheel.get(sample["sample"])
+                spin=wheel["spinDegrees"] if wheel else None
+                matched.append(dict(sample=sample["sample"],timeGapMs=delay,phase=phase,limitDegrees=limits[0],
+                                    graphAngleDegrees=float(np.degrees(closest["angle"])),wheelSpinDegrees=spin,
+                                    torsoErrorMetres=torso,limbErrorsMetres=limbs.tolist()))
+        result["timeMatchedClipComparisons"]=matched
     print(json.dumps(result,indent=2))
 
 

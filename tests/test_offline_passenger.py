@@ -86,6 +86,17 @@ class OfflinePassengerTests(unittest.TestCase):
         self.assertAlmostEqual(result[1]["spinDegrees"],-45.)
         self.assertAlmostEqual(result[1]["axisErrorDegrees"],0.)
 
+    def test_runtime_state_evaluates_clip_phase_with_supplied_range(self):
+        from offline_passenger import sample_steering_state, fixed_grip_clip
+        joints={"SKEL_ROOT":[0,0,0],"SKEL_L_Hand":[1,0,0]}
+        with patch("offline_passenger.clip_duration",return_value=.8), \
+             patch("offline_passenger.sample_reference",return_value=joints) as sampler:
+            phase,result=sample_steering_state(Path("clip.glb"),"sports",np.pi/4,90,1.08)
+        self.assertAlmostEqual(phase,.75)
+        self.assertAlmostEqual(sampler.call_args.kwargs["time"],.6)
+        self.assertEqual(sampler.call_args.kwargs["animation"],fixed_grip_clip("sports"))
+        np.testing.assert_allclose(result["SKEL_L_Hand"],[1.08,0,0])
+
     def test_raw_movenet_dependencies_check_graph_identity(self):
         import struct
         from inspect_movenet_dependencies import node_payloads, inspect_network

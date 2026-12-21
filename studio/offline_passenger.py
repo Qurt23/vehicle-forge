@@ -155,14 +155,39 @@ def sample_reference(path, style, role="passenger", *, animation=None, time=0.):
     return points
 
 
-def sample_sequence(path,style,role,animation):
-    """Sample a decoded native clip on its 30 Hz export timeline."""
+def native_steering_phase(angle_radians, limit_degrees):
+    """Normalize the verified native graph angle using its selected runtime limit."""
+    if not np.isfinite(angle_radians) or not np.isfinite(limit_degrees) or limit_degrees<=0:
+        raise ValueError("Invalid native steering angle range")
+    limit=np.deg2rad(limit_degrees)
+    return float(np.clip((limit+angle_radians)/(2*limit),0,1))
+
+
+def clip_duration(path,animation):
     from glb_geometry import read_glb, rows
     doc,blob=read_glb(path)
     clip,=[a for a in doc["animations"] if a.get("name")==animation]
     duration=max(rows(doc,blob,s["input"],"SCALAR",{5126})[-1][0] for s in clip["samplers"])
     if not np.isfinite(duration) or not 0<duration<=30:
         raise ValueError("Unsupported reference clip duration")
+    return float(duration)
+
+
+def sample_steering_state(path,style,angle_radians,limit_degrees,body_scale):
+    """Evaluate the fixed-grip clip from a known graph angle and selected limit.
+
+    This is the verified clip stage only; no runtime blend or IK state is invented.
+    """
+    clip=fixed_grip_clip(style)
+    phase=native_steering_phase(angle_radians,limit_degrees)
+    time=phase*clip_duration(path,clip)
+    joints=sample_reference(path,style,"driver",animation=clip,time=time)
+    return phase,scaled_joints(joints,body_scale)
+
+
+def sample_sequence(path,style,role,animation):
+    """Sample a decoded native clip on its 30 Hz export timeline."""
+    duration=clip_duration(path,animation)
     times=np.linspace(0,duration,max(2,int(round(duration*30))+1))
     return [dict(time=float(t),joints=sample_reference(path,style,role,animation=animation,time=t)) for t in times]
 

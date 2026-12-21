@@ -80,6 +80,37 @@ class OccupantTargets(unittest.TestCase):
             for call in rotate.call_args_list:np.testing.assert_allclose(call.args[3],yaw_matrix(15))
         with self.assertRaises(ValueError):yaw_matrix(31)
 
+    def test_mover_trial_rotates_complete_subtree_about_marker(self):
+        from occupant_mover_trial import rotate_subtree
+        from seat_group import yaw_matrix
+        from native_preflight import verify_pose
+        data=bytearray(4096)
+        ptrs={124:200,240:400,248:1100,256:1700}
+        struct.pack_into("<H",data,308,5)
+        parents=[65535,0,1,1,0]
+        local=np.tile(np.eye(4),(5,1,1))
+        local[1,3,:3]=[.3,-.2,0]
+        local[2,3,:3]=[0,.2,.1]
+        local[3,3,:3]=[0,-.2,0]
+        local[4,3,:3]=[-.4,0,0]
+        world=local.copy()
+        for i,parent in enumerate(parents[1:],1):world[i]=local[i]@world[parent]
+        for i in range(5):
+            struct.pack_into("<4f",data,400+80*i,0,0,0,1)
+            struct.pack_into("<3f",data,400+80*i+16,*local[i,3,:3])
+            for k in range(4):
+                struct.pack_into("<3f",data,1700+64*i+16*k,*local[i,k,:3])
+                struct.pack_into("<3f",data,1100+64*i+16*k,*np.linalg.inv(world[i])[k,:3])
+        bones=[dict(index=i,parent=None if i==0 else parent) for i,parent in enumerate(parents)]
+        turn=yaw_matrix(15)
+        rotate_subtree(SimpleNamespace(v=data,draw=100,ptr=ptrs.get),bones,1,2,turn)
+        got_local,got_inv=[np.frombuffer(data,"<f4",5*16,at).reshape(5,4,4)[:,:,:3] for at in (1700,1100)]
+        got=verify_pose(parents,got_local,got_inv)
+        np.testing.assert_allclose(got[2,3,:3],world[2,3,:3],atol=1e-6)
+        np.testing.assert_allclose(got[3,3,:3],world[2,3,:3]+(world[3,3,:3]-world[2,3,:3])@turn,atol=1e-6)
+        np.testing.assert_allclose(got_local[2:4],local[2:4,:,:3],atol=1e-6)
+        np.testing.assert_allclose(got[4],world[4],atol=1e-6)
+
     def test_semantic_steering_geometry_only_binds_unique_non_road_wheel(self):
         from complex_drawable import parts
         from vehicle_scene import IDENTITY
