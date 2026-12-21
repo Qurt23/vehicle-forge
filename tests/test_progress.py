@@ -132,7 +132,7 @@ class ProgressTests(unittest.TestCase):
 
     def test_readme_placement(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertLess(readme.index("## Development progress"), readme.index("docs/screens/editor.png"))
+        self.assertLess(readme.index("![Vehicle Forge development progress]"), readme.index("docs/screens/editor.png"))
         self.assertIn("https://raw.githubusercontent.com/zexrox/vehicle-forge/refs/heads/progress-assets/dashboard.svg", readme)
 
 
