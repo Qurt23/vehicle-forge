@@ -2,19 +2,34 @@
 
 ### Workspace resolution
 
-`compiler/workspace_paths.py` resolves the active root from `%LOCALAPPDATA%/VehicleForge/workspace-v1.json`. The default retains legacy project and package mappings. A custom root must contain its matching install generation and project folder. Studio and worker processes share the selector. Qt cache, preferences, runner bindings, installation security backups, local pairing approvals and small session indexes remain independent.
+`compiler/workspace_paths.py` resolves the active root from `%LOCALAPPDATA%/VehicleForge/workspace-v1.json`. The default retains legacy project and package mappings. A custom root must contain its matching install generation and project folder. Studio and worker processes share the selector. Qt cache, preferences, runner bindings, installation security backups and local pairing approvals remain independent of movable workspace data. With a custom workspace, the generated session catalog and add-on index live under `RunnerSessions/<profile>/VehicleForge`; the runner receives the corresponding local application-data root.
 
-`studio/workspace_storage.py` stages copies under the destination, checks hashes and package identities, redirects internal project and reference paths and updates cache keys. Activation replaces the selector last. Runner installations are excluded. The startup index records the package store identity so the next launch regenerates stale VFS inputs. Live VFS files and game-side logs stay on the runner. Cross-volume startup staging verifies a durable workspace backup before swapping directories on the runner volume.
+`studio/workspace_storage.py` stages copies under the destination, checks hashes and package identities, redirects internal project and reference paths and updates cache keys. Activation replaces the selector last. Runner installations are excluded. The startup index records the package store identity so the next launch regenerates stale VFS inputs. Live VFS files stay on the runner. With a custom workspace, Studio captures session output under its Logs directory; native game-side files can still reside with the runner. Cross-volume startup staging verifies a durable workspace backup before swapping directories on the runner volume.
 
 ### Vehicle pipeline
 
-GLB/glTF → project → validation → material and geometry compiler → native compatibility preflight → local installation → startup assembly.
+GLB/glTF or experimental GTA V conversion → editable project → validation → material and geometry compiler → native compatibility preflight → profile-local installation → startup assembly.
 
 The editor launches a background worker with a job-specific output directory. Commands use a Windows job object and integrated logging. The source exchange format is a ZIP with vehicle.json and relative files under assets/. The importer checks member paths, type, count, duplicate names and total size. It accepts a maximum of 4096 members, 1 GiB uncompressed and 4 MiB of project JSON.
 
-The local reference reader validates the title and stream hashes. It reconstructs a parent-ordered skeleton, wheel anchors and material bindings. Rigid geometry requires 144 bytes of mask per section. The bit for each joint must match the palette on every tier. The runtime validates component links and allocates separate handling records before startup. The five exposed settings are mass, brake force, steering lock, suspension raise and engine inertia. Limits describe measured input ranges.
+The local reference reader validates the title and stream hashes. It reconstructs a parent-ordered skeleton, wheel anchors and material bindings. Rigid geometry requires 144 bytes of mask per section. The bit for each joint must match the palette on every tier. The Python startup linker validates component links and allocates optional private handling records before launch. The five supported Phoenix handling overrides are mass, brake force, steering lock, suspension raise and engine inertia; Deviant uses its stock coefficients in a private profile. Limits describe measured input ranges. The C++ runtime observes native model validity and vehicle classification.
 
 Read [compatibility.json](../compatibility.json) before pairing builds. Unsupported fingerprints block native launch. Retain the previous local profile and package backup for rollback.
+
+### Resource identities and ownership
+
+Vehicle Forge owns the installed library for each runner profile. A package has a stable model ID, a 64-bit model hash, three named native fragments, model-specific vehicle information and optional private handling metadata. The metadata uses 32-bit JOAAT identities; the startup linker allocates private component links against the pinned stock resource and the other allocated links. Package preflight checks installed identities, required files, hashes and known stock model conflicts. Startup assembly validates the complete selected set, including resource stems and component links. These checks cover the present supported resource types; they are not an exhaustive registry of every stock resource namespace.
+
+Phoenix and experimental Deviant are the current public donor profiles. Each installed model selects its donor independently. Verified donor reference data is reused; compiled geometry, imported materials and owned texture dictionaries remain part of the individual vehicle fragments. The linker retains compatible native dependencies and clones model-specific records as required. Private handling profiles use their own keys and cloned records within a single extended catalog retaining stock entries. Independent native audio authoring and audio isolation remain unverified. Proposed additional donors in [PR #29](https://github.com/zexrox/vehicle-forge/pull/29) are outside the current public supported set.
+
+### Startup session and capacity
+
+The linker builds and checks the complete startup resource, streamed fragment declarations and provider manifest before deployment. Three fragment declarations per add-on are appended to the original changeset; vehicle information and optional handling information are included in the startup resource manifest for the verified early integration. The compact environment redirects the private mutable startup archive and reads unchanged original game files directly. The existing approved host, pairing and startup ABI 1 checks remain mandatory.
+
+Installation changes require restaging with the runner stopped and starting a new session. The menu can request registered models on demand and retire tracked entities using native operations. A released streaming request or deleted entity does not establish full model unloading or deregistration.
+
+The startup linker is bounded by the fixed resource allocation, pool and directory extents, and compressed archive entry size. [Issue #25](https://github.com/zexrox/vehicle-forge/issues/25) reported successful offline assembly of 18 add-ons and allocation failure with 67 in an earlier build. Those observations do not establish a universal vehicle limit. Current staging uses a temporary work directory and validates the whole set before copying resources; interrupted provider/archive/profile replacement has conditional rollback. Capacity preflight and power-loss recovery remain separate unresolved work. Vise Forge's session reader also has a separate [256 accepted-entry limit](https://github.com/zexrox/vise-forge/blob/vise-forge/docs/SESSION_INDEX.md). Increasing menu capacity alone does not increase native startup capacity.
+
 
 ## Trust boundaries
 

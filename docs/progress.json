@@ -1443,13 +1443,14 @@
           "state": "in_development",
           "native_required": true,
           "evidence": {
-            "summary": "Schafter3 and Itali RSX proposed; specialized classes remain goals.",
+            "summary": "PR #29 proposes Schafter3 and Itali RSX; contributor four-donor offline staging checks passed. Handling override persistence and native four-donor gameplay validation remain required before merging. Specialized classes remain goals.",
             "files": [
               "ROADMAP.md"
             ],
             "tests": [],
             "issues": [
-              "#29"
+              "#29",
+              "#29#issuecomment-7919047234"
             ]
           }
         }
@@ -1748,9 +1749,10 @@
           "state": "in_development",
           "native_required": false,
           "evidence": {
-            "summary": "Startup capacity exhaustion remains open.",
+            "summary": "Startup allocation remains bounded; #25 reported 18 successful and 67 failing offline add-ons on an earlier build. Current staging cleans temporary work and validates the whole set before resource copying. Capacity forecasting remains open; Vise Forge has a separate 256-row menu cap.",
             "files": [
-              "ROADMAP.md"
+              "ROADMAP.md",
+              "docs/ARCHITECTURE.md"
             ],
             "tests": [],
             "issues": [
