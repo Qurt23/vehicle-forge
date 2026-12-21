@@ -8,7 +8,7 @@ Create independent GTA VI vehicle add-ons from your own 3D models. Vehicle Forge
 
 ## Development progress
 
-![Vehicle Forge development progress](https://raw.githubusercontent.com/zexrox/vehicle-forge/progress-assets/dashboard.svg)
+![Vehicle Forge development progress](https://raw.githubusercontent.com/zexrox/vehicle-forge/refs/heads/progress-assets/dashboard.svg)
 
 [Detailed progress report, evidence, and latest validated source revision](https://github.com/zexrox/vehicle-forge/blob/progress-assets/report.md) · [Calculation method](docs/PROGRESS.md) · [Initial reviewed snapshot](docs/progress/report.md)
 
