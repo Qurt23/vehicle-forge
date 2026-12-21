@@ -51,11 +51,16 @@ class DonorSelectionTests(unittest.TestCase):
                         ui.sync()
                         self.assertEqual(ui.p["fit"]["handling_overrides"], {"fMass": mass})
                         if mass == 2500:
-                            with self.assertRaises(ValueError):
+                            before = path.read_bytes()
+                            with self.assertRaisesRegex(ValueError, "fMass"):
+                                ui.save_file()
+                            self.assertEqual(path.read_bytes(), before)
+                            with self.assertRaisesRegex(ValueError, "fMass"):
                                 project.validate(ui.p, source_only=True)
                         else:
                             ui.save_file()
-                            self.assertEqual(project.load(path)["fit"]["handling_overrides"], {"fMass": mass})
+                            self.assertTrue(ui.open(path))
+                            self.assertEqual(ui.p["fit"]["handling_overrides"], {"fMass": mass})
 
     def test_experimental_fixed_body_profiles(self):
         for donor in ("schafter3","italirsx"):

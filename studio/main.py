@@ -856,6 +856,11 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         self.view.update()
     def save_file(self,copy=False):
         self.sync()
+        if self.p["template"] in ("schafter3","italirsx"):
+            from handling_catalog import validate
+            fit=self.p["fit"]
+            validate(fit.get("handling_overrides",{}),fit.get("private_handling_info",False),
+                     donor=self.p["template"])
         if not self.path or copy:
             path=QFileDialog.getSaveFileName(self,"Save project",str(project_directory()),"Vehicle (*.vehicle)")[0]
             if not path:return
