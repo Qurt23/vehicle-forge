@@ -494,6 +494,9 @@ class Workspace:
                 self.lod.setCurrentIndex(0)
                 self.guides.setChecked(True)
                 self.preview()
+                if i==4:
+                    import anchor_editor
+                    anchor_editor.read_native_pose(self,quiet=True)
                 self.view.pick("left" if i==4 else "lf")
         if i==9:
             self.console.show()

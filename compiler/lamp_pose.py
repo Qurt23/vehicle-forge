@@ -54,50 +54,14 @@ def shared_beam_targets(positions, lamps, bones):
 
 
 def translate(fragment, bones, positions):
-    if not positions:
-        return
-    v, ptr = fragment.v, fragment.ptr
-    sk = ptr(fragment.draw+24)
-    descriptors, inverse, local = (ptr(sk+field) for field in (40,48,56))
-    if len(bones) != struct.unpack_from("<H",v,sk+108)[0]:
-        raise ValueError("Lamp skeleton count mismatch")
-    world = ptr(ptr(160)+32) if struct.unpack_from("<Q",v,160)[0] else None
-    pending = {}
+    from joint_pose import translate as translate_joints
+    # Schafter3 nests the right indicator under the high beam.
+    def lamp_child(parent, child):
+        return child == parent + "_glass" or (
+            (parent, child) == ("headlight_hi_r", "indicator_rf") and child in positions
+        )
+    translate_joints(fragment, bones, positions, allow_child=lamp_child)
 
-    def shift(at, expected, delta):
-        old = np.asarray(struct.unpack_from("<3f",v,at))
-        if at in pending or not np.allclose(old,expected,rtol=0,atol=3e-6):
-            raise ValueError("Incompatible lamp pose table")
-        pending[at] = old+delta
-
-    def matrix(bone):
-        return np.asarray(bone["bind_matrix"]).reshape(4,4)
-
-    offsets = {}
-    for b in bones:
-        i, parent, name = b["index"], b["parent"], b["name"]
-        if name in positions:
-            if parent is None:
-                raise ValueError("Unsupported lamp hierarchy")
-            delta = positions[name] - np.asarray(b["pivot"])
-            local_delta = (delta - offsets.get(parent, 0)) @ np.linalg.inv(matrix(bones[parent])[:3,:3])
-            shift(descriptors+80*i+16,b["translation"],local_delta)
-            shift(local+64*i+48,b["translation"],local_delta)
-        elif parent in offsets:
-            if name != bones[parent]["name"]+"_glass":
-                raise ValueError(f"Unexpected child of lamp joint: {name}")
-            delta = offsets[parent]
-        else:
-            continue
-        offsets[i] = delta
-        inv = np.linalg.inv(matrix(b))
-        shift(inverse+64*i+48,inv[3,:3],-delta @ inv[:3,:3])
-        if world is not None:
-            shift(world+48*i+16,b["pivot"],delta)
-    if set(positions)-{bones[i]["name"] for i in offsets}:
-        raise ValueError("Missing lamp joint")
-    for at, xyz in pending.items():
-        struct.pack_into("<3f",v,at,*xyz)
 
 def beam_rotation(yaw, pitch):
     """Studio +yaw aims right, native row vectors face +Y with Z up."""

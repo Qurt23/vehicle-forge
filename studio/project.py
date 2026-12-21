@@ -74,6 +74,9 @@ def turn_vehicle(cfg):
             a,b,c = seat["position"]
             seats[{"left":"right","right":"left"}[side]] = dict(seat,position=[-a,b,-c])
         cfg["seat_preview"] = seats
+    if "steering_target" in cfg:
+        a,b,c=cfg["steering_target"]
+        cfg["steering_target"]=[-a,b,-c]
 
 
 def correct_axes(doc, blob, cfg):
@@ -221,10 +224,12 @@ def validate(p, *, source_only=False):
             raise ValueError("Select native wheels, fixed body and private handling without seat offsets")
     if donor=="deviant" and (not retain or p["config"].get("wheel_source")!="native"
             or p["fit"].get("private_handling_info") is not True or p["fit"].get("handling_overrides")
-            or p["config"].get("apply_seat_anchors") or p["fit"].get("occupant_layout")
+            or p["fit"].get("occupant_layout")
             or p["fit"].get("omit_visuals") or p["fit"].get("paint")
             or "exclude_box" in p["fit"] or "seat_group_offsets" in p["fit"]):
         raise ValueError("Unsupported Deviant fit. Use native wheels, retained windows and default private handling")
+    if p["config"].get("apply_seat_anchors") and not (p["config"].get("seat_preview") or "steering_target" in p["config"]):
+        raise ValueError("Set a seat or steering anchor before enabling native occupant translation")
     if type(p["fit"].get("private_handling_info",False)) is not bool:
         raise ValueError("Invalid handling profile mode")
     import handling_catalog
@@ -394,6 +399,8 @@ def compile_project(p):
     build_events.stage("Native Compatibility Preflight")
     from native_preflight import check_package
     check_package(tmp/"native",model)
+    from occupant_pose import record_build
+    record_build(p,tmp)
     print("Structural checks passed — primary skeleton, bind transforms, rigid geometry and three LODs.")
     print("Runtime status — Experimental. Gameplay and assembled components require a separate native test.")
     if not build_events.on_stage: print("100  "+str(tmp/"native"),flush=True)
@@ -423,12 +430,21 @@ def finish(p,raw,out):
     fit["native_labels"]=bool(p["manufacturer"].strip())
     if "modelYear" in p:
         fit["model_year"]=int(p["modelYear"] or -1)
-    if "seat_group_offsets" in fit:raise ValueError("Use source seat anchors")
+    if any(key in fit for key in ("seat_group_offsets","steering_target","steering_rotation")):raise ValueError("Use source occupant anchors")
     if p["config"].get("apply_seat_anchors"):
-        from seat_group import anchor_offsets
+        from seat_group import anchor_offsets, steering_position, steering_orientation
         from reference_data import reference as load_reference
-        doc,_=read_geometry_source(Path(p["source"]))
-        fit["seat_group_offsets"]=anchor_offsets(doc,p["config"],load_reference()[1])
+        doc,blob=read_geometry_source(Path(p["source"]))
+        ref=load_reference(p["template"]+".zft")[1]
+        if p["config"].get("seat_preview"):
+            fit["seat_group_offsets"]=anchor_offsets(doc,p["config"],ref)
+        steering=steering_position(doc,blob,p["config"],ref)
+        if steering is not None:
+            fit["steering_target"]=steering
+            rotation=steering_orientation(doc,blob,p["config"],ref)
+            if rotation is not None:fit["steering_rotation"]=rotation
+        if "seat_group_offsets" not in fit and steering is None:
+            raise ValueError("Set a seat or steering anchor before enabling native occupant translation")
     import reference_data
     from donor_profiles import info_path
     donor=p["template"]

@@ -1,0 +1,123 @@
+"""Offline passenger reference pose sampled from a locally decoded native clip."""
+from functools import lru_cache
+import hashlib
+from pathlib import Path
+import struct
+import zlib
+
+import numpy as np
+
+from metadata_control import ENTRY, STORED, PLAIN, hash32
+from late_vehicle_package import BASE_SHA, directory, model
+from occupant_pose import CHAINS, placement
+
+# Names resolved against the stock vehicle layout field and the available
+# front-right native animation dictionaries. No vehicle identity is involved.
+LAYOUTS = {hash32("layout_car_"+name): style for name,style in (
+    ("classic", "classic"), ("classic_two_seater", "classic"),
+    ("standard", "standard"), ("sports", "sports"))}
+
+
+def clip_name(style):
+    return f"gameplay@vehicles@car@in_seat@{style}@default@front_right@normal@base/reference"
+
+
+@lru_cache(maxsize=8)
+def stock_layout(path, size, mtime, donor):
+    with Path(path).open("rb") as stream:
+        stream.seek(ENTRY)
+        body=zlib.decompressobj().decompress(stream.read(STORED), PLAIN+1)
+    if len(body)!=PLAIN or hashlib.sha256(body).hexdigest()!=BASE_SHA:
+        raise ValueError("Unsupported stock vehicle layout metadata")
+    at,_=model(body,directory(body),donor)
+    return struct.unpack_from("<I",body,at+256)[0]
+
+
+def layout_for(p):
+    import project
+    from reference_data import settings
+    index=project.load(settings())
+    if index.get("build")!="1.0.2.1":raise ValueError("Unsupported title build")
+    archive=Path(index["title"]).with_name("packs.rpf")
+    stamp=archive.stat()
+    # The current compiler's super_low option inherits the Tempesta layout.
+    donor="tempesta" if p["fit"].get("occupant_layout")=="super_low" else p["template"]
+    return stock_layout(str(archive),stamp.st_size,stamp.st_mtime_ns,donor)
+
+
+def cache_path(style):
+    import project,workspace_paths
+    if style not in LAYOUTS.values():raise ValueError("Unknown animation layout style")
+    return workspace_paths.root(project.HOME)/"GameData"/"OccupantPoses"/(style+"-front-right.json")
+
+
+def sample_reference(path, style):
+    """Evaluate the first keyframe of a SixNG animation-only GLB in glTF Y-up metres."""
+    from glb_geometry import read_glb, rows, entry
+    from vehicle_scene import affine
+    doc,blob=read_glb(path)
+    nodes=doc["nodes"]
+    anim,=[a for a in doc["animations"] if a.get("name")==clip_name(style)]
+    animated=set()
+    for channel in anim["channels"]:
+        target=channel["target"]
+        prop=target["path"]
+        if prop not in ("translation","rotation","scale"):continue
+        sampler=entry(anim["samplers"],channel["sampler"])
+        times=rows(doc,blob,sampler["input"],"SCALAR",{5126})
+        if sampler.get("interpolation","LINEAR") not in ("LINEAR","STEP") or not np.isclose(times[0][0],0,atol=1e-5):
+            raise ValueError("Unsupported reference animation sample")
+        values=rows(doc,blob,sampler["output"],"VEC4" if prop=="rotation" else "VEC3",{5126})
+        if len(values)!=len(times) or not np.isfinite(values).all():raise ValueError("Invalid animation channel")
+        node=entry(nodes,target["node"])
+        node[prop]=values[0]
+        if prop=="rotation":animated.add(node.get("name",""))
+    points={}; visited=set()
+    names={name.casefold():name for chain in CHAINS for name in chain}
+    names["skel_root"]="SKEL_ROOT"
+    def visit(i,parent):
+        if i in visited:raise ValueError("Ambiguous skeleton hierarchy")
+        visited.add(i)
+        node=entry(nodes,i)
+        world=parent@np.asarray(affine(node),dtype=float)
+        name=names.get(node.get("name","").casefold())
+        if name:
+            if name in points:raise ValueError("Duplicate occupant joint")
+            points[name]=world[:3,3].tolist()
+        for child in node.get("children",[]):visit(child,world)
+    scene=entry(doc["scenes"],doc.get("scene",0))
+    for i in scene["nodes"]:visit(i,np.eye(4))
+    required={"SKEL_ROOT","SKEL_Head","SKEL_Pelvis","SKEL_L_Hand","SKEL_R_Hand","SKEL_L_Foot","SKEL_R_Foot"}
+    if required-points.keys() or len(animated)<10 or not np.isfinite(list(points.values())).all():
+        raise ValueError("Reference clip lacks a complete animated occupant skeleton")
+    return points
+
+
+def load(p,doc):
+    import project
+    style=LAYOUTS.get(layout_for(p))
+    if style is None:return None
+    record=project.load(cache_path(style))
+    if record.get("build")!="1.0.2.1" or record.get("clip")!=clip_name(style):return None
+    joints=record["joints"]
+    fit=placement(p,doc)
+    # SixNG exports RAGE native metres as X right, Y up, Z rear, exactly
+    # the coordinate basis of the compiler placement. Transform vectors only:
+    # the clip's entity origin is placed at the editable seat marker.
+    inverse=np.linalg.inv(fit[:3,:3])
+    points={name:inverse@np.asarray(point,dtype=float) for name,point in joints.items()}
+    if any(v.shape!=(3,) or not np.isfinite(v).all() for v in points.values()):return None
+    return style, points
+
+
+def lines(reference,seat,mid,basis):
+    from viewport import OCCUPANT_COLOR
+    _,points=reference
+    yaw=np.deg2rad(seat.get("yaw",0))
+    turn=np.array([[np.cos(yaw),0,np.sin(yaw)],[0,1,0],[-np.sin(yaw),0,np.cos(yaw)]])
+    base=np.asarray(seat["position"],dtype=float)
+    result=[]
+    for chain in CHAINS:
+        joints=[(base+turn@points[name]-mid)@basis for name in chain if name in points]
+        result.extend((OCCUPANT_COLOR,a,b) for a,b in zip(joints,joints[1:]))
+    return result

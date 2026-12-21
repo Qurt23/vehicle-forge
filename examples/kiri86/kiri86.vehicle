@@ -126,21 +126,22 @@
         "position": [
           -0.33361523853173325,
           0.4215444181999399,
-          0.12158668843373771
+          -0.08749703818599512
         ],
         "yaw": 0.0,
-        "confidence": "Estimated \u00b7 body bounds, native seating retained"
+        "confidence": "Manual adjustment \u00b7 native seat-base translation enabled"
       },
       "right": {
         "position": [
           0.3353859965614969,
           0.4215444181999399,
-          0.12158668843373771
+          -0.08732962910729178
         ],
         "yaw": 0.0,
-        "confidence": "Estimated \u00b7 body bounds, native seating retained"
+        "confidence": "Manual adjustment \u00b7 native seat-base translation enabled"
       }
-    }
+    },
+    "apply_seat_anchors": true
   },
   "fit": {
     "omit_visuals": [
