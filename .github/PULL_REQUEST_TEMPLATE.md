@@ -10,3 +10,4 @@ List the exact commands and results, including skipped or untested cases. Separa
 - [ ] Tested the affected behavior and checked for regressions.
 - [ ] Kept private paths, credentials, generated binaries and proprietary resources out of the diff and attachments.
 - [ ] Documented any ABI, format or compatibility changes, with rollback steps where applicable.
+- [ ] Updated relevant progress criteria and evidence, or confirmed that this change does not affect the [feature registry](https://github.com/zexrox/vehicle-forge/blob/main/docs/progress.json).

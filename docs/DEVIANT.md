@@ -46,7 +46,7 @@ Check the closed hood at close range and from a distance on several fresh spawns
 
 ## Project and package contract
 
-For Deviant, set both `template` and `config.donor` to `deviant`. The fitted Deviant requires `fit.private_handling_info: true` with stock coefficients. The fitted Phoenix uses stock Phoenix handling. To match this pair in an older fitted Phoenix project, clear **Independent handling profile** and recompile. Existing projects keep their settings until edited. The pair registers nine streamed add-on resources, four for Phoenix and five for Deviant.
+For Deviant, set both `template` and `config.donor` to `deviant`. The fitted Deviant requires `fit.private_handling_info: true` with stock coefficients. The fitted Phoenix uses stock Phoenix handling. To match this pair in an older fitted Phoenix project, clear **Independent handling profile** and recompile. Existing projects keep their settings until edited. The pair contributes nine entries to the startup resource manifest, four for Phoenix and five for Deviant. Six are geometry fragments (three per vehicle) declared as streaming files in the changeset; the remaining entries are vehicle information and the private Deviant handling metadata used by the early startup path.
 
 Both examples keep native wheels and set `config.retain_donor_windows: true`. Each retained-window project needs all four panel roles. The examples use this `config.panels` object.
 

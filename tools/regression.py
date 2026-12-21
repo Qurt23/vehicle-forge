@@ -1,13 +1,31 @@
 """Run regression tests with synthetic resources and fresh user state."""
 from pathlib import Path
-import os, subprocess, sys, tempfile
+import argparse, json, os, subprocess, sys, tempfile
 
 root = Path(__file__).resolve().parents[1]
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--progress-results", type=Path, help="Record machine-readable per-test outcomes.")
+args = parser.parse_args()
 with tempfile.TemporaryDirectory() as session:
     env = dict(os.environ, LOCALAPPDATA=session, APPDATA=session,
                PYTHONDONTWRITEBYTECODE="1", PYTHONNOUSERSITE="1",
                PYTHONPATH=os.pathsep.join(str(root/p) for p in (".","compiler","research","studio")))
     subprocess.run([sys.executable, "tests/generate.py"], cwd=root, env=env, check=True)
+    outcomes = {}
+    failed = False
     for folder in ("studio","tests"):
-        subprocess.run([sys.executable,"-m","unittest","discover","-s",folder,"-v"],
-                       cwd=root, env=env, check=True)
+        if args.progress_results is None:
+            subprocess.run([sys.executable,"-m","unittest","discover","-s",folder,"-v"],
+                           cwd=root, env=env, check=True)
+        else:
+            report = Path(session) / f"{folder}.json"
+            result = subprocess.run([sys.executable, "tools/progress_unittest.py", folder, str(report)],
+                                    cwd=root, env=env)
+            failed |= result.returncode != 0
+            if report.is_file():
+                outcomes.update(json.loads(report.read_text(encoding="utf-8")))
+    if args.progress_results is not None:
+        args.progress_results.parent.mkdir(parents=True, exist_ok=True)
+        args.progress_results.write_text(json.dumps({"tests": outcomes, "success": not failed}, sort_keys=True),
+                                         encoding="utf-8")
+        raise SystemExit(1 if failed else 0)
