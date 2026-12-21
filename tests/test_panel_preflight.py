@@ -15,7 +15,7 @@ from reference_fragment import PHYSICAL, VIRTUAL, append
 from resource_packer import ResourcePacker
 
 
-def fixture(*, second="bonnet_mesh", shift=0.):
+def fixture(*, second="bonnet_mesh", shift=0., stale=None):
     """Two active LODs, each with one section and a self-consistent joint mask."""
     v, p = bytearray(128), bytearray()
     def link(field, payload):
@@ -34,6 +34,8 @@ def fixture(*, second="bonnet_mesh", shift=0.):
     for j,name in enumerate(names):
         row = bones+80*j
         link(row+48, name.encode()+b"\0")
+        if name == stale:
+            struct.pack_into("<f", v, row+20, .125)
         struct.pack_into("<I", v, row+28, hash32(name))
         parent = names.index(parents[name]) if j else 65535
         struct.pack_into("<4H", v, row+70, parent,j,0,j)
@@ -88,6 +90,11 @@ def fixture(*, second="bonnet_mesh", shift=0.):
 
 
 class PanelPreflightTests(unittest.TestCase):
+    def test_stale_local_translation_with_consistent_inverse_bind(self):
+        for name in ("door_droop_dside_f", "bonnet_mesh", "seat_dside_f", "steeringwheel"):
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "translation disagree for " + name):
+                native.inspect_fragment(fixture(stale=name), panel_sections={"hood":[0]})
+
     def test_matching_both_lods(self):
         native.inspect_fragment(fixture(),panel_sections={"hood":[0]})
 

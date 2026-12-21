@@ -86,6 +86,13 @@ def inspect_fragment(raw, *, panel_sections=None, donor="phoenix", retained_tier
         name=bytes(v[ptr(a+48,1):][:128]).split(b"\0")[0].decode("ascii")
         check(word(a+72)==i and word(a+76)==i,f"Invalid joint reference for {name}")
         layout.append((name,word(a+70),word(a+74)))
+    # A valid inverse bind can coexist with a stale descriptor after retargeting.
+    # Compare local XYZ only. The fourth lane contains native metadata.
+    translations = np.ndarray((count, 3), dtype="<f4", buffer=v, offset=bones+16, strides=(80, 4))
+    matches = np.isclose(translations, pose[0][:, 3, :], rtol=0, atol=3e-6).all(axis=1)
+    if not matches.all():
+        joint = int(np.flatnonzero(~matches)[0])
+        raise ValueError(f"Descriptor and local bind translation disagree for {layout[joint][0]} (joint {joint})")
     missing=REQUIRED-{row[0] for row in layout}
     check(not missing,"Missing mechanical or occupant joints "+", ".join(sorted(missing)))
     world=verify_pose([row[1] for row in layout],*pose)
