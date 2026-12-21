@@ -1,5 +1,8 @@
 name: Windows checks
-on: [push, pull_request]
+on:
+  push:
+    branches-ignore: [progress-assets]
+  pull_request:
 permissions:
   contents: read
 jobs:
@@ -29,7 +32,15 @@ jobs:
           ./tools/Start-Studio.ps1 -VerifyOffline
           Remove-Item Env:QT_OPENGL
           if ((Get-Content build/studio-envs/current -Raw) -ne $id) { throw 'Unexpected replacement' }
-          & "./build/studio-envs/$id/Scripts/python.exe" tools/regression.py
+          & "./build/studio-envs/$id/Scripts/python.exe" tools/regression.py --progress-results build/progress-results/results.json
+      - name: Record regression outcomes
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: progress-py${{ matrix.python }}
+          path: build/progress-results/results.json
+          if-no-files-found: warn
+          retention-days: 7
       - name: Verify failed update recovery
         if: matrix.python == '3.12'
         run: python tests/studio_update_fixture.py
@@ -44,7 +55,15 @@ jobs:
         with:
           python-version: "3.12"
       - run: "python -m pip install --require-hashes --only-binary=:all: -r studio/windows-py312.lock"
-      - run: python tools/regression.py
+      - run: python tools/regression.py --progress-results build/progress-results/results.json
+      - name: Record final regression outcomes
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: progress-checks
+          path: build/progress-results/results.json
+          if-no-files-found: warn
+          retention-days: 7
       - run: python tests/fixtures/panel_vehicle/generate.py
       - run: git diff --exit-code -- tests/fixtures/panel_vehicle/panel_vehicle.glb
       - run: cargo build --locked --release --manifest-path compiler/texture_dictionary/Cargo.toml --bin vehicle-texture-dictionary
@@ -59,3 +78,80 @@ jobs:
       - run: cmake -S . -B build/runtime -A x64
       - run: cmake --build build/runtime --config Release
       - run: ctest --test-dir build/runtime -C Release --output-on-failure --no-tests=error
+
+  progress:
+    name: Publish development progress
+    needs: [studio, checks]
+    if: always() && !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: progress-assets
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      actions: read
+      issues: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        continue-on-error: true
+        with:
+          pattern: progress-*
+          path: ${{ runner.temp }}/progress-results
+      - name: Validate registry and generate dashboard
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STUDIO_RESULT: ${{ needs.studio.result }}
+          CHECKS_RESULT: ${{ needs.checks.result }}
+        run: |
+          status=incomplete
+          if [[ "$STUDIO_RESULT" == success && "$CHECKS_RESULT" == success ]]; then
+            status=passed
+          elif [[ "$STUDIO_RESULT" == failure || "$CHECKS_RESULT" == failure ]]; then
+            status=failed
+          fi
+          python tools/progress.py --revision "$GITHUB_SHA" --results "$RUNNER_TEMP/progress-results" \
+            --runs progress-py3.12 progress-py3.13 progress-py3.14 progress-py3.15 progress-checks \
+            --ci "$status" --check-github --output "$RUNNER_TEMP/progress-output"
+      - name: Update generated assets branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$(git ls-remote origin refs/heads/main | cut -f1)" != "$GITHUB_SHA" ]]; then
+            echo "A newer main revision is available; skipping stale dashboard."
+            exit 0
+          fi
+          if [[ -n "$(git ls-remote origin refs/heads/progress-assets)" ]]; then
+            git fetch origin refs/heads/progress-assets:refs/remotes/origin/progress-assets
+            git switch -c progress-assets --track origin/progress-assets
+            if [[ "$(git log -1 --format=%ae)" != "41898282+github-actions[bot]@users.noreply.github.com" ]]; then
+              echo "Generated branch contains a manual commit; refusing to overwrite."
+              exit 1
+            fi
+            if git ls-files | grep -Ev '^(dashboard\.svg|report\.md)$'; then
+              echo "Unexpected files on generated branch; refusing to overwrite."
+              exit 1
+            fi
+          else
+            git switch --orphan progress-assets
+          fi
+          cp "$RUNNER_TEMP/progress-output/dashboard.svg" "$RUNNER_TEMP/progress-output/report.md" .
+          git add dashboard.svg report.md
+          if git diff --cached --quiet; then
+            echo "Dashboard is unchanged."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update development progress for ${GITHUB_SHA:0:12}"
+          if [[ "$(git ls-remote origin refs/heads/main | cut -f1)" != "$GITHUB_SHA" ]]; then
+            echo "A newer main revision is available; skipping stale dashboard."
+            exit 0
+          fi
+          git push origin HEAD:refs/heads/progress-assets

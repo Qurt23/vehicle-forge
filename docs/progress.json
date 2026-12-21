@@ -1,0 +1,1780 @@
+{
+  "schema": 1,
+  "audited_revision": "2d09ff39665414dedea75c18e930fa076dc19f77",
+  "categories": [
+    {
+      "id": "registration",
+      "title": "Native vehicle registration",
+      "group": "Native vehicle functionality",
+      "criteria": [
+        {
+          "id": "identity",
+          "title": "Unique add-on model identity and stock registry preservation",
+          "state": "native_gameplay_validated",
+          "native_required": true,
+          "evidence": {
+            "summary": "327 stock and four add-ons remained valid on 0.8.1; reference spawn also passed on 0.7.2.",
+            "files": [
+              "docs/RELEASE.md"
+            ],
+            "tests": [
+              "tests/test_identity.py::test_stable_keys"
+            ],
+            "issues": [],
+            "native_scope": "Title 1.0.2.1 / VODKA 0.8.1 ABI-1; Kiri and three other add-ons, 327 original models. Earlier 0.7.2 reference had 328 total."
+          }
+        },
+        {
+          "id": "spawn",
+          "title": "Register, spawn, enter and drive independent add-on",
+          "state": "native_gameplay_validated",
+          "native_required": true,
+          "evidence": {
+            "summary": "Kiri and historical Kestrel reference runs.",
+            "files": [
+              "docs/RELEASE.md"
+            ],
+            "tests": [],
+            "issues": [],
+            "native_scope": "Title 1.0.2.1 / VODKA 0.8.1 Kiri and 0.7.2 Kestrel; maintainer confirmed driving."
+          }
+        },
+        {
+          "id": "retirement",
+          "title": "Repeatable safe retirement, unloading and entity lifecycle",
+          "state": "in_development",
+          "native_required": true,
+          "evidence": {
+            "summary": "Unload and stale-reference handling remain incomplete.",
+            "files": [
+              "docs/ARCHITECTURE.md"
+            ],
+            "tests": [],
+            "issues": [
+              "vise-forge#5",
+              "vise-forge#13"
+            ]
+          }
+        },
+        {
+          "id": "localization",
+          "title": "Native localized vehicle names across languages",
+          "state": "in_development",
+          "native_required": true,
+          "evidence": {
+            "summary": "Native text resource registration remains incomplete.",
+            "files": [
+              "ROADMAP.md"
+            ],
+            "tests": [],
+            "issues": [
+              "#21"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "geometry",
+      "title": "Geometry and LODs",
+      "group": "Native vehicle functionality",
+      "criteria": [
+        {
+          "id": "meshes",
+          "title": "Compile source geometry to native vertex/index streams",
+          "state": "native_gameplay_validated",
+          "native_required": true,
+          "evidence": {
+            "summary": "Reference compiled and rendered in game.",
+            "files": [
+              "docs/RELEASE.md"
+            ],
+            "tests": [
+              "tests/test_glb_geometry.py::test_native_buffers_resolve_and_meshlets_reproduce_input"
+            ],
+            "issues": [],
+            "native_scope": "Title 1.0.2.1 / VODKA 0.8.1 Kiri reference; rendered compiled vehicle, full LOD transition excluded."
+          }
+        },
+        {
+          "id": "tiers",
+          "title": "Compile and structurally validate three LODs",
+          "state": "automated_test_validated",
+          "native_required": false,
+          "evidence": {
+            "summary": "Geometry, palette and tier checks; no complete transition gameplay acceptance.",
+            "files": [
+              "docs/ARCHITECTURE.md"
+            ],
+            "tests": [
+              "tests/test_native_palette.py::test_different_joints_and_lods",
+              "tests/test_native_preflight.py::test_lod_mismatch"
+            ],
+            "issues": []
+          }
+        },
+        {
+          "id": "transitions",
+          "title": "Verify visual LOD transitions across diverse models",
+          "state": "in_development",
+          "native_required": true,
+          "evidence": {
+            "summary": "Complete native transition verification remains open.",
+            "files": [
+              "docs/RELEASE.md"
+            ],
+            "tests": [],
+            "issues": [
+              "#15"
+            ]
+          }
+        },
+        {
+          "id": "optimization",
+          "title": "Adaptive geometry reduction and native streaming budgets",
+          "state": "in_development",
+          "native_required": true,
+          "evidence": {
+            "summary": "Simplification exists; broad capacity and optimization remain unresolved.",
+            "files": [
+              "ROADMAP.md"
+            ],
+            "tests": [],
+            "issues": [
+              "#25"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "materials",
+      "title": "Materials, textures and shaders",
+      "group": "Visuals and materials",
+      "criteria": [
+        {
+          "id": "base",
+          "title": "Map source colors, UVs and supported textures",
+          "state": "automated_test_validated",
+          "native_required": false,
+          "evidence": {
+            "summary": "Synthetic UV, native material and channel tests.",
+            "files": [
+              "docs/GTA-V.md"
+            ],
+            "tests": [
+              "tests/test_material_uv.py::test_scale_rotate_offset",
+              "tests/test_automotive.py::test_uv_frames"
+            ],
+            "issues": []
+          }
+        },
+        {
+          "id": "classify",
+          "title": "Automatic supported material classification and overrides",
+          "state": "automated_test_validated",
+          "native_required": false,
+          "evidence": {
+            "summary": "Paint, glass and related rules tested; broader ambiguous fixtures remain needed.",
+            "files": [
+              "ROADMAP.md"
+            ],
+            "tests": [
+              "tests/test_import_rules.py::test_materials",
+              "tests/test_automotive.py::test_strong_physical_signals"
+            ],
+            "issues": [
+              "#11"
+            ]
+          }
+        },
+        {
+          "id": "render",
+          "title": "Native rendering of compiled textured reference vehicle",
+          "state": "native_gameplay_validated",
+          "native_required": true,
+          "evidence": {
+            "summary": "Kiri native render and documented GTA V conversion; scope is reference builds.",
+            "files": [
+              "docs/RELEASE.md",
+              "docs/GTA-V.md"
+            ],
+            "tests": [],
+            "issues": [],
+            "native_scope": "VODKA 0.8.1 Kiri and 0.7.2 Legacy Urus / Enhanced Fortuner; shared texture gaps and visual parity excluded."
+          }
+        },
+        {
+          "id": "parity",
+          "title": "Native paint, glass, reflection and texture parity across diverse lighting/LODs",
+          "state": "in_development",
+          "native_required": true,
+          "evidence": {
+            "summary": "Material parity and broader native checks remain open.",
+            "files": [
+              "ROADMAP.md"
+            ],
+            "tests": [],
+            "issues": [
+              "#11"
+            ]
+          }
+        },
+        {
+          "id": "glass-render",
+          "title": "Preserve visible glass and avoid invalid material/section links",
+          "state": "automated_test_validated",
+          "native_required": false,
+          "evidence": {
+            "summary": "Glass remapping and preflight tests; projectile interaction tracked separately.",
+            "files": [
+              "docs/GTA-V.md"
+            ],
+            "tests": [
+              "tests/test_vehicle_glass.py::test_writer_and_section_filter_keep_both_levels_in_sync"
+            ],
+            "issues": [
+              "#22"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "lighting",
+      "title": "Lighting and emissive materials",
+      "group": "Visuals and materials",
+      "criteria": [
+        {
+          "id": "front",
+          "title": "Neutral-white front LED geometry with preserved colored surfaces",
+          "state": "native_gameplay_validated",
+          "native_required": true,
+          "evidence": {
+            "summary": "Split-side native visual tests; synthetic shared atlas and color preservation checks.",
+            "files": [
+              "docs/LIGHTING.md"
+            ],
+            "tests": [
+              "tests/test_white_led.py::test_preserve_other_lights",
+              "tests/test_white_led.py::test_bilateral_atlas_uses_geometry_as_emission_mask"
+            ],
+            "issues": [
+              "#14"
+            ],
+            "native_scope": "Title 1.0.2.1 / regular VODKA 0.7.2 isolated comparison; matched front regions and split-side native captures in lighting notes."
+          }
+        },
+        {
+          "id": "rear",
+          "title": "Red rear LED surface illumination",
+          "state": "native_gameplay_validated",
+          "native_required": true,
+          "evidence": {
+            "summary": "Native captures show rear strips; dynamic intensity separate.",
+            "files": [
+              "docs/LIGHTING.md"
+            ],
+            "tests": [],
+            "issues": [
+              "#14"
+            ],
+            "native_scope": "Title 1.0.2.1 / regular ABI-1 VODKA 0.7.2; native captures of imported red strips; dynamic brake surfaces excluded."
+          }
+        },
+        {
+          "id": "aim",
+          "title": "Automatic emitter anchors and native manual low-beam displacement",
+          "state": "native_gameplay_validated",
+          "native_required": true,
+          "evidence": {
+            "summary": "VODKA 0.7.2 Audi manual low-beam displacement confirmed; direction serialized and checked, separate in-game direction/independent high-beam validation remains narrower.",
+            "files": [
+              "docs/LIGHTING.md"
+            ],
+            "tests": [
+              "tests/test_lamp_pose.py::test_rotated_parent_and_cover_follow_translation"
+            ],
+            "issues": [
+              "#14#issuecomment-7875602235"
+            ],
+            "native_scope": "Title 1.0.2.1 / VODKA 0.7.2 ABI-1; Audi RS6 manual low-beam position confirmed by maintainer, serialized directions checked separately."
+          }
+        },
+        {
+          "id": "coronas",
+          "title": "Suppress donor light sprites while retaining projection",
+          "state": "native_gameplay_validated",
+          "native_required": true,
+          "evidence": {
+            "summary": "Nine imported vehicles including unseen Octavia; scope of state/LOD coverage limited.",
+            "files": [
+              "docs/LIGHTING.md"
+            ],
+            "tests": [],
+            "issues": [
+              "#14#issuecomment-7869613308",
+              "#28"
+            ],
+            "native_scope": "Title 1.0.2.1 / regular VODKA 0.7.2 ABI-1; nine add-ons and stock reference in first lighting milestone, separate state coverage incomplete."
+          }
+        },
+        {
+          "id": "editor",
+          "title": "Emitter and surface editing with stored overrides",
+          "state": "automated_test_validated",
+          "native_required": false,
+          "evidence": {
+            "summary": "Studio marker, override and surface editing tests.",
+            "files": [
+              "docs/LIGHTING.md"
+            ],
+            "tests": [
+              "studio/test_emitter_panel.py::test_all_markers_and_suspend_single_override",
+              "studio/test_lighting_panel.py::test_edit_restore_and_reopen"
+            ],
+            "issues": [
+              "#14"
+            ]
+          }
+        },
+        {
+          "id": "dynamic",
+          "title": "Imported rear LED surfaces brighten and restore with braking",
+          "state": "in_development",
+          "native_required": true,
+          "evidence": {
+            "summary": "Native projection responds but imported dynamic material state is unresolved.",
+            "files": [
+              "docs/LIGHTING.md"
+            ],
+            "tests": [],
+            "issues": [
+              "#14"
+            ]
+          }
+        },
+        {
+          "id": "states",
+          "title": "All native emissive states including reverse, hazards and indicators",
+          "state": "in_development",
+          "native_required": true,
+          "evidence": {
+            "summary": "Partial native states; full surface switching and transition coverage incomplete.",
+            "files": [
+              "docs/LIGHTING.md"
+            ],
+            "tests": [],
+            "issues": [
+              "#14"
+            ]
+          }
+        },
+        {
+          "id": "independent",
+          "title": "Independent low/high origins and DRL, fog, center stop and output disabling",
+          "state": "in_development",
+          "native_required": true,
+          "evidence": {
+            "summary": "Shared effective headlamp origin; remaining emitters and output disabling unverified.",
+            "files": [
+              "docs/LIGHTING.md"
+            ],
+            "tests": [],
+            "issues": [
+              "#14"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "animation",
+      "title": "Vehicle animations",
+      "group": "Animation and occupants",
+      "criteria": [
+        {
+          "id": "panel-bind",
+          "title": "Explicit door, hood and trunk mapping and hinge preflight",
+          "state": "automated_test_validated",
+          "native_required": false,
+          "evidence": {
+            "summary": "Panel selection, ownership, hierarchy and hinge constraints.",
+            "files": [
+              "docs/DEVIANT.md"
+            ],
+            "tests": [
+              "tests/test_panels.py::test_wrong_side_wrong_end_and_detached"
+            ],
+            "issues": [
+              "#13"
+            ]
+          }
+        },
+        {
+          "id": "panel-motion",
+          "title": "Native intact articulated panels on fitted vehicle",
+          "state": "native_gameplay_validated",
+          "native_required": true,
+          "evidence": {
+            "summary": "Manually fitted Deviant native panel motion observed; post-impact hood limitation remains.",
+            "files": [
+              "docs/DEVIANT.md"
+            ],
+            "tests": [],
+            "issues": [
+              "#13"
+            ],
+            "native_scope": "Authorized isolated Deviant fitted coupe test in donor documentation; observed intact panel motion. Runner/version for this particular observation not recorded there."
+          }
+        },
+        {
+          "id": "auto",
+          "title": "Universal automatic separate component recognition",
+          "state": "in_development",
+          "native_required": true,
+          "evidence": {
+            "summary": "Explicit selectors currently required for fitted panels.",
+            "files": [
+              "docs/DEVIANT.md"
+            ],
+            "tests": [],
+            "issues": [
+              "#13"
+            ]
+          }
+        },
+        {
+          "id": "entry",
+          "title": "Ordinary entry, exit and re-entry on reference vehicle",
+          "state": "native_gameplay_validated",
+          "native_required": true,
+          "evidence": {
+            "summary": "Stationary exit and re-entry observed on Kiri; broader clearance validation separate.",
+            "files": [
+              "docs/RELEASE.md"
+            ],
+            "tests": [],
+            "issues": [
+              "#13"
+            ],
+            "native_scope": "Title 1.0.2.1 / VODKA 0.8.1 Kiri isolated session; stationary exit and re-entry."
+          }
+        },
+        {
+          "id": "broad",
+          "title": "Native intact articulation and entry clearance across donors and LODs",
+          "state": "in_development",
+          "native_required": true,
+          "evidence": {
+            "summary": "Broader validation and post-impact behavior incomplete.",
+            "files": [
+              "docs/DEVIANT.md"
+            ],
+            "tests": [],
+            "issues": [
+              "#13"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "steering",
+      "title": "Steering wheel animation",
+      "group": "Animation and occupants",
+      "criteria": [
+        {
+          "id": "binding",
+          "title": "Bind unique independent steering geometry across three LODs",
+          "state": "automated_test_validated",
+          "native_required": false,
+          "evidence": {
+            "summary": "Structural tier validation with matching donor joint data.",
+            "files": [
+              "research/OCCUPANT_POSITIONING.md"
+            ],
+            "tests": [
+              "tests/test_donor_deformation.py::test_steering_binding_uses_same_named_donor_joint_when_base_has_no_samples",
+              "tests/test_occupant_targets.py::test_semantic_steering_geometry_only_binds_unique_non_road_wheel"
+            ],
+            "issues": [
+              "#31"
+            ]
+          }
+        },
+        {
+          "id": "rotation",
+          "title": "Native steering joint responds to driving input",
+          "state": "native_gameplay_validated",
+          "native_required": true,
+          "evidence": {
+            "summary": "Kiri and Urus native motion observed; visual all-distance validation separate.",
+            "files": [
+              "research/OCCUPANT_POSITIONING.md"
+            ],
+            "tests": [],
+            "issues": [
+              "#31"
+            ],
+            "native_scope": "Native Kiri and Urus driving samples in occupant research; actual last-drawn steering joint followed input. Broad LOD visual checks excluded."
+          }
+        },
+        {
+          "id": "orientation",
+          "title": "Editable wheel position and orientation serialized",
+          "state": "automated_test_validated",
+          "native_required": false,
+          "evidence": {
+            "summary": "Native target readback and manual plane mapping verified; dynamic grip separate.",
+            "files": [
+              "research/OCCUPANT_POSITIONING.md"
+            ],
+            "tests": [
+              "tests/test_occupant_targets.py::test_manual_steering_plane_normal_uses_inverse_transpose"
+            ],
+            "issues": [
+              "#31"
+            ]
+          }
+        },
+        {
+          "id": "phase",
+          "title": "Evaluate fixed-grip clip with measured runtime phase mapping",
+          "state": "automated_test_validated",
+          "native_required": false,
+          "evidence": {
+            "summary": "120 angle/phase observations; offline evaluation checks; not full IK.",
+            "files": [
+              "research/OCCUPANT_POSITIONING.md"
+            ],
+            "tests": [
+              "tests/test_offline_passenger.py::test_runtime_state_evaluates_clip_phase_with_supplied_range"
+            ],
+            "issues": [
+              "#31"
+            ]
+          }
+        },
+        {
+          "id": "all-lods",
+          "title": "Confirm visible wheel motion at every active LOD and for combined geometry",
+          "state": "in_development",
+          "native_required": true,
+          "evidence": {
+            "summary": "Joint motion and structural binding do not prove broad visual parity.",
+            "files": [
+              "research/OCCUPANT_POSITIONING.md"
+            ],
+            "tests": [],
+            "issues": [
+              "#31",
+              "#15"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "occupants",
+      "title": "Seats and occupant positioning",
+      "group": "Animation and occupants",
+      "criteria": [
+        {
+          "id": "translate",
+          "title": "Native front seat translation follows source-space edit",
+          "state": "native_gameplay_validated",
+          "native_required": true,
+          "evidence": {
+            "summary": "Driver and passenger displacement measured across Phoenix/Deviant.",
+            "files": [
+              "research/OCCUPANT_POSITIONING.md"
+            ],
+            "tests": [
+              "tests/test_occupant_targets.py::test_generic_rotated_parent_leaf_targets"
+            ],
+            "issues": [
+              "#30"
+            ],
+            "native_scope": "Kiri Phoenix and Deviant sample measurements in occupant research, VODKA 0.8.1; documented requested vs actual passenger movement."
+          }
+        },
+        {
+          "id": "references",
+          "title": "Native driver/passenger reference poses with body scale and fingers",
+          "state": "automated_test_validated",
+          "native_required": false,
+          "evidence": {
+            "summary": "Locally prepared reference data and separate captured pose display.",
+            "files": [
+              "research/OCCUPANT_POSITIONING.md"
+            ],
+            "tests": [
+              "tests/test_offline_passenger.py::test_metadata_scale_preserves_root_and_scales_bone_lengths",
+              "studio/test_occupant_guides.py::test_native_passenger_reference_without_game"
+            ],
+            "issues": [
+              "#30"
+            ]
+          }
+        },
+        {
+          "id": "capture",
+          "title": "Read actual native joints and map to source coordinates",
+          "state": "native_gameplay_validated",
+          "native_required": true,
+          "evidence": {
+            "summary": "Native samples with exact build provenance; stationary and moving occupants.",
+            "files": [
+              "research/OCCUPANT_POSITIONING.md"
+            ],
+            "tests": [],
+            "issues": [
+              "#30"
+            ],
+            "native_scope": "VODKA 0.8.1 isolated Kiri and Deviant and later Urus pose captures; exact matching compiled build and fit."
+          }
+        },
+        {
+          "id": "yaw",
+          "title": "Editable native occupant yaw follows configured rotation",
+          "state": "in_development",
+          "native_required": true,
+          "evidence": {
+            "summary": "Leaf and mover trials failed to turn animated occupant; yaw preview-only.",
+            "files": [
+              "research/OCCUPANT_POSITIONING.md"
+            ],
+            "tests": [],
+            "issues": [
+              "#30"
+            ]
+          }
+        },
+        {
+          "id": "layouts",
+          "title": "Broader passenger layouts, seat counts and animation transitions",
+          "state": "in_development",
+          "native_required": true,
+          "evidence": {
+            "summary": "Two front seats validated on selected donors; other layouts remain open.",
+            "files": [
+              "research/OCCUPANT_POSITIONING.md"
+            ],
+            "tests": [],
+            "issues": [
+              "#30"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "ik",
+      "title": "Inverse kinematics and hand placement",
+      "group": "Animation and occupants",
+      "criteria": [
+        {
+          "id": "graph",
+          "title": "Identify steering graph and measured phase contract",
+          "state": "native_gameplay_validated",
+          "native_required": true,
+          "evidence": {
+            "summary": "Native graph observations validated normalization only.",
+            "files": [
+              "research/OCCUPANT_POSITIONING.md"
+            ],
+            "tests": [],
+            "issues": [
+              "#31"
+            ],
+            "native_scope": "Title 1.0.2.1 native trace, 120 angle/phase samples with measured range; actual IK and blend state excluded."
+          }
+        },
+        {
+          "id": "solver",
+          "title": "Reconstruct native blending, active IK constraints and evaluation order",
+          "state": "in_development",
+          "native_required": true,
+          "evidence": {
+            "summary": "Setter observations did not expose actual blend weights or active IK.",
+            "files": [
+              "research/OCCUPANT_POSITIONING.md"
+            ],
+            "tests": [],
+            "issues": [
+              "#31"
+            ]
+          }
+        },
+        {
+          "id": "grip",
+          "title": "Exact dynamic hand contact and finger grip across wheels",
+          "state": "in_development",
+          "native_required": true,
+          "evidence": {
+            "summary": "Held-out wrist errors remain; no artificial compensation.",
+            "files": [
+              "research/OCCUPANT_POSITIONING.md"
+            ],
+            "tests": [],
+            "issues": [
+              "#31"
+            ]
+          }
+        },
+        {
+          "id": "offline",
+          "title": "Predict actual native full-body pose offline within measured tolerance",
+          "state": "in_development",
+          "native_required": true,
+          "evidence": {
+            "summary": "Reference clip and captured poses differ from gameplay.",
+            "files": [
+              "research/OCCUPANT_POSITIONING.md"
+            ],
+            "tests": [],
+            "issues": [
+              "#30",
+              "#31"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "wheels",
+      "title": "Wheels and suspension",
+      "group": "Physics and damage",
+      "criteria": [
+        {
+          "id": "fit",
+          "title": "Recognize and orient imported/shared/mirrored wheels",
+          "state": "automated_test_validated",
+          "native_required": false,
+          "evidence": {
+            "summary": "Generic reflected and shared-instance regression.",
+            "files": [
+              "ROADMAP.md"
+            ],
+            "tests": [
+              "tests/test_wheel_orientation.py::test_parent_reflection_shared_mesh_and_independent_wheels"
+            ],
+            "issues": [
+              "#15"
+            ]
+          }
+        },
+        {
+          "id": "rims",
+          "title": "Native four-rim visibility and basic driving for tested models",
+          "state": "native_gameplay_validated",
+          "native_required": true,
+          "evidence": {
+            "summary": "Maintainer visually checked all four rims on BMW, Audi, Honda and Kestrel using VODKA 0.7.2 native-wheel mode; Kestrel drove. Imported-wheel geometry is structural-only; overlapping GTA V rims were subsequently reported.",
+            "files": [
+              "docs/RELEASE.md"
+            ],
+            "tests": [
+              "tests/test_wheel_orientation.py::test_native_socket_correction_is_idempotent"
+            ],
+            "issues": [
+              "#15#issuecomment-7825782611",
+              "#15#issuecomment-7910124887"
+            ],
+            "native_scope": "VODKA 0.7.2 native-wheel mode; maintainer visually confirmed BMW, Audi, Honda and Kestrel; Kestrel drove."
+          }
+        },
+        {
+          "id": "road-motion",
+          "title": "Verify road wheels forward/reverse and both steering locks across LODs",
+          "state": "in_development",
+          "native_required": true,
+          "evidence": {
+            "summary": "Full wheel motion acceptance remains open.",
+            "files": [
+              "ROADMAP.md"
+            ],
+            "tests": [],
+            "issues": [
+              "#15"
+            ]
+          }
+        },
+        {
+          "id": "suspension",
+          "title": "Verify suspension compression/rebound and travel",
+          "state": "in_development",
+          "native_required": true,
+          "evidence": {
+            "summary": "Ride-height mapping exists; obstacle travel unverified.",
+            "files": [
+              "ROADMAP.md"
+            ],
+            "tests": [],
+            "issues": [
+              "#15"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "handling",
+      "title": "Handling and driving physics",
+      "group": "Physics and damage",
+      "criteria": [
+        {
+          "id": "driving",
+          "title": "Independent vehicles drive on validated runner",
+          "state": "native_gameplay_validated",
+          "native_required": true,
+          "evidence": {
+            "summary": "Reference spawn/entry/driving; stock IDs preserved.",
+            "files": [
+              "docs/RELEASE.md"
+            ],
+            "tests": [],
+            "issues": [],
+            "native_scope": "Historical Kestrel VODKA 0.7.2 and Kiri VODKA 0.8.1 title 1.0.2.1 reference drives."
+          }
+        },
+        {
+          "id": "fields",
+          "title": "Serialize independent handling record and five verified fields",
+          "state": "automated_test_validated",
+          "native_required": false,
+          "evidence": {
+            "summary": "Separate keys and five mapped values; historical limited private driving comparisons.",
+            "files": [
+              "docs/ARCHITECTURE.md",
+              "docs/RELEASE.md"
+            ],
+            "tests": [
+              "tests/test_handling_catalog.py::test_separate_preset_bindings"
+            ],
+            "issues": []
+          }
+        },
+        {
+          "id": "measure",
+          "title": "Repeatable comparative live handling measurements across imports",
+          "state": "in_development",
+          "native_required": true,
+          "evidence": {
+            "summary": "Broader measured runtime behavior and numeric readback unverified.",
+            "files": [
+              "docs/RELEASE.md"
+            ],
+            "tests": [],
+            "issues": []
+          }
+        },
+        {
+          "id": "advanced",
+          "title": "Expanded drivetrain and handling parameter mapping",
+          "state": "not_implemented",
+          "native_required": true,
+          "evidence": {
+            "summary": "Roadmap goal outside five fields.",
+            "files": [
+              "ROADMAP.md"
+            ],
+            "tests": [],
+            "issues": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "collision",
+      "title": "Collision geometry",
+      "group": "Physics and damage",
+      "criteria": [
+        {
+          "id": "inherited",
+          "title": "Compatible inherited collision enables reference driving",
+          "state": "native_gameplay_validated",
+          "native_required": true,
+          "evidence": {
+            "summary": "Reference driving and contact baseline; no vehicle-specific collision fidelity claim.",
+            "files": [
+              "docs/RELEASE.md"
+            ],
+            "tests": [],
+            "issues": [],
+            "native_scope": "Title 1.0.2.1 reference Kiri and Kestrel driving; no independent collision fit validation."
+          }
+        },
+        {
+          "id": "stale",
+          "title": "Remove stale breakable-glass references at collision crash boundary",
+          "state": "native_gameplay_validated",
+          "native_required": true,
+          "evidence": {
+            "summary": "PR #22 removed stale references; original Lancer reporter confirmed repeated collisions without crashes on VODKA 0.7.2. General collision and glass interaction are separate.",
+            "files": [
+              "ROADMAP.md"
+            ],
+            "tests": [
+              "tests/test_vehicle_glass.py::test_issue_20_stale_slot_reads_material_ids"
+            ],
+            "issues": [
+              "#20#issuecomment-7850283666",
+              "#22"
+            ],
+            "native_scope": "Original Mitsubishi Lancer reporter on VODKA 0.7.2; repeated collisions without crashes after PR #22, plus independent four-add-on test."
+          }
+        },
+        {
+          "id": "fit",
+          "title": "Generate vehicle-specific collision shapes and validate clearance",
+          "state": "in_development",
+          "native_required": true,
+          "evidence": {
+            "summary": "Inherited donor bounds; general collision fit remains open.",
+            "files": [
+              "ROADMAP.md"
+            ],
+            "tests": [],
+            "issues": [
+              "#16"
+            ]
+          }
+        },
+        {
+          "id": "stability",
+          "title": "Repeated contact comparisons across sources/donors",
+          "state": "in_development",
+          "native_required": true,
+          "evidence": {
+            "summary": "Isolated native crashes remain unresolved/non-reproducible.",
+            "files": [
+              "docs/RELEASE.md",
+              "docs/GTA-V.md"
+            ],
+            "tests": [],
+            "issues": [
+              "#16",
+              "#25"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "damage",
+      "title": "Physical damage and deformation",
+      "group": "Physics and damage",
+      "criteria": [
+        {
+          "id": "zones",
+          "title": "Vehicle-specific native damage zones and metadata",
+          "state": "not_implemented",
+          "native_required": true,
+          "evidence": {
+            "summary": "Dedicated damage-system objectives remain open.",
+            "files": [
+              "ROADMAP.md"
+            ],
+            "tests": [],
+            "issues": [
+              "#24"
+            ]
+          }
+        },
+        {
+          "id": "deform",
+          "title": "Body dents, deformation and bullet damage",
+          "state": "not_implemented",
+          "native_required": true,
+          "evidence": {
+            "summary": "No validated native deformation pipeline.",
+            "files": [
+              "ROADMAP.md"
+            ],
+            "tests": [],
+            "issues": [
+              "#24"
+            ]
+          }
+        },
+        {
+          "id": "detach",
+          "title": "Damage-triggered component detachment and restoration",
+          "state": "not_implemented",
+          "native_required": true,
+          "evidence": {
+            "summary": "Intact articulation is separate.",
+            "files": [
+              "ROADMAP.md"
+            ],
+            "tests": [],
+            "issues": [
+              "#24"
+            ]
+          }
+        },
+        {
+          "id": "glass",
+          "title": "Native projectile contact, damage and glass breakage",
+          "state": "in_development",
+          "native_required": true,
+          "evidence": {
+            "summary": "Reference sanitation implemented; actual glass damage remains unresolved.",
+            "files": [
+              "ROADMAP.md"
+            ],
+            "tests": [],
+            "issues": [
+              "#23"
+            ]
+          }
+        },
+        {
+          "id": "repair",
+          "title": "Complete repair and damaged LOD consistency",
+          "state": "not_implemented",
+          "native_required": true,
+          "evidence": {
+            "summary": "Native repair acceptance outstanding.",
+            "files": [
+              "ROADMAP.md"
+            ],
+            "tests": [],
+            "issues": [
+              "#24"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "customization",
+      "title": "Tuning and customization",
+      "group": "Import and customization",
+      "criteria": [
+        {
+          "id": "paint",
+          "title": "Configure supported vehicle paint/material properties",
+          "state": "automated_test_validated",
+          "native_required": false,
+          "evidence": {
+            "summary": "Editor and classification support; broader native parity tracked under materials.",
+            "files": [
+              "docs/WORKSPACE.md"
+            ],
+            "tests": [
+              "tests/test_import_rules.py::test_materials"
+            ],
+            "issues": []
+          }
+        },
+        {
+          "id": "upgrades",
+          "title": "Native tuning and interchangeable upgrade parts",
+          "state": "not_implemented",
+          "native_required": true,
+          "evidence": {
+            "summary": "Long-term goal.",
+            "files": [
+              "ROADMAP.md"
+            ],
+            "tests": [],
+            "issues": []
+          }
+        },
+        {
+          "id": "livery",
+          "title": "Custom native liveries and advanced paint options",
+          "state": "not_implemented",
+          "native_required": true,
+          "evidence": {
+            "summary": "Long-term goal.",
+            "files": [
+              "ROADMAP.md"
+            ],
+            "tests": [],
+            "issues": []
+          }
+        },
+        {
+          "id": "extras",
+          "title": "Vehicle-specific extras and special abilities",
+          "state": "not_implemented",
+          "native_required": true,
+          "evidence": {
+            "summary": "Long-term goal.",
+            "files": [
+              "ROADMAP.md"
+            ],
+            "tests": [],
+            "issues": []
+          }
+        },
+        {
+          "id": "instruments",
+          "title": "Working native dashboard instruments",
+          "state": "not_implemented",
+          "native_required": true,
+          "evidence": {
+            "summary": "Roadmap goal; no validated custom instrument authoring.",
+            "files": [
+              "ROADMAP.md"
+            ],
+            "tests": [],
+            "issues": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "audio",
+      "title": "Custom vehicle audio",
+      "group": "Import and customization",
+      "criteria": [
+        {
+          "id": "engine",
+          "title": "Independent native engine audio authoring",
+          "state": "not_implemented",
+          "native_required": true,
+          "evidence": {
+            "summary": "Roadmap goal; donor behavior does not prove custom audio.",
+            "files": [
+              "ROADMAP.md"
+            ],
+            "tests": [],
+            "issues": []
+          }
+        },
+        {
+          "id": "events",
+          "title": "Map vehicle audio events and native playback",
+          "state": "not_implemented",
+          "native_required": true,
+          "evidence": {
+            "summary": "No demonstrated custom audio pipeline.",
+            "files": [
+              "ROADMAP.md"
+            ],
+            "tests": [],
+            "issues": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "gtav",
+      "title": "GTA V vehicle import",
+      "group": "Import and customization",
+      "criteria": [
+        {
+          "id": "discover",
+          "title": "Discover Legacy/Enhanced packages and nested DLCs",
+          "state": "automated_test_validated",
+          "native_required": false,
+          "evidence": {
+            "summary": "Reader, nested packages and selection are covered by fixtures.",
+            "files": [
+              "docs/GTA-V.md"
+            ],
+            "tests": [
+              "tests/test_gta5_import.py::test_nested_dlc_and_editions"
+            ],
+            "issues": [
+              "#12"
+            ]
+          }
+        },
+        {
+          "id": "convert",
+          "title": "Convert supported geometry, textures and associated resources",
+          "state": "automated_test_validated",
+          "native_required": false,
+          "evidence": {
+            "summary": "Serialized GLB and shared dictionary resolution regressions.",
+            "files": [
+              "docs/GTA-V.md"
+            ],
+            "tests": [
+              "tests/test_gta5_import.py::test_serialized_glb",
+              "tests/test_gta5_import.py::test_sibling_packages_and_shared_dictionary"
+            ],
+            "issues": [
+              "#12"
+            ]
+          }
+        },
+        {
+          "id": "native",
+          "title": "Native independent add-on conversion on both tested editions",
+          "state": "native_gameplay_validated",
+          "native_required": true,
+          "evidence": {
+            "summary": "Legacy Urus and Enhanced Fortuner native registration and driving documented.",
+            "files": [
+              "docs/GTA-V.md"
+            ],
+            "tests": [],
+            "issues": [
+              "#12#issuecomment-7873312426"
+            ],
+            "native_scope": "VODKA 0.7.2 ABI-1, title 1.0.2.1; Legacy Urus, Enhanced Fortuner and follow-up Skyline registration/entry/driving."
+          }
+        },
+        {
+          "id": "shared",
+          "title": "Resolve broad external shared texture dependencies",
+          "state": "in_development",
+          "native_required": true,
+          "evidence": {
+            "summary": "Unavailable external dictionaries remain a limitation.",
+            "files": [
+              "docs/GTA-V.md"
+            ],
+            "tests": [],
+            "issues": [
+              "#12"
+            ]
+          }
+        },
+        {
+          "id": "advanced",
+          "title": "Full native component, damage and collision conversion",
+          "state": "in_development",
+          "native_required": true,
+          "evidence": {
+            "summary": "Unsupported structures not copied blindly; remaining limitations documented.",
+            "files": [
+              "docs/GTA-V.md"
+            ],
+            "tests": [],
+            "issues": [
+              "#12"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "gltf",
+      "title": "GLB/glTF import",
+      "group": "Import and customization",
+      "criteria": [
+        {
+          "id": "formats",
+          "title": "Read GLB and external glTF geometry and assets",
+          "state": "automated_test_validated",
+          "native_required": false,
+          "evidence": {
+            "summary": "Equivalent geometry tests, contained local asset paths.",
+            "files": [
+              "docs/ARCHITECTURE.md"
+            ],
+            "tests": [
+              "tests/test_glb_geometry.py::test_external_gltf_matches_glb",
+              "studio/test_sources.py::test_local_asset_uris"
+            ],
+            "issues": []
+          }
+        },
+        {
+          "id": "editor",
+          "title": "Normal editable projects with automatic configuration",
+          "state": "automated_test_validated",
+          "native_required": false,
+          "evidence": {
+            "summary": "Studio imports reference vehicle and synthetic scenes.",
+            "files": [
+              "docs/WORKSPACE.md"
+            ],
+            "tests": [
+              "studio/test_sources.py::test_reference_vehicle_import",
+              "studio/test_studio_workflows.py::test_import_routes"
+            ],
+            "issues": []
+          }
+        },
+        {
+          "id": "native",
+          "title": "Compile, install and drive GLB-based independent add-on",
+          "state": "native_gameplay_validated",
+          "native_required": true,
+          "evidence": {
+            "summary": "Kiri and Kestrel reference gameplay.",
+            "files": [
+              "docs/RELEASE.md"
+            ],
+            "tests": [],
+            "issues": [],
+            "native_scope": "Title 1.0.2.1 / VODKA 0.7.2 Kestrel and 0.8.1 Kiri reference workflow."
+          }
+        },
+        {
+          "id": "arbitrary",
+          "title": "Broad arbitrary model and component compatibility",
+          "state": "in_development",
+          "native_required": true,
+          "evidence": {
+            "summary": "Ambiguous/fused geometry and donor constraints still require correction.",
+            "files": [
+              "ROADMAP.md"
+            ],
+            "tests": [],
+            "issues": [
+              "#13",
+              "#11"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "replacement",
+      "title": "Existing vehicle editing and replacement",
+      "group": "Import and customization",
+      "criteria": [
+        {
+          "id": "edit",
+          "title": "Safely edit existing stock vehicle as a native replacement",
+          "state": "not_implemented",
+          "native_required": true,
+          "evidence": {
+            "summary": "Independent add-ons are current supported workflow.",
+            "files": [
+              "ROADMAP.md"
+            ],
+            "tests": [],
+            "issues": []
+          }
+        },
+        {
+          "id": "replace",
+          "title": "Transactional replacement preserving stock recovery",
+          "state": "not_implemented",
+          "native_required": true,
+          "evidence": {
+            "summary": "Future roadmap research.",
+            "files": [
+              "ROADMAP.md"
+            ],
+            "tests": [],
+            "issues": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "donors",
+      "title": "Donor vehicle compatibility",
+      "group": "Studio and compatibility",
+      "criteria": [
+        {
+          "id": "phoenix",
+          "title": "Phoenix reference donor compile and native drive",
+          "state": "native_gameplay_validated",
+          "native_required": true,
+          "evidence": {
+            "summary": "Reference Kiri/Kestrel with documented scope.",
+            "files": [
+              "docs/RELEASE.md"
+            ],
+            "tests": [],
+            "issues": [],
+            "native_scope": "Title 1.0.2.1 / VODKA 0.7.2 and 0.8.1 reference Phoenix-based add-ons."
+          }
+        },
+        {
+          "id": "deviant",
+          "title": "Experimental Deviant donor selection and validation",
+          "state": "automated_test_validated",
+          "native_required": false,
+          "evidence": {
+            "summary": "Donor selection, dependency and fitted panel tests.",
+            "files": [
+              "docs/DEVIANT.md"
+            ],
+            "tests": [
+              "studio/test_donor_selection.py::test_import_save_reopen_and_cancel_switch"
+            ],
+            "issues": [
+              "#17",
+              "#27"
+            ]
+          }
+        },
+        {
+          "id": "mixed",
+          "title": "Mixed Phoenix/Deviant compilation and registration setup",
+          "state": "automated_test_validated",
+          "native_required": false,
+          "evidence": {
+            "summary": "Mixed startup verified structurally; native combined acceptance remains incomplete.",
+            "files": [
+              "docs/DEVIANT.md"
+            ],
+            "tests": [
+              "tests/test_package_preflight.py::test_deviant_review_checks_dependencies_before_install"
+            ],
+            "issues": [
+              "#17"
+            ]
+          }
+        },
+        {
+          "id": "deviant-native",
+          "title": "Complete native second-donor acceptance on integrated workflow",
+          "state": "in_development",
+          "native_required": true,
+          "evidence": {
+            "summary": "Contributor and local scoped native trials; combined acceptance still open.",
+            "files": [
+              "docs/DEVIANT.md"
+            ],
+            "tests": [],
+            "issues": [
+              "#17"
+            ]
+          }
+        },
+        {
+          "id": "classes",
+          "title": "More vehicle classes and donor profiles",
+          "state": "in_development",
+          "native_required": true,
+          "evidence": {
+            "summary": "Schafter3 and Itali RSX proposed; specialized classes remain goals.",
+            "files": [
+              "ROADMAP.md"
+            ],
+            "tests": [],
+            "issues": [
+              "#29"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "runners",
+      "title": "Runner compatibility",
+      "group": "Studio and compatibility",
+      "criteria": [
+        {
+          "id": "vodka-072",
+          "title": "VODKA 0.7.2 gameplay on verified ABI-1 pairing",
+          "state": "native_gameplay_validated",
+          "native_required": true,
+          "evidence": {
+            "summary": "Reference startup, spawn and driving.",
+            "files": [
+              "docs/RUNNER_PROFILES.md"
+            ],
+            "tests": [],
+            "issues": [],
+            "native_scope": "Title 1.0.2.1 / VODKA 0.7.2 ABI-1 verified reference."
+          }
+        },
+        {
+          "id": "vodka-081",
+          "title": "VODKA 0.8.1 gameplay on verified ABI-1 pairing",
+          "state": "native_gameplay_validated",
+          "native_required": true,
+          "evidence": {
+            "summary": "Reference startup, spawn, drive and restart.",
+            "files": [
+              "docs/RUNNER_PROFILES.md",
+              "docs/RELEASE.md"
+            ],
+            "tests": [],
+            "issues": [],
+            "native_scope": "Title 1.0.2.1 / VODKA 0.8.1 ABI-1 isolated Kiri and compact game environment."
+          }
+        },
+        {
+          "id": "variants",
+          "title": "Detect supported versions, verify fingerprints and stage dependencies",
+          "state": "automated_test_validated",
+          "native_required": false,
+          "evidence": {
+            "summary": "Actual selection, family separation and missing runtime dependency tests.",
+            "files": [
+              "docs/RUNNER_PROFILES.md"
+            ],
+            "tests": [
+              "tests/test_runner_selection.py::test_raw_build_and_staged_fork_have_different_trust",
+              "tests/test_runner_dependencies.py::test_missing_and_successful_repeated_staging"
+            ],
+            "issues": [
+              "#7",
+              "#19"
+            ]
+          }
+        },
+        {
+          "id": "intermediate",
+          "title": "Complete native gameplay across 0.7.3–0.8.0",
+          "state": "in_development",
+          "native_required": true,
+          "evidence": {
+            "summary": "0.7.7 and 0.8.0 registration only; others Cargo checks/experimental.",
+            "files": [
+              "docs/RUNNER_PROFILES.md"
+            ],
+            "tests": [],
+            "issues": []
+          }
+        },
+        {
+          "id": "forks",
+          "title": "Native PascalVODKA and LARP City validation",
+          "state": "in_development",
+          "native_required": true,
+          "evidence": {
+            "summary": "Experimental, no current complete gameplay validation.",
+            "files": [
+              "docs/RUNNER_PROFILES.md"
+            ],
+            "tests": [],
+            "issues": []
+          }
+        },
+        {
+          "id": "titles",
+          "title": "Compatible additional title builds and future runner revisions",
+          "state": "in_development",
+          "native_required": true,
+          "evidence": {
+            "summary": "Current verified title 1.0.2.1 only.",
+            "files": [
+              "docs/RUNNER_PROFILES.md"
+            ],
+            "tests": [],
+            "issues": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "studio",
+      "title": "Studio functionality and usability",
+      "group": "Studio and compatibility",
+      "criteria": [
+        {
+          "id": "viewport",
+          "title": "Textured preview, UVs and material display controls",
+          "state": "automated_test_validated",
+          "native_required": false,
+          "evidence": {
+            "summary": "Viewport data and resource invalidation tests; approximation to native rendering.",
+            "files": [
+              "docs/WORKSPACE.md"
+            ],
+            "tests": [
+              "studio/test_preview_renderer.py::test_normalized_interleaved_secondary_uv_and_transform",
+              "studio/test_preview_renderer.py::test_invalidate_only_affected_texture_variants"
+            ],
+            "issues": []
+          }
+        },
+        {
+          "id": "library",
+          "title": "Workspace/library persistence, relocation and recovery",
+          "state": "automated_test_validated",
+          "native_required": false,
+          "evidence": {
+            "summary": "Migration, cancellation and nested relocation coverage.",
+            "files": [
+              "docs/WORKSPACE.md"
+            ],
+            "tests": [
+              "tests/test_workspace_storage.py::test_nested_move_manual_relocation_and_reopen",
+              "tests/test_workspace_storage.py::test_failure_retains_source"
+            ],
+            "issues": []
+          }
+        },
+        {
+          "id": "wizard",
+          "title": "Guided setup and runner selection with Finish",
+          "state": "automated_test_validated",
+          "native_required": false,
+          "evidence": {
+            "summary": "Wizard stock preparation and persistence workflows.",
+            "files": [
+              "docs/QUICK_START.md"
+            ],
+            "tests": [
+              "studio/test_runner_setup.py::test_stock_preparation_chains_to_game_binding",
+              "studio/test_runner_setup.py::test_finish_activates_without_launch"
+            ],
+            "issues": [
+              "#1",
+              "#2",
+              "#9"
+            ]
+          }
+        },
+        {
+          "id": "launch",
+          "title": "Launch selected verified runner with safe pending preparation",
+          "state": "automated_test_validated",
+          "native_required": false,
+          "evidence": {
+            "summary": "Prerequisite and duplicate-launch checks.",
+            "files": [
+              "docs/WORKSPACE.md"
+            ],
+            "tests": [
+              "tests/test_launch_prepared.py::test_stage_only_when_pending_and_reject_running"
+            ],
+            "issues": []
+          }
+        },
+        {
+          "id": "editor",
+          "title": "Editable vehicle library, identity, materials and anchor controls",
+          "state": "automated_test_validated",
+          "native_required": false,
+          "evidence": {
+            "summary": "Studio editor/library and lighting regression.",
+            "files": [
+              "docs/WORKSPACE.md"
+            ],
+            "tests": [
+              "studio/test_studio_workflows.py::test_editor_and_library",
+              "studio/test_emitter_panel.py::test_move_mirror_history_and_seat_restore"
+            ],
+            "issues": []
+          }
+        },
+        {
+          "id": "editor-next",
+          "title": "Advanced interior/collision editor and richer import formats",
+          "state": "in_development",
+          "native_required": false,
+          "evidence": {
+            "summary": "Roadmap goals include OBJ and visual collision tooling.",
+            "files": [
+              "ROADMAP.md"
+            ],
+            "tests": [],
+            "issues": [
+              "#10"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "packages",
+      "title": "Package management and installation",
+      "group": "Studio and compatibility",
+      "criteria": [
+        {
+          "id": "install",
+          "title": "Compile/install/remove with visible package and session state",
+          "state": "automated_test_validated",
+          "native_required": false,
+          "evidence": {
+            "summary": "Transactional status and package preflight.",
+            "files": [
+              "docs/WORKSPACE.md"
+            ],
+            "tests": [
+              "tests/test_package_status.py::test_transactions_and_same_version_update",
+              "tests/test_package_preflight.py::test_resource_collision"
+            ],
+            "issues": [
+              "#3",
+              "#4"
+            ]
+          }
+        },
+        {
+          "id": "startup",
+          "title": "Native startup installs independent add-on resources",
+          "state": "native_gameplay_validated",
+          "native_required": true,
+          "evidence": {
+            "summary": "Reference run verified mounted resources and original registry.",
+            "files": [
+              "docs/RELEASE.md"
+            ],
+            "tests": [],
+            "issues": [],
+            "native_scope": "Title 1.0.2.1 / VODKA 0.8.1 Kiri registration before and after drive; prior 0.7.2 public-source Kestrel run."
+          }
+        },
+        {
+          "id": "rollback",
+          "title": "Startup staging rollback after provider/archive/config interruption",
+          "state": "automated_test_validated",
+          "native_required": false,
+          "evidence": {
+            "summary": "Interruption tests for provider moves and profile replace.",
+            "files": [
+              "docs/ARCHITECTURE.md"
+            ],
+            "tests": [
+              "tests/test_staging.py::test_interrupt_after_provider_moves",
+              "tests/test_staging.py::test_interrupt_after_profile_replace"
+            ],
+            "issues": [
+              "#6",
+              "#26"
+            ]
+          }
+        },
+        {
+          "id": "compact",
+          "title": "Compact isolated environment without full game duplication or hardlinks",
+          "state": "automated_test_validated",
+          "native_required": false,
+          "evidence": {
+            "summary": "Overlay copies only mutable archive, protected shared sources and VM setup.",
+            "files": [
+              "docs/RUNNER_PROFILES.md"
+            ],
+            "tests": [
+              "tests/test_game_environment.py::test_overlay_copies_only_archive_without_hardlinks"
+            ],
+            "issues": []
+          }
+        },
+        {
+          "id": "capacity",
+          "title": "Large add-on libraries and resource allocation recovery",
+          "state": "in_development",
+          "native_required": false,
+          "evidence": {
+            "summary": "Startup capacity exhaustion remains open.",
+            "files": [
+              "ROADMAP.md"
+            ],
+            "tests": [],
+            "issues": [
+              "#25"
+            ]
+          }
+        },
+        {
+          "id": "player",
+          "title": "Player-only add-on install and rollback without SDK",
+          "state": "in_development",
+          "native_required": false,
+          "evidence": {
+            "summary": "Player-only workflow remains open.",
+            "files": [
+              "ROADMAP.md"
+            ],
+            "tests": [],
+            "issues": [
+              "#18"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

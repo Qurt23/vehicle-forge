@@ -14,6 +14,10 @@ Install standard CPython 3.12–3.15 x64 for Studio, Git, Rust, CMake and the Vi
 
 Use original synthetic fixtures for portable checks. For compatibility reports, include the exact versions, runner fingerprint or pairing status where relevant, Startup ABI, title build, repro steps and sanitized logs. Separate offline checks from native results. Report sensitive defects through [private disclosure](SECURITY.md).
 
+## Track development progress
+
+When a change affects feature acceptance, update the [feature registry](docs/progress.json) with the specific criterion, verified state, linked regression method, issue or PR and documented native evidence where applicable. Read the [progress tracking guide](docs/PROGRESS.md) for calculation rules, validation states and local dashboard generation. Record regressions and unverified behavior explicitly. Issue closure and green CI alone do not establish native functionality.
+
 ## Submit a pull request
 
 Fork this repository on GitHub, create a topic branch from the current `main` branch and open a PR against `main`. No collaborator invitation is needed to submit issues or pull requests. First-time contributor workflow runs may require maintainer approval. The normal merge process requires a review, passing Windows checks and resolved conversations. Keep the change focused, use existing code where practical and cover the affected behavior with a regression check. Link the issue, describe user-visible behavior and list exact test commands, results and gaps. Share a rollback plan for format or ABI changes. Review your staged diff before submitting and address Windows CI results or review feedback.

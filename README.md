@@ -6,6 +6,14 @@
 
 Create independent GTA VI vehicle add-ons from your own 3D models. Vehicle Forge Studio lets you inspect, configure, compile and install vehicles without replacing the original game vehicles. [Vise Forge](https://github.com/zexrox/vise-forge) is the companion in-game menu used to find and spawn them.
 
+## Development progress
+
+![Vehicle Forge development progress](https://raw.githubusercontent.com/zexrox/vehicle-forge/progress-assets/dashboard.svg)
+
+[Detailed progress report, evidence, and latest validated source revision](https://github.com/zexrox/vehicle-forge/blob/progress-assets/report.md) · [Calculation method](docs/PROGRESS.md) · [Initial reviewed snapshot](docs/progress/report.md)
+
+Percentages count fulfilled, documented acceptance criteria; native gameplay evidence is shown separately. Regression status and source revision are displayed in the dashboard.
+
 [Quick Start](docs/QUICK_START.md) · [Build guide](docs/BUILD.md) · [Compatibility](docs/RUNNER_PROFILES.md) · [Issues](https://github.com/zexrox/vehicle-forge/issues)
 
 ![Kiri ’86 in Vehicle Forge Studio](docs/screens/editor.png)
