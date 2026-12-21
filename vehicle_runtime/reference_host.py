@@ -180,6 +180,9 @@ def launch(key=runners.REFERENCE):
             raise ValueError("Handling catalog changed or missing. Rebuild startup before launch.")
         env=os.environ.copy()
         env.update(cfg["environment"])
+        if key!=runners.REFERENCE:
+            from .runner_storage import reuse
+            provider = reuse(runners.executable(key), Path(environment(HOME)["archive"]).resolve().parent, env, idle, provider)
         env.pop("VEHICLE_FORGE_STARTUP_ARCHIVE",None)
         if cfg.get("archiveOverlay")=="startup-v1":
             env["VEHICLE_FORGE_STARTUP_ARCHIVE"]=cfg["privateArchive"]
