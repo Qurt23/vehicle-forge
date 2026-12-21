@@ -549,11 +549,14 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         if not self.p:raise ValueError("Open or import a project first")
         if self.occupant.currentData():self.p["fit"]["occupant_layout"]=self.occupant.currentData()
         else:self.p["fit"].pop("occupant_layout",None)
-        if self.private_info.isChecked():self.p["fit"]["private_handling_info"]=True
-        else:self.p["fit"].pop("private_handling_info",None)
-        overrides={k:w.value() for k,(w,d) in self.coefficients.items() if w.value()!=d}
-        if self.private_info.isChecked() and overrides:self.p["fit"]["handling_overrides"]=overrides
-        else:self.p["fit"].pop("handling_overrides",None)
+        # Only Phoenix exposes these controls. Hidden spin boxes round and
+        # clamp values, and their defaults belong to a different donor.
+        if self.p["template"]=="phoenix":
+            if self.private_info.isChecked():self.p["fit"]["private_handling_info"]=True
+            else:self.p["fit"].pop("private_handling_info",None)
+            overrides={k:w.value() for k,(w,d) in self.coefficients.items() if w.value()!=d}
+            if self.private_info.isChecked() and overrides:self.p["fit"]["handling_overrides"]=overrides
+            else:self.p["fit"].pop("handling_overrides",None)
         choice=self.vehicleClass.currentData()
         if choice:self.p["fit"]["vehicle_class"]=choice
         else:self.p["fit"].pop("vehicle_class",None)

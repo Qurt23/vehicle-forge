@@ -31,6 +31,32 @@ class DonorSelectionTests(unittest.TestCase):
     def select(self, p, panels=PANELS):
         return candidate(p, "deviant", panels, self.doc, self.data)
 
+    def test_hidden_handling_fields_preserve_explicit_mass(self):
+        with patch("main.runners.detect"):
+            ui = main.Studio()
+        self.addCleanup(ui.hide)
+        ui.confirm_leave = lambda: True
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "mass.vehicle"
+            for donor in ("schafter3", "italirsx"):
+                original = deepcopy(self.original)
+                original["fit"] = {}
+                with patch.object(project, "native_build_inputs"):
+                    p = candidate(original, donor, {}, self.doc, self.data)
+                for mass in (1660, 1661, 2500):
+                    with self.subTest(donor=donor, mass=mass):
+                        p["fit"]["handling_overrides"] = {"fMass": mass}
+                        project.save(path, p)
+                        self.assertTrue(ui.open(path))
+                        ui.sync()
+                        self.assertEqual(ui.p["fit"]["handling_overrides"], {"fMass": mass})
+                        if mass == 2500:
+                            with self.assertRaises(ValueError):
+                                project.validate(ui.p, source_only=True)
+                        else:
+                            ui.save_file()
+                            self.assertEqual(project.load(path)["fit"]["handling_overrides"], {"fMass": mass})
+
     def test_experimental_fixed_body_profiles(self):
         for donor in ("schafter3","italirsx"):
             original=deepcopy(self.original)
