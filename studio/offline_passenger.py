@@ -52,6 +52,14 @@ def cache_path(style, role="passenger"):
     return workspace_paths.root(project.HOME)/"GameData"/"OccupantPoses"/(style+{"passenger":"-front-right.json", "driver":"-front-left.json"}[role])
 
 
+def fixed_grip_clip(style):
+    return clip_name(style,"driver").rsplit("/",1)[0]+"/steer_fixed_grip_no_lean"
+
+
+def steering_sequence_path(style):
+    return cache_path(style,"driver").with_name(style+"-steering-fixed.json")
+
+
 def model_body_scale(index, character):
     """Read the selected reference character's default outfit scale from SixNG metadata."""
     import json
@@ -147,21 +155,53 @@ def sample_reference(path, style, role="passenger", *, animation=None, time=0.):
     return points
 
 
+def sample_sequence(path,style,role,animation):
+    """Sample a decoded native clip on its 30 Hz export timeline."""
+    from glb_geometry import read_glb, rows
+    doc,blob=read_glb(path)
+    clip,=[a for a in doc["animations"] if a.get("name")==animation]
+    duration=max(rows(doc,blob,s["input"],"SCALAR",{5126})[-1][0] for s in clip["samplers"])
+    if not np.isfinite(duration) or not 0<duration<=30:
+        raise ValueError("Unsupported reference clip duration")
+    times=np.linspace(0,duration,max(2,int(round(duration*30))+1))
+    return [dict(time=float(t),joints=sample_reference(path,style,role,animation=animation,time=t)) for t in times]
+
+
+def project_joints(joints, scale, inverse):
+    points={name:inverse@point for name,point in scaled_joints(joints,scale).items()}
+    if any(v.shape!=(3,) or not np.isfinite(v).all() for v in points.values()):
+        raise ValueError("Invalid offline animation joint coordinates")
+    return points
+
+
+def load_steering_sequence(p,doc):
+    """Prepare editable source-space frames, independent of live game state."""
+    import project
+    style=LAYOUTS.get(layout_for(p))
+    if style is None:return None
+    record=project.load(steering_sequence_path(style))
+    if record.get("build")!="1.0.2.1" or record.get("clip")!=fixed_grip_clip(style):return None
+    frames=record["frames"]
+    if not 2<=len(frames)<=901:raise ValueError("Invalid offline steering sequence size")
+    times=np.asarray([f["time"] for f in frames],dtype=float)
+    if not np.isfinite(times).all() or times[0]!=0 or np.any(np.diff(times)<=0):
+        raise ValueError("Invalid offline steering sequence times")
+    inverse=np.linalg.inv(placement(p,doc)[:3,:3])
+    return [(float(f["time"]),(style,project_joints(f["joints"],record.get("bodyScale",1.),inverse))) for f in frames]
+
+
 def load(p,doc,role="passenger"):
     import project
     style=LAYOUTS.get(layout_for(p))
     if style is None:return None
     record=project.load(cache_path(style,role))
     if record.get("build")!="1.0.2.1" or record.get("clip")!=clip_name(style,role):return None
-    joints=scaled_joints(record["joints"],record.get("bodyScale",1.0))
     fit=placement(p,doc)
     # SixNG exports RAGE native metres as X right, Y up, Z rear, exactly
     # the coordinate basis of the compiler placement. Transform vectors only:
     # the clip's entity origin is placed at the editable seat marker.
     inverse=np.linalg.inv(fit[:3,:3])
-    points={name:inverse@np.asarray(point,dtype=float) for name,point in joints.items()}
-    if any(v.shape!=(3,) or not np.isfinite(v).all() for v in points.values()):return None
-    return style, points
+    return style,project_joints(record["joints"],record.get("bodyScale",1.0),inverse)
 
 
 def load_driver(p,doc):

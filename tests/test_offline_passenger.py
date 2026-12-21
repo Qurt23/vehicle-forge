@@ -61,6 +61,49 @@ class OfflinePassengerTests(unittest.TestCase):
         self.assertAlmostEqual(torso,0.)
         np.testing.assert_allclose(error,[.15,0,0,0],atol=1e-10)
 
+    def test_fixed_grip_sequence_is_projected_without_runtime(self):
+        from offline_passenger import fixed_grip_clip, load_steering_sequence
+        record=dict(build="1.0.2.1",clip=fixed_grip_clip("classic"),frames=[
+            dict(time=0.,joints={"SKEL_L_Hand":[1.,0.,0.]}),
+            dict(time=.8,joints={"SKEL_L_Hand":[0.,2.,0.]})])
+        with patch("offline_passenger.layout_for",return_value=hash32("layout_car_classic")), \
+             patch("offline_passenger.steering_sequence_path",return_value=Path("fixture")), \
+             patch("project.load",return_value=record), patch("offline_passenger.placement",return_value=np.diag([2.,4.,1.,1.])):
+            sequence=load_steering_sequence({}, {})
+            np.testing.assert_allclose(sequence[0][1][1]["SKEL_L_Hand"],[.5,0,0])
+            np.testing.assert_allclose(sequence[1][1][1]["SKEL_L_Hand"],[0,.5,0])
+            record["frames"][1]["time"]=0.
+            with self.assertRaises(ValueError):load_steering_sequence({}, {})
+
+    def test_native_steering_phase_and_drawn_rotation(self):
+        from compare_occupant_animation import native_steering_phase, steering_observations
+        self.assertAlmostEqual(native_steering_phase(np.pi/4,90),.75)
+        self.assertEqual(native_steering_phase(-np.pi,90),0.)
+        self.assertEqual(native_steering_phase(np.pi,90),1.)
+        observations=[dict(sample=0,speed=0,steeringAngle=0,vehicleRotations={"steeringDrawn":[0,0,0]}),
+                      dict(sample=1,speed=2,steeringAngle=.5,vehicleRotations={"steeringDrawn":[0,-np.pi/4,0]})]
+        result=steering_observations(observations)
+        self.assertAlmostEqual(result[1]["spinDegrees"],-45.)
+        self.assertAlmostEqual(result[1]["axisErrorDegrees"],0.)
+
+    def test_raw_movenet_dependencies_check_graph_identity(self):
+        import struct
+        from inspect_movenet_dependencies import node_payloads, inspect_network
+        node=bytearray(76)
+        struct.pack_into("<HHI",node,0,22,0,0x1234)
+        struct.pack_into("<II",node,40,8,1)
+        struct.pack_into("<7I",node,48,28,0x01000000,0,0xabcdef,0,0,0)
+        header=bytearray(58)
+        header[:4]=b"MoVE"
+        struct.pack_into("<I",header,4,19)
+        struct.pack_into("<I",header,24,12+len(node))
+        payload,=node_payloads(bytes(header+node))
+        graph=dict(root_hash="00001234",nodes=[dict(offset=0,type_name="MotionTree",type_id=22,index=0,hash="00001234",signal_block_count=1)])
+        output=inspect_network(payload,graph)
+        self.assertEqual(output["nodes"][0]["signals"][0]["alignedRecords"][0][0],"00abcdef")
+        graph["nodes"][0]["hash"]="00000000"
+        with self.assertRaises(ValueError):inspect_network(payload,graph)
+
     def test_driver_animation_reference_is_independent_of_passenger(self):
         from offline_passenger import load_driver, cache_path
         p={"template":"different", "fit":{}}

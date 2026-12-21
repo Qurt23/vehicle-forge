@@ -13,7 +13,7 @@ import tempfile
 ROOT=Path(__file__).resolve().parents[1]
 sys.path[:0]=[str(ROOT/p) for p in ("studio","compiler","research",".")]
 from game_resources import detect_title, write_json
-from offline_passenger import LAYOUTS, cache_path, clip_name, sample_reference, model_body_scale
+from offline_passenger import LAYOUTS, cache_path, clip_name, sample_reference, model_body_scale, fixed_grip_clip, sample_sequence, steering_sequence_path
 
 
 def run():
@@ -44,6 +44,15 @@ def run():
                             sha256=hashlib.sha256(glb.read_bytes()).hexdigest(),joints=sample_reference(glb,style,role))
                 write_json(cache_path(style,role),record)
                 print("Prepared",style,role,"reference with",len(record["joints"]),"native joints",flush=True)
+        with tempfile.TemporaryDirectory(dir=work) as temporary:
+            glb=Path(temporary)/"steering.glb"
+            clip=fixed_grip_clip(style)
+            subprocess.run([*cmd,"outfit",character,"-o",str(glb),"--anim-only","--clip",clip],check=True)
+            frames=sample_sequence(glb,style,"driver",clip)
+            record=dict(build="1.0.2.1",clip=clip,character=character,bodyScale=scale,outfitVariation=variation,
+                        sha256=hashlib.sha256(glb.read_bytes()).hexdigest(),frames=frames)
+            write_json(steering_sequence_path(style),record)
+            print("Prepared",style,"fixed-grip sequence with",len(frames),"native frames",flush=True)
 
 
 if __name__=="__main__":run()

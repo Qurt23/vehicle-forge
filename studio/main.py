@@ -234,9 +234,17 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
                 self.steering_normal_field.editingFinished.connect(self.preview)
                 body.addWidget(self.steering_normal_field)
                 self.pose_state=QComboBox()
-                for title,state in (("Native driving pose","moving"),("Native stationary pose","stationary"),("Latest native pose","latest"),("Estimated editing guides","estimated")):
+                for title,state in (("Native driving pose","moving"),("Native stationary pose","stationary"),("Latest native pose","latest"),("Offline fixed-grip animation","offline_fixed_grip"),("Estimated editing guides","estimated")):
                     self.pose_state.addItem(title,state)
                 body.addWidget(self.pose_state)
+                self.steering_phase_label=QLabel("Fixed-grip animation sample")
+                self.steering_phase=QSlider(Qt.Horizontal)
+                self.steering_phase.setRange(0,0)
+                self.steering_phase.valueChanged.connect(lambda _:anchor_editor.update(self) if self.p and self.guides.isChecked() else None)
+                body.addWidget(self.steering_phase_label)
+                body.addWidget(self.steering_phase)
+                self.steering_phase_label.hide()
+                self.steering_phase.hide()
                 self.pose_state.currentIndexChanged.connect(lambda _:anchor_editor.read_native_pose(self,quiet=True) if self.p else None)
                 action(body,"Read native pose",lambda:anchor_editor.read_native_pose(self))
                 action(body,"Reset seat preview",self.reset_seats)

@@ -113,7 +113,7 @@ def read_native_pose(ui,quiet=False):
     from occupant_pose import current,cached
     state=ui.pose_state.currentData()
     ui.native_occupant_pose=None
-    if state!="estimated":
+    if state not in ("estimated","offline_fixed_grip"):
         try:
             ui.native_occupant_pose=current(ui.p,ui.runner_key,state)
             ui.native_occupant_pose["recorded"]=False
@@ -166,14 +166,33 @@ def update(ui,refresh=False):
                 ui.native_occupant_pose=capture=None
         except (OSError,ValueError,KeyError,IndexError):
             ui.native_occupant_pose=capture=None
+    offline_sequence=ui.pose_state.currentData()=="offline_fixed_grip"
     if refresh:
+        ui.offline_steering_sequence=None
         from offline_passenger import load, load_driver
         try:ui.offline_passenger=load(ui.p,ui.doc)
         except (OSError,ValueError,TypeError,KeyError,IndexError,np.linalg.LinAlgError):ui.offline_passenger=None
         try:ui.offline_driver=load_driver(ui.p,ui.doc)
         except (OSError,ValueError,TypeError,KeyError,IndexError,np.linalg.LinAlgError):ui.offline_driver=None
+    if offline_sequence and getattr(ui,"offline_steering_sequence",None) is None:
+        from offline_passenger import load_steering_sequence
+        try:ui.offline_steering_sequence=load_steering_sequence(ui.p,ui.doc)
+        except (OSError,ValueError,TypeError,KeyError,IndexError,np.linalg.LinAlgError):ui.offline_steering_sequence=None
+    sequence=getattr(ui,"offline_steering_sequence",None) if offline_sequence else None
+    ui.steering_phase_label.setVisible(offline_sequence)
+    ui.steering_phase.setVisible(offline_sequence)
+    ui.steering_phase.setEnabled(bool(sequence))
+    if sequence:
+        ui.steering_phase.blockSignals(True)
+        ui.steering_phase.setRange(0,len(sequence)-1)
+        ui.steering_phase.blockSignals(False)
+        time,phase_reference=sequence[ui.steering_phase.value()]
+        ui.steering_phase_label.setText(f"Fixed-grip animation sample {time:.3f} s (offline)")
+    elif offline_sequence:
+        ui.steering_phase_label.setText("Prepare the local fixed-grip animation sequence")
     offline=getattr(ui,"offline_passenger",None)
     driver_reference=getattr(ui,"offline_driver",None)
+    if offline_sequence:driver_reference=phase_reference if sequence else None
     driver=cfg.get("seat_preview",{}).get("left")
     driver_reference=driver_reference if driver is not None and (capture is None or capture["pose"]["occupants"].get("driver") is None) and ui.pose_state.currentData()!="estimated" else None
     passenger=cfg.get("seat_preview",{}).get("right")
@@ -220,7 +239,10 @@ def update(ui,refresh=False):
         if offline is not None:
             ui.seat_status.setText(ui.seat_status.text()+f" Passenger: native {offline[0]} reference animation (offline; runtime IK unverified).")
         if driver_reference is not None:
-            ui.seat_status.setText(ui.seat_status.text()+f" Driver: native {driver_reference[0]} steering reference (offline; runtime IK unverified).")
+            if offline_sequence:
+                ui.seat_status.setText(ui.seat_status.text()+" Native fixed-grip clip sample. Phase is manually selected; runtime blend, IK and steering input mapping are unverified.")
+            else:
+                ui.seat_status.setText(ui.seat_status.text()+f" Driver: native {driver_reference[0]} steering reference (offline; runtime IK unverified).")
         if (offline is not None and passenger.get("yaw",0)) or (driver_reference is not None and driver.get("yaw",0)):
             ui.seat_status.setText(ui.seat_status.text()+" Offline native reference retains animation heading; edited yaw is unverified.")
     points={k:s["position"] for k,s in cfg.get("seat_preview",{}).items()}
