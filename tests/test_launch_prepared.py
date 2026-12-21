@@ -38,7 +38,10 @@ class LaunchPrepared(unittest.TestCase):
                 file=provider/name
                 file.parent.mkdir(exist_ok=True)
                 file.write_bytes(b"fixture")
+            from startup_family import PLATE_POLICY
             index={"stagedFiles":{name:digest(provider/name) for name in paths}}
+            self.assertFalse(host.verified_snapshot(provider,index,{}))
+            index["platePolicy"]=PLATE_POLICY
             (provider/"resources.tsv").write_bytes(b"changed")
             self.assertFalse(host.verified_snapshot(provider,index,{}))
             (provider/"resources.tsv").unlink()

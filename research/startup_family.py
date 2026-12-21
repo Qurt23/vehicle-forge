@@ -22,6 +22,27 @@ def apply_class(stock, definition, choice):
         raise ValueError("Incompatible vehicle class schema")
     definition[568] = code
 
+# Verified model field plateType (type 0x62, enum 0xacaf8d56).
+PLATE_POLICY = 1
+
+
+def disable_native_plate(stock, definition):
+    descriptor = struct.pack("<4I",hash32("plateType"),564,0x62,0xacaf8d56)
+    if stock.count(descriptor)!=1:
+        raise ValueError("Incompatible model plate type schema")
+    start = system(u("Q",stock,48))
+    row, = [r for r in range(start,start+24*u("H",stock,74),24)
+            if u("I",stock,r)==0xacaf8d56]
+    if u("H",stock,row+16)!=4:
+        raise ValueError("Unexpected native plate type enum")
+    item = system(u("Q",stock,row+8))+16*3
+    if u("I",stock,item)!=3 or u("I",stock,item+8)!=hash32("VPT_NONE"):
+        raise ValueError("Missing native no-plate enum")
+    if u("I",definition,564) not in range(4):
+        raise ValueError("Unknown donor plate type")
+    struct.pack_into("<I",definition,564,3)
+
+
 # Optional drawable references in the pinned profile's body assembly.
 PHOENIX_HOOD = ("bonnet_mu_01b","bonnet_mu_01c","intakes_filter_01","intakes_manifold_01")
 ATTACHMENTS = PHOENIX_HOOD + (
@@ -144,7 +165,7 @@ def linked_id(stock, name, key, ids, reserved):
     raise ValueError(f"{name}: no available link for donor record {key:08x}")
 
 
-def extend(stock, name, donor="phoenix", *, vehicle_info=None, own_body=False, early_info=None, paint_rgb=None, _packages=None, classes=None, filters=None, layouts=None, handling=None, years=None, localized=None, _legacy_handling=False):
+def extend(stock, name, donor="phoenix", *, vehicle_info=None, own_body=False, early_info=None, paint_rgb=None, _packages=None, classes=None, filters=None, layouts=None, handling=None, years=None, localized=None, _legacy_handling=False, _legacy_plate=False):
     if hashlib.sha256(stock).hexdigest()!=BASE_SHA or not name.isidentifier() or not name.isascii() or name.lower()!=name:
         raise ValueError("unexpected control or model identifier")
     if own_body != (early_info is not None):
@@ -392,6 +413,8 @@ def extend(stock, name, donor="phoenix", *, vehicle_info=None, own_body=False, e
             struct.pack_into("<II",definition,176,hash32("vsdk_name_"+name),
                              hash32("vsdk_make_"+name) if localized[name] else 0)
         apply_class(stock, definition, (classes or {}).get(name))
+        if own_body and not _legacy_plate:
+            disable_native_plate(stock,definition)
         layout=(layouts or {}).get(name)
         if layout:
             if layout!="super_low":raise ValueError("Unsupported occupant layout")

@@ -110,6 +110,9 @@ if __name__=="__main__":print(stage())
 def verified_snapshot(provider, index, cfg):
     from project import digest
     from .library import ordinary_path
+    from startup_family import PLATE_POLICY
+    if index.get("platePolicy") != PLATE_POLICY:
+        return False
     files = index.get("stagedFiles")
     required = {"startup.deflate","resources.tsv","vehicles.lang",
                 "changesets/ccs_core_vehicle_nonrpf.meta"}
@@ -166,6 +169,9 @@ def launch(key=runners.REFERENCE):
     with locked():
         idle(cfg)
         index=load(provider/"index.json")
+        from startup_family import PLATE_POLICY
+        if index.get("platePolicy") != PLATE_POLICY:
+            raise ValueError("Startup plate policy changed. Rebuild startup before launch.")
         rows=refresh(base)
         if index.get("packageStore")!=storage_id(base):
             raise ValueError("Package storage changed. Rebuild startup before launch.")

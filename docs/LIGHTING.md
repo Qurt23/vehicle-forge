@@ -181,6 +181,18 @@ Serialized high and medium resources verified both calibration bindings and the
 higher DRL multiplier; base remains diffuse-only. Actual corrected brightness,
 reverse color and state transitions still require manual confirmation.
 
+### Inherited license plate rendering
+
+Independent add-ons inherit the donor plate anchor joints and model settings.
+The pinned 1.0.2.1 model schema identifies `plateType` at offset 564 and the
+`VPT_NONE` enum (value 3). The startup compiler validates that schema and
+sets the option on newly linked add-on definitions only. Original stock records
+and intentionally imported plate meshes remain intact. Existing packages retain
+their original integrity checks and receive the new policy on startup regeneration.
+The local five-add-on startup rebuild read back all five `VPT_NONE` values and
+all 327 original plate definitions retained their stock values. The separate
+donor `platelight` joint is retained pending native checks of plate illumination; configurable native plate positioning remains a separate task.
+
 ## Rear surfaces (experimental)
 
 The compiler and Lighting page evaluate rear islands in oriented vehicle
