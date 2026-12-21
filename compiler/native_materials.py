@@ -91,11 +91,12 @@ def front_variants(appearance, regions, overrides, white_leds):
     selected, slots = {}, {}
     has_emitters = bool(white_leds) or any(
         rows[i]["role"] == "light" and min(rows[i]["emission"]) > 0
-        and len(set(rows[i]["emission"])) == 1 for i,_,_ in regions.values())
+        and len(set(rows[i]["emission"])) == 1 for i,*_ in regions.values())
     sides = {}
-    for i,side,_ in regions.values():
+    for i,side,*_ in regions.values():
         sides.setdefault(i,set()).add(side)
-    for key,(idx,side,vertices) in regions.items():
+    for key,(idx,side,vertices,*flags) in regions.items():
+        normalize = bool(flags and flags[0])
         row, mat = rows[idx], materials[idx]
         if idx in white_leds or row["name"] in overrides:
             continue
@@ -105,8 +106,9 @@ def front_variants(appearance, regions, overrides, white_leds):
                  and sides[idx] >= {"left","right"})
         if not atlas and not (row["role"]=="light" and min(rgb)>0 and len(set(rgb))==1):
             continue
-        if idx not in slots:
-            slot = slots[idx] = len(rows)
+        variant = (idx, normalize)
+        if variant not in slots:
+            slot = slots[variant] = len(rows)
             white_leds.add(slot)
             if atlas:
                 # The UV mask selected the islands already. Sampling it a second
@@ -117,9 +119,9 @@ def front_variants(appearance, regions, overrides, white_leds):
                 materials.append(dict(mat,emissiveFactor=[1.,1.,1.],extensions=ext))
             else:
                 materials.append(mat)
-            rows.append(dict(row,role="light",shader="5a693bbe",ledIslands=atlas,notes=list(row["notes"])))
+            rows.append(dict(row,role="light",shader="5a693bbe",ledIslands=atlas,neutralEmission=normalize,notes=list(row["notes"])))
         node,prim,_=map(int,key.split(":"))
-        selected.setdefault((node,prim),{}).update(dict.fromkeys(vertices,slots[idx]))
+        selected.setdefault((node,prim),{}).update(dict.fromkeys(vertices,slots[variant]))
     return selected
 
 
@@ -228,7 +230,7 @@ class MaterialCompiler:
                 # The distant template only samples diffuse. Keep the lamp's
                 # luminance detail and alpha, without a second shader correction.
                 mask=material.get("emissiveTexture")
-                if not mask or neutral_map(image(mask,[1]*4)):
+                if not mask or neutral_map(image(mask,[1]*4)) or (row.get("neutralEmission") and mask==pbr.get("baseColorTexture")):
                     from PIL import Image
                     from io import BytesIO
                     with Image.open(BytesIO(diffuse)) as source:
@@ -250,6 +252,14 @@ class MaterialCompiler:
                     data=bake(mask,[*material["emissiveFactor"],1])
                 else:
                     data=colour(material.get("emissiveTexture"),[*material["emissiveFactor"],1])
+                if row.get("neutralEmission"):
+                    from material_pixels import grayscale_emission
+                    from PIL import Image
+                    from io import BytesIO
+                    output = BytesIO()
+                    with Image.open(BytesIO(data)) as source:
+                        grayscale_emission(source).save(output,"PNG")
+                    data = output.getvalue()
                 if index in white_leds and ("emissiveTexture" not in material or neutral_map(data)):
                     # Median linear G/R and G/B of unsaturated white LED pixels
                     # in the 1.0.2.1 night capture. Apply once, after sRGB decode.

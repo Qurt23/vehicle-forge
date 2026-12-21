@@ -59,7 +59,9 @@ def main():
             doc,binary=read_geometry_source(source)
             from automotive import plan
             rows=plan(doc,config.get("material_overrides"))
-            from vehicle_lighting import summary, bindings
+            from vehicle_lighting import summary, bindings, legacy_gta5_lighting
+            if legacy_gta5_lighting(doc):
+                print("Warning: Older GTA V conversion lacks source light IDs. Reimport the original mod to recover intended rear and indicator colors.",flush=True)
             from light_assignments import resolve, resolve_auto, apply_edits, manual_bindings, surface_bindings
             manual=resolve(doc,binary,config)
             rear={}

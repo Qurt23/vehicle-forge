@@ -78,6 +78,35 @@ class ModImportTests(unittest.TestCase):
             self.assertEqual(doc["nodes"][0]["name"],"body")
             self.assertEqual(doc["meshes"][0]["primitives"][0]["material"],0)
 
+    def test_source_light_color_strength_and_channel_survive_glb(self):
+        root = xml(b"""<Fragment><Drawable>
+        <ShaderGroup><Shaders><Item><Name>vehicle_lightsemissive</Name><Parameters>
+        <Item name="matDiffuseColor" type="Vector" x="0.5" y="0" z="0" w="0"/>
+        <Item name="emissiveMultiplier" type="Vector" x="3" y="0" z="0" w="0"/>
+        </Parameters></Item></Shaders></ShaderGroup>
+        <Skeleton><Bones><Item><Name>body</Name><Tag value="1"/><ParentIndex value="-1"/>
+        <Translation x="0" y="0" z="0"/><Rotation x="0" y="0" z="0" w="1"/>
+        <Scale x="1" y="1" z="1"/></Item></Bones></Skeleton>
+        <DrawableModelsHigh><Item><HasSkin value="0"/><BoneIndex value="0"/><Geometries><Item>
+        <ShaderIndex value="0"/><VertexBuffer><Layout><Position/><Colour0/></Layout>
+        <Data>0 0 0 255 255 255 3  1 0 0 255 255 255 3  0 1 0 255 255 255 3</Data></VertexBuffer>
+        <IndexBuffer><Data>0 1 2</Data></IndexBuffer>
+        </Item></Geometries></Item></DrawableModelsHigh></Drawable></Fragment>""")
+        with tempfile.TemporaryDirectory() as tmp:
+            folder=Path(tmp)
+            (folder/"textures.json").write_text("{}")
+            target=folder/"generic.glb"
+            write_glb(root,folder,target,"generic")
+            doc,_=read_geometry_source(target)
+            primitive=doc["meshes"][0]["primitives"][0]
+            self.assertEqual(primitive["extras"]["gta5LightChannel"],3)
+            material=doc["materials"][primitive["material"]]
+            self.assertEqual(material["emissiveFactor"],[.5,0,0])
+            self.assertEqual(material["pbrMetallicRoughness"]["baseColorFactor"],[.5,0,0,1])
+            self.assertEqual(material["extensions"]["KHR_materials_emissive_strength"]["emissiveStrength"],3)
+            from automotive import plan
+            self.assertEqual(plan(doc)[0]["emission"],[1.5,0,0])
+
     def test_channels_split_shared_light_shader(self):
         from gta5_convert import lamp_channels, lamp_role
         ids = np.repeat([1, 3, 5, 9, 12, 14],3)
@@ -92,7 +121,7 @@ class ModImportTests(unittest.TestCase):
 
     def test_neutral_mask_without_tinting_colored_lights(self):
         from PIL import Image
-        from gta5_convert import neutral_emission
+        from material_pixels import neutral_emission
         a = Image.new("RGBA",(20,20),(191,190,191,148))
         a.putpixel((0,0),(99,111,125,17))
         mask = neutral_emission(a)
@@ -134,7 +163,7 @@ class ModImportTests(unittest.TestCase):
 
     def test_wrapped_uv_mask_keeps_colored_regions(self):
         from PIL import Image
-        from gta5_convert import neutral_emission
+        from material_pixels import neutral_emission
         image = Image.new("RGBA",(32,32),(255,95,0,255))
         image.paste((140,143,145,128),(0,0,16,16))
         ix = np.arange(3)

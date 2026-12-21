@@ -25,6 +25,28 @@ EXCLUDE = re.compile(r"reflector|logo|interior|dashboard|display|ambient|trim|ba
 GENERIC = re.compile(r"light|lamp|glow|\bled\b")
 
 
+
+def gta5_lamp_role(channel, front):
+    """Convert verified GTA V vertex light IDs to the shared lamp roles."""
+    if channel in (1,2): return "low"
+    if channel in (3,4): return "tail"
+    if channel in (5,6,7,8): return "indicator"
+    if channel in (9,10,11): return "brake"
+    if channel in (12,13): return "reverse"
+    if channel in (14,15) and front: return "daytime"
+    return ""
+
+
+def legacy_gta5_lighting(doc):
+    """Older converted GLBs discarded light IDs and original material tint."""
+    return (doc.get("asset",{}).get("generator")=="Vehicle Forge"
+            and "sourceModel" in doc.get("extras",{})
+            and "sourceLightingVersion" not in doc.get("extras",{})
+            and any(any(m.get("emissiveFactor",())) for m in doc.get("materials",()))
+            and not any(p.get("extras",{}).get("gta5LightChannel")
+                        for mesh in doc.get("meshes",[]) for p in mesh["primitives"]))
+
+
 def islands(indices):
     """Vertex-connected triangles. Never split a continuous cross-car strip."""
     parent = {}
@@ -80,6 +102,12 @@ def detect(doc, blob, cfg, include=(), *, regions=None, front_emitters=None, led
                     text += " " + ancestor
                 roles = [r for r, pattern in HINTS if re.search(pattern, text)]
                 emission = any(mat.get("emissiveFactor", ())) or "emissiveTexture" in mat
+                if emission and doc.get("asset",{}).get("generator")=="Vehicle Forge" and "sourceModel" in doc.get("extras",{}):
+                    # Source channel semantics take precedence over ambiguous texture/mesh labels.
+                    channel = prim.get("extras",{}).get("gta5LightChannel")
+                    role = gta5_lamp_role(channel, True)
+                    if role:
+                        roles = [role]
                 if emission and front_emitters is not None:
                     emitters.append((prim["material"], pts.min(0), pts.max(0)))
                 key = f"{i}:{j}"

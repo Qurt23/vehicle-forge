@@ -213,6 +213,9 @@ def geometry(a):
       "Material plan","glTF PBR","Compare in daylight, shadow and motion")
 def materials(a):
     rows=plan(a.doc,a.p["config"]["material_overrides"])
+    from vehicle_lighting import legacy_gta5_lighting
+    if legacy_gta5_lighting(a.doc):
+        a.issue("Warning","Lighting", "GTA V source light IDs are missing", "Reimport the original mod to recover source colors and lamp functions.",page=2)
     if any(row["role"]=="light" or "baseColorTexture" in row["textures"] for row in rows):
         from light_assignments import resolve_auto
         from native_materials import front_variants

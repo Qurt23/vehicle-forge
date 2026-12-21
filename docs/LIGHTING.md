@@ -127,6 +127,54 @@ The original diffuse atlas is retained. The distant base shader has no
 equivalent emission slot. Inspect false positives and use manual assignments
 for ambiguous geometry.
 
+## Shared emissive atlases and GTA V imports
+
+The compiler now qualifies neutral emission using the actual connected front
+island's transformed UV triangles. A mixed-color atlas can keep its original
+pixels for indicators, rear lights and decorative surfaces while a separate
+front material uses a verified grayscale emission mask. The existing measured
+native shader color calibration is applied only to qualified neutral variants.
+The original textures and explicit material/lighting overrides remain available.
+The same code handles GLB/glTF and GTA V conversions.
+
+The original GTA V converter exported all emissive shader materials with white
+factors and discarded the per-face light channel; the earlier white LED
+calibration therefore did not reach mixed-atlas front lamps, and the intended
+rear and indicator colors could be lost. Reimport an older converted GLB from
+its original YFT/YTD package when those semantics are missing. Recompilation can
+correct a neutral front region, but cannot reliably reconstruct a lost rear
+light ID or tint from an entirely neutral image. Current imports retain the
+source channel, normalized material tint, diffuse color and verified scalar
+emission multiplier. Unsupported HDR color factors retain the previous neutral
+fallback and require source review if their intended color is ambiguous.
+
+Source-provided red emission keeps its tint and explicit intensity through the
+rear material assignment. Far LODs still use the donor's diffuse-only shader
+when the emission shader is unavailable, so their source tint is preserved
+without claiming emissive switching. Native dynamic brake surface intensity and
+independent DRL, fog and center stop behavior remain separate open research.
+
+### Local integration validation
+
+The installed historical GTA V export was reproduced with the original
+converter. Its exterior lamp materials had neutral factors, and all emitted
+native shader color multipliers were uncorrected. Reconstructing the converted
+GLB from both original resource generations recovered the source lamp IDs and
+rear/indicator tint. The shared UV qualification isolated 766 front vertices in
+each fresh conversion and 878 in the reconstructed older conversion. The old
+conversion still needs the original resources to recover lost rear semantics.
+
+Both converted editions passed all three native tiers. Serialized high and
+medium shader buffers contained the existing neutral calibration and the
+source scalar emission multiplier. The bound encoded native texture bytes
+matched the encoder output in all three tiers; the chosen front images were
+neutral, the tail images red and indicator images amber. The base LOD used the
+verified diffuse-only fallback with the source tint. A GLB Audi and an
+additional Enhanced GTA V SUV compiled and installed alongside the original
+package. The unchanged VODKA 0.7.2 ABI-1 host mounted the new packages, and the
+native log reported zero pending pipelines in the loaded world. Rendered lamp
+appearance and day/night light-state comparisons await manual observation.
+
 ## Rear surfaces (experimental)
 
 The compiler and Lighting page evaluate rear islands in oriented vehicle
