@@ -184,6 +184,13 @@ class ModImportTests(unittest.TestCase):
         for color in [(255,0,0),(220,140,10),(100,70,200),(190,200,212)]:
             self.assertIsNone(neutral_emission(Image.new("RGB",(8,8),color)))
 
+    def test_dictionary_matches_selected_edition_and_package(self):
+        key="a/dlc.rpf/item.yft"
+        files={key:struct.pack("<4sI",b"RSC7",171),
+               "a/dlc.rpf/item.ytd":struct.pack("<4sI",b"RSC7",13),
+               "b/dlc.rpf/item.ytd":struct.pack("<4sI",b"RSC7",5)}
+        self.assertEqual(resources(files,key)[1],{"model.yft":files[key]})
+
     def test_sibling_packages_and_shared_dictionary(self):
         import os
         from unittest.mock import patch

@@ -114,17 +114,21 @@ def resources(files, key):
             dictionaries.append(current)
         dictionaries.append(xml(meta).findtext("residentTxd","").lower())
     dictionaries.append("vehshare")
+    version = 5 if parts["model.yft"][4:8]==struct.pack("<I",171) else 13
     for texture in dict.fromkeys(filter(None,dictionaries)):
         data = find(texture+".ytd")
-        if data:
+        if data and (not data.startswith(b"RSC7") or data[4:8]==struct.pack("<I",version)):
             parts[str(len(parts))+".ytd"] = data
-    version = 5 if parts["model.yft"][4:8]==struct.pack("<I",171) else 13
     # Prefer the selected DLC, then same-edition dictionaries in this package.
     # Do not silently choose between different copies of the same dictionary.
     for source in [files, *shared_files()]:
         candidates = {}
         for path, data in source.items():
             if not path.endswith(".ytd") or data[:4]!=b"RSC7" or data[4:8]!=struct.pack("<I",version):
+                continue
+            if source is files and "dlc.rpf/" in path and not (prefix and path.startswith(prefix)):
+                # A sibling DLC's dictionary can share the filename but have
+                # unrelated contents. Only consult explicit shared libraries.
                 continue
             if source is files and not path.startswith(prefix) and Path(path).stem not in dictionaries:
                 continue
