@@ -11,7 +11,8 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QTreeW
     QTreeWidgetItem, QHeaderView, QLineEdit, QComboBox, QMessageBox, QSizePolicy, QScrollArea)
 
 from project import workspace_paths, HOME, package_storage, load
-from vehicle_runtime import library
+from vehicle_runtime import library, runners, studio_history
+from vehicle_runtime.package_status import revision
 from workspace import text, button, icon
 from design import XS, S, M, L, XL, ICON, LARGE
 
@@ -237,8 +238,18 @@ class StudioLibrary(QWidget):
             except (OSError, ValueError, AttributeError, KeyError, TypeError):
                 skipped += 1
                 continue
-            seen.add(model)
-            self.rows.append((name, model, kind, file, stamp, model in installed,
+            # A matching model ID alone is not evidence that a specific source
+            # produced an installed package. Old installations have no receipt.
+            linked = False
+            if model in installed:
+                try:
+                    linked = studio_history.owns(runners.directory(ui.runner_key), model,
+                                                 studio_history.key_for(file), revision(installed[model]))
+                except (ValueError, OSError, RuntimeError):
+                    pass
+            if linked or model not in installed:
+                seen.add(model)
+            self.rows.append((name, model, kind, file, stamp, linked,
                               model in builds, file in recent))
         for model, record in installed.items():
             if model not in seen:
@@ -275,11 +286,13 @@ class StudioLibrary(QWidget):
         order = self.order.currentIndex()
         for row in sorted(self.rows, key=lambda r: (-r[4], r[0].casefold(), r[2])[order]):
             name, model, kind, file, stamp, installed, compiled, recent = row
-            if not (True, recent, installed or model in self.ui.package_states, kind in ("GLB","GLTF"), kind.startswith("GTA V"), compiled)[choice]:
+            if not (True, recent, installed or kind=="Session", kind in ("GLB","GLTF"), kind.startswith("GTA V"), compiled)[choice]:
                 continue
             if q not in " ".join((name, model, kind)).casefold():
                 continue
             state = self.ui.package_states.get(model,"Compiled" if compiled else "Project")
+            if file and not installed and model in self.installed:
+                state = "ID in use · unlinked"
             if installed:
                 version = self.installed[model]["identity"]["version"]
                 state = f"v{version}   ·   {state}"
@@ -317,7 +330,9 @@ class StudioLibrary(QWidget):
                 message=date+" · Local build only. Open the source project to edit or recompile."
             if row[2]=="Session":
                 message="Staged session only. Rebuild startup to apply removal."
-            if row[3] and (row[5] or row[6]):
+            if row[3] and not row[5] and row[1] in self.installed:
+                message += "\nThis ID is installed without a matching project link. Review before replacing it."
+            elif row[3] and (row[5] or row[6]):
                 manifest = self.ui.package_library()/row[1]/"package.json" if row[5] else self.builds[row[1]]
                 if manifest.is_file() and row[4] > manifest.stat().st_mtime:
                     message += "\nProject saved after this build. Rebuild to include edits."

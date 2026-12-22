@@ -35,6 +35,26 @@ class DesktopTests(unittest.TestCase):
         self.ui.setAttribute(Qt.WA_DontShowOnScreen)
         self.addCleanup(self.ui.deleteLater)
 
+    def test_duplicate_project_id_is_not_presented_as_two_installations(self):
+        from vehicle_runtime.studio_history import key_for
+        ui = self.ui
+        paths = [self.root / (str(i)+".vehicle") for i in range(2)]
+        for path in paths:
+            save(path, {"model":"test_id", "name":"Test", "source":"test.glb"})
+        ui.packages = [{"modelId":"test_id","identity":{"version":"1"}}]
+        ui.package_states = {"test_id":"Installed"}
+        with patch("studio_library.project_paths", return_value=paths), \
+             patch("studio_library.studio_history.owns",
+                   side_effect=lambda base,m,p,r:p==key_for(paths[0])):
+            ui.landing.reload()
+            ui.landing.show_installed()
+            self.assertEqual(ui.landing.list.topLevelItemCount(),1)
+            item = ui.landing.list.topLevelItem(0)
+            self.assertEqual(item.data(0,Qt.UserRole)[3],paths[0])
+            ui.landing.filter.setCurrentIndex(0)
+            self.assertEqual(ui.landing.list.topLevelItemCount(),2)
+            self.assertTrue(any("unlinked" in ui.landing.list.topLevelItem(i).text(2) for i in range(2)))
+
     def test_virtual_display_backend_respects_manual_selection(self):
         from preview_backend import needs_software
         virtual = "VirtualBox Graphics Adapter (WDDM)"
