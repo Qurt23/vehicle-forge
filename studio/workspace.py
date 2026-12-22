@@ -614,10 +614,17 @@ class Workspace:
         from import_dialog import auto_import
         path=Path(urls[0].toLocalFile())
         event.acceptProposedAction()
-        if path.suffix.lower() in (".vehicle",".vadd"):
-            QTimer.singleShot(0, lambda:self.open(path))
-        else:
-            QTimer.singleShot(0, lambda:auto_import(self,path))
+        def handle_drop():
+            # Explorer may still cover a selection or permission dialog until
+            # Windows completes the drop. Activate only for this direct gesture.
+            if not self.testAttribute(Qt.WA_DontShowOnScreen):
+                self.raise_()
+                self.activateWindow()
+            if path.suffix.lower() in (".vehicle",".vadd"):
+                self.open(path)
+            else:
+                auto_import(self,path)
+        QTimer.singleShot(0, handle_drop)
 
     def recover(self):
         path=QFileDialog.getOpenFileName(self,"Recover project",str(workspace_paths.root(HOME)/"Recovery"),"Autosaves (*.vehicle)")[0]

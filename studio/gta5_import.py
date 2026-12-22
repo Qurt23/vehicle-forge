@@ -1,6 +1,7 @@
 """Studio entry point for the optional local GTA V converter."""
 from activity import read_task as run_job, CancelledError
 from pathlib import Path
+import json
 import tempfile
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QTreeWidget, QTreeWidgetItem,
     QDialogButtonBox, QHeaderView, QLineEdit, QLabel)
@@ -23,7 +24,7 @@ def select_vehicle(ui, choices, files):
     title.setObjectName("head")
     layout.addWidget(title)
     count = sum(key.endswith(".ytd") for key in files)
-    layout.addWidget(text(f"Reader available   ·   {len(choices)} candidates   ·   {count} texture dictionaries in source"))
+    layout.addWidget(text(f"{len(choices)} candidates   ·   {count} texture dictionaries in source"))
     query = QLineEdit()
     query.setPlaceholderText("Filter by model, edition or package")
     layout.addWidget(query)
@@ -63,6 +64,15 @@ def select_vehicle(ui, choices, files):
     tree.itemActivated.connect(lambda *_: dialog.accept())
     if dialog.exec() and tree.currentItem():
         return choices[tree.currentIndex().row()]
+
+
+def save_import_defaults(ui, target):
+    ui.sync()
+    state = json.dumps(ui.p, sort_keys=True)
+    if ui.path == target and state != ui.saved:
+        project.save(target, dict(ui.p, source="vehicle.glb"))
+        ui.saved = state
+        ui.update_status()
 
 
 def import_vehicle(ui, path=None):
@@ -110,6 +120,9 @@ def import_vehicle(ui, path=None):
             (Path(staging)/"vehicle.glb").rename(folder/"vehicle.glb")
             project.save(target,p)
         if ui.open(target,confirmed=True) is True:
+            # Opening initializes controls such as automatic seat anchors. Only
+            # this newly created project can adopt those defaults without review.
+            save_import_defaults(ui, target)
             ui.activity.report("Imported "+info["sourceModel"]+" · GTA V "+edition)
             ui.say(f"GTA V {edition} · {info['sourceModel']} imported into {target.parent}", "success")
             ui.say("Review identity, wheels, seat preview and materials. Collision and handling use the SDK template.")

@@ -125,6 +125,21 @@ class DesktopTests(unittest.TestCase):
             self.ui.navigate(4)
             self.assertFalse(self.ui.guides.isChecked())
 
+    def test_new_archive_keeps_local_geometry_and_synchronized_defaults(self):
+        import json
+        from gta5_import import save_import_defaults
+        target=self.root/"import.vehicle"
+        ui=Mock(path=target, saved="{}", p={"source":str(self.root/"vehicle.glb"), "config":{}})
+        ui.sync.side_effect=lambda:ui.p["config"].update(apply_seat_anchors=True)
+        save_import_defaults(ui,target)
+        self.assertEqual(json.loads(ui.saved),ui.p)
+        self.assertEqual(json.loads(target.read_text())["source"],"vehicle.glb")
+        self.assertTrue(json.loads(target.read_text())["config"]["apply_seat_anchors"])
+        ui.path=self.root/"other.vehicle"
+        ui.p["model"]="other"
+        save_import_defaults(ui,target)
+        self.assertNotIn("model",json.loads(target.read_text()))
+
     def test_failed_or_cancelled_read_keeps_document(self):
         self.ui.open(EXAMPLE.with_suffix(".vehicle"))
         original = self.ui.p
