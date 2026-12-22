@@ -1,7 +1,6 @@
 # Runner updates and local evaluation
 
-Use an authorized checkout of [VODKA](https://github.com/skuza-oss/vodka)
-or [PascalVODKA](https://github.com/CheatoOfficial/pascalvodka). Check out
+Use an authorized checkout of [VODKA](https://github.com/skuza-oss/vodka), [LARP More Better](https://github.com/larp-more-better/larp-more-better) or [PascalVODKA](https://github.com/CheatoOfficial/pascalvodka). Check out
 the exact release tag. The upstream executable and Cargo package name can
 be identical in both families. Forge uses Git commit IDs for source and
 fingerprints plus path-bound approvals for binaries.
@@ -81,7 +80,9 @@ Only a live synchronous callback proves ABI execution.
 | VODKA | 0.7.6 | `0f331e08` | Check | — | — | Experimental |
 | VODKA | 0.7.7 | `6a4f304a` | Release | Yes | Yes | World and 337 models |
 | VODKA | 0.8.0 | `7fc1ea06` | Release | Yes | Yes | World and 337 models |
-| VODKA | 0.8.1 | `da4549a7` | Release | Yes | Yes | 337 models, GLB and GTA V driving, restart |
+| VODKA | 0.8.1 | `da4549a7` | Release | Yes | Yes | 337 models in earlier tests. Graphical Play with 330 models, direct helper with 329 after removal |
+| VODKA | 0.9.0 | `e71f45ab` | Release | Yes | Yes | Original launcher Play after Windows restart, mixed donors, 330 models |
+| LARP More Better | 0.8.1 | `82a3657a` | Release | Yes | Yes | 330 models registered, prepared host only |
 | PascalVODKA | 0.7.8 | `b4422dfa` | — | — | — | Experimental |
 | PascalVODKA | 0.8.0 | `9bbfb719` | — | — | — | Experimental |
 | PascalVODKA | 0.8.1 | `38f857fd` | — | — | — | Experimental |
@@ -162,3 +163,28 @@ See the [Quick Start Guide](QUICK_START.md) for screenshots and the complete set
 Managed source checkouts on filesystems without ownership metadata (such as exFAT) receive process-scoped trust for the exact validated clone. Studio records its origin and location in the local application profile, validates ordinary Git metadata before using the exception, and propagates only that repository path to its Git child processes. Git global settings are not changed. Manually supplied unowned repositories remain subject to Git ownership checks. FAT32 cannot store large native build files. The new startup archive overlay is applied by the supported runner source builder alongside ABI-1. It reads original GameData directly and redirects only packs.rpf to an independent workspace file. Existing verified legacy bindings remain supported. Other filesystems, including exFAT or a read-only share, need ordinary file access and launch-time protection; actual runtime validation is configuration-specific. VODKA 0.8.1 cross-drive startup mounting and independent Windows VM setup, compilation, installation and startup staging from a read-only VirtualBox share have passed. A subsequent physical cross-drive overlay session verified Kiri ’86 spawning, driving, exit, re-entry and all 327 original models. VM gameplay and other filesystem-specific gameplay remain untested. See [Kiri evaluation](../examples/kiri86/README.md). PascalVODKA remains experimental.
 
 The official [VODKA v0.8.1 Windows ZIP](https://github.com/skuza-oss/vodka/releases/tag/v0.8.1) was checked against its published SHA-256 manifest. The stock executable fingerprint identifies version 0.8.1 with startup ABI 0; preparing and verifying an ABI-1 pairing is still required before installation or launch.
+
+## Persistent Play and runner evidence
+
+Studio normally sets the profile-local application data root for `addons.tsv`, the provider and label paths, early fragment switches, synchronous notification and private startup archive for a single child process. Stock Play starts its own executable without that setup. A visible menu entry alone cannot register a model.
+
+For a matching VODKA installation the install confirmation offers a profile-bound Windows Play helper. It uses the launcher's existing executable setting and saves a verified copy of the old configuration under the profile's Launcher folder. A portable launcher configuration beside the selected host takes precedence. The helper uses Studio's Python environment without opening the editor. It validates the title, host, dependencies and component pairing, resolves the active package store, and stages pending additions, updates or removals using the existing transaction. It waits for the supervised process. It handles Play only. Use the original executable for maintenance commands. Changing launcher settings while installing cancels linking. No service or global environment change is required.
+
+The [VODKA 0.9.0 release](https://github.com/skuza-oss/vodka/releases/tag/v0.9.0) uses the dedicated title-main placement callback and a revised mounted-path resolver. On Windows the original portable launcher started the approved host twice. Adding the Deviant fixture between starts triggered restaging without Studio. Kiri and Urus used Phoenix. All three spawned and were entered, with driving and exit confirmed manually. Both world checks found 327 stock and three custom vehicle hashes valid. The existing cache supplied 19,054 stored shaders. A full preload still queued many pipelines. The second test used the launcher's optional Lazy Pipelines setting. This does not change the default.
+
+[LARP More Better 0.8.1](https://github.com/larp-more-better/larp-more-better/releases/tag/v0.8.1) retains its own audio build script and translates shaders internally. Its optional host spin and sync replacements overlap the stock lock checked by the VFS. The default run reported `published=0`. With those replacements disabled in the child process the same host reported `published=1` and complete early fragments. Windows subsequently recorded an application hang during pipeline preparation with prewarming disabled. The cache continued growing. No missing shader was confirmed. Default prewarming reached gameplay, but the menu could not dispatch commands. The script callback had been replaced by the original instructions. The LMB adapter now commits and rolls back only changed TLS bytes, preserving unrelated callbacks on shared pages. A second host retained the callback through startup. With the isolated copy of the existing saves, the world check passed for 327 stock models and three add-ons. The menu changed the clock and spawned and entered Urus, Kiri and the Deviant fixture. Controller driving was confirmed manually. W did not accelerate with the default keyboard layout. Retesting with Keyboard Driving enabled is pending. The tested Windows portable ZIP uses bin/version.json and does not ship a signed launcher manifest. Studio verifies the original launcher and version file by SHA-256, then stages an unchanged launcher copy with its graphics dependencies and a profile-bound Play helper in a dedicated folder. Only the verified helper parent is excluded from duplicate game detection. The game still uses the approved ABI-1 host, verified components and Forge startup snapshot. The original installation and CPU variants remain untouched. Manifest-pinned builds are excluded. No custom binary bypass is enabled.
+
+The copied launcher is for Play only. Its settings and maintenance tools are separate from the stock installation. Keep the original folder available. The launcher CLI (--play) reached the game world, with active script ticks and 330 validated registrations. Spawning, entering and driving were confirmed during this launcher session. The launcher executable SHA-256 was 1ec50381afcfe71178a49cf4d50ea440fb8c2d2cc5729ed33f763c30f5afd866.
+
+[Original VISE 0.9.7](https://github.com/letilav0/VISE/releases/tag/v0.9.7) exposes the phase-2 dispatcher, private mount, resource list, labels and add-on menu contract. The 256-row menu limit still applies. Source compatibility is insufficient for binary approval. The VODKA 0.9.0 graphical Play test also passed with a separate, explicitly approved upstream subset plus the SDK runtime. See [component details](PERSISTENT_PLAY.md). The default build still uses Vise Forge.
+
+### Windows x64 SHA-256 evidence
+
+| Version | Stock host | Locally evaluated host |
+| --- | --- | --- |
+| VODKA 0.9.0 | `815b6ab5012f08f1cb6d917ce56204da7303aa794b2c5ef74b22354ab74ecb87` | `1a0d45645bcffb4610007be22a5a5d79a42a5b0d586fbc87959fd375cb75668e` |
+| LMB 0.8.1 | `b5c223483973cadf346830588501bda7d236e008aa8fbc70b55db7ea39efda3d` | `5424c1bb1a45c7b7ea549386ab345d0e7c3a252ef1acc356b33c5a997c52a347` |
+| LMB 0.8.1 with TLS delta | Same generic release | `001607591f83436dbbb497c1831f48f20efdc9ea455e2f2ddeb1182777dfe581` |
+| LMB 0.8.1 Zen 5 | `cde07a26fa27976267251d26699509898adb6dcdcd6ea228aff314637f8909b7` | Detection only. Preparation builds the generic host. |
+
+Stock fingerprints identify build targets only. Each new local build requires independent approval. Graphical Play was also confirmed on the separate LMB 0.8.1 profile after reboot and a helper update. Windows reboot persistence was verified on VODKA 0.9.0 with Vise Forge as recorded in [the acceptance log](PERSISTENT_PLAY.md).

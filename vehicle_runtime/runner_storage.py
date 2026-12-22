@@ -21,19 +21,61 @@ def identity(executable):
     return local["runner"] if local else None
 
 
+def lmb_storage(stock, original_game):
+    import re
+    import tomllib
+    root = stock.parent.parent
+    path = root / "lmb.toml"
+    if not path.is_file():
+        return None
+    ordinary_path(path)
+    config = tomllib.loads(path.read_text(encoding="utf-8-sig"))
+    meta = config["meta"]
+    game = Path(meta["game_dir"])
+    if game.is_file() and game.suffix.lower() == ".exe":
+        game = game.parent
+    if not game.is_absolute() or game.resolve(strict=True) != original_game.resolve(strict=True):
+        raise ValueError("Check the LARP More Better game directory before launching.")
+    overrides = config.get("overrides", {})
+    data = Path(overrides.get("LARP_DATA_DIR") or root / "data")
+    cache = meta.get("cache_dir") or overrides.get("LARP_CACHE_DIR")
+    if not cache:
+        slot = meta.get("cache_slot", "")
+        if slot and not re.fullmatch(r"[a-zA-Z0-9_-]+", slot):
+            raise ValueError("Invalid LARP More Better cache slot")
+        cache = Path(os.environ["LOCALAPPDATA"]) / "larp-more-better" / ("cache-" + (slot or "v07"))
+    cache = Path(cache)
+    for folder in (data, cache):
+        if not folder.is_absolute() or not folder.is_dir():
+            raise ValueError("Reconnect LARP More Better data and cache storage.")
+        ordinary_path(folder)
+        if folder.resolve().is_relative_to(game.resolve()) or game.resolve().is_relative_to(folder.resolve()):
+            raise ValueError("Keep LARP More Better data outside GameData.")
+    return stock, cache, data, {"lmbConfig": str(path)}
+
+
 def launcher_storage(executable, original_game):
     """Use launcher paths only when its executable and game match verified inputs."""
     appdata = os.environ.get("APPDATA")
     if not appdata:
         return None
     try:
-        config = load(Path(appdata)/"app.skuza.vodka/launcher-config.json")
+        from .launcher_link import config_path, stock_path
+        target = identity(executable)
+        if target and target.startswith("lmb-"):
+            stock = stock_path(executable)
+            if not stock:
+                return None
+            return lmb_storage(stock, original_game)
+        config = load(config_path(executable))
         paths = config["paths"]
         launcher = Path(paths["larpExe"])
         if not launcher.is_absolute():
             return None
         ordinary_path(launcher)
-        target = identity(executable)
+        from .launcher_link import original
+        launcher = original(launcher)
+        ordinary_path(launcher)
         if not target or target != identity(launcher):
             return None
         original_game = original_game.resolve(strict=True)
@@ -133,6 +175,8 @@ def publish_provider(source, destination):
 
 def apply_launcher_settings(config, env, launcher):
     """Map verified launcher presentation options; keep startup and plugin policies separate."""
+    if "lmbConfig" in config:
+        env["LARP_CONFIG"] = config["lmbConfig"]
     launch = config.get("launch", {})
     for key, name, default in (("rt","LARP_RT","hardware"),
                                ("resolution","LARP_RESOLUTION","default"),
@@ -163,6 +207,10 @@ def apply_launcher_settings(config, env, launcher):
         if path.is_absolute() and path.exists():
             ordinary_path(path)
             env[name] = str(path)
+    apply_runtime_paths(config, env, launcher)
+
+
+def apply_runtime_paths(config, env, launcher):
     # The prepared bridge may live in a different folder from the stock executable.
     # Reuse the stock installation's optional renderer and input dependencies.
     for name,folder,file in (("LARP_DLSS_PATH","dlss","nvngx_dlss.dll"),
@@ -175,16 +223,42 @@ def apply_launcher_settings(config, env, launcher):
             ordinary_path(path/file)
             env.setdefault(name,str(path))
     replacement = launcher.parent/"shader-replace"
-    if replacement.is_dir():
+    if "lmbConfig" not in config and replacement.is_dir():
         ordinary_path(replacement)
         env.setdefault("LARP_SHADER_REPLACE",str(replacement))
 
 
-def reuse(executable, original_game, env, idle, provider):
+def lmb_input_library(stock, env):
+    dll = stock.with_name("SDL3.dll")
+    if dll.is_file():
+        ordinary_path(dll)
+        if digest(dll) == "66844f10251cc1c10619ed5d8e4e3224f564900ee6d69ba87d63de782addae40":
+            env.setdefault("LARP_SDL_PATH", str(stock.parent))
+
+
+def startup_options(profile, env):
+    if profile and profile.startswith("lmb-"):
+        # NativeProbe1021 validates the original critical section entry. LMB's
+        # default spin fix and optional sync recomp both replace that entry.
+        env["LARP_TTAS_SPINFIX"] = "0"
+        env["LARP_RECOMP_SYNC"] = "0"
+        env.pop("LARP_TUPDATE_JOB_TRACE", None)
+
+
+def reuse(executable, original_game, env, idle, provider, *, external=False):
     private = Path(env["LARP_DATA_DIR"])
     marker = private.parent/"shared-player-data.json"
     ordinary_path(marker, missing=True)
-    storage = launcher_storage(executable, original_game)
+    from .launcher_link import stock_path
+    source = stock_path(executable)
+    if source and identity(source).startswith("lmb-"):
+        storage = lmb_storage(source, original_game)
+        # Fresh portable installs have no lmb.toml yet. Their controller
+        # library is still beside the verified stock host, not the ABI build.
+        if storage is None:
+            lmb_input_library(source, env)
+    else:
+        storage = launcher_storage(executable, original_game)
     if storage is None:
         if marker.exists():
             raise ValueError("The matching VODKA launcher data is unavailable. Reconnect its storage or restore the matching executable and game paths in the launcher before starting Studio's game.")
@@ -199,6 +273,11 @@ def reuse(executable, original_game, env, idle, provider):
     save(marker,{"data":str(data),"privateSaves":local})
     env["LARP_DATA_DIR"] = str(data)
     env["LARP_CACHE_DIR"] = str(cache)
-    apply_launcher_settings(config,env,launcher)
+    if external:
+        # Keep explicit launcher values, including disabled options. Only
+        # supply missing runtime library paths and verified storage.
+        apply_runtime_paths(config, env, launcher)
+    else:
+        apply_launcher_settings(config,env,launcher)
     print("Using existing launcher saves, settings and cache. Forge startup snapshot remains private.",flush=True)
     return shared_provider

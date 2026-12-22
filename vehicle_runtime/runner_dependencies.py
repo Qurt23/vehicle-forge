@@ -21,6 +21,8 @@ def requirements(runner, revision):
         if revision != RUNNER_PROFILES[runner][0]:
             raise ValueError("Runner runtime profile revision mismatch")
         base = profiles[RUNNER_PROFILES["vodka-072"][0]]
+        if REVISIONS["profiles"][runner]["shaders"] is None:
+            return dict(base, runner=runner, shaderFiles=[])
         delta = REVISIONS["sets"][REVISIONS["profiles"][runner]["shaders"]]
         files = (set(base["shaderFiles"]) - set(delta["remove"])) | set(delta["add"])
         return dict(base, runner=runner, shaderFiles=sorted(files))

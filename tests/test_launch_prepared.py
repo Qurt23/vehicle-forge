@@ -51,3 +51,15 @@ class LaunchPrepared(unittest.TestCase):
         with patch.object(host.runners,"require",side_effect=ValueError("Missing component")):
             with self.assertRaisesRegex(ValueError,"Missing component"):
                 host.launch_prepared("profile")
+
+    def test_external_play_does_not_treat_missing_package_as_uninstall(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            save(base/"catalog.json", [{"model":"first"}, {"model":"second"}])
+            rows = [{"modelId":"first"}]
+            with patch("vehicle_runtime.package_storage.runtime_data", return_value=base):
+                with self.assertRaisesRegex(ValueError, "second"):
+                    host.check_installed_catalog(base, rows)
+                host.check_installed_catalog(base, rows + [{"modelId":"second"}])
+                save(base/"catalog.json", [{"model":"first"}])
+                host.check_installed_catalog(base, rows)

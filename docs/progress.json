@@ -1549,6 +1549,7 @@
               "docs/RUNNER_PROFILES.md"
             ],
             "tests": [
+              "tests/test_runner_architecture.py::test_new_release_families_require_independent_startup_approval",
               "tests/test_runner_selection.py::test_raw_build_and_staged_fork_have_different_trust",
               "tests/test_runner_dependencies.py::test_missing_and_successful_repeated_staging"
             ],
@@ -1584,6 +1585,19 @@
             ],
             "tests": [],
             "issues": []
+          }
+        },
+        {
+          "id": "persistent-play",
+          "title": "Play installed add-ons across supported launchers and Windows restarts",
+          "state": "native_gameplay_validated",
+          "native_required": true,
+          "evidence": {
+            "summary": "Graphical Play verified on VODKA 0.8.1, VODKA 0.9.0 and LMB 0.8.1 (separate portable launcher). An updated Kiri spawned with upstream VISE 0.9.7. Direct Play after removal registered 327 stock models plus two add-ons. VODKA 0.9.0 retained all 330 registrations after Windows restart.",
+            "native_scope": "Windows x64, title 1.0.2.1. LMB 0.8.1 Play confirmed after reboot and a helper update. Unchanged full reboot test on VODKA 0.9.0 with Vise Forge, original portable launcher and Studio closed. Kiri Update, Urus and Deviant spawned, entered, driven and exited.",
+            "files": ["docs/RUNNER_PROFILES.md", "docs/PERSISTENT_PLAY.md"],
+            "tests": ["tests/test_launcher_link.py::test_live_launcher_arguments_are_profile_bound", "tests/test_launcher_link.py::test_persistent_play_revalidates_current_profile_and_title", "tests/test_launcher_link.py::test_lmb_profile_is_separate_pinned_and_repeatable", "tests/test_launch_prepared.py::test_external_play_does_not_treat_missing_package_as_uninstall", "tests/test_launcher_link.py::test_upstream_requires_complete_reviewed_bundle"],
+            "issues": ["#7", "#19"]
           }
         },
         {

@@ -233,3 +233,7 @@ For native resource compilation, install [Rust](https://rustup.rs/) and the [Vis
 
 
 For source builds on exFAT, let Studio create its managed checkouts. It uses exact repository-scoped Git trust only for validated locally recorded clones and keeps ordinary Git ownership checks for other repositories. A manually provided unowned checkout can be moved to an owned NTFS location or replaced with a new managed checkout in Studio. FAT32 workspaces are rejected before native preparation because of the per-file size limit.
+
+## Optional launcher integration
+
+The Windows Play helper is generated locally using the .NET Framework 4 compiler. Keep the Studio installation and its Python environment available. Follow [launcher setup and recovery](PERSISTENT_PLAY.md) after installation.

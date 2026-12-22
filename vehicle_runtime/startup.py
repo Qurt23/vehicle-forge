@@ -33,15 +33,12 @@ def compile_set(out,profile=None):
     years={m["modelId"]:m["modelYear"] for m in entries if "modelYear" in m}
     localized={}
     words={}
-    from identity_text import labels
+    from .library import verified_labels
     for m in entries:
         if "labelVersion" not in m:continue
         name=m["modelId"]
         meta=m["identity"]
-        if m["labelVersion"]!=1:raise ValueError("Unsupported localization version")
-        texts=labels(name,meta)
-        if m["localization"]!={f"{k:08x}":v for k,v in texts.items()}:
-            raise ValueError("Identity text mismatch: "+name)
+        texts=verified_labels(m)
         localized[name]=bool(meta["manufacturer"].strip())
         for role in ("name","make"):
             token="vsdk_"+role+"_"+name

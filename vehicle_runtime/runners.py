@@ -186,7 +186,8 @@ def detect(*, auto_select=True):
     if os.getenv("APPDATA"):
         try:
             cfg=load(Path(os.environ["APPDATA"])/"app.skuza.vodka/launcher-config.json")
-            configured=Path(cfg["paths"]["larpExe"])
+            from .launcher_link import original
+            configured=original(Path(cfg["paths"]["larpExe"]))
             if configured.is_absolute() and not str(configured).startswith(chr(92)*2):
                 candidates.append(configured)
         except (OSError,ValueError,TypeError,KeyError):
@@ -202,7 +203,8 @@ def detect(*, auto_select=True):
     for folder in roots:
         try:
             for pattern in ("*/evaluation-pair/vodka.exe", "*/verified-pair/vodka.exe",
-                            "*/vodka.exe", "vodka.exe"):
+                            "*/evaluation-pair/larp.exe", "*/verified-pair/larp.exe",
+                            "*/bin/larp.exe", "bin/larp.exe", "*/vodka.exe", "vodka.exe"):
                 candidates.extend(folder.glob(pattern))
         except OSError:
             continue
@@ -399,7 +401,7 @@ def update_host(key, replacement):
                 return policy["runner"].split("-")[0]
             return "vodka" if fingerprint == VODKA_NATIVE_HOST else None
         current = family(old)
-        if current not in ("vodka", "pascalvodka") or family(replacement) != current:
+        if current not in ("vodka", "pascalvodka", "lmb") or family(replacement) != current:
             raise ValueError("Choose an approved pair of the same family. Other families require a separate profile.")
         save(path, dict(before, executable=str(replacement), previousExecutable=str(old)))
         try:
