@@ -15,6 +15,13 @@ GLYPHS=[0xe80f,0xf158,0xe790,0xe74c,0xe77b,0xe804,0xe8a9,0xe9d9,0xe81e,0xe90f,0x
 from design import THEME, icon, disclosure, ICON, S, M, L, XL
 
 
+def saved_runner_labels(selected):
+    # The offline library always has a reference slot, even on a clean PC.
+    return [runners.label(key)+("  ·  Selected" if key==selected else "")
+            for key in runners.profiles()
+            if key!=runners.REFERENCE or (runners.directory(key)/"multi-host.json").is_file()]
+
+
 def text(s):
     out=QLabel(s)
     out.setWordWrap(True)
@@ -843,8 +850,7 @@ class Workspace:
         def populate_profiles():
             summary.setText(self.library_error or self.session_note)
             try:
-                labels=[runners.label(k)+("  ·  Selected" if k==self.runner_key else "")
-                        for k in runners.profiles()]
+                labels=saved_runner_labels(self.runner_key)
                 profile_info.setText("\n".join(labels) or "No saved runners")
             except (OSError,ValueError,KeyError,TypeError) as exc:
                 profile_info.setText(str(exc))

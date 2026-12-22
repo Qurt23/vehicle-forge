@@ -46,6 +46,16 @@ class RunnerSetupTests(unittest.TestCase):
         self.addCleanup(d.deleteLater)
         return d
 
+    def test_settings_do_not_advertise_the_offline_reference_as_an_installation(self):
+        from workspace import saved_runner_labels
+        self.assertEqual(saved_runner_labels(runners.REFERENCE), [])
+        key = self.install()
+        self.assertEqual(saved_runner_labels(key), [runners.label(key)+"  ·  Selected"])
+        ref = runners.directory(runners.REFERENCE)
+        ref.mkdir(parents=True,exist_ok=True)
+        save(ref/"multi-host.json",{})
+        self.assertEqual(len(saved_runner_labels(key)),2)
+
     def test_folder_selection_defers_abi_preparation(self):
         from PySide6.QtWidgets import QFileDialog
         key=self.install(abi=0,pairing_status="not-authorized")
