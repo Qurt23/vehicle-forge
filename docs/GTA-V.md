@@ -76,7 +76,11 @@ a new identifier. Neither input mode installs a replacement over a stock model.
 
 
 1. Choose **File > Import GTA V Vehicle (Experimental)** or drop a RAR, ZIP, OPEN dlc.rpf or extracted mod folder onto Studio. **Auto Import Vehicle** also accepts supported archives.
-2. Select the model and edition. The list uses YFT resource versions, not folder labels.
+2. Studio opens a unique match directly. A matching high-detail fragment belongs to its base vehicle.
+   Identical replacement fragments with matching dictionaries can be grouped with the add-on.
+   Matching DLC editions prefer the more complete set and then Enhanced. Different handling or
+   variation records can require a choice. Use the **Advanced** archive or folder option in
+   **File > Import GTA V Vehicle** to choose a variant yourself. The list uses YFT resource versions.
    For ambiguous duplicates select an individual DLC. Keep vehicles.meta,
    handling.meta and associated YTDs together. Optional shared textures must
    come from authorized local inputs.
@@ -85,8 +89,20 @@ a new identifier. Neither input mode installs a replacement over a stock model.
    game label tokens with display names and enter authorship and license details.
    Review the Build log for missing textures. Inspect wheel anchors, materials,
    lights, seats and model identity before compiling. Save any adjustments.
-4. Use the standard native prerequisites and Compile + Install. Choose distinct
+4. In **Wheels & Suspension > Wheel Source**, choose **Use imported wheels** for four
+   separate wheel roots or **Use donor wheels** for the native wheel assemblies. The latter
+   hides imported wheels. Enable source guides to see hub positions and estimated dimensions.
+   Final donor rims are supplied in-game. Compatibility recovery requires donor wheels.
+   Reimport older conversions to recover missing source geometry.
+5. Use the standard native prerequisites and Compile + Install. Choose distinct
    identifiers if installing both editions of one model. Stock ID checks still apply.
+
+## What to verify in-game
+
+Compare both wheel modes on the same vehicle. Check for extra rims on both sides, front and
+rear axle fit, tyre contact, steering at both locks, reverse rotation and suspension over a bump.
+Move the camera back through the LOD transitions. Check paint, glass and lights in daylight
+and at night. A passing build verifies rigid wheel bindings, not runtime attachment choices.
 
 ## Conversion limits
 
@@ -95,11 +111,21 @@ a new identifier. Neither input mode installs a replacement over a stock model.
 - The GLB represents the bind pose, hierarchy and joint pivots. Skinned triangles
   are grouped by dominant joints. This is a rigid approximation. Wheels can use
   shared left/right drawables and separate axle meshes. Check the preview and
-  select native wheels if necessary.
+  select native wheels if necessary. A single shared wheel can serve the other axle only
+  with matching front and rear scales and matching physics disc dimensions. Separate
+  front and rear meshes keep their own geometry. The experimental Deviant profile still
+  requires native wheels.
 - Diffuse and bump images use the top mip. UV sets 0 and 1 are retained.
   Paint, glass and lamp shaders are approximated with glTF materials and the
   existing SDK classifiers. Missing shared textures, tint channels, decals and
   complex shaders can change appearance. Check lighting manually.
+  Ordered palette indices, shader controls, source vertex masks and collision bounds are
+  retained as source metadata. A palette index does not specify a display colour without
+  its matching palette. General dynamic paint, clear coat and per-channel masks still
+  lack a verified native mapping. Specular falloff is converted to approximate roughness.
+- The texture helper now handles the seventh 4 KiB tail level in portrait BC3 and BC5
+  textures. It checks the last compressed block after packing alongside the earlier
+  levels. Rebuild the encoder when updating an older development checkout.
 - Seat joints are preview hints. The compiler retains its existing steering,
   seat, animation, lighting, glass and collision limitations. GTA V collision,
   damage, door scripts and skinning are not copied into the game.
