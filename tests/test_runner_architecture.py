@@ -181,6 +181,21 @@ class RunnerArchitecture(unittest.TestCase):
             with patch("tools.setup_sources.git",return_value="expected"):
                 self.assertEqual(checkout(Path(work),"vodka-072","unused","expected"),folder)
 
+    def test_bad_local_runner_source_can_be_reselected_independently(self):
+        from tools import setup_sources as sources
+        profile = "vodka-0.8.1"
+        with (tempfile.TemporaryDirectory() as work,
+              patch.object(sources, "require_build_volume"),
+              patch.object(sources.shutil, "which", return_value="git"),
+              patch.object(sources, "inspect_source", side_effect=[
+                  ValueError("Choose a canonical local checkout path."), ("other", "old", False)]),
+              patch.object(sources, "checkout") as download):
+            for hint in ("complete checkout", "selected runner version"):
+                with self.assertRaisesRegex(sources.SourceUnavailable, hint) as caught:
+                    sources.prepare_sources(work, profile, runner=work)
+                self.assertEqual(caught.exception.name, profile)
+            download.assert_not_called()
+
     def test_public_download_fails_without_a_hidden_signin(self):
         from tools import setup_sources as sources
         import subprocess

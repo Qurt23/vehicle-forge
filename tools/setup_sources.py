@@ -15,11 +15,12 @@ from vehicle_runtime.filesystem import require_build_volume
 
 
 class SourceUnavailable(ValueError):
-    """Offer a local checkout only for the public download which failed."""
+    """Request a replacement for the individual source which failed."""
 
-    def __init__(self, name, reason):
+    def __init__(self, name, reason, *, local=False):
         self.name = name
-        super().__init__(f"Could not download {name}. {reason}")
+        action = "Could not use the selected folder for" if local else "Could not download"
+        super().__init__(f"{action} {name}. {reason}")
 
 
 def git(*args,env=None):
@@ -139,15 +140,19 @@ def prepare_sources(parent,target,runner=None,vise=None,inputs=None,profiles=Non
              else "https://github.com/skuza-oss/vodka.git")
         runner=checkout(parent,target,url,RUNNER_PROFILES[target][0])
     runner=Path(runner)
-    detected,revision,_=inspect_source(runner)
+    try:
+        detected,revision,_=inspect_source(runner)
+    except (OSError,ValueError) as exc:
+        raise SourceUnavailable(target, "Copy the complete checkout to a local folder "
+                                "and choose it again. Keep the hidden .git folder.", local=True) from exc
     if detected!=target or revision!=RUNNER_PROFILES[target][0]:
-        raise ValueError("Choose source files for the selected runner version.")
+        raise SourceUnavailable(target, "Choose source files for the selected runner version.", local=True)
     progress("Checking or downloading Vise Forge source files...")
     if vise is None:
         vise=checkout(parent,"vise-forge","https://github.com/zexrox/vise-forge.git")
     vise=Path(vise)
     if not (vise/"adapters/startup/dispatcher.hpp").is_file():
-        raise ValueError("Vise Forge source is incomplete. Choose its public source checkout in Advanced options.")
+        raise SourceUnavailable("vise-forge", "Choose the complete Vise Forge source folder.", local=True)
     if needs_inputs:
         progress("Preparing verified VISE native inputs...")
         import json
