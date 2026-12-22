@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "audited_revision": "cf0a18264c371888638783fd9103c282dd6b2159",
+  "audited_revision": "748ff4ac1e9b2ea8e2e6744c14750406146e6923",
   "categories": [
     {
       "id": "registration",
@@ -384,6 +384,48 @@
             "issues": [
               "#14"
             ]
+          }
+        },
+        {
+          "id": "shared-source-lamps",
+          "title": "Shared source lamp colors, neutral LED regions and channel conversion",
+          "state": "automated_test_validated",
+          "native_required": true,
+          "evidence": {
+            "summary": "GLB and GTA V source color/channel and neutral DRL/reverse calibration regressions; Enhanced red tail strips observed, complete corrected state and brightness coverage pending.",
+            "files": [
+              "docs/LIGHTING.md",
+              "docs/GTA-V.md"
+            ],
+            "tests": [
+              "tests/test_gta5_import.py::test_source_light_color_strength_and_channel_survive_glb",
+              "tests/test_white_led.py::test_mixed_emission_atlas_qualifies_only_neutral_front_island",
+              "tests/test_white_led.py::test_dedicated_neutral_drl_and_reverse_variants"
+            ],
+            "issues": [
+              "#12",
+              "#14"
+            ]
+          }
+        },
+        {
+          "id": "donor-plate",
+          "title": "Suppress inherited native license plate assembly while preserving imported geometry",
+          "state": "native_gameplay_validated",
+          "native_required": true,
+          "evidence": {
+            "summary": "Live assembly identified; staged selections excluded all plate variants for five add-ons and preserved 327 stock plate values. Maintainer confirmed Enhanced Urus spawns with unwanted plate absent.",
+            "files": [
+              "docs/LIGHTING.md"
+            ],
+            "tests": [
+              "tests/test_plate_policy.py::test_only_addon_definition_plate_field_changes",
+              "tests/test_plate_policy.py::test_native_variants_discovered_from_shared_plate_group"
+            ],
+            "issues": [
+              "#14"
+            ],
+            "native_scope": "Title 1.0.2.1 / VODKA 0.7.2; maintainer Enhanced Urus manual spawn and unwanted plate removal. Separate plate illumination and broader donor/LOD gameplay coverage pending."
           }
         }
       ]
