@@ -9,6 +9,24 @@ from vehicle_runtime.package_status import revision
 
 
 class UpdateRecovery(unittest.TestCase):
+    def test_busy_library_reports_recovery_and_can_be_reopened(self):
+        with tempfile.TemporaryDirectory() as root, patch.object(library,"HOME",Path(root).resolve()):
+            with library.locked():
+                with self.assertRaisesRegex(PermissionError,"vehicle library.*retry") as busy:
+                    with library.locked():
+                        self.fail("Concurrent write permitted")
+                self.assertIsInstance(busy.exception.__cause__,PermissionError)
+            # Errors inside the transaction must not be presented as lock contention.
+            with self.assertRaisesRegex(PermissionError,"package file"):
+                with library.locked():
+                    raise PermissionError("package file")
+            with library.locked():
+                pass
+            with patch.object(Path,"open",side_effect=PermissionError("restricted")):
+                with self.assertRaisesRegex(PermissionError,"write access"):
+                    with library.locked():
+                        self.fail("Read-only library accepted")
+
     def test_ownership_revision_backup_and_restore(self):
         with tempfile.TemporaryDirectory() as root:
             base=Path(root)

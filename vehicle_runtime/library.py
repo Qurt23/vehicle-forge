@@ -96,9 +96,16 @@ def discover(base=None):
 def locked():
     lock = HOME/"library.lock"
     ordinary_path(lock, missing=True)
-    with lock.open("a+b") as f:
+    try:
+        handle = lock.open("a+b")
+    except PermissionError as exc:
+        raise PermissionError("Cannot open the vehicle library lock. Check write access and close other installers, then retry.") from exc
+    with handle as f:
         f.seek(0)
-        msvcrt.locking(f.fileno(),msvcrt.LK_NBLCK,1)
+        try:
+            msvcrt.locking(f.fileno(),msvcrt.LK_NBLCK,1)
+        except PermissionError as exc:
+            raise PermissionError("Cannot lock the vehicle library. Wait for other installs or launches to finish, then retry.") from exc
         try:yield
         finally:
             f.seek(0)
