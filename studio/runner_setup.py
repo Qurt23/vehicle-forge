@@ -501,11 +501,53 @@ class RunnerSetup(QDialog):
             candidate=game_location(row, self.folder)
             if candidate:
                 self.requested_folder=str(candidate)
+                # A newly extracted Studio folder lacks the executable even
+                # when the existing workspace has complete game references.
+                from tools.setup_sources import encoder_path
+                if (self.folder and game_resources.has_index(self.home)
+                        and not encoder_path().is_file()):
+                    self.restore_encoder()
+                    return
                 self.render()
                 self.next.setText("Use this game folder")
                 self.resource_status.setText("Check the detected location before reading game files.")
                 self.warning.hide()
             return
+        self.resume_setup()
+
+    def restore_encoder(self):
+        from tools.setup_sources import prepare_encoder
+        if not check_build_tools(self,encoder_only=True):
+            self.resource_failure("Install the required build tools and retry.", "Tool preparation cancelled.")
+            return
+        def restore():
+            prepare_encoder(workspace=workspace_paths.root(self.home))
+            # This path only revalidates the active cache. It never grants a
+            # protected scan or creates a new GameData profile.
+            return resources(self.home)
+        self.progress.setRange(0,0)
+        self.completed.hide()
+        self.set_busy("Preparing the local reader and checking saved game files…")
+        self.worker = Work(self, restore)
+        self.worker.finished.connect(self.encoder_restored)
+        self.worker.start()
+
+    def encoder_restored(self):
+        worker,self.worker = self.worker,None
+        worker.deleteLater()
+        if worker.error:
+            self.resource_failure(worker.error.splitlines()[0],worker.diagnostics)
+            return
+        folder,error = worker.result
+        if error or folder != self.requested_folder:
+            self.resource_failure(error or "The saved game folder changed. Select it again.", error)
+            return
+        self.progress.setRange(0,len(PREPARATION_TASKS))
+        self.completed.show()
+        self.set_busy("")
+        self.folder,self.data_error = folder,""
+        self.resource_result="Existing resources verified."
+        self.render()
         self.resume_setup()
 
     def resume_setup(self):

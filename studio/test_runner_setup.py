@@ -308,6 +308,27 @@ class RunnerSetupTests(unittest.TestCase):
         require.assert_called_once_with(key)
         self.assertEqual(d.result(),2)
 
+    def test_fresh_studio_restores_missing_reader_without_reauthorizing_a_scan(self):
+        key = self.install()
+        d = self.dialog()
+        d.select(key)
+        d.goto(setup.SELECT)
+        d.folder = str(self.root)
+        d.data_error = "Missing reader"
+        with patch.object(setup.game_resources,"has_index",return_value=True), \
+                patch("tools.setup_sources.encoder_path",return_value=self.root/"missing.exe"), \
+                patch.object(setup,"check_build_tools",return_value=True), \
+                patch("tools.setup_sources.prepare_encoder") as build, \
+                patch("resource_dialog.authorize_scan") as scan, patch.object(d,"resume_setup") as resume:
+            setup.resources.return_value = (str(self.root),"")
+            d.begin_setup()
+            d.worker.wait()
+            self.app.processEvents()
+            build.assert_called_once()
+            scan.assert_not_called()
+            resume.assert_called_once()
+            self.assertFalse(d.data_error)
+
     def test_automatic_setup_pauses_for_missing_game_and_unknown_profile(self):
         key = self.install()
         d = setup.RunnerSetup(self.host,self.root,automatic=True)
