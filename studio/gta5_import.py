@@ -92,21 +92,25 @@ def import_vehicle(ui, path=None):
                             "Install .NET 8 and build the optional CodeWalker helper. "
                             "See Help > GTA V import guide. GLB / glTF import remains available.")
         return
+    manual = False
     if path is None:
         mode, ok = QInputDialog.getItem(ui, "Import GTA V Vehicle · Experimental", "Source",
-                                       ["Archive or DLC package", "Extracted mod folder"], 0, False)
+                                       ["Archive or DLC package", "Extracted mod folder", "Advanced · choose archive variant", "Advanced · choose folder variant"], 0, False)
         if not ok:
             return
-        path = (QFileDialog.getExistingDirectory(ui, "Select mod folder") if mode.startswith("Extracted")
+        manual = mode.startswith("Advanced")
+        path = (QFileDialog.getExistingDirectory(ui, "Select mod folder") if "folder" in mode
                 else QFileDialog.getOpenFileName(ui, "Select GTA V mod", "", "Vehicle mods (*.rar *.zip *.rpf)")[0])
     if not path:
         return
     try:
-        files = run_job(ui, "1 / 2   Scanning packages and extracting model records…", lambda: discover(Path(path)))
-        choices = list(models(files))
+        def scan():
+            files = discover(Path(path))
+            return files, list(models(files, manual=manual))
+        files, choices = run_job(ui, "1 / 2   Scanning vehicle resources…", scan)
         if not choices:
             raise ValueError("No readable Legacy or Enhanced YFT. Select an OPEN DLC or extracted mod folder.")
-        selection = select_vehicle(ui, choices, files)
+        selection = select_vehicle(ui, choices, files) if manual or len(choices)>1 else choices[0]
         if not selection:
             return
         key, edition = selection

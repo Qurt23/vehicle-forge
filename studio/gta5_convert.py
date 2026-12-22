@@ -1,6 +1,7 @@
 """Convert a CodeWalker fragment in bind pose into an ordinary editable GLB."""
 from collections import defaultdict
 from pathlib import Path
+import hashlib
 import io
 import os
 import json
@@ -15,13 +16,52 @@ from PIL import Image
 from gta5_archive import FLAGS, discover, LIMIT
 
 
-def models(files):
+def models(files, *, manual=False):
+    candidates = {}
     for key, blob in sorted(files.items()):
         if key.endswith(".yft") and not (key.endswith("_hi.yft") and key[:-7]+".yft" in files):
+            if len(blob)<8:
+                continue
             version, = struct.unpack_from("<I", blob, 4)
             if blob[:4] != b"RSC7" or version not in (162, 171):
                 continue
-            yield key, ("Enhanced" if version == 171 else "Legacy")
+            edition = "Enhanced" if version == 171 else "Legacy"
+            if manual:
+                yield key, edition
+                continue
+            stem = key[:-4].removesuffix("_hi")
+            high = files.get(stem+"_hi.yft")
+            if high is not None and high[:8] != blob[:8]:
+                high = None
+            # An identical selected fragment is evidence for aliases, even with
+            # different filenames. Never collapse different liveries on name alone.
+            package = key.rsplit("dlc.rpf/",1)[0]+"dlc.rpf/" if "dlc.rpf/" in key else str(Path(key).parent.as_posix())+"/"
+            textures = files.get(stem+".ytd")
+            metadata = any(k.startswith(package) and k.endswith("/vehicles.meta") for k in files)
+            rank = (bool(textures), metadata, not key.endswith("_hi.yft"), bool(high), len(high or blob))
+            fingerprint = hashlib.sha256(high or blob).digest()
+            signature = (fingerprint, hashlib.sha256(textures).digest() if textures else None)
+            if signature not in candidates or candidates[signature][0] < rank:
+                candidates[signature] = rank, key, edition
+    editions = defaultdict(list)
+    for (fingerprint, txd), (rank,key,edition) in candidates.items():
+        if txd is None and key.endswith("_hi.yft") and any(
+                other == fingerprint and texture for other,texture in candidates):
+            continue
+        identity = key
+        if "dlc.rpf/" in key:
+            prefix = key.rsplit("dlc.rpf/",1)[0]+"dlc.rpf/"
+            records = tuple(sorted((Path(k).name, hashlib.sha256(data).digest())
+                            for k,data in files.items() if k.startswith(prefix)
+                            and Path(k).name in ("vehicles.meta","carvariations.meta","handling.meta")))
+            if {"vehicles.meta","carvariations.meta"} <= {n for n,_ in records}:
+                identity = (Path(key).stem, records)
+        editions[identity].append((rank, key, edition))
+    for variants in editions.values():
+        if len(variants)==2 and len({v[2] for v in variants})==2:
+            variants = [max(variants, key=lambda v:(v[0][:4], v[2]=="Enhanced"))]
+        for _,key,edition in variants:
+            yield key, edition
 
 
 def xml(data):
@@ -62,7 +102,8 @@ def resources(files, key):
     row = next((x for x in xml(meta).findall(".//InitDatas/Item")
                 if x.findtext("modelName","").lower()==name),None) if meta else None
     txd = row.findtext("txdName",name).lower() if row is not None else name
-    parts = {"model.yft":files.get(stem+"_hi.yft",files[key])}
+    high = files.get(stem+"_hi.yft", b"")
+    parts = {"model.yft":high if high and (not files[key].startswith(b"RSC7") or high[:8] == files[key][:8]) else files[key]}
     dictionaries = [txd,name]
     if meta:
         parents = {item.findtext("child","").lower():item.findtext("parent","").lower()

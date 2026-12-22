@@ -27,13 +27,34 @@ class ModImportTests(unittest.TestCase):
             with zipfile.ZipFile(path,"w") as archive:
                 archive.writestr("legacy/sub.zip",nested.getvalue())
                 for name in ("two","two_hi","three"):
-                    archive.writestr(name+".yft",struct.pack("<4sI",b"RSC7",171))
+                    archive.writestr(name+".yft",struct.pack("<4sI",b"RSC7",171)+name.encode())
             files = discover(path)
             choices = list(models(files))
             self.assertEqual([v for _,v in choices],["Legacy","Enhanced","Enhanced"])
             self.assertEqual(resources(files,choices[0][0])[0],"sample")
         with self.assertRaises(ValueError):
             list(rpf(data.replace(b"OPEN",b"LOCK")))
+
+    def test_identical_replacement_alias_and_orphan_high(self):
+        yft=struct.pack("<4sI",b"RSC7",162)+b"geometry"
+        files={"addon/dlc.rpf/model.yft":yft,"addon/dlc.rpf/model_hi.yft":yft,
+               "addon/dlc.rpf/vehicles.meta":b"<root/>","addon/dlc.rpf/model.ytd":b"paint",
+               "replace/alias.yft":yft,"replace/alias.ytd":b"paint","replace/other_hi.yft":yft}
+        self.assertEqual(list(models(files)),[("addon/dlc.rpf/model.yft","Legacy")])
+        self.assertEqual(len(list(models(files,manual=True))),3)
+        files["replace/alias.ytd"]=b"another livery"
+        self.assertEqual(len(list(models(files))),2)
+
+    def test_matching_dlc_editions(self):
+        files={}
+        for edition in (162,171):
+            root=f"{edition}/dlc.rpf/"
+            files[root+"car.yft"]=struct.pack("<4sI",b"RSC7",edition)
+            for meta in ("vehicles.meta","carvariations.meta"):
+                files[root+meta]=b"<root/>"
+        self.assertEqual(list(models(files)),[("171/dlc.rpf/car.yft","Enhanced")])
+        files["162/dlc.rpf/carvariations.meta"]=b"<other/>"
+        self.assertEqual(len(list(models(files))),2)
 
     def test_reject_traversal(self):
         with tempfile.TemporaryDirectory() as t:
