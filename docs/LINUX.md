@@ -48,7 +48,8 @@ On Linux the encoder binary is named `tools/vehicle-texture-dictionary`; on Wind
 ## Verify
 
 ```sh
-.venv/bin/python tools/regression.py
+# on a headless machine with no display:
+QT_OPENGL=software LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a .venv/bin/python tools/regression.py
 # headless CI with Mesa software OpenGL:
 QT_OPENGL=software LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a .venv/bin/python studio/main.py --verify-offline
 ```

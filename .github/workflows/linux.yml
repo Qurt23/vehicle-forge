@@ -30,7 +30,10 @@ jobs:
           LIBGL_ALWAYS_SOFTWARE: "1"
         run: xvfb-run -a python studio/main.py --verify-offline
       - name: Run regressions
-        run: python tools/regression.py
+        env:
+          QT_OPENGL: software
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: xvfb-run -a python tools/regression.py
       - name: Build texture-dictionary encoder
         run: cargo build --locked --release --manifest-path compiler/texture_dictionary/Cargo.toml --bin vehicle-texture-dictionary
       - name: Check patch whitespace
