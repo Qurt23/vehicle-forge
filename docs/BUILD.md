@@ -131,13 +131,21 @@ Cargo build generates DXIL shaders and their binding sidecars in
 The Forge build now copies the complete matching inventory into
 `verified-pair` or `evaluation-pair`, including nested shader variants. Keep DXC
 available as described in the upstream build guide. The build obtains the
-revision's required x64 Agility SDK using the checked-out upstream
-`scripts/get-runtimes.ps1 -Components D3D12` when needed. This uses the
-publisher's official package, upstream SHA-256 pins and Authenticode checks.
-For Vodka 0.7.2 this is Microsoft.Direct3D.D3D12 1.620.2 (SDK export 620);
-other supported revisions must have their own reviewed runtime profile in
+revision's required x64 Agility SDK directly from Microsoft's pinned NuGet
+package when a matching local copy is missing. Studio verifies the archive,
+individual files and Microsoft Authenticode signature. Where upstream ships a
+downloader, Studio checks its revision and pins without running the script.
+Default Windows PowerShell execution policies can stay in place.
+For Vodka 0.7.2 this is Microsoft.Direct3D.D3D12 1.620.2 (SDK export 620).
+For safety, other supported revisions must have their own reviewed runtime profile in
 `vehicle_runtime/runner-dependencies.json`. Optional graphics runtimes are
 still installed through the upstream tooling when desired.
+
+If preparation stops after the first native build, choose **Prepare** again.
+Keep the same workspace and source versions. Studio can recheck the complete
+local build against its original report and ask you to review the pairing again.
+A report alone never grants approval. A changed build needs a new preparation.
+Already installed, approved runners keep their existing repair path.
 
 If the matching Agility SDK is already available in a local folder containing
 `D3D12/`, optionally pass `--runtime-source C:\Forge\local-runtimes`.

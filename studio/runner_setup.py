@@ -246,6 +246,8 @@ class RunnerSetup(QDialog):
         self.prepared_profiles=None
         self.sources_ready=False
         self.approval_reviewed=False
+        self.resuming_report=None
+        self.attempted_stages=set()
         self.browse = button(actions,"Select runner folder…",self.browse_folder)
         self.scan_again=button(actions,"Rescan",self.rescan)
 
@@ -1213,16 +1215,25 @@ class RunnerSetup(QDialog):
                             "host":"Verifying the runner and preparing runtime files…"}[task])
         except OSError:
             pass
-        if not self.approval_reviewed and (self.output/"pairing-report.json").is_file() and self.build.poll() is None:
+        report_path=self.output/"pairing-report.json"
+        if (not self.approval_reviewed and report_path.is_file() and self.build.poll() is None
+                and (not self.resuming_report or "host" in self.completed_tasks)):
             try:
-                report=load(self.output/"pairing-report.json")
+                import hashlib, json
+                raw=report_path.read_bytes()
+                if self.resuming_report and hashlib.sha256(raw).hexdigest()!=self.resuming_report:
+                    self.approval_reviewed=True
+                    self.build.stdin.close()
+                    return
+                report=json.loads(raw)
                 fingerprint=report["hostSha256"]
                 if report["mismatches"] and report["startupAbi"]==1:
                     self.approval_reviewed=True
                     answer=QMessageBox(self)
                     answer.setWindowTitle("Approve the locally prepared runner")
-                    answer.setText("The runner build is complete. Approve this exact local build for testing your add-ons?")
-                    import json
+                    answer.setText("Studio rechecked a previous unfinished build. Approve this exact build to finish setup?"
+                                   if self.resuming_report else
+                                   "The runner build is complete. Approve this exact local build for testing your add-ons?")
                     answer.setDetailedText(json.dumps(report,indent=2))
                     answer.setStandardButtons(QMessageBox.Yes|QMessageBox.Cancel)
                     answer.setDefaultButton(QMessageBox.Cancel)
@@ -1383,11 +1394,26 @@ class RunnerSetup(QDialog):
             target = workspace_paths.root(self.home) / "RunnerBuilds"
             target.mkdir(exist_ok=True)
             output = target / (profile + "-" + str(time.time_ns()))
+            self.resuming_report=None
+            if "--native-inputs" in build_args:
+                from tools.build_runner import pending_stage
+                for candidate in sorted(target.glob(profile+"-*"), reverse=True):
+                    if candidate in self.attempted_stages or not candidate.name[len(profile)+1:].isdigit():
+                        continue
+                    pending=pending_stage(candidate,profile)
+                    if pending:
+                        self.resuming_report=pending[0]
+                        self.attempted_stages.add(candidate)
+                        self.completed_tasks.discard("host")
+                        output=candidate
+                        build_args.extend(("--resume-staging",pending[0]))
+                        break
             python = Path(sys.executable).with_name("python.exe")
             script = Path(__file__).resolve().parents[1] / "tools/build_runner.py"
             if not python.is_file() or not script.is_file():
                 raise ValueError("Use the source checkout with its Python environment. See docs/BUILD.md.")
-            self.build_log=target/(output.name+".log")
+            suffix=".retry-"+str(time.time_ns()) if self.resuming_report else ""
+            self.build_log=target/(output.name+suffix+".log")
             self.build_log_offset=0
             self.build_log_pending=""
             self.approval_reviewed=False
@@ -1401,7 +1427,9 @@ class RunnerSetup(QDialog):
                                  stdin=subprocess.PIPE,stdout=stream,stderr=subprocess.STDOUT,
                                  text=True,encoding="utf-8",env=env)
             self.output = output
-            self.set_busy("Preparing the runner and Vise Forge. Studio will ask you to approve the finished build.")
+            self.set_busy("Rechecking the unfinished runner before downloading any missing files…"
+                          if self.resuming_report else
+                          "Preparing the runner and Vise Forge. Studio will ask you to approve the finished build.")
             self.watch = QTimer(self)
             self.watch.timeout.connect(self.watch_build)
             self.watch.start(1200)

@@ -14,7 +14,7 @@ TARGET = "x86_64-pc-windows-msvc"
 sys.path.insert(0, str(ROOT))
 from vehicle_runtime.compatibility import BUILD, COMPONENTS, HOSTS, VODKA_NATIVE_HOST, VODKA_NATIVE_PAIR
 from vehicle_runtime.local_pairing import approval, approval_path, RUNNER_PROFILES, reviewed_profiles
-from vehicle_runtime.runner_dependencies import requirements
+from vehicle_runtime.runner_dependencies import requirements, ordinary_file
 from tools.runner_dependencies import stage_runtime, selected_spec
 from tools.runner_architecture import adapter, apply_adapter, inspect_source, verify_bridge, PATCH, OVERLAY_PATCH
 from tools.build_preflight import runner_preflight
@@ -28,7 +28,7 @@ def digest(path):
 
 
 def pairing(output, exe, components, runner, revision, provenance=None, evaluate=False,
-            *, upstream=None, runtime_source=None, approval_stdin=False):
+            *, upstream=None, runtime_source=None, approval_stdin=False, resume_report=None):
     host = digest(exe)
     if runner != "larp-city":
         expected_host, expected = VODKA_NATIVE_HOST, VODKA_NATIVE_PAIR
@@ -55,7 +55,12 @@ def pairing(output, exe, components, runner, revision, provenance=None, evaluate
         report["startupArchiveOverlay"] = 1
     if revision != RUNNER_PROFILES[runner][0]:
         report.update(runner="unlisted-candidate", runnerVersion="unknown", startupAbi=None)
-    (output / "pairing-report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    if resume_report is None:
+        (output / "pairing-report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    elif report != resume_report or not mismatches:
+        raise ValueError("The previous build changed. Prepare a new runner instead.")
+    else:
+        print("@@prepare host", flush=True)
     if mismatches and not evaluate:
         raise ValueError(f"Unreviewed pairing: {', '.join(mismatches)}. See pairing-report.json.")
     if mismatches:
@@ -89,6 +94,58 @@ def pairing(output, exe, components, runner, revision, provenance=None, evaluate
         with policy.open("x", encoding="utf-8") as file:
             json.dump(dict(report, scope="local-native-evaluation"), file, indent=2)
         print(f"Local evaluation pair: {destination}. Remove {policy} to revoke approval.")
+
+
+def pending_stage(output, runner):
+    """Match only interrupted first builds. A report never authorizes a pair."""
+    if runner == "larp-city" or runner not in RUNNER_PROFILES:
+        return None
+    revision, binary, _ = RUNNER_PROFILES[runner]
+    path = output / "pairing-report.json"
+    try:
+        if (not ordinary_file(path) or path.stat().st_size > 32768 or
+                any(os.path.lexists(output / name) for name in ("evaluation-pair", "verified-pair"))):
+            return None
+        raw = path.read_bytes()
+        report = json.loads(raw)
+        provenance = report["provenance"]
+        if ((report["runner"], report["upstreamRevision"], report["titleBuild"],
+             report["startupAbi"], report["startupArchiveOverlay"]) !=
+                (runner, revision, BUILD, 1, 1) or not report["mismatches"] or
+                not reviewed_profiles(report["componentSha256"], VODKA_NATIVE_PAIR) or
+                provenance["target"] != TARGET or provenance["profile"] != "release" or
+                not provenance["componentTests"] or
+                not ordinary_file(output / "target" / TARGET / "release" / (binary + ".exe")) or
+                not all(ordinary_file(output / "components" / name) for name in VODKA_NATIVE_PAIR)):
+            return None
+        return hashlib.sha256(raw).hexdigest(), report
+    except (OSError, KeyError, TypeError, ValueError, AttributeError):
+        return None
+
+
+def resume_staging(output, runner, fingerprint, upstream, vise, approval_stdin):
+    pending = pending_stage(output, runner)
+    if not pending or pending[0] != fingerprint:
+        raise ValueError("Interrupted build is no longer available. Prepare a new runner.")
+    report = pending[1]
+    revision, binary, _ = RUNNER_PROFILES[runner]
+    source = output / "source"
+    provenance = report["provenance"]
+    from tools.managed_git import ordinary
+    ordinary(source)
+    if (version("git", "-C", str(source), "rev-parse", "HEAD",
+                env=managed_environment((source,))) != revision or
+            version("git", "-C", str(vise), "rev-parse", "HEAD") != provenance["viseForgeBuiltRevision"] or
+            provenance["cargoLockSha256"] != digest(source / "Cargo.lock") or
+            provenance["patchSha256"] != digest(PATCH) or
+            provenance["overlayPatchSha256"] != digest(OVERLAY_PATCH)):
+        raise ValueError("The selected sources changed. Prepare a new runner.")
+    verify_bridge(source, runner)
+    # Reconstruct the entire report from the built files and require a fresh
+    # decision through the normal pairing flow, before any runtime is staged.
+    pairing(output, output / "target" / TARGET / "release" / (binary + ".exe"),
+            output / "components", runner, revision, provenance, True, upstream=upstream,
+            approval_stdin=approval_stdin, resume_report=report)
 
 
 def repair_runtime(output, runner, revision, binary, upstream, runtime_source):
@@ -209,6 +266,8 @@ def main():
     mode.add_argument("--components", type=Path, help="Locally built component set")
     mode.add_argument("--native-inputs", type=Path, help="Authorized upstream VISE Git checkout")
     parser.add_argument("--profiles", type=Path, help="Prepared title profile directory for --native-inputs")
+    parser.add_argument("--resume-staging", metavar="REPORT_SHA256",
+                        help="Recheck an interrupted first build and ask again before staging")
     parser.add_argument("--repair-runtime", action="store_true", help="Restore missing dependencies for an existing approved build without rebuilding")
     parser.add_argument("--runtime-source", type=Path, help="Optional trusted local folder containing the matching D3D12 runtime")
     parser.add_argument("--check-prerequisites", action="store_true", help="Report native build prerequisites without building or launching")
@@ -296,6 +355,11 @@ def main():
         if not runtime_errors(components, requirements(args.runner, head), head):
             print(f"Existing approved pair ready: {previous}. No build needed.")
             return
+    if args.resume_staging:
+        if not (inputs and args.local_evaluation) or args.check_prerequisites or args.runtime_source:
+            parser.error("--resume-staging requires a first local evaluation build")
+        resume_staging(output, args.runner, args.resume_staging, upstream, vise, args.approval_stdin)
+        return
     if args.repair_runtime:
         repair_runtime(output, args.runner, revision, binary, upstream, runtime_source)
         return

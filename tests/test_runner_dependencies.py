@@ -1,5 +1,6 @@
 import hashlib
 import io
+import json
 import subprocess
 import zipfile
 from pathlib import Path
@@ -183,6 +184,67 @@ class RunnerDependencies(unittest.TestCase):
             self.assertEqual((pair / self.exe.name).read_bytes(), self.exe.read_bytes())
             self.assertFalse(runtime_errors(pair, self.spec, self.revision))
         self.assertTrue(policy.is_file())
+
+    def test_interrupted_staging_requires_exact_report_files_and_new_consent(self):
+        self.destination.rmdir()
+        exe = self.root / "target" / build_runner.TARGET / "release" / self.exe.name
+        exe.parent.mkdir(parents=True)
+        exe.write_bytes(b"fixture VEHICLE_FORGE_STARTUP_ARCHIVE_OVERLAY_V1 active")
+        components = self.root / "components"
+        components.mkdir()
+        plugin = components / "fixture.dll"
+        plugin.write_bytes(b"tested")
+        source_lock = self.source / "Cargo.lock"
+        source_lock.write_bytes(b"locked")
+        expected = {plugin.name: build_runner.digest(plugin)}
+        runner = "vodka-081-test"
+        report = self.root / "pairing-report.json"
+        policy = self.root / "approval.json"
+        provenance = dict(startupArchiveOverlay=1, target=build_runner.TARGET,
+                          profile="release", componentTests="tested", viseForgeBuiltRevision="vise",
+                          cargoLockSha256=build_runner.digest(source_lock),
+                          patchSha256=build_runner.digest(build_runner.PATCH),
+                          overlayPatchSha256=build_runner.digest(build_runner.OVERLAY_PATCH))
+        with (patch.dict(build_runner.RUNNER_PROFILES, {runner:(self.revision,"vodka","fixture")}),
+              patch.object(build_runner, "VODKA_NATIVE_PAIR", expected),
+              patch.object(build_runner, "approval_path", return_value=policy),
+              patch.object(build_runner, "version", side_effect=lambda *a, **k: self.revision if k else "vise"),
+              patch.object(build_runner, "managed_environment", return_value={}),
+              patch.object(build_runner, "verify_bridge"),
+              patch.object(build_runner, "stage_runtime") as stage,
+              patch("builtins.input", return_value="no") as consent,
+              patch("builtins.print")):
+            with self.assertRaisesRegex(ValueError, "was not approved"):
+                build_runner.pairing(self.root, exe, components, runner, self.revision, provenance,
+                                     True, approval_stdin=True)
+            fingerprint, data = build_runner.pending_stage(self.root, runner)
+            original = report.read_bytes()
+            self.assertEqual(data, json.loads(original))
+
+            def retry():
+                build_runner.resume_staging(self.root, runner, fingerprint, self.source, self.source, True)
+
+            consent.reset_mock()
+            report.write_bytes(original + b" ")
+            with self.assertRaisesRegex(ValueError, "no longer available"):
+                retry()
+            report.write_bytes(original)
+            plugin.write_bytes(b"changed")
+            with self.assertRaisesRegex(ValueError, "previous build changed"):
+                retry()
+            consent.assert_not_called()
+            self.assertEqual(report.read_bytes(), original)
+            plugin.write_bytes(b"tested")
+            with self.assertRaisesRegex(ValueError, "was not approved"):
+                retry()
+            stage.assert_not_called()
+            self.assertFalse(policy.exists())
+            consent.return_value = build_runner.digest(exe)
+            retry()
+            self.assertEqual(consent.call_count, 2)
+            self.assertTrue(policy.is_file())
+            stage.assert_called_once()
+            self.assertIsNone(build_runner.pending_stage(self.root, runner))
 
     def test_bad_publisher_hash_is_not_staged(self):
         with patch("urllib.request.urlopen", return_value=self.package(bad_file=True)):
