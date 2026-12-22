@@ -6,6 +6,7 @@ from PySide6.QtGui import QAction,QColor,QIcon,QPixmap,QPainter,QFont,QKeySequen
 from PySide6.QtCore import Qt,QSize,QTimer,QSettings,QSignalBlocker
 from project import HOME, workspace_paths, package_storage, load, save, model_hash, read_geometry_source
 from vehicle_runtime import library, runners
+from vehicle_runtime.platform_support import open_path
 from runner_status import format_status, unavailable_status
 
 PAGES=["Overview / Identity","Geometry","Materials","Components","Seats & Occupants",
@@ -196,7 +197,7 @@ class Workspace:
         cmd("View","Restore layout",self.restore_layout)
         cmd("View","Output panel",self.toggle_console,None,"Ctrl+J")
         cmd("Help","Quick Start Guide",self.guide,project=False)
-        cmd("Help","GTA V import guide",lambda:os.startfile("https://github.com/zexrox/vehicle-forge/blob/main/docs/GTA-V.md"),project=False)
+        cmd("Help","GTA V import guide",lambda:open_path("https://github.com/zexrox/vehicle-forge/blob/main/docs/GTA-V.md"),project=False)
         spacer=QWidget()
         spacer.setStyleSheet("background:transparent")
         spacer.setSizePolicy(QSizePolicy.Expanding,QSizePolicy.Preferred)
@@ -340,7 +341,7 @@ class Workspace:
                 self.package_info=text("Select an installed vehicle.")
                 box.addWidget(self.package_info)
                 button(box,"Inspect installed dependencies",self.package_details)
-                button(box,"Open package directory",lambda:os.startfile(self.package_root()))
+                button(box,"Open package directory",lambda:open_path(self.package_root()))
                 button(box,"Open source package",self.open_file)
                 button(box,"Install existing package…",self.copy_package)
                 button(box,"Compile + install current project",lambda:self.build(True))
@@ -635,7 +636,7 @@ class Workspace:
             if self.path==Path(path):self.path=self.saved=None
     def open_builds(self):
         try:
-            os.startfile(package_storage.builds(HOME))
+            open_path(package_storage.builds(HOME))
         except (ValueError,OSError) as exc:
             QMessageBox.warning(self,"Compiled packages",str(exc))
 
@@ -773,7 +774,7 @@ class Workspace:
             path=QFileDialog.getExistingDirectory(d,"Choose workspace folder",folder.currentText())
             if path:select(Path(path))
         def reveal():
-            try:os.startfile(package_storage.check_folder(Path(folder.currentText())))
+            try:open_path(package_storage.check_folder(Path(folder.currentText())))
             except (OSError,ValueError) as exc:QMessageBox.warning(d,"Workspace",workspace_storage.message(exc))
         button(controls,"Browse…",browse)
         button(controls,"Open Workspace Folder",reveal)

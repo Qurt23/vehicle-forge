@@ -121,9 +121,10 @@ def repair_runtime(output, runner, revision, binary, upstream, runtime_source):
     if not any(all((destination / name).is_file() and digest(destination / name) == checksum
                    for name, checksum in expected.items()) for expected in approved):
         raise ValueError("Existing pair has incompatible components; restore the approved set first")
-    tasks = subprocess.check_output(["tasklist.exe", "/fo", "csv", "/nh"])
-    if ('"' + exe.name + '"').lower().encode() in tasks.lower():
-        raise ValueError("Close the runner before repairing its runtime files")
+    if os.name == "nt":
+        tasks = subprocess.check_output(["tasklist.exe", "/fo", "csv", "/nh"])
+        if ('"' + exe.name + '"').lower().encode() in tasks.lower():
+            raise ValueError("Close the runner before repairing its runtime files")
     stage_runtime(destination, source, built, runner, revision, upstream, runtime_source)
     print(f"Runtime dependencies verified in {destination}; pairing approval unchanged.")
 

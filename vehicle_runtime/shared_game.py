@@ -5,11 +5,14 @@ import ctypes
 from ctypes import wintypes
 import os
 import subprocess
+from .platform_support import no_window_flags
 
 
 @contextmanager
 def shared_file_handles(paths):
     """The child inherits the handles, so they survive Studio/worker termination."""
+    if os.name != "nt":
+        raise ValueError("Shared game file handles require Windows.")
     kernel=ctypes.WinDLL("kernel32",use_last_error=True)
     create=kernel.CreateFileW
     create.argtypes=[wintypes.LPCWSTR,wintypes.DWORD,wintypes.DWORD,wintypes.LPVOID,
@@ -72,7 +75,7 @@ def supervise(source,view,command,status,overlay=False):
         with shared_file_handles(paths) as startup:
             validate(source,view)
             child=subprocess.Popen(command,startupinfo=startup,close_fds=True,
-                                   creationflags=subprocess.CREATE_NO_WINDOW,stdout=sys.stdout,stderr=subprocess.STDOUT)
+                                   creationflags=no_window_flags(),stdout=sys.stdout,stderr=subprocess.STDOUT)
             save(status,{"pid":child.pid})
             published=True
             while active()>1:

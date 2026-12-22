@@ -70,8 +70,11 @@ def tool_version(name, args=("--version",), *, minimum=None, cwd=None):
 
 
 def rust_checks(report, source, minimum, toolchain=()):
+    target = TARGET if os.name == "nt" else "x86_64-unknown-linux-gnu"
     recovery = ("Install Rust through rustup and the selected Windows MSVC toolchain; "
-                f"rustup target add {TARGET}. Install Visual Studio C++ Build Tools and Windows SDK.")
+                f"rustup target add {TARGET}. Install Visual Studio C++ Build Tools and Windows SDK."
+                if os.name == "nt" else
+                f"Install Rust through rustup or your distribution's packages; rustup target add {target}.")
     pinned = source / "rust-toolchain.toml"
     selected = toolchain[0][1:] if toolchain else (
         tomllib.loads(pinned.read_text())["toolchain"]["channel"] if pinned.is_file() else None)
@@ -83,7 +86,7 @@ def rust_checks(report, source, minimum, toolchain=()):
                 raise ValueError(f"Selected Rust toolchain {selected} is not installed")
             return selected
         if not report.check("Selected Rust toolchain", installed,
-                            f"Run rustup toolchain install {selected} --target {TARGET}."):
+                            f"Run rustup toolchain install {selected} --target {target}."):
             return
     rust_ok = report.check("Rust compiler", lambda: tool_version("rustc", (*toolchain, "--version"),
                            minimum=minimum, cwd=source), recovery)
@@ -95,10 +98,11 @@ def rust_checks(report, source, minimum, toolchain=()):
                 folder = Path(tmp)
                 main = folder / "probe.rs"
                 main.write_text("fn main() {}\n")
-                capture([executable("rustc"), *toolchain, "--target", TARGET,
-                         str(main), "-o", str(folder / "probe.exe")], cwd=source)
-            return f"{TARGET} compile/link succeeded"
-        report.check("Rust target / MSVC linker / Windows SDK", link, recovery)
+                capture([executable("rustc"), *toolchain, "--target", target,
+                         str(main), "-o", str(folder / ("probe.exe" if os.name == "nt" else "probe"))], cwd=source)
+            return f"{target} compile/link succeeded"
+        report.check("Rust target / MSVC linker / Windows SDK" if os.name == "nt" else "Rust target / linker",
+                     link, recovery)
 
 
 def dxc_check():
@@ -185,16 +189,18 @@ def component_inputs(report, vise, components, inputs, profiles, expected, *, ca
 
 def python_version():
     if (sys.implementation.name != "cpython" or sys.version_info[:2] not in {(3, n) for n in range(12, 16)}
-            or sys.version_info.releaselevel != "final" or sysconfig.get_config_var("Py_GIL_DISABLED")
-            or sysconfig.get_platform() != "win-amd64"):
+            or sys.version_info.releaselevel != "final" or sysconfig.get_config_var("Py_GIL_DISABLED")):
+        raise ValueError(f"{sys.version.split()[0]} / {sysconfig.get_platform()}; expected CPython 3.12-3.15")
+    if os.name == "nt" and sysconfig.get_platform() != "win-amd64":
         raise ValueError(f"{sys.version.split()[0]} / {sysconfig.get_platform()}; expected CPython 3.12-3.15 x64")
-    return f"CPython {sys.version.split()[0]} x64"
+    return f"CPython {sys.version.split()[0]} {sysconfig.get_platform()}"
 
 
 def encoder_preflight():
     report = Report()
     report.check("Python", python_version, "Install official CPython 3.12 for Windows x64; use the documented .venv.")
-    report.check("Git", lambda: tool_version("git"), "Install Git for Windows and add it to PATH.")
+    report.check("Git", lambda: tool_version("git"),
+                 "Install Git and add it to PATH.")
     manifest = ROOT / "compiler/texture_dictionary/Cargo.toml"
     # The pinned OpenRage workspace declares Rust 1.95.
     minimum = tomllib.loads(manifest.read_text())["package"]["rust-version"]

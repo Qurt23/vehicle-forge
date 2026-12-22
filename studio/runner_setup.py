@@ -18,6 +18,7 @@ from project import load
 from resource_dialog import Work
 from runner_status import format_status
 from vehicle_runtime import library, runners
+from vehicle_runtime.platform_support import no_window_flags, open_path
 from vehicle_runtime.local_pairing import approval, RUNNER_PROFILES
 from vehicle_runtime.runner_selection import (versions, description, preferred, version_hint,
     folder_candidates, preferred_in_folder, executable_architecture)
@@ -1166,7 +1167,7 @@ class RunnerSetup(QDialog):
             target = workspace_paths.root(self.home) / "RunnerBuilds"
             target.mkdir(exist_ok=True)
             output = target / (profile + "-" + str(time.time_ns()))
-            python = Path(sys.executable).with_name("python.exe")
+            python = Path(sys.executable)
             script = Path(__file__).resolve().parents[1] / "tools/build_runner.py"
             if not python.is_file() or not script.is_file():
                 raise ValueError("Use the source checkout with its Python environment. See docs/BUILD.md.")
@@ -1180,7 +1181,7 @@ class RunnerSetup(QDialog):
                 self.build = subprocess.Popen([str(python), str(script), profile, "--upstream", root,
                                   "--vise", vise, *build_args,
                                   "--local-evaluation", "--approval-stdin", "--output", str(output)],
-                                 cwd=script.parent.parent, creationflags=subprocess.CREATE_NO_WINDOW,
+                                 cwd=script.parent.parent, creationflags=no_window_flags(),
                                  stdin=subprocess.PIPE,stdout=stream,stderr=subprocess.STDOUT,
                                  text=True,encoding="utf-8",env=env)
             self.output = output
@@ -1211,7 +1212,7 @@ class RunnerSetup(QDialog):
                     runners.retire(key)
                     self.select(self.studio.runner_key)
             elif action=="open":
-                os.startfile(runners.executable(key).parent)
+                open_path(runners.executable(key).parent)
             elif action=="check":
                 self.refresh_status()
                 dialog=QMessageBox(self)

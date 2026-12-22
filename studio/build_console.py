@@ -14,6 +14,7 @@ from PySide6.QtGui import QColor, QTextCharFormat, QTextCursor
 from PySide6.QtWidgets import (QApplication, QCheckBox, QFileDialog, QHBoxLayout,
     QLabel, QMessageBox, QProgressBar, QPushButton, QVBoxLayout, QWidget)
 from project import workspace_paths, HOME, save, load, package_storage
+from vehicle_runtime.platform_support import no_window_flags
 
 TITLES = {"requirements":"Build readiness", "copy":"Install existing package", "validate":"Validation", "compile":"Compile", "install":"Compile + install",
           "remove":"Uninstall", "stage":"Startup build", "launch":"Build + launch"}
@@ -143,7 +144,7 @@ class BuildConsole:
         try:
             with self.output.open("ab", buffering=0) as log:
                 self.proc = subprocess.Popen([sys.executable, *args, "--worker", str(self.work)],
-                    creationflags=subprocess.CREATE_NO_WINDOW, stdin=subprocess.PIPE if action in ("install","copy") else subprocess.DEVNULL,
+                    creationflags=no_window_flags(), stdin=subprocess.PIPE if action in ("install","copy") else subprocess.DEVNULL,
                     stdout=log, stderr=subprocess.STDOUT,
                     env=dict(os.environ, PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8"))
         except OSError as exc:

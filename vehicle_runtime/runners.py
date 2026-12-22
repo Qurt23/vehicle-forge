@@ -183,14 +183,15 @@ def add(path):
 
 def detect(*, auto_select=True):
     candidates=[Path.home()/"Downloads/VODKA/vodka.exe", HOME/"Vodka072/bin/vodka.exe"]
-    if os.getenv("APPDATA"):
-        try:
-            cfg=load(Path(os.environ["APPDATA"])/"app.skuza.vodka/launcher-config.json")
+    try:
+        if True:
+            from .platform_support import roaming_app_data
+            cfg=load(roaming_app_data()/"app.skuza.vodka/launcher-config.json")
             configured=Path(cfg["paths"]["larpExe"])
             if configured.is_absolute() and not str(configured).startswith(chr(92)*2):
                 candidates.append(configured)
-        except (OSError,ValueError,TypeError,KeyError):
-            pass
+    except (OSError,ValueError,TypeError,KeyError):
+        pass
     import workspace_paths
     roots = [HOME/"RunnerBuilds", HOME.parent/"Vodka", HOME.parent/"PascalVodka"]
     try:

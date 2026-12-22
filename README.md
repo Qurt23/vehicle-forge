@@ -50,7 +50,11 @@ See the [GTA V import guide](docs/GTA-V.md) for CodeWalker setup, shared texture
 5. Import a vehicle, review its materials, geometry and configuration, and save it. Choose **Compile + Install** and review the package checks.
 6. Click **Launch Game**. In the loaded game, open Vise Forge with F4 (or Insert for the configured overlay), choose **Vehicle Menu → Vehicle Spawner**, then select your vehicle and **Spawn and enter**.
 
-The [illustrated Quick Start](docs/QUICK_START.md) covers each screen, workspace migration, updates and troubleshooting. Native builds require Git, Rust, C++ Build Tools, CMake and the Windows SDK; Studio identifies missing prerequisites. The integrated SixNG reader prepares resources from authorized matching GameData for title build 1.0.2.1, with AVX2 support and a verified local XML fallback. See [resource requirements](docs/RESOURCES.md).
+The [illustrated Quick Start](docs/QUICK_START.md) covers each screen, workspace migration, updates and troubleshooting. Native builds require Git, Rust, C++ Build Tools, CMake and the Windows SDK; Studio identifies missing prerequisites.
+
+### Linux development
+
+Studio and the offline tools can run on Linux with Python 3.12–3.15 and the pinned packages from `studio/requirements.txt`; see the [Linux guide](docs/LINUX.md) for setup, the XDG data locations and the test commands. Native runner builds, runner pairing, compact game environments, game launch and in-game verification remain Windows-only. The integrated SixNG reader prepares resources from authorized matching GameData for title build 1.0.2.1, with AVX2 support and a verified local XML fallback. See [resource requirements](docs/RESOURCES.md).
 
 ### For players
 

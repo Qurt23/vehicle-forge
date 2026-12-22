@@ -7,9 +7,12 @@ from reference_data import stock_ids, environment
 from project import HOME,load,save
 from .library import locked,refresh
 from .startup import compile_set,ENTRY,STORED
+from .platform_support import no_window_flags
 
 def idle(profile):
-    tasks=subprocess.check_output(["tasklist.exe","/fo","csv","/nh"],stderr=sys.stderr,creationflags=subprocess.CREATE_NO_WINDOW)
+    if os.name != "nt":
+        return
+    tasks=subprocess.check_output(["tasklist.exe","/fo","csv","/nh"],stderr=sys.stderr,creationflags=no_window_flags())
     if ('"'+profile["process"]+'"').lower().encode() in tasks.lower():
         raise ValueError("Close the test host first")
 
@@ -213,7 +216,7 @@ def launch(key=runners.REFERENCE):
             output=logs
         with (output/"studio-session.log").open("wb") as stream:
             command=[str(runners.executable(key)),*cfg["arguments"]]
-            options=dict(cwd=root,env=env,creationflags=subprocess.CREATE_NO_WINDOW,
+            options=dict(cwd=root,env=env,creationflags=no_window_flags(),
                          stdout=stream,stderr=subprocess.STDOUT)
             if cfg.get("sharedGameSource"):
                 from .shared_game import launch_shared

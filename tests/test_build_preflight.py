@@ -1,5 +1,6 @@
 import hashlib
 import json
+import os
 import subprocess
 from pathlib import Path
 import tempfile
@@ -54,8 +55,12 @@ class NativePrerequisites(unittest.TestCase):
         text = self.output(report)
         self.assertIn("OK | Rust compiler", text)
         self.assertIn("OK | Cargo", text)
-        self.assertIn("MSVC linker / Windows SDK", text)
-        self.assertTrue(any(preflight.TARGET in args for args in commands))
+        expected_target = preflight.TARGET if os.name == "nt" else "x86_64-unknown-linux-gnu"
+        if os.name == "nt":
+            self.assertIn("MSVC linker / Windows SDK", text)
+        else:
+            self.assertIn("Rust target / linker", text)
+        self.assertTrue(any(expected_target in args for args in commands))
 
     def test_external_component_set_rejects_missing_and_changed_files(self):
         with tempfile.TemporaryDirectory() as tmp:

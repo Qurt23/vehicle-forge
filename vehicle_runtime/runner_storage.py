@@ -9,6 +9,7 @@ from project import digest, load, save
 from .library import ordinary_path
 from . import runners
 from .package_storage import scan, copy_verified
+from .platform_support import roaming_app_data
 
 
 def identity(executable):
@@ -23,11 +24,8 @@ def identity(executable):
 
 def launcher_storage(executable, original_game):
     """Use launcher paths only when its executable and game match verified inputs."""
-    appdata = os.environ.get("APPDATA")
-    if not appdata:
-        return None
     try:
-        config = load(Path(appdata)/"app.skuza.vodka/launcher-config.json")
+        config = load(roaming_app_data()/"app.skuza.vodka/launcher-config.json")
         paths = config["paths"]
         launcher = Path(paths["larpExe"])
         if not launcher.is_absolute():

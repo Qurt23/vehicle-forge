@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QTreeW
 
 from project import workspace_paths, HOME, package_storage, load
 from vehicle_runtime import library
+from vehicle_runtime.platform_support import open_path
 from workspace import text, button, icon
 
 
@@ -313,7 +314,7 @@ class StudioLibrary(QWidget):
         row = self.list.currentItem().data(0, Qt.UserRole)
         path = self.ui.package_library()/row[1] if row[5] else (row[3] or self.builds[row[1]]).parent
         if path.is_dir():
-            os.startfile(path)
+            open_path(path)
         else:
             QMessageBox.warning(self, "Vehicle library", "Folder unavailable. Reopen the library to refresh.")
 

@@ -187,7 +187,8 @@ def missing_build_tools(*,needs_inputs=True,encoder_only=False):
     return missing
 
 def encoder_path():
-    return Path(__file__).resolve().parents[1]/"tools/vehicle-texture-dictionary.exe"
+    from vehicle_runtime.platform_support import tool_path
+    return tool_path(Path(__file__).resolve().parents[1]/"tools/vehicle-texture-dictionary")
 
 
 def encoder_ready():
@@ -228,7 +229,7 @@ def prepare_encoder(*,workspace=None):
             channel=minimum+".0" if len(required)==2 else minimum
             run([rustup,"toolchain","install",channel,"--profile","minimal"])
             env["RUSTUP_TOOLCHAIN"]=channel
-    python=Path(sys.executable).with_name("python.exe")
+    python=Path(sys.executable)
     run([str(python),str(root/"tools/build_preflight.py"),"encoder"])
     target=(Path(workspace)/"ToolBuilds"/"cargo" if workspace is not None else root/"build/cargo")
     if workspace is not None and (not target.resolve().is_relative_to(Path(workspace).resolve())
@@ -241,7 +242,8 @@ def prepare_encoder(*,workspace=None):
          str(manifest),"--target-dir",str(target),"--bin","vehicle-texture-dictionary"])
     with tempfile.TemporaryDirectory(prefix=".helper-",dir=helper.parent) as temp:
         stage=Path(temp)/helper.name
-        shutil.copy2(target/"release"/helper.name,stage)
+        built=target/"release"/("vehicle-texture-dictionary"+(".exe" if os.name=="nt" else ""))
+        shutil.copy2(built,stage)
         if capabilities(stage) is None:
             raise ValueError("The newly built helper could not start or did not report its resource-reader capability. Check the installed Microsoft C++ x64 runtime and retry.")
         # Publish only a runnable current helper. A failed build never replaces the old tool.

@@ -6,7 +6,8 @@ import zipfile
 
 def check(label, data):
     lower = data.lower()
-    for path in (Path.home(),Path.cwd(),Path(os.environ["LOCALAPPDATA"])):
+    from vehicle_runtime.platform_support import local_app_data
+    for path in (Path.home(),Path.cwd(),local_app_data()):
         for text in (str(path),path.as_posix()):
             for encoding in ("utf-8","utf-16le"):
                 if text.lower().encode(encoding) in lower:

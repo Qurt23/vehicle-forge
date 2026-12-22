@@ -1,3 +1,4 @@
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -17,7 +18,8 @@ class RunnerArchitecture(unittest.TestCase):
             root = Path(work)
             helper = root/"tools/vehicle-texture-dictionary.exe"
             helper.parent.mkdir()
-            output = root/"workspace/ToolBuilds/cargo/release"/helper.name
+            built_name = "vehicle-texture-dictionary.exe" if os.name == "nt" else "vehicle-texture-dictionary"
+            output = root/"workspace/ToolBuilds/cargo/release"/built_name
             output.parent.mkdir(parents=True)
             output.write_bytes(b"fixture")
             cargo = str(root/"new-tools/cargo.exe")

@@ -8,11 +8,12 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path[:0]=[str(ROOT/p) for p in ("compiler","research",".")]
 from reference_data import environment
 from game_resources import has_index
+from vehicle_runtime.platform_support import local_app_data
 import build_events
 from automotive import plan
 import vehicle_identity as identity
 from glb_geometry import read_geometry_source
-HOME=Path(os.environ["LOCALAPPDATA"])/"VehicleForge"
+HOME=local_app_data()/"VehicleForge"
 LOCAL=Path(tempfile.gettempdir())/"vehicle-forge-local"
 BUILDS=HOME/"Builds"
 LIB=HOME/"Installed"

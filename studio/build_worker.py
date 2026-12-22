@@ -13,6 +13,8 @@ from vehicle_runtime import library, reference_host, runners
 
 
 def contain_children():
+    if __import__("os").name != "nt":
+        return
     # A non-inheritable kernel handle owned by this process until process exit.
     # Killing the worker also closes the last job handle and ends descendants.
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
