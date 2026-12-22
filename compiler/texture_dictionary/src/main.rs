@@ -93,7 +93,8 @@ fn main() -> Result<(), Box<dyn Error>> {
                 .into()
         });
     }
-    let texture = ModelTexture::tiled(name, width, height, format, &levels)?;
+    let (texture, extra) = encode_chain(name, width, height, format, &levels)
+        .map_err(|why| format!("Cannot encode {name}: {width}x{height}, DXGI {format}, {} mip levels: {why}. Check the source image layout and encoder version.", levels.len()))?;
     let sections = write_dictionary(&DictionaryModel {
         textures: vec![texture.clone()],
         capacity: 1,
@@ -126,7 +127,12 @@ fn main() -> Result<(), Box<dyn Error>> {
     let decoded = loaded
         .texture
         .map_err(|_| "could not untile packed texture")?;
-    if decoded.pixels.iter().ne(levels.iter().flatten()) {
+    // The pinned reader exposes six BC3/BC5 tail levels. Read the
+    // seventh directly from the unpacked dictionary, not the input.
+    let last = if extra {
+        &roundtrip.textures[0].payload[LAST_SLOT..LAST_SLOT + 16]
+    } else { &[] };
+    if decoded.pixels.iter().chain(last).ne(levels.iter().flatten()) {
         return Err("untiled mip chain differs from source blocks".into());
     }
     let out = Path::new(directory);
@@ -149,5 +155,59 @@ fn linear_to_srgb(v: f32) -> f32 {
         12.92 * v
     } else {
         1.055 * v.powf(1. / 2.4) - 0.055
+    }
+}
+
+// 4 KiB 2D standard swizzle, 16 bytes per compressed block. Verified
+// against the LMB 0.8.1 surface layout (larp-formats/src/texture.rs).
+// Tail starts at <= 8x16 blocks. Slot i uses m = 7-i, offset
+// m > 6 ? 16 << m : m << 8. The seventh mip is one 1x1 texel block.
+const LAST_SLOT: usize = 1 << 8;
+
+fn encode_chain(name: &str, w: u16, h: u16, format: u8, levels: &[Vec<u8>])
+    -> Result<(ModelTexture, bool), Box<dyn Error>>
+{
+    let count = (u16::BITS - w.max(h).leading_zeros()) as usize;
+    let tail = count.saturating_sub(7);
+    let extra = matches!(format, 77 | 78 | 83) && count >= 7 && levels.len() == count
+        && w > 0 && w >> tail <= 32 && (h >> tail) == 64;
+    if !extra {
+        return Ok((ModelTexture::tiled(name, w, h, format, levels)?, false));
+    }
+    let (last, prefix) = levels.split_last().ok_or("missing mip chain")?;
+    let mut texture = ModelTexture::tiled(name, w, h, format, prefix)?;
+    let slot = texture.payload.get_mut(LAST_SLOT..LAST_SLOT + 16).ok_or("missing 4 KiB tail")?;
+    if last.len() != 16 || slot.iter().any(|&b| b != 0) {
+        return Err("invalid or overlapping final compressed block".into());
+    }
+    slot.copy_from_slice(last);
+    texture.mip_levels = count as u8;
+    Ok((texture, true))
+}
+
+#[cfg(test)]
+mod tail_tests {
+    use super::*;
+    #[test]
+    fn complete_portrait_chains() {
+        for format in [77,78,83] {
+            for (w,h) in [(32u16,64u16),(512,1024),(1,64),(64,64),(32,128)] {
+                let count = u16::BITS - w.max(h).leading_zeros();
+                let mut levels: Vec<_> = (0..count).map(|i| {
+                    let blocks = |x:u16| usize::from((x >> i).max(1).div_ceil(4));
+                    vec![i as u8+1; 16*blocks(w)*blocks(h)]
+                }).collect();
+                let (t,extra)=encode_chain("portrait",w,h,format,&levels).unwrap();
+                assert_eq!(t.mip_levels as u32,count);
+                assert_eq!(extra,w < h);
+                if extra {
+                    for (i, offset) in [2048,1536,1280,1024,768,512,256].into_iter().enumerate() {
+                        assert_eq!(t.payload[offset],count as u8-6+i as u8);
+                    }
+                    levels.last_mut().unwrap().pop();
+                    assert!(encode_chain("bad",w,h,format,&levels).is_err());
+                }
+            }
+        }
     }
 }
