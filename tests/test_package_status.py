@@ -24,6 +24,20 @@ def fixture(root, model="example"):
 
 
 class SessionStatus(unittest.TestCase):
+    def test_new_profile_without_vehicles_is_distinct_from_damaged_startup(self):
+        from metadata_append import BASE_SHA
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            path = root/"multi-host.json"
+            cfg = dict(root=work, provider="data/vise_addons", lastBody=BASE_SHA)
+            project.save(path,cfg)
+            self.assertIn("Compile & Install",status.snapshot(root,[])[1])
+            project.save(path,dict(cfg,lastBody="changed"))
+            self.assertIn("invalid",status.snapshot(root,[])[1])
+            project.save(path,cfg)
+            (root/cfg["provider"]).mkdir(parents=True)
+            self.assertIn("invalid",status.snapshot(root,[])[1])
+
     def test_running_process_has_stable_creation_stamp(self):
         import os
         stamp = status.process_stamp(os.getpid())

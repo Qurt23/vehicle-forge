@@ -213,6 +213,12 @@ def launch_prepared(key=runners.REFERENCE, *, wait=False, options=None):
     return launch(key, wait=True) if wait else launch(key)
 
 
+def session_log_path(base, root):
+    workspace = workspace_paths.root(HOME)
+    parent = root/"logs" if workspace == HOME else workspace/"Logs"/base.parent.name
+    return parent/"studio-session.log"
+
+
 def launch(key=runners.REFERENCE, *, wait=False, options=None):
     """Launch a locally configured reference host with the current snapshot."""
     base=runners.require(key)
@@ -265,13 +271,9 @@ def launch(key=runners.REFERENCE, *, wait=False, options=None):
         env["VEHICLE_SDK_WORLD_CONTROL"]=str(check)
         env["VEHICLE_SDK_LOAD_GATE"]=str(logs/"studio-session.disabled")
         env["VISE_PRIVATE_EARLY_INFO"]="1"
-        output=workspace_paths.root(HOME)
-        if output!=HOME:
-            output=output/"Logs"/base.parent.name
-            output.mkdir(parents=True,exist_ok=True)
-        else:
-            output=logs
-        with (output/"studio-session.log").open("wb") as stream:
+        log = session_log_path(base, root)
+        log.parent.mkdir(parents=True,exist_ok=True)
+        with log.open("wb") as stream:
             arguments = cfg["arguments"]
             if options is not None:
                 if arguments[0] != "run" or arguments[2] != "--execute":

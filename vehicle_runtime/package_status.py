@@ -76,6 +76,10 @@ def snapshot(base, rows):
             provider = (root/cfg["provider"]).resolve()
             if provider.name != "vise_addons" or not provider.is_relative_to(root/"data"):
                 raise ValueError("Invalid provider path")
+            if not rows and not active and not provider.exists():
+                from metadata_append import BASE_SHA
+                if cfg.get("lastBody") == BASE_SHA and root.is_dir():
+                    return {}, "Choose a vehicle and use Compile & Install to prepare your first launch."
             index = load(provider/"index.json")
             if index["body"] != cfg["lastBody"]:
                 raise ValueError("Startup snapshot mismatch")

@@ -55,6 +55,28 @@ class DesktopTests(unittest.TestCase):
             self.assertEqual(ui.landing.list.topLevelItemCount(),2)
             self.assertTrue(any("unlinked" in ui.landing.list.topLevelItem(i).text(2) for i in range(2)))
 
+    def test_runner_exit_clears_session_and_reports_graphics_failure(self):
+        from vehicle_runtime import package_status, runners, reference_host
+        save(self.root/"studio-active.json",dict(pid=123,stamp=9))
+        save(self.root/"multi-host.json",dict(root=str(self.root)))
+        log=self.root/"studio-session.log"
+        log.write_bytes(b"Error: VODKA could not initialize Direct3D 12 (0x887A0004).")
+        ui=self.ui
+        ui.work=self.root
+        with (patch.object(runners,"directory",return_value=self.root),
+              patch.object(reference_host,"session_log_path",return_value=log),
+              patch.object(package_status,"process_stamp",side_effect=[9,10]),
+              patch.object(ui,"refresh") as refresh):
+            self.assertIsNone(ui.watch_session(124))
+            timer=ui.watch_session(123)
+            timer.timeout.emit()
+            refresh.assert_not_called()
+            timer.timeout.emit()
+            self.assertFalse(timer.isActive())
+            refresh.assert_called_once()
+            self.assertIn("Direct3D 12",ui.activity.label.text())
+            self.assertIn("studio-session.log",ui.activity.details)
+
     def test_virtual_display_backend_respects_manual_selection(self):
         from preview_backend import needs_software
         virtual = "VirtualBox Graphics Adapter (WDDM)"

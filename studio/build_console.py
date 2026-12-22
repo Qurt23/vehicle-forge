@@ -9,7 +9,7 @@ import sys
 import tempfile
 import time
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor, QTextCharFormat, QTextCursor
 from PySide6.QtWidgets import (QApplication, QCheckBox, QFileDialog, QHBoxLayout,
     QLabel, QMessageBox, QProgressBar, QPushButton, QVBoxLayout, QWidget)
@@ -127,6 +127,7 @@ class BuildConsole:
         save(self.work/"job.json", dict(action=action, data=data, runner=self.runner_key, owner=key_for(self.path) if action=="install" else None))
         self.output = self.work/"build.log"
         self.action = action
+        self.launch_pid = None
         self.started = time.monotonic()
         self.cancelled = False
         self.partial = ""
@@ -197,6 +198,9 @@ class BuildConsole:
         self.say("Cancelling build and child processes…", "warning")
 
     def output_line(self, line):
+        pid = re.fullmatch(r"Host PID: ([0-9]{1,10})", line)
+        if pid and self.action == "launch":
+            self.launch_pid = int(pid[1])
         if line.startswith("Error:"):
             self.last_error = line[6:].strip()
         if line.startswith("@@stage "):
@@ -299,6 +303,10 @@ class BuildConsole:
             self.total = 1
         self.set_steps(self.total if level == "success" else max(0, self.steps-1))
         summary = TITLES[self.action] + " · " + status
+        if self.action == "launch" and level == "success":
+            summary = "Runner process started."
+            if self.launch_pid:
+                self.watch_session(self.launch_pid)
         self.stage_label.setText(summary)
         self.stage_label.setObjectName(level)
         self.stage_label.style().polish(self.stage_label)
@@ -335,3 +343,55 @@ class BuildConsole:
             self.requirements.setText("Project changed. Check prerequisites again.")
         if self.stack.currentIndex()!=1 and self.action in ("compile", "install", "copy", "restore", "remove", "stage", "launch"):
             self.refresh()
+
+    def watch_session(self, pid):
+        """A successful launch job only means that the process was created."""
+        from vehicle_runtime import package_status, runners, reference_host, library
+        key = self.runner_key
+        job = self.work
+        try:
+            base = runners.directory(key)
+            session = load(base/"studio-active.json")
+            if session.get("pid") != pid or not session.get("stamp"):
+                return
+            log = reference_host.session_log_path(base, Path(load(base/"multi-host.json")["root"]))
+        except (OSError, KeyError, ValueError, TypeError, AttributeError):
+            return
+        timer = QTimer(self)
+        timer.setInterval(2000)
+
+        def check():
+            if self.runner_key != key:
+                timer.stop()
+                timer.deleteLater()
+                return
+            if package_status.process_stamp(pid) == session["stamp"]:
+                return
+            timer.stop()
+            timer.deleteLater()
+            self.refresh()
+            if self.proc or self.work != job or getattr(self, "reading", False):
+                return
+            try:
+                library.ordinary_path(log)
+                with log.open("rb") as stream:
+                    stream.seek(max(0, stream.seek(0, 2)-65536))
+                    tail = stream.read(65536).lower()
+            except (OSError, ValueError):
+                tail = b""
+            if b"could not initialize direct3d 12" in tail or b"no d3d12 device" in tail:
+                issue = "Game closed. Direct3D 12 is unavailable. Use a supported GPU and driver."
+            elif b"unhandled exception" in tail or b"panicked at" in tail:
+                issue = "The runner stopped unexpectedly. Review the session log before retrying."
+            else:
+                self.statusBar().showMessage("Game session ended.", 5000)
+                return
+            self.stage_label.setText(issue)
+            self.stage_label.setObjectName("error")
+            self.stage_label.style().polish(self.stage_label)
+            self.say(issue, "error")
+            self.activity.report(issue, details=issue+"\nSession log · "+str(log), error=True)
+
+        timer.timeout.connect(check)
+        timer.start()
+        return timer
