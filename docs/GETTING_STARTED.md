@@ -4,18 +4,18 @@ Before preparing resources, choose **Settings → Workspace** if you want to use
 
 ## Offline editor checklist
 
-- [ ] Follow the [Windows build guide](BUILD.md) and run `./tools/Start-Studio.ps1 -VerifyOffline`. The check opens the bundled example offscreen and exits successfully without GameData.
-- [ ] Run `./tools/Start-Studio.ps1`. Select **Explore the Kiri '86 example** in an empty library or open [kiri86.vehicle](../examples/kiri86/kiri86.vehicle) beside its GLB. The vehicle appears in Material Preview.
+- [ ] Install [64-bit Python for Windows](BUILD.md), extract the whole project and double-click **Start Vehicle Forge.pyw**. Approve a verified download or choose matching local packages.
+- [ ] Select **Work offline** to edit without game files. Choose **Explore the Kiri '86 example** or open [kiri86.vehicle](../examples/kiri86/kiri86.vehicle) beside its GLB.
 - [ ] Run **Validate project**. Source validation works without a runner. Use **File → Duplicate project** before editing the example.
 
 Compare **Material Preview**, **Solid** and **Wireframe** below the vehicle. See the [Studio guide](WORKSPACE.md) for drag-and-drop import and library management. The original GLB contains 30 meshes, eight materials and 13 images. Auto Import detects four named wheel roots, estimates a 2.459 m wheelbase and 1.422 m tracks, and rotates the model into the expected orientation. The saved example uses Phoenix, native wheels, estimated seat guides and a separate engine-inertia value of 0.3. Review the [asset attribution and import findings](../examples/kiri86/README.md).
 
 ## Native setup checklist
 
-- [ ] Open **Settings → Runner profiles and compatibility** and select your runner folder. Studio identifies the executable and shows its version and preparation status.
-- [ ] Continue to **Original game files**, select your authorized game directory and confirm processing. Studio prepares the local reader and required resources automatically. Wait for **Resources ready**. See [resource troubleshooting](RESOURCES.md) for missing inputs.
-- [ ] Click **Continue → Prepare**. Studio checks tools, prepares missing runner components and the compact modded game environment, and asks for approval of the exact local pairing if needed. Click **Finish** when ready. See the [Quick Start Guide](QUICK_START.md) and [runner compatibility](RUNNER_PROFILES.md).
-- [ ] Open a vehicle. In **Build & Install**, run **Check build prerequisites**, then **Compile + install**. Review the package preflight and confirm installation. The installed model should appear in that profile.
+- [ ] Use **Runner setup** or **Settings → Runner → Change runner**. Choose the folder containing your game runner.
+- [ ] Confirm the authorized game location if prompted. Supply any missing inputs described in [resource troubleshooting](RESOURCES.md).
+- [ ] Studio checks tools, prepares missing components and requests approval of new local pairings. See the [Quick Start Guide](QUICK_START.md) and [runner compatibility](RUNNER_PROFILES.md).
+- [ ] Open a vehicle and choose **Compile & Install** with the game closed. Review any installation conflicts. Check **Installed vehicles** in the library.
 - [ ] With the game closed, click **Launch Game**. Studio prepares pending startup changes and starts the selected runner. Check the vehicle list in Vise Forge. Keep the original game installation untouched. Only export authorized source packages. Do not share generated native output.
 
 If only stock references are available, source validation can use the stock index. Native compilation still requires the component catalog. Compile & install also requires the verified startup changeset. See the [resource guide](RESOURCES.md) for precise prerequisites and supported inputs.

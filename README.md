@@ -39,22 +39,16 @@ See the [GTA V import guide](docs/GTA-V.md) for CodeWalker setup, shared texture
 
 1. Download the [source ZIP](https://github.com/zexrox/vehicle-forge/archive/refs/heads/main.zip) or clone this repository. Extract it into a dedicated folder.
 2. Install [standard 64-bit Python 3.12–3.15](https://www.python.org/downloads/windows/) and, if needed, the [Microsoft VC++ x64 Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist).
-3. Open PowerShell in the extracted folder and run:
-
-   ```powershell
-   ./tools/Start-Studio.ps1
-   ```
-
-   The launcher prepares the Python environment. You can explore the included Kiri ’86 project without game files or native build tools.
-4. In Studio, choose a workspace and use the **Runner Setup Wizard** to select your runner folder and authorized game files. Click **Prepare**, follow any missing-tool instructions, approve the exact local component pairing, then click **Finish**.
-5. Import a vehicle, review its materials, geometry and configuration, and save it. Choose **Compile + Install** and review the package checks.
+3. Double-click **Start Vehicle Forge.pyw** in the extracted folder. Choose a PyPI download or a local folder of matching Python wheels. Both use the same pinned hashes. The [PowerShell launcher](docs/BUILD.md) remains available.
+4. Choose **Select runner folder**. Confirm new game-file access, software downloads and trusted pairings when required. For editing only, choose **Work offline**. Change storage in **Settings → Workspace** before preparing resources.
+5. Drop a GLB, glTF or supported GTA V mod onto Studio. Review the saved project, save further edits and select **Compile & Install** with the game closed. Studio verifies the package and prepares startup. Resolve any conflicts or access requests shown.
 6. Click **Launch Game**. In the loaded game, open Vise Forge with F4 (or Insert for the configured overlay), choose **Vehicle Menu → Vehicle Spawner**, then select your vehicle and **Spawn and enter**.
 
 The [illustrated Quick Start](docs/QUICK_START.md) covers each screen, workspace migration, updates and troubleshooting. Native builds require Git, Rust, C++ Build Tools, CMake and the Windows SDK; Studio identifies missing prerequisites. The integrated SixNG reader prepares resources from authorized matching GameData for title build 1.0.2.1, with AVX2 support and a verified local XML fallback. See [resource requirements](docs/RESOURCES.md).
 
 ### For players
 
-You need authorized compatible game files, a locally prepared runner with the verified startup integration, and Vise Forge to load installed add-ons. This preview provides source and a reference model; ready-to-install native binaries or game resources are not distributed. Use the same Studio setup and package workflow above. See [Vise Forge setup](https://github.com/zexrox/vise-forge) for the in-game companion.
+You need authorized compatible game files, a locally prepared runner with the verified startup integration, and a compatible runtime to load installed add-ons. See the [runner matrix](docs/RUNNER_PROFILES.md) for verified Vise Forge and upstream VISE configurations. This preview provides source and a reference model; ready-to-install native binaries or game resources are not distributed. Use the same Studio setup and package workflow above. See [Vise Forge setup](https://github.com/zexrox/vise-forge) for the in-game companion.
 
 ## Runner compatibility
 
