@@ -273,3 +273,43 @@ class RunnerSetupTests(unittest.TestCase):
             self.assertEqual(check.call_args.args[2], Path(target["path"]))
             check.return_value = ({}, [])
             self.assertEqual(setup.matching_components(target, self.rows), Path(source["path"]).parent)
+
+    def test_automatic_existing_profile_finishes_after_strict_check(self):
+        key = self.install()
+        d = setup.RunnerSetup(self.host,self.root,automatic=True)
+        self.addCleanup(d.deleteLater)
+        d.goto(setup.SELECT)
+        d.select(key)
+        with patch.object(runners,"require") as require:
+            d.begin_setup()
+        require.assert_called_once_with(key)
+        self.assertEqual(d.result(),2)
+
+    def test_automatic_setup_pauses_for_missing_game_and_unknown_profile(self):
+        key = self.install()
+        d = setup.RunnerSetup(self.host,self.root,automatic=True)
+        self.addCleanup(d.deleteLater)
+        d.goto(setup.SELECT)
+        d.select(key)
+        d.data_error = "Missing files"
+        with patch.object(setup,"game_location",return_value=self.root), patch.object(d,"prepare_original") as prepare:
+            d.begin_setup()
+            self.assertEqual(d.page,setup.DATA)
+            self.assertEqual(d.requested_folder,str(self.root))
+            prepare.assert_not_called()
+        d.previous()
+        d.rows[key]["profile_id"]=None
+        d.begin_setup()
+        self.assertEqual(d.page,setup.SELECT)
+        self.assertEqual(d.result(),0)
+
+    def test_launcher_reference_requires_same_executable(self):
+        key = self.install()
+        row = self.rows[key]
+        runner = Path(row["path"])
+        settings = runner.parent/"launcher-config.json"
+        with patch("vehicle_runtime.launcher_link.stock_path",return_value=None):
+            save(settings,dict(paths=dict(larpExe=str(runner),gameDir=str(self.root))))
+            self.assertEqual(setup.game_location(row),self.root)
+            save(settings,dict(paths=dict(larpExe=str(settings),gameDir=str(self.root))))
+            self.assertIsNone(setup.game_location(row))

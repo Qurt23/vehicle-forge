@@ -55,6 +55,42 @@ def resources(home):
         return folder, str(exc)
 
 
+def game_location(row, previous=""):
+    """Suggest only a matching launcher reference. A hint never grants read access."""
+    from vehicle_runtime.launcher_link import stock_path, config_path, original
+    from vehicle_runtime.library import ordinary_path
+    try:
+        if previous and Path(previous).is_absolute() and Path(previous).is_dir():
+            return Path(previous)
+        if not row or not row.get("profile_id"):
+            return None
+        exe=Path(row["path"])
+        stock=stock_path(exe) or exe
+        if row["profile_id"].startswith("lmb-"):
+            import tomllib
+            config=stock.parent.parent/"lmb.toml"
+            ordinary_path(config)
+            game=Path(tomllib.loads(config.read_text(encoding="utf-8-sig"))["meta"]["game_dir"])
+        else:
+            local=stock.parent/"launcher-config.json"
+            config=local if local.is_file() else config_path(exe)
+            ordinary_path(config)
+            paths=load(config)["paths"]
+            target=Path(paths["larpExe"])
+            if not target.is_absolute() or original(target).resolve(strict=True)!=stock.resolve(strict=True):
+                return None
+            game=Path(paths["gameDir"])
+        if not game.is_absolute():
+            return None
+        if game.suffix.lower()==".exe" and game.is_file():
+            game=game.parent
+        if game.is_dir():
+            return game
+    except ERRORS:
+        pass
+    return None
+
+
 def deployment_error(folder):
     """Resource reading is independent of the writable native game environment."""
     if not folder:
@@ -134,24 +170,29 @@ class PathLabel(QLabel):
 
 class RunnerSetup(QDialog):
     preparation_progress = Signal(str)
-    def __init__(self, studio, home):
+    def __init__(self, studio, home, *, automatic=False):
         super().__init__(studio)
         self.studio, self.home = studio, home
-        self.manual = runners.saved_target(studio.runner_key)
+        self.automatic = automatic
+        self.auto_pending = False
+        try:
+            self.manual = runners.saved_target(studio.runner_key)
+        except ERRORS:
+            self.manual = None
         self.page = SELECT
         self.rows = {}
         self.worker = None
         self.build = None
         self.setWindowTitle("Runner setup")
         self.setStyleSheet("""
-            QFrame#summary {background:#1b252c;border:1px solid #33434b;border-radius:8px}
+            QFrame#summary {border:0}
             QPushButton#more {background:transparent;text-align:left;border:0;color:#a8bec8;padding-left:0}
             QPushButton#more:hover {color:#81e7cd}
             QLabel#hint {color:#ffc480}
         """)
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(22,18,22,18)
-        outer.setSpacing(14)
+        outer.setContentsMargins(24,16,24,16)
+        outer.setSpacing(12)
         bar = QHBoxLayout()
         bar.setSpacing(5)
         outer.addLayout(bar)
@@ -170,7 +211,7 @@ class RunnerSetup(QDialog):
         self.scroll.setWidget(body)
         layout = QVBoxLayout(body)
         layout.setContentsMargins(0,0,10,0)
-        layout.setSpacing(9)
+        layout.setSpacing(8)
         self.heading = QLabel()
         self.heading.setObjectName("hero")
         layout.addWidget(self.heading)
@@ -187,7 +228,10 @@ class RunnerSetup(QDialog):
             control.setObjectName(name)
             control.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
             control.setMinimumContentsLength(12)
-            form.addWidget(text(caption),i,0)
+            caption_widget=text(caption)
+            if i==1:
+                self.version_caption=caption_widget
+            form.addWidget(caption_widget,i,0)
             form.addWidget(control,i,1)
         for key in versions():
             self.version.addItem(description(key),key)
@@ -202,7 +246,7 @@ class RunnerSetup(QDialog):
         self.sources_ready=False
         self.approval_reviewed=False
         self.browse = button(actions,"Select runner folder…",self.browse_folder)
-        button(actions,"Rescan",self.rescan)
+        self.scan_again=button(actions,"Rescan",self.rescan)
 
         actions.addStretch()
 
@@ -231,7 +275,7 @@ class RunnerSetup(QDialog):
         self.accept_version = button(layout,"Use detected version",self.accept_detected)
         self.use_pair = button(layout,"Use verified installation",self.select_pair)
         self.more = button(layout,"Advanced options",self.toggle)
-        button(layout,"Quick Start Guide",lambda:self.studio.guide())
+
         self.more.setObjectName("more")
         self.advanced = QWidget()
         layout.addWidget(self.advanced)
@@ -261,6 +305,12 @@ class RunnerSetup(QDialog):
         self.details = text("")
         self.details.setTextInteractionFlags(Qt.TextSelectableByMouse)
         grid.addWidget(self.details,5,0,1,2)
+        button(grid,"Quick start guide",lambda:self.studio.guide())
+        if automatic:
+            for label in self.steps:label.hide()
+            self.version_caption.hide()
+            self.version.hide()
+            self.scan_again.hide()
         layout.addStretch()
         self.progress = QProgressBar()
         self.progress.setRange(0,len(PREPARATION_TASKS))
@@ -279,6 +329,8 @@ class RunnerSetup(QDialog):
         self.progress_panel.hide()
         footer = QHBoxLayout()
         outer.addLayout(footer)
+        self.skip = button(footer,"Close" if studio.isVisible() else "Work offline",self.reject)
+        self.skip.setObjectName("ghost")
         self.back = button(footer,"Back",self.previous)
         self.change = button(footer,"Change runner",lambda:self.goto(SELECT))
         footer.addStretch()
@@ -288,13 +340,15 @@ class RunnerSetup(QDialog):
         for control in self.findChildren(QPushButton):
             control.setAutoDefault(False)
         self.combo.currentIndexChanged.connect(self.render)
+        if automatic:
+            self.combo.activated.connect(self.use_saved)
         self.version.currentIndexChanged.connect(self.choose_version)
         self.version.activated.connect(lambda:self.choose_version() if self.manual!=self.version.currentData() else None)
         self.folder, self.data_error = resources(home)
         self.select(studio.runner_key,prefer=True)
         if self.ready:
             self.goto(READY)
-        self.resize(min(660,int(studio.screen().availableGeometry().width()*.92)),400)
+        self.resize(min(584,int(studio.screen().availableGeometry().width()*.92)),400)
         self.fit()
 
     def fit(self):
@@ -306,7 +360,7 @@ class RunnerSetup(QDialog):
         if height < 0:
             height = body.sizeHint().height()
         target = height + self.height()-self.scroll.height() + 10
-        self.resize(self.width(),min(max(320,target),int(self.screen().availableGeometry().height()*.88)))
+        self.resize(self.width(),min(max(244,target),int(self.screen().availableGeometry().height()*.88)))
 
     @property
     def key(self):
@@ -314,6 +368,10 @@ class RunnerSetup(QDialog):
 
     def toggle(self):
         self.advanced.setVisible(self.advanced.isHidden())
+        if self.automatic:
+            self.active.setVisible(self.page==SELECT and not self.advanced.isHidden() and bool(self.key))
+            for widget in (self.version_caption,self.version,self.scan_again):
+                widget.setVisible(not self.advanced.isHidden())
         self.more.setText("▸  Advanced options" if self.advanced.isHidden() else "▾  Advanced options")
         self.fit()
         if not self.advanced.isHidden():
@@ -372,6 +430,8 @@ class RunnerSetup(QDialog):
         folder=QFileDialog.getExistingDirectory(self,"Select runner folder")
         if not folder:
             return
+        if self.automatic and self.advanced.isHidden():
+            self.manual=None
         self.set_busy("Searching the selected folder for compatible runners…")
         self.worker=Work(self,lambda:folder_candidates(folder))
         self.worker.finished.connect(lambda:self.folder_scanned(folder))
@@ -391,14 +451,64 @@ class RunnerSetup(QDialog):
             if keys:
                 rows={key:runners.inspect(key,display=True) for key in keys}
                 self.select(preferred_in_folder(rows,self.manual))
+                if self.automatic:
+                    self.begin_setup()
             elif self.source_folder:
                 self.select(None)
             else:
-                QMessageBox.information(self,"Runner not found",
-                    "Choose the folder containing your runner installation or its build output. "
-                    "A compatible 64-bit executable is required. You can also choose a trusted runner source checkout.")
+                self.warning.setText("No compatible runner found. Select the folder containing the 64-bit runner or its build output.")
+                self.warning.show()
+                self.fit()
         except ERRORS as exc:
-            QMessageBox.warning(self,"Cannot scan runner folder",str(exc))
+            self.warning.setText("Could not check this folder. Choose a different installation.\n"+str(exc))
+            self.warning.show()
+            self.fit()
+
+    def use_saved(self,*_):
+        if self.key in self.rows and not self.worker:
+            self.manual=None
+            self.source_folder=None
+            self.sources_ready=False
+            self.render()
+            self.begin_setup()
+
+    def begin_setup(self):
+        """Continue only from a deliberate selection, never a speculative rescan."""
+        row=self.rows.get(self.key)
+        if not self.next.isEnabled() or not (row or self.source_folder):
+            return
+        if row and not row.get("profile_id") and not self.manual:
+            if self.advanced.isHidden():
+                self.toggle()
+            self.warning.setText("Version could not be verified. Select a supported version in Advanced options or choose another folder.")
+            self.warning.show()
+            return
+        self.auto_pending=True
+        self.requested_folder=""
+        self.resource_result=self.resource_notes=""
+        self.goto(DATA)
+        if self.data_error:
+            candidate=game_location(row, self.folder)
+            if candidate:
+                self.requested_folder=str(candidate)
+                self.render()
+                self.next.setText("Use this game folder")
+                self.resource_status.setText("Check the detected location before reading game files.")
+                self.warning.hide()
+            return
+        self.resume_setup()
+
+    def resume_setup(self):
+        if self.auto_pending and not self.data_error and not self.environment_error:
+            self.goto(PREPARE)
+            if self.page==PREPARE:
+                self.preparation_chain=True
+                self.run_preparation()
+
+    def finish_setup(self):
+        if self.auto_pending and self.ready and self.page==READY and self.finish.isEnabled():
+            self.auto_pending=False
+            self.manage("finish")
 
     def browse_runner(self):
         path = QFileDialog.getOpenFileName(self,"Select runner executable","","Windows programs (*.exe)")[0]
@@ -432,7 +542,9 @@ class RunnerSetup(QDialog):
         self.render()
 
     def previous(self):
-        self.goto(self.page-1)
+        self.auto_pending=False
+        self.preparation_chain=False
+        self.goto(SELECT if self.automatic else self.page-1)
 
     def summary(self, rows):
         while self.grid.count():
@@ -511,6 +623,12 @@ class RunnerSetup(QDialog):
         elif self.page==READY and not self.ready:
             self.page = SELECT if conflict or not known else DATA if self.data_error else PREPARE
         self.heading.setText(TITLES[self.page])
+        if self.automatic:
+            self.skip.setText("Work offline" if self.page==SELECT and not row else "Close")
+            self.skip.setVisible(self.page!=READY)
+            profiles=any(key!=runners.REFERENCE or info.get("abi") for key,info in self.rows.items())
+            self.combo.setVisible(profiles)
+            self.picker.layout().itemAtPosition(0,0).widget().setVisible(profiles)
         for i,label in enumerate(self.steps):
             fg,bg = (("#102624","#63dfc7") if i==self.page else
                      ("#8be2ce","#203c39") if i<self.page else ("#9baabb","#222c35"))
@@ -533,8 +651,7 @@ class RunnerSetup(QDialog):
         self.use_pair.setVisible(bool(self.pair_key))
         if self.pair_key:
             self.use_pair.setToolTip(self.rows[self.pair_key]["path"])
-        self.active.setVisible(self.page==SELECT and (self.key!=self.studio.runner_key
-                               or bool(row and self.manual!=runners.saved_target(self.key))))
+        self.active.setVisible(self.page==SELECT and (self.key!=self.studio.runner_key or bool(row and self.manual)))
         self.finish.setEnabled(self.ready)
         self.finish.setVisible(self.page==READY)
         self.next.setVisible(self.page!=READY)
@@ -557,7 +674,7 @@ class RunnerSetup(QDialog):
         self.manual_binding.setVisible(self.page==PREPARE and self.task=="bind")
         self.switch_shared.setVisible(self.page==READY and bool(binding and known))
         self.resource_controls.setVisible(self.page==DATA)
-        self.details.hide()
+        self.details.setVisible(self.automatic)
         self.details.setText(format_status(row)+"\n"+row["limitations"] if row else "No verified installation selected.")
         warning = ""
         title = "Continue"
@@ -618,7 +735,7 @@ class RunnerSetup(QDialog):
         elif self.page==PREPARE:
             hint = "Only missing components need preparation."
             values = [("Runner",release),("Add-on support","Verified" if known else "Needs preparation"),
-                      ("Vise Forge","Verified pair" if row and row["pairing_status"]=="verified" else "Requires attention"),
+                      ("VISE runtime","Verified pair" if row and row["pairing_status"]=="verified" else "Requires attention"),
                       ("Runtime",row["dependency_status"].replace("-"," ").capitalize() if row else "Pending")]
             title = "Continue" if self.task=="ready" else "Prepare" if self.task!="check" else "Check again"
             warning = {"source":"Studio will prepare the selected runner for add-ons, using a compatible existing build when available.",
@@ -640,8 +757,17 @@ class RunnerSetup(QDialog):
                 warning = str(exc)
                 self.finish.setEnabled(False)
             values = [("Runner",release),("Executable",row["path"]),("Location",str(Path(row["path"]).parent)),
-                      ("Game build",row["game"]),("Integration","ABI 1  ·  Vise Forge verified"),
+                      ("Game build",row["game"]),("Integration","Verified runtime"),
                       ("Vehicles",count)]
+        if self.automatic and self.page==SELECT:
+            if not row and not self.source_folder:
+                self.heading.setText("Connect your game")
+                hint = "Select the folder containing your game runner. Studio checks the version and prepares missing files. You can also edit vehicles offline."
+                warning = ""
+            else:
+                hint = "Choose a saved installation or select another folder."
+                title = "Use runner" if self.ready else "Check and prepare"
+            self.active.hide()
         self.hint.setText(hint)
         self.progress_panel.setVisible(self.page==PREPARE)
         if self.page==PREPARE:
@@ -658,6 +784,9 @@ class RunnerSetup(QDialog):
         if self.page==SELECT:
             if self.key not in self.rows and not self.source_folder:
                 self.browse_folder()
+                return
+            if self.automatic:
+                self.begin_setup()
                 return
             self.goto(DATA)
         elif self.page==DATA:
@@ -679,6 +808,7 @@ class RunnerSetup(QDialog):
             self.complete(*PREPARATION_TASKS)
             self.preparation_chain=False
             self.goto(READY)
+            self.finish_setup()
             return
         previous=self.task
         if previous!="source":
@@ -701,6 +831,9 @@ class RunnerSetup(QDialog):
             self.continue_preparation(previous)
 
     def continue_preparation(self, previous, success=True):
+        if success and self.page==READY:
+            self.finish_setup()
+            return
         if not success or self.task==previous:
             self.preparation_chain=False
             self.show_operation("Preparation paused. Review the message and select Prepare to retry.")
@@ -821,6 +954,7 @@ class RunnerSetup(QDialog):
                 self.folder,self.data_error=existing,""
                 self.resource_result="Existing resources detected. Resources ready ✓"
                 self.render()
+                self.resume_setup()
                 return
             self.resource_manual_path=manual
             self.data_error="Preparing selected game resources."
@@ -921,6 +1055,7 @@ class RunnerSetup(QDialog):
         self.resource_result=("Preparation failed — Retry or select an existing file." if self.data_error
                               else "Resources ready ✓")
         self.select(self.key)
+        self.resume_setup()
 
     def refresh_status(self):
         self.folder, self.data_error = resources(self.home)
@@ -945,7 +1080,7 @@ class RunnerSetup(QDialog):
     def set_busy(self, message):
         self.progress_panel.setVisible(bool(message) or self.page==PREPARE)
         self.scroll.widget().setEnabled(not message)
-        for control in (self.next,self.finish,self.back,self.change,self.active):
+        for control in (self.skip,self.next,self.finish,self.back,self.change,self.active):
             control.setEnabled(not message)
         if message:
             self.show_operation(message)
@@ -1262,4 +1397,4 @@ class RunnerSetup(QDialog):
         if action=="prepare" and self.preparation_chain:
             self.continue_preparation("repair")
         else:
-            QMessageBox.information(self,"Integration",str(worker.result))
+            self.show_operation(str(worker.result))
