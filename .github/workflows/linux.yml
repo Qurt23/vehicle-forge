@@ -18,14 +18,17 @@ jobs:
       - name: Install runtime dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libegl1 libgl1 libxkbcommon-x11-0
+          sudo apt-get install -y libegl1 libgl1 libgl1-mesa-dri libegl-mesa0 libxkbcommon-x11-0 \
+            libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 \
+            libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 xvfb
           python -m pip install PySide6-Essentials==6.12.1 shiboken6==6.12.1 numpy==2.5.5 \
             pillow==13.0.0 PyOpenGL==4.0.0 mmh3==5.3.2 zstandard==0.26.0 zopfli==0.4.3 \
             packaging==26.4 pefile==2024.8.26
       - name: Verify offline Studio startup
         env:
-          QT_QPA_PLATFORM: offscreen
-        run: python studio/main.py --verify-offline
+          QT_OPENGL: software
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: xvfb-run -a python studio/main.py --verify-offline
       - name: Run regressions
         run: python tools/regression.py
       - name: Build texture-dictionary encoder

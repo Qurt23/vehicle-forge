@@ -13,7 +13,9 @@ unavailable instead of calling missing Windows APIs.
 - The pinned Python packages from `studio/requirements.txt`, excluding the Windows-only PyInstaller
   packaging entries (the runtime packages work on Linux)
 - Rust/Cargo for the texture-dictionary encoder (`tools/vehicle-texture-dictionary`)
-- On headless machines: `libegl1`, `libgl1`, `libxkbcommon-x11-0` and `QT_QPA_PLATFORM=offscreen`
+- On headless/GPU-less machines: Mesa software rendering (`libgl1-mesa-dri`, `libegl-mesa0`) and
+  either `QT_QPA_PLATFORM=offscreen` or Xvfb (`xvfb-run -a`); set `LIBGL_ALWAYS_SOFTWARE=1` and
+  `QT_OPENGL=software` if the offscreen platform cannot create an OpenGL context
 
 Studio stores its data under the XDG locations by default:
 
@@ -47,7 +49,8 @@ On Linux the encoder binary is named `tools/vehicle-texture-dictionary`; on Wind
 
 ```sh
 .venv/bin/python tools/regression.py
-QT_QPA_PLATFORM=offscreen .venv/bin/python studio/main.py --verify-offline
+# headless CI with Mesa software OpenGL:
+QT_OPENGL=software LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a .venv/bin/python studio/main.py --verify-offline
 ```
 
 The regression suite skips tests that need Windows-only facilities (symlink/reparse behavior,
