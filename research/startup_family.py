@@ -23,7 +23,9 @@ def apply_class(stock, definition, choice):
     definition[568] = code
 
 # Verified model field plateType (type 0x62, enum 0xacaf8d56).
-PLATE_POLICY = 1
+PLATE_POLICY = 2
+# Live visual assembly group with the native plate shader flag 0x200.
+PLATE_GROUP = 0xa239ac32
 
 
 def disable_native_plate(stock, definition):
@@ -41,6 +43,32 @@ def disable_native_plate(stock, definition):
     if u("I",definition,564) not in range(4):
         raise ValueError("Unknown donor plate type")
     struct.pack_into("<I",definition,564,3)
+
+
+
+def native_plate_parts(stock, table):
+    """Resolve shared plate variants from the pinned native component groups."""
+    groups = {}
+    for tag, size, pointer in table:
+        if tag != 0x3aace08d:
+            continue
+        start = system(pointer)
+        if size % 64:
+            raise ValueError("Invalid native component group pool")
+        for row in range(start, start + size, 64):
+            capacity, count, ref = struct.unpack_from("<IIQ", stock, row + 8)
+            if not count:
+                continue
+            kind, offset = address(ref, table, capacity * 8)
+            if kind != 0x6442e507 or count > capacity:
+                raise ValueError("Invalid native component choices")
+            keys = {u("I", stock, offset + i * 8) for i in range(count)}
+            groups.setdefault(u("I", stock, row), set()).update(keys)
+    null = hash32("null")
+    plates = groups.get(PLATE_GROUP, set()) - {null}
+    if not plates or any(plates & keys for group, keys in groups.items() if group != PLATE_GROUP):
+        raise ValueError("Missing or ambiguous native plate component choices")
+    return plates
 
 
 # Optional drawable references in the pinned profile's body assembly.
@@ -165,7 +193,7 @@ def linked_id(stock, name, key, ids, reserved):
     raise ValueError(f"{name}: no available link for donor record {key:08x}")
 
 
-def extend(stock, name, donor="phoenix", *, vehicle_info=None, own_body=False, early_info=None, paint_rgb=None, _packages=None, classes=None, filters=None, layouts=None, handling=None, years=None, localized=None, _legacy_handling=False, _legacy_plate=False):
+def extend(stock, name, donor="phoenix", *, vehicle_info=None, own_body=False, early_info=None, paint_rgb=None, _packages=None, classes=None, filters=None, layouts=None, handling=None, years=None, localized=None, _legacy_handling=False, _legacy_plate=False, _legacy_plate_attachments=False):
     if hashlib.sha256(stock).hexdigest()!=BASE_SHA or not name.isidentifier() or not name.isascii() or name.lower()!=name:
         raise ValueError("unexpected control or model identifier")
     if own_body != (early_info is not None):
@@ -185,6 +213,7 @@ def extend(stock, name, donor="phoenix", *, vehicle_info=None, own_body=False, e
         block=data(i)
         if len(block)%stride: raise ValueError("invalid row size")
         return [bytearray(block[j:j+stride]) for j in range(0,len(block),stride)]
+    plate_parts = native_plate_parts(stock, t) if own_body and not (_legacy_plate or _legacy_plate_attachments) else set()
     additions={}
     refs=[]
     linked_keys=set()
@@ -315,7 +344,7 @@ def extend(stock, name, donor="phoenix", *, vehicle_info=None, own_body=False, e
             if not candidates:raise ValueError("no compatible appearance profile")
             profile=min(candidates,key=score)
             keys=[ids[parent_part] if k==parent_part else k for k in installed(profile)
-                  if k not in roofs and k not in options]
+                  if k not in roofs and k not in options and k not in plate_parts]
             packed=struct.pack(f"<{len(keys)}I",*keys)
             struct.pack_into("<IIQ",profile,32,len(keys),len(keys),add(54,packed))
             if paint_rgb is not None:
@@ -347,7 +376,10 @@ def extend(stock, name, donor="phoenix", *, vehicle_info=None, own_body=False, e
                     visuals=choices-{null}
                     binds_body |= parent_part in choices
                     front=deviant_front_group(donor,u("I",groups,j),choices)
-                    if front or (visuals and (visuals<=roofs or (null in choices and visuals<=options))):
+                    plate_group = bool(plate_parts) and u("I",groups,j)==PLATE_GROUP
+                    if plate_group and not visuals <= plate_parts:
+                        raise ValueError("Unexpected native plate component choice")
+                    if front or plate_group or (visuals and (visuals<=roofs or (null in choices and visuals<=options))):
                         struct.pack_into("<IIQ",groups,j+8,1,1,(null_offset<<20)|79)
                         changed=True
                         continue

@@ -113,13 +113,15 @@ def compile_set(out,profile=None):
         if hashlib.sha256(single).hexdigest()!=row["startupBody"]:
             # Older installed packages retain their original verified metadata.
             # Reconstruct the exact legacy body solely for the integrity check.
-            previous=extend(stock,name,**arguments,_legacy_plate=True)
+            previous=extend(stock,name,**arguments,_legacy_plate_attachments=True)
             if hashlib.sha256(previous).hexdigest()!=row["startupBody"]:
-                if name not in handling or row.get("handlingOverrides") or row.get("handlingRevision"):
-                    raise ValueError("Rebuilt metadata does not match package: "+name)
-                old=extend(stock,name,**arguments,_legacy_plate=True,_legacy_handling=True)
-                if hashlib.sha256(old).hexdigest()!=row["startupBody"]:
-                    raise ValueError("Unknown legacy handling metadata: "+name)
+                previous=extend(stock,name,**arguments,_legacy_plate=True)
+                if hashlib.sha256(previous).hexdigest()!=row["startupBody"]:
+                    if name not in handling or row.get("handlingOverrides") or row.get("handlingRevision"):
+                        raise ValueError("Rebuilt metadata does not match package: "+name)
+                    old=extend(stock,name,**arguments,_legacy_plate=True,_legacy_handling=True)
+                    if hashlib.sha256(old).hexdigest()!=row["startupBody"]:
+                        raise ValueError("Unknown legacy handling metadata: "+name)
         packages.append((name,info,linked,rgb))
     body=stock if not packages else extend(stock,packages[0][0],donor=donors,localized=localized,years=years,handling=handling,layouts=layouts,filters=filters,own_body=True,early_info=packages[0][2],_packages=packages,classes=classes)
     from handling_info import validate_binding,validate_presets

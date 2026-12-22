@@ -1,6 +1,6 @@
 import struct
 import unittest
-from startup_family import disable_native_plate, hash32
+from startup_family import disable_native_plate, hash32, native_plate_parts, PLATE_GROUP
 
 
 class PlatePolicy(unittest.TestCase):
@@ -26,3 +26,18 @@ class PlatePolicy(unittest.TestCase):
         stock[168]=0
         with self.assertRaisesRegex(ValueError,"no-plate enum"):
             disable_native_plate(stock,addon)
+
+    def test_native_variants_discovered_from_shared_plate_group(self):
+        stock = bytearray(160)
+        table = [(0x3aace08d, 128, 0x50000000), (0x6442e507, 32, 0x50000080)]
+        struct.pack_into("<I", stock, 0, PLATE_GROUP)
+        struct.pack_into("<IIQ", stock, 8, 3, 3, 2)
+        struct.pack_into("<I", stock, 64, 0x12345678)
+        struct.pack_into("<IIQ", stock, 72, 1, 1, (24 << 20) | 2)
+        struct.pack_into("<IfIfIfIf", stock, 128, 11, 40., 22, 50., hash32("null"), 10., 33, 100.)
+        original = bytes(stock)
+        self.assertEqual(native_plate_parts(stock, table), {11, 22})
+        self.assertEqual(bytes(stock), original)
+        struct.pack_into("<I", stock, 152, 11)
+        with self.assertRaisesRegex(ValueError, "ambiguous"):
+            native_plate_parts(stock, table)
