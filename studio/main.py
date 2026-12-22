@@ -276,6 +276,7 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
                 for label_text,key in (("Automatic","auto"),("Compatibility · native wheels","compatibility"),("Advanced manual","manual")):
                     self.import_mode.addItem(label_text,key)
                 body.addWidget(QLabel("Import recovery mode"))
+                self.import_mode.activated.connect(self.change_import_mode)
                 body.addWidget(self.import_mode)
                 body=group(3)
                 self.clean_components=action(body,"Auto Clean Donor Components",self.clean_donor)
@@ -642,6 +643,11 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         dep=hash32(row["modelId"]+"_handlinginfo" if row.get("privateHandlingInfo") else row["donor"]+"/handlinginfo")
         if dep not in struct.unpack_from("<3I",data,pos):raise ValueError("Handling dependency missing")
         self.handling.setText(f"Installed • {row['modelId']}\n{mode}\nTemplate: {row['donor']}\nHandling ID: {u('I',data,at+172):08x}\nHandling dependency: {dep:08x}\nClass code: {data[at+568]}")
+    def change_import_mode(self, *_):
+        if self.p and self.import_mode.currentData()=="compatibility":
+            self.wheel_source.setCurrentIndex(self.wheel_source.findData("native"))
+            self.change_wheel_source()
+
     def change_wheel_source(self, *_):
         if not self.p:return
         self.sync()

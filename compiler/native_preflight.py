@@ -58,7 +58,19 @@ def check_windows(v, group, windows, materials, joints, layout):
               f"Glass child {child} targets the wrong joint in section {slot}")
 
 
-def inspect_fragment(raw, *, panel_sections=None, donor="phoenix", retained_tier=None, lamp_levels=None):
+def check_wheel_sections(names, source):
+    wheels={"wheel_"+corner for corner in ("lf","rf","lr","rr")}
+    found=wheels.intersection(names)
+    if source=="imported":
+        check(found==wheels,"Missing imported wheel sections: "+", ".join(sorted(wheels-found))+
+              ". Check Wheel Source and the four mesh roots.")
+    elif source=="native":
+        check(not found,"Imported wheel geometry remains in donor wheel mode")
+    else:
+        raise ValueError("Invalid wheel source")
+
+
+def inspect_fragment(raw, *, panel_sections=None, donor="phoenix", retained_tier=None, lamp_levels=None, wheel_source=None):
     from panels import JOINTS, alignment, mapping, read_groups, section_owners
     from position_buffer import position_bounds
     from reference_fragment import FragmentView
@@ -182,6 +194,8 @@ def inspect_fragment(raw, *, panel_sections=None, donor="phoenix", retained_tier
                 values=records(v,p,decl,offset,length,vertices)
                 check(bone in samples and np.isin(values,samples[bone][1]).all(),
                       f"Wrong deformation binding for {name} in section {j} at LOD {lod}")
+        if wheel_source is not None:
+            check_wheel_sections((layout[j][0] for j in joints),wheel_source)
         if lamp_levels is not None:
             from vehicle_lighting import check_lamp_sections
             lamp_levels.append(check_lamp_sections(v,ptr(draw+16,26),materials,joints,layout))
@@ -221,7 +235,7 @@ def check_handling(path,model):
     return manifest
 
 
-def check_package(path,model):
+def check_package(path,model,*,wheel_source=None):
     manifest=check_handling(path,model) if (path/"package.json").is_file() else {}
     names=[model+suffix+".zft" for suffix in ("","_mid","_hi")]
     panels=manifest.get("panelSections",{})
@@ -235,7 +249,7 @@ def check_package(path,model):
     lamp_levels=[]
     for name in names:
         try:
-            layout,pose=inspect_fragment((path/name).read_bytes(),panel_sections=panels.get(name),lamp_levels=lamp_levels,
+            layout,pose=inspect_fragment((path/name).read_bytes(),panel_sections=panels.get(name),lamp_levels=lamp_levels,wheel_source=wheel_source,
                 donor=manifest.get("donor","phoenix"),
                 retained_tier=name[len(model):-4] if manifest.get("retainDonorWindows") else None)
             check(all(level==lamp_levels[0] for level in lamp_levels),

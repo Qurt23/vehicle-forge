@@ -15,6 +15,15 @@ class NativePreflight(unittest.TestCase):
         self.inv=np.tile(np.eye(4)[:,:3],(3,1,1))
         self.inv[1:,3,1]=[-.6,-.8]
 
+    def test_wheel_sections_per_drawable(self):
+        names=["chassis","wheel_lf","wheel_rf","wheel_lr","wheel_rr"]
+        native.check_wheel_sections(names,"imported")
+        native.check_wheel_sections(["chassis","wheel_turn_lf"],"native")
+        with self.assertRaisesRegex(ValueError,"wheel_rr"):
+            native.check_wheel_sections(names[:-1],"imported")
+        with self.assertRaisesRegex(ValueError,"donor wheel"):
+            native.check_wheel_sections(names,"native")
+
     def test_world_pose_and_inverse(self):
         native.verify_pose(self.parents,self.local,self.inv)
         self.inv[2,3,1]=-.2
