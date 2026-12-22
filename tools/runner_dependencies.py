@@ -5,10 +5,19 @@ import re
 import shutil
 import subprocess
 import tempfile
+import urllib.request
+import zipfile
 
 from vehicle_runtime.runner_dependencies import (
     MANIFEST, digest, ordinary_file, requirements, runtime_errors, shader_valid,
 )
+
+
+# Verified NuGet archive shared by the currently supported runner revisions.
+# Keep the publisher, package, per-file and Authenticode checks independent.
+AGILITY_ARCHIVES = {
+    "1.620.2": "70489669c2bbeaf318b62d72b0ac3e753d521387bfc848c9763791c4e920bfcc",
+}
 
 
 def selected_spec(source, runner, revision):
@@ -45,6 +54,7 @@ def selected_spec(source, runner, revision):
         return spec
     script = installer.read_text(encoding="utf-8-sig")
     if (f"microsoft.direct3d.d3d12/{spec['agilityPackage']}/" not in script
+            or AGILITY_ARCHIVES.get(spec["agilityPackage"], "unlisted").upper() not in script.upper()
             or any(checksum.upper() not in script.upper() for checksum in spec["agilityFiles"].values())):
         raise ValueError("Upstream Agility installer differs from the selected runtime profile")
     # Do not execute a modified downloader when repairing an existing build.
@@ -79,33 +89,34 @@ def prepare_agility(folder, candidates, source, spec):
                 break
     if not all(ordinary_file(folder / name) and digest(folder / name) == checksum
                for name, checksum in spec["agilityFiles"].items()):
-        if spec.get("runner","").startswith("lmb-"):
-            # LMB ships the DLL without Microsoft's separate licence files.
-            import urllib.request
-            import zipfile
-            package = "microsoft.direct3d.d3d12"
-            url = f"https://api.nuget.org/v3-flatcontainer/{package}/1.620.2/{package}.1.620.2.nupkg"
-            with tempfile.TemporaryDirectory() as work:
-                archive = Path(work) / "runtime.zip"
-                with urllib.request.urlopen(url, timeout=60) as response, archive.open("xb") as out:
-                    shutil.copyfileobj(response, out)
-                if digest(archive) != "70489669c2bbeaf318b62d72b0ac3e753d521387bfc848c9763791c4e920bfcc":
-                    raise ValueError("Unverified Microsoft Agility package")
-                with zipfile.ZipFile(archive) as sdk:
-                    for name in spec["agilityFiles"]:
-                        if not (folder / name).exists():
-                            member = "build/native/bin/x64/" + name if name.endswith(".dll") else name
-                            (folder / name).write_bytes(sdk.read(member))
-                subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
-                                "if ((Get-AuthenticodeSignature -LiteralPath './D3D12Core.dll').Status -ne 'Valid') {exit 1}"],
-                               cwd=folder, check=True)
-        else:
-            # Use the selected upstream's publisher downloader and its archive,
-            # file hash and Authenticode checks. Only the required component.
-            subprocess.run(["powershell.exe", "-NoProfile", "-File",
-                            str(source / "scripts/get-runtimes.ps1"),
-                            "-Destination", str(folder.parent), "-Components", "D3D12"],
-                           check=True, cwd=source)
+        # Default Windows execution policies can disallow downloaded .ps1 files.
+        # Read only the pinned D3D12 members, including the required licences.
+        version = spec["agilityPackage"]
+        checksum = AGILITY_ARCHIVES.get(version)
+        if not checksum:
+            raise ValueError("Unverified Microsoft Agility package version")
+        package = "microsoft.direct3d.d3d12"
+        url = f"https://api.nuget.org/v3-flatcontainer/{package}/{version}/{package}.{version}.nupkg"
+        with tempfile.TemporaryDirectory() as work:
+            archive = Path(work) / "runtime.zip"
+            with urllib.request.urlopen(url, timeout=60) as response, archive.open("xb") as out:
+                shutil.copyfileobj(response, out)
+            if digest(archive) != checksum:
+                raise ValueError("Unverified Microsoft Agility package")
+            with zipfile.ZipFile(archive) as sdk:
+                for name, expected in spec["agilityFiles"].items():
+                    target = folder / name
+                    if not target.exists():
+                        member = "build/native/bin/x64/" + name if name.endswith(".dll") else name
+                        with sdk.open(member) as src, target.open("xb") as dst:
+                            shutil.copyfileobj(src, dst)
+                    if not ordinary_file(target) or digest(target) != expected:
+                        raise ValueError(f"Unverified Agility SDK file: D3D12/{name}")
+        subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+                        "$s = Get-AuthenticodeSignature -LiteralPath './D3D12Core.dll'; "
+                        "if ($s.Status -ne 'Valid' -or $s.SignerCertificate.Subject "
+                        "-notmatch '^CN=Microsoft Corporation(,|$)') {exit 1}"],
+                       cwd=folder, check=True, timeout=90)
     for name, checksum in spec["agilityFiles"].items():
         if not ordinary_file(folder / name) or digest(folder / name) != checksum:
             raise ValueError(f"Unverified Agility SDK file: D3D12/{name}")

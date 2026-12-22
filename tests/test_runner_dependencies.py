@@ -1,4 +1,7 @@
 import hashlib
+import io
+import subprocess
+import zipfile
 from pathlib import Path
 import tempfile
 import unittest
@@ -92,21 +95,50 @@ class RunnerDependencies(unittest.TestCase):
             download.assert_not_called()
         self.assertFalse(list(self.destination.iterdir()))
 
-    def test_downloader_uses_selected_upstream_component(self):
-        def download(cmd, **kwargs):
-            self.assertEqual(cmd[-2:], ["-Components", "D3D12"])
-            self.assertEqual(Path(cmd[cmd.index("-File")+1]),
-                             self.source / "scripts/get-runtimes.ps1")
-            dest = Path(cmd[cmd.index("-Destination")+1])
+    def package(self, *, bad_file=False, bad_archive=False):
+        content = io.BytesIO()
+        with zipfile.ZipFile(content, "w") as archive:
             for name, data in self.agility.items():
-                (dest / "D3D12" / name).write_bytes(data)
-        with patch("tools.runner_dependencies.subprocess.run", side_effect=download) as call:
+                member = "build/native/bin/x64/" + name if name.endswith(".dll") else name
+                archive.writestr(member, b"wrong" if bad_file else data)
+            archive.writestr("not-needed.dll", b"unrelated")
+        checksum = hashlib.sha256(content.getvalue()).hexdigest()
+        pins = patch.dict("tools.runner_dependencies.AGILITY_ARCHIVES",
+                          {"fixture": "wrong" if bad_archive else checksum})
+        pins.start()
+        self.addCleanup(pins.stop)
+        content.seek(0)
+        return content
+
+    def test_downloader_uses_selected_upstream_component(self):
+        def signature(cmd, **kwargs):
+            self.assertNotIn("-File", cmd)
+            self.assertNotIn("-ExecutionPolicy", cmd)
+            self.assertIn("Get-AuthenticodeSignature", cmd[-1])
+            self.assertIn("Microsoft Corporation", cmd[-1])
+            self.assertTrue(kwargs["check"])
+            self.assertEqual(set(p.name for p in kwargs["cwd"].iterdir()), set(self.agility))
+        with (patch("urllib.request.urlopen", return_value=self.package()) as get,
+              patch("tools.runner_dependencies.subprocess.run", side_effect=signature) as call):
             self.stage()
-            self.assertEqual(call.call_count, 1)
             self.assertFalse(runtime_errors(self.destination, self.spec, self.revision))
             self.assertTrue((self.destination / MANIFEST).is_file())
             self.stage()
             self.assertEqual(call.call_count, 1)
+            self.assertEqual(get.call_count, 1)
+            self.assertIn("/microsoft.direct3d.d3d12/fixture/", get.call_args.args[0])
+
+    def test_invalid_archive_or_signer_is_not_staged(self):
+        with patch("urllib.request.urlopen", return_value=self.package(bad_archive=True)):
+            with self.assertRaisesRegex(ValueError, "Unverified Microsoft Agility package"):
+                self.stage()
+        self.assertFalse(list(self.destination.iterdir()))
+        with (patch("urllib.request.urlopen", return_value=self.package()),
+              patch("tools.runner_dependencies.subprocess.run",
+                    side_effect=subprocess.CalledProcessError(1, ["signature"]))):
+            with self.assertRaises(subprocess.CalledProcessError):
+                self.stage()
+        self.assertFalse(list(self.destination.iterdir()))
 
     def test_both_pair_destinations_include_runtime_outputs(self):
         self.destination.rmdir()
@@ -153,11 +185,7 @@ class RunnerDependencies(unittest.TestCase):
         self.assertTrue(policy.is_file())
 
     def test_bad_publisher_hash_is_not_staged(self):
-        def download(cmd, **kwargs):
-            dest = Path(cmd[cmd.index("-Destination")+1])
-            for name in self.agility:
-                (dest / "D3D12" / name).write_bytes(b"wrong")
-        with patch("tools.runner_dependencies.subprocess.run", side_effect=download):
+        with patch("urllib.request.urlopen", return_value=self.package(bad_file=True)):
             with self.assertRaisesRegex(ValueError, "Unverified Agility SDK"):
                 self.stage()
         self.assertFalse(list(self.destination.iterdir()))
