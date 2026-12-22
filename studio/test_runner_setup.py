@@ -84,6 +84,22 @@ class RunnerSetupTests(unittest.TestCase):
                 self.assertEqual(runners.active(),target)
             job.assert_not_called()
 
+    def test_disconnected_saved_runner_has_location_and_recovery(self):
+        key=self.install()
+        self.rows.clear()
+        self.host.runner_key=key
+        d=setup.RunnerSetup(self.host,self.root,automatic=True)
+        self.addCleanup(d.deleteLater)
+        self.assertFalse(d.combo.isHidden())
+        self.assertIn("Unavailable",d.combo.currentText())
+        self.assertIn("vodka.exe",d.combo.currentText())
+        self.assertIn("Reconnect",d.hint.text())
+        self.assertEqual(d.next.text(),"Select runner folder…")
+        self.assertFalse(d.finish.isEnabled())
+        with patch.object(d,"browse_folder") as browse:
+            d.next.click()
+            browse.assert_called_once()
+
     def test_folder_selection_defers_abi_preparation(self):
         from PySide6.QtWidgets import QFileDialog
         key=self.install(abi=0,pairing_status="not-authorized")

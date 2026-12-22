@@ -402,7 +402,13 @@ class RunnerSetup(QDialog):
                     version = row["version"] if row["version"] not in row["name"] else ""
                     name = "  ".join(filter(None,(row["name"],version)))+"  ·  "+runners.label(k)
                 except ERRORS:
-                    name = "Local library · No runner configured" if k==runners.REFERENCE else "Unavailable · "+k[:8]
+                    if k==runners.REFERENCE:
+                        name = "Local library · No runner configured"
+                    else:
+                        try:
+                            name = "Unavailable · "+runners.label(k)
+                        except ERRORS:
+                            name = "Unavailable · Unreadable profile"
                 self.combo.addItem(name,k)
             if prefer and key not in self.rows and not self.manual:
                 key = preferred(self.rows) or key
@@ -680,7 +686,7 @@ class RunnerSetup(QDialog):
         if self.automatic:
             self.skip.setText("Work offline" if self.page==SELECT and not row else "Close")
             self.skip.setVisible(self.page!=READY)
-            profiles=any(key!=runners.REFERENCE or info.get("abi") for key,info in self.rows.items())
+            profiles=self.combo.count()>1 or bool(self.rows.get(runners.REFERENCE,{}).get("abi"))
             self.combo.setVisible(profiles)
             self.picker.layout().itemAtPosition(0,0).widget().setVisible(profiles)
         for i,label in enumerate(self.steps):
@@ -818,6 +824,10 @@ class RunnerSetup(QDialog):
                 self.heading.setText("Connect your game")
                 hint = "Select the folder containing your game runner. Studio checks the version and prepares missing files. You can also edit vehicles offline."
                 warning = ""
+                if self.key and self.key!=runners.REFERENCE:
+                    self.heading.setText("Runner unavailable")
+                    hint = "Reconnect the drive and select the runner folder again. If you moved it, choose its new location."
+                    warning = "Studio couldn’t verify the saved installation. Your current selection is unchanged."
             else:
                 hint = "Choose a saved installation or select another folder."
                 title = "Use runner" if self.ready else "Check and prepare"
