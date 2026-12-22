@@ -22,9 +22,11 @@ def safe(name):
 def rar(path, name=None):
     cmd = ["tar", "-tf" if name is None else "-xOf", str(path.resolve())]
     if name is not None:
-        if any(c in name for c in "*?[]"):
+        if any(c in name for c in "*?"):
             raise ValueError("Wildcard in RAR member name")
-        cmd += ["--", name]
+        # bsdtar matches glob patterns even with shell=False. Match
+        # brackets literally in author names and edition labels.
+        cmd += ["--", name.replace("[","[[]")]
     with subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                           creationflags=FLAGS) as proc:
         data = proc.stdout.read((LIMIT if name else 4 << 20) + 1)
