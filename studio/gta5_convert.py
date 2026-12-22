@@ -153,6 +153,26 @@ def resources(files, key):
     return name, parts, row, values
 
 
+def variations(files, key, name):
+    """Keep ordered palette channels. Numeric palette IDs are not RGB values."""
+    root = key.rsplit("dlc.rpf/",1)[0]+"dlc.rpf/" if "dlc.rpf/" in key else str(Path(key).parent)
+    matches = []
+    for path,data in files.items():
+        if Path(path).name!="carvariations.meta" or (root!="." and not path.startswith(root.rstrip("/")+"/")):
+            continue
+        for item in xml(data).findall(".//variationData/Item"):
+            if item.findtext("modelName","").strip().casefold()!=name:
+                continue
+            colors = []
+            for entry in item.findall("colors/Item"):
+                values = entry.findtext("indices","").split()
+                if values and all(x.isdecimal() and int(x)<=255 for x in values):
+                    colors.append(dict(indices=list(map(int,values)),
+                                       liveries=[i.get("value") for i in entry.findall("liveries/Item")]))
+            matches.append(colors)
+    return matches[0] if len(matches)==1 else []
+
+
 def convert(files, key, destination):
     name, parts, row, handling = resources(files,key)
     reader = Path(__file__).resolve().parents[1]/"tools/gta5/bin/Release/net8.0/Read.dll"
@@ -167,7 +187,7 @@ def convert(files, key, destination):
         if proc.returncode:
             raise ValueError("GTA V reader failed: "+proc.stderr.decode(errors="replace")[:600])
         root = xml((folder/"model.yft.xml").read_bytes())
-        info = write_glb(root,folder,destination,name,row)
+        info = write_glb(root,folder,destination,name,row,variations(files,key,name))
         info["sourceHandling"] = handling
         info["resources"] = {n:hashlib.sha256(data).hexdigest() for n,data in parts.items()}
         info["resources"]["base.yft"] = hashlib.sha256(files[key]).hexdigest()
@@ -259,7 +279,28 @@ def wheel_instances(names, groups, discs, row):
     return result
 
 
-def write_glb(root, folder, destination, name, row=None):
+def source_surface(shader, material, paint, glass):
+    params = {i.get("name"):dict(i.attrib) for i in shader.findall("Parameters/Item")
+              if i.get("type")=="Vector" and i.get("name")}
+    pbr = material["pbrMetallicRoughness"]
+    factor = shader.find("Parameters/Item[@name='matDiffuseColor']")
+    if factor is not None and "lightsemissive" not in shader.findtext("Name","").lower():
+        tint = xyz(factor)
+        if np.all((0<=tint)&(tint<=1)):
+            pbr["baseColorFactor"] = [*tint.tolist(),pbr.get("baseColorFactor",[1]*4)[3]]
+        elif paint:
+            # Encoded channel selectors must never be treated as HDR RGB.
+            material["extras"]["paintSelector"] = dict(factor.attrib)
+    material["extras"]["vectors"] = params
+    falloff = params.get("specularFalloffMult",{}).get("x")
+    if falloff is not None and (paint or glass):
+        power = float(falloff)
+        if np.isfinite(power) and power>0:
+            # Approximate Blinn exponent -> microfacet alpha -> glTF roughness.
+            pbr["roughnessFactor"] = (2/(power+2))**.25
+
+
+def write_glb(root, folder, destination, name, row=None, colors=None):
     doc = dict(asset={"version":"2.0","generator":"Vehicle Forge"},scene=0,
                scenes=[{"nodes":[]}],nodes=[],meshes=[],accessors=[],bufferViews=[],
                materials=[],images=[],textures=[])
@@ -320,13 +361,22 @@ def write_glb(root, folder, destination, name, row=None):
         paint = "paint" in kind
         glass = "vehglass" in kind
         pbr = dict(metallicFactor=.55 if paint else 0.,roughnessFactor=.2 if paint or glass else .65)
-        material = dict(name=kind+" "+diffuse,pbrMetallicRoughness=pbr)
+        material = dict(name=kind+" "+diffuse,pbrMetallicRoughness=pbr,
+                        extras=dict(sourceShader=kind,samplers=samplers))
         tex = texture(diffuse)
-        if tex and not (paint and "specmap" in diffuse):
+        if tex and not (paint and (diffuse==samplers.get("specsampler") or "specmap" in diffuse)):
             pbr["baseColorTexture"] = tex
         if glass:
             material["alphaMode"]="BLEND"
-            pbr["baseColorFactor"]=[.65,.72,.8,.32]
+            # Neutral fallback opacity for an opaque lens texture. Preserve
+            # authored transparency when the source carries an alpha channel.
+            opacity = .32
+            if tex:
+                with Image.open(folder/textures[diffuse]) as image:
+                    if image.convert("RGBA").getextrema()[3][0] < 255:
+                        opacity = 1.
+            pbr["baseColorFactor"]=[1.,1.,1.,opacity]
+        source_surface(shader,material,paint,glass)
         if "lightsemissive" in kind:
             factor = shader.find("Parameters/Item[@name='matDiffuseColor']")
             tint = xyz(factor) if factor is not None else np.ones(3)
@@ -438,6 +488,10 @@ def write_glb(root, folder, destination, name, row=None):
                         for n in range(2):
                             if "TexCoord"+str(n) in attrs:
                                 out[f"TEXCOORD_{n}"]=accessor(attrs["TexCoord"+str(n)][used],"VEC2")
+                        # GTA colours carry masks and light IDs, not glTF diffuse multipliers.
+                        for semantic in ("Colour0","Colour1"):
+                            if semantic in attrs:
+                                out["_GTA5_"+semantic.upper()]=accessor(attrs[semantic][used],"VEC4")
                         parts[int(owner)].append(dict(attributes=out,indices=accessor(idx,"SCALAR",True),
                                                       extras={"gta5LightChannel":channel} if channel else {},
                                                       material=variant(shader_index,lamp_role(channel,pos[:,2].mean()<0))))
@@ -469,6 +523,9 @@ def write_glb(root, folder, destination, name, row=None):
     if any("KHR_materials_emissive_strength" in m.get("extensions",{}) for m in doc["materials"]):
         doc["extensionsUsed"] = ["KHR_materials_emissive_strength"]
     doc["extras"] = dict(sourceModel=name,sourceLightingVersion=1,missingTextures=sorted(missing))
+    doc["extras"]["colorVariations"] = colors or []
+    doc["extras"]["sourceLights"] = [{field.tag:dict(field.attrib) for field in light}
+                                      for light in root.findall("Lights/Item")]
     doc["extras"]["sourceLODs"] = {level:len(root.findall(".//DrawableModels"+level+"/Item"))
                                     for level in ("High","Medium","Low","VeryLow")}
     doc["extras"]["collisionBounds"] = [dict(type=item.get("type"),boneTag=number(child,"BoneTag"),

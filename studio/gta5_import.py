@@ -134,6 +134,8 @@ def import_vehicle(ui, path=None):
             ui.console.setCurrentIndex(0)
             ui.say(f"GTA V {edition} · {info['sourceModel']} imported into {target.parent}", "success")
             ui.say("Review identity, wheels, seat preview and materials. Collision and handling use the SDK template.")
+            if info.get("colorVariations"):
+                ui.say("Source paint palette preserved. Indexed colours require a matching palette and may differ in-game.","warning")
             if info["missingTextures"]:
                 ui.say("Missing GTA V textures: "+", ".join(info["missingTextures"])+
                        ". Keep the original YTDs beside the model or set VEHICLE_FORGE_GTAV_TEXTURES "

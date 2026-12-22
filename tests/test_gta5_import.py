@@ -86,6 +86,23 @@ class ModImportTests(unittest.TestCase):
         self.assertEqual(parts,{"model.yft":b"high","1.ytd":b"texture"})
         self.assertEqual(handling,{"fMass":1700})
 
+    def test_source_paint_channels_and_glass(self):
+        from gta5_convert import source_surface, variations
+        files={"one/dlc.rpf/carvariations.meta":b"<C><variationData><Item><modelName>item</modelName><colors><Item><indices>134 2 0 0</indices></Item></colors></Item></variationData></C>"}
+        self.assertEqual(variations(files,"one/dlc.rpf/a/item.yft","item")[0]["indices"],[134,2,0,0])
+        self.assertEqual(variations(files,"two/dlc.rpf/a/item.yft","item"),[])
+        shader=xml(b'<Item><Name>vehicle_paint1</Name><Parameters><Item name="matDiffuseColor" type="Vector" x="2" y="1" z="1" w="0"/><Item name="specularFalloffMult" type="Vector" x="50"/></Parameters></Item>')
+        pbr={}
+        mat={"extras":{},"pbrMetallicRoughness":pbr}
+        source_surface(shader,mat,True,False)
+        self.assertNotIn("baseColorFactor",pbr)
+        self.assertEqual(mat["extras"]["paintSelector"]["x"],"2")
+        self.assertAlmostEqual(pbr["roughnessFactor"],(2/52)**.25)
+        shader.find("Parameters/Item").set("x","0.25")
+        pbr["baseColorFactor"]=[1,1,1,.4]
+        source_surface(shader,mat,False,True)
+        self.assertEqual(pbr["baseColorFactor"],[.25,1,1,.4])
+
     def test_repair_only_invalid_normals(self):
         normals = np.array([[0.,0.,0.],[0.,1.,0.],[0.,0.,1.]])
         out = repair_normals(np.array([[0.,0.,0.],[1.,0.,0.],[0.,1.,0.]]),np.arange(3),normals)
