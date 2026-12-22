@@ -162,7 +162,7 @@ function Select-StudioEnvironment {
 
 if ($WheelDirectory) { $WheelDirectory = (Resolve-Path -LiteralPath $WheelDirectory).Path }
 if ($Python -and (Test-Path -LiteralPath $Python)) { $Python = (Resolve-Path -LiteralPath $Python).Path }
-Push-Location $root
+Push-Location -LiteralPath $root
 try {
     $envPython = Select-StudioEnvironment
     Write-Host "Selected Studio interpreter: $envPython"
