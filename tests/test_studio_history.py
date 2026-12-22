@@ -1,0 +1,48 @@
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from test_package_status import fixture
+from vehicle_runtime import library, studio_history as history, reference_host as host
+from vehicle_runtime.package_status import revision
+
+
+class UpdateRecovery(unittest.TestCase):
+    def test_ownership_revision_backup_and_restore(self):
+        with tempfile.TemporaryDirectory() as root:
+            base=Path(root)
+            folder=base/"Installed"
+            folder.mkdir()
+            source=folder/"example"
+            row=fixture(source)
+            expected=revision(row)
+            project=history.key_for(base/"my project.vehicle")
+            self.assertFalse(history.owns(base,"example",project,expected))
+            history.record(base,"example",project,expected)
+            self.assertTrue(history.owns(base,"example",project,expected))
+            self.assertFalse(history.owns(base,"example",project,"changed"))
+            self.assertFalse(history.owns(base,"example","different",expected))
+            with self.assertRaises(ValueError):
+                history.backup(base,"example","changed")
+            backup=history.backup(base,"example",expected)
+            self.assertEqual(library.check_build(backup),row)
+            self.assertEqual([row],list(library.discover(base)))
+            _,selection=history.saved_packages(base,True)[0]
+            self.assertEqual(history.saved_path(base,selection),backup)
+            with self.assertRaises(ValueError):
+                history.saved_path(base,dict(selection,folder=".."))
+            (source/"unrelated.txt").write_text("keep")
+            with self.assertRaises(ValueError):
+                history.backup(base,"example",expected)
+            self.assertTrue((source/"unrelated.txt").exists())
+
+    def test_verified_startup_skips_current_and_rechecks_after_staging(self):
+        with patch.object(host,"snapshot_current",side_effect=[True,False,True,False,False]), \
+                patch.object(host,"stage") as stage:
+            host.prepare_startup("profile",verify=True)
+            stage.assert_not_called()
+            host.prepare_startup("profile",verify=True)
+            stage.assert_called_once_with("profile")
+            with self.assertRaisesRegex(ValueError,"verification"):
+                host.prepare_startup("profile",verify=True)

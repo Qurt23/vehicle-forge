@@ -9,7 +9,7 @@ import build_events
 import project
 from reference_data import stock_ids
 from game_resources import has_index
-from vehicle_runtime import library, reference_host, runners
+from vehicle_runtime import library, reference_host, runners, studio_history
 
 
 def contain_children():
@@ -29,9 +29,24 @@ def contain_children():
         raise ctypes.WinError(ctypes.get_last_error())
 
 
-def review_install(work, key, source, model):
+def prepare_installed(key):
+    if not (runners.directory(key)/"multi-host.json").is_file():
+        print("Local library only. Connect a runner before playing.")
+        return
+    build_events.stage("Preparing and checking game startup")
+    try:
+        reference_host.prepare_startup(key, verify=True)
+    except Exception as exc:
+        raise ValueError("Library saved. Game startup needs attention. Close the game and retry startup. "+str(exc)) from exc
+    print("Installed vehicles verified. Ready to launch.")
+
+
+def review_install(work, key, source, model, owner=None):
     from vehicle_runtime.package_preflight import review
     report = review(source,key,model)
+    current = report["revisions"].get(model)
+    if current and not report["errors"]:
+        report["differentProject"] = not studio_history.owns(runners.directory(key),model,owner,current)
     from vehicle_runtime import launcher_link
     link = launcher_link.candidate(key)
     if link:
@@ -58,7 +73,13 @@ def review_install(work, key, source, model):
         reference_host.idle(project.load(base/"multi-host.json"))
     (work/"commit").touch(exist_ok=False)
     build_events.stage("Installation")
+    if current:
+        print("Kept previous package:",studio_history.backup(base,model,current))
     library.publish(model,source,base,reviewed=report["revisions"])
+    try:
+        studio_history.record(base,model,owner,report["revisions"][".incoming"])
+    except (ValueError,OSError) as exc:
+        print("Warning: project link unavailable. Review the next update.",exc)
     if decision == "install-link" and link:
         try:
             launcher_link.connect(key, link)
@@ -76,7 +97,7 @@ def review_install(work, key, source, model):
                 print("LMB launcher unavailable:", exc, "Use Standalone Play.")
         except (ValueError, KeyError, OSError, RuntimeError) as exc:
             print("Standalone Play unavailable:", exc, "Use Launch Game in Studio.")
-    print("Installed locally. Startup changes will be prepared at launch.")
+    prepare_installed(key)
 
 
 def run(work):
@@ -89,11 +110,11 @@ def run(work):
         action, data = job["action"], job["data"]
         key = job.get("runner", runners.REFERENCE)
         base = runners.directory(key)
-        if action in ("install", "copy", "stage", "launch") and runners.saved_target(key):
+        if action in ("install", "copy", "restore", "stage", "launch") and runners.saved_target(key):
             conflict = runners.target_conflict(key, runners.inspect(key, display=True))
             if conflict:
                 raise ValueError(conflict)
-        if action in ("install", "copy", "remove"):
+        if action in ("install", "copy", "restore", "remove"):
             if action == "install":
                 from runner_status import format_status, unavailable_status
                 try:
@@ -129,9 +150,13 @@ def run(work):
             stage("Package validation")
             print("Package:", path)
             if action == "install":
-                review_install(work,key,path,data["model"])
+                review_install(work,key,path,data["model"],job.get("owner"))
             else:
                 library.check_build(path)
+        elif action == "restore":
+            stage("Verifying saved package")
+            source = studio_history.saved_path(base,data)
+            review_install(work,key,source,data["model"])
         elif action == "copy":
             source=runners.directory(data["from"])
             model=data["model"]
@@ -142,13 +167,14 @@ def run(work):
         elif action == "remove":
             stage("Uninstalling " + data)
             library.publish(data,base=base)
+            prepare_installed(key)
         elif action in ("stage", "launch"):
             stage("Preparing startup resources")
             if action == "launch":
                 stage("Launching host")
                 print("Host PID:", reference_host.launch_prepared(key))
             else:
-                print("Backup:", reference_host.stage(key))
+                reference_host.prepare_startup(key,verify=True)
         else:
             raise ValueError("Unknown job: " + action)
         return 0

@@ -96,7 +96,7 @@ def inspect_package(source, base, expected, stock, profile=None):
             else:
                 revisions[path.name] = revision(checked)
                 if replacing:
-                    notes.append(f"Update {model} (currently {identity['version']}). Confirm replacement or change the model ID.")
+                    notes.append(f"Update {model} (currently {identity['version']}). Confirm replacement for an unrelated project or change the model ID.")
                     del seen[model]
         except (OSError,ValueError,TypeError,KeyError,AttributeError,IndexError) as exc:
             errors.append(f"{label}: {exc}. Restore or recompile the package.")

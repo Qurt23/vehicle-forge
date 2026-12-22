@@ -172,8 +172,8 @@ def check_installed_catalog(base, rows):
                          ". Reconnect the workspace or reinstall the missing packages before launch.")
 
 
-def launch_prepared(key=runners.REFERENCE, *, wait=False, options=None):
-    """Reuse a current startup snapshot and stage pending package changes safely."""
+def snapshot_current(key):
+    """Validate the exact installed revisions and private provider before reuse."""
     from .library import discover
     from .package_status import revision
     base = runners.require(key)
@@ -194,9 +194,20 @@ def launch_prepared(key=runners.REFERENCE, *, wait=False, options=None):
                    verified_snapshot(provider,index,cfg))
     except (OSError,ValueError,TypeError,KeyError,zlib.error):
         current = False
-    if not current:
+    return current
+
+
+def prepare_startup(key, *, verify=False):
+    if not snapshot_current(key):
         print("Startup changes pending. Preparing verified snapshot.",flush=True)
         stage(key)
+        if verify and not snapshot_current(key):
+            raise ValueError("Startup verification failed. Close the game and retry startup preparation.")
+
+
+def launch_prepared(key=runners.REFERENCE, *, wait=False, options=None):
+    """Reuse a current startup snapshot and stage pending package changes safely."""
+    prepare_startup(key)
     if options is not None:
         return launch(key, wait=wait, options=options)
     return launch(key, wait=True) if wait else launch(key)
