@@ -8,6 +8,72 @@ from donor_deformation import bindings, records, transfer
 
 
 class DonorDeformation(unittest.TestCase):
+    def test_selected_panels_exclude_other_owners_and_refresh_each_lod(self):
+        names = ["chassis", "door_dside_f", "window_lf", "indicator_lf", "door_pside_f"]
+        skeleton = [dict(index=i, name=name) for i, name in enumerate(names)]
+        # The template vertex belongs to the opposite door. All points coincide.
+        for lod in (0, 1):
+            words = np.arange(5, dtype="<u8") + 100 * lod
+            rows = np.array([4, 1, 2, 3, 0]), np.zeros((5, 3)), words
+            with patch("donor_deformation.rigid_samples", return_value=[rows]) as read:
+                samples = bindings(None, lod, "phoenix", skeleton, panel_roles=["door_left"])
+                read.assert_called_once_with(None, lod)
+            self.assertEqual(set(samples), {0, 1})
+            for joint, index in ((0, 4), (1, 1)):
+                self.assertEqual(transfer(samples, joint, [(0, 0, 0)]), words[index:index+1].tobytes())
+
+    def test_selected_panel_requires_its_own_samples(self):
+        skeleton = [dict(index=0, name="chassis"), dict(index=1, name="door_dside_f")]
+        rows = np.array([0]), np.zeros((1, 3)), np.array([123], dtype="<u8")
+        with patch("donor_deformation.rigid_samples", return_value=[rows]):
+            with self.assertRaisesRegex(ValueError, "door_dside_f at LOD 1"):
+                bindings(None, 1, "phoenix", skeleton, panel_roles=["door_left"])
+
+    def test_local_panel_writer_without_retained_windows(self):
+        import os
+        from pathlib import Path
+        from complex_drawable import DrawableWriter
+        from donor_deformation import rigid_samples
+        from native_preflight import inspect_fragment
+        from panels import JOINTS
+        from reference_data import extract
+        from reference_fragment import ReferenceFragment
+        from resource_packer import ResourcePacker
+        from vehicle_glass import is_glass
+
+        directory = os.getenv("FORGE_TEST_PHOENIX_DIR")
+        if not directory:
+            self.skipTest("set FORGE_TEST_PHOENIX_DIR to an authorized Phoenix reference directory")
+        for suffix in ("_hi", "_mid", ""):
+            path = Path(directory) / ("phoenix" + suffix + ".zft")
+            fragment = ReferenceFragment(path)
+            reference = extract(path)
+            bones = reference["drawable"]["skeleton"]
+            by_name = {bone["name"]: bone for bone in bones}
+            writer = DrawableWriter(fragment, 0)
+            slot = next(i for i in range(100) if not is_glass(fragment.v, fragment.group, i))
+            items = []
+            for role, name in [("body", "chassis"), *JOINTS.items()]:
+                bone = by_name[name]
+                x, y, z = bone["pivot"]
+                length = .5 if role == "hood" else -.5
+                points = [(x,y,z), (x+.1,y,z), (x,y+length,z+.15)]
+                uv = {"TEXCOORD_0": [(0,0), (1,0), (0,1)]}
+                items.append((points, [(0,0,1)]*3, uv, [0,1,2], bone["index"], slot))
+
+            levels = [lod for lod in range(4) if struct.unpack_from("<Q", fragment.v, fragment.draw+80+8*lod)[0]]
+            sources = {lod: bindings(fragment, lod, "phoenix", bones) for lod in levels}
+            with patch("complex_drawable.parts", return_value=items):
+                writer.replace({}, b"", {"panels": dict(JOINTS)}, reference, 0)
+            for lod, samples in sources.items():
+                sections = rigid_samples(fragment, lod)
+                for (ids, _, words), item in zip(sections, items, strict=True):
+                    with self.subTest(tier=suffix, lod=lod, joint=item[4]):
+                        self.assertTrue((ids == item[4]).all())
+                        self.assertEqual(words.tobytes(), transfer(samples, item[4], item[0]))
+            raw = ResourcePacker.stored_vehicle_fragment(fragment.v, fragment.p)
+            inspect_fragment(raw, panel_sections=writer.panel_sections)
+
     def test_retained_lamp_requires_samples_on_its_own_joint(self):
         names = ["chassis", "door_dside_f", "door_pside_f", "bonnet_mesh",
                  "boot_mesh", "indicator_lf", "indicator_lf_glass", "taillight_l"]

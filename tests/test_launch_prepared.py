@@ -38,7 +38,10 @@ class LaunchPrepared(unittest.TestCase):
                 file=provider/name
                 file.parent.mkdir(exist_ok=True)
                 file.write_bytes(b"fixture")
+            from startup_family import PLATE_POLICY
             index={"stagedFiles":{name:digest(provider/name) for name in paths}}
+            self.assertFalse(host.verified_snapshot(provider,index,{}))
+            index["platePolicy"]=PLATE_POLICY
             (provider/"resources.tsv").write_bytes(b"changed")
             self.assertFalse(host.verified_snapshot(provider,index,{}))
             (provider/"resources.tsv").unlink()
@@ -48,3 +51,15 @@ class LaunchPrepared(unittest.TestCase):
         with patch.object(host.runners,"require",side_effect=ValueError("Missing component")):
             with self.assertRaisesRegex(ValueError,"Missing component"):
                 host.launch_prepared("profile")
+
+    def test_external_play_does_not_treat_missing_package_as_uninstall(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            save(base/"catalog.json", [{"model":"first"}, {"model":"second"}])
+            rows = [{"modelId":"first"}]
+            with patch("vehicle_runtime.package_storage.runtime_data", return_value=base):
+                with self.assertRaisesRegex(ValueError, "second"):
+                    host.check_installed_catalog(base, rows)
+                host.check_installed_catalog(base, rows + [{"modelId":"second"}])
+                save(base/"catalog.json", [{"model":"first"}])
+                host.check_installed_catalog(base, rows)

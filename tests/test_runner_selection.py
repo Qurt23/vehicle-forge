@@ -124,7 +124,7 @@ class Selection(unittest.TestCase):
             self.assertIsNone(runners.staged_match(raw,fingerprint,target))
 
     def test_untrusted_report_is_only_a_hint(self):
-        self.assertEqual(versions()[0], "vodka-0.8.1")
+        self.assertEqual(versions()[0], "vodka-0.9.0")
         exe = self.home/"evaluation-pair/vodka.exe"
         exe.parent.mkdir()
         exe.write_bytes(b"unknown")

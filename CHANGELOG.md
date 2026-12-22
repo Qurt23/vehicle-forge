@@ -2,6 +2,13 @@
 
 ## Unreleased · Guided setup, independent storage and experimental Deviant donor
 
+- Shared GLB/glTF and GTA V lamp conversion preserves source light colors and channel assignments, qualifies neutral LED regions and improves dedicated DRL and reverse calibration. Full native light-state coverage remains open.
+- Independent add-ons exclude inherited native license plate assemblies during startup, preserving imported plate meshes and stock vehicles. The corrected Enhanced Urus spawned successfully and the unwanted plate was absent in maintainer gameplay validation. Existing packages receive the policy on startup regeneration.
+
+- First installation creates the selected runner's missing package library after confirmed preflight. Previously populated missing libraries remain protected.
+- Launch Game reuses matching launcher player data and cache paths, preserves saved settings and protects divergent private saves. New runner binaries may require native pipeline preparation.
+- Native preflight rejects inconsistent joint descriptor translations (PR #34). Per-owner chassis and selected panel deformation records are transferred per LOD during window remapping (PR #35); native damage validation remains open.
+
 - Native driver and passenger reference poses with body scale and finger joints from locally prepared animation resources; captured poses remain separate from offline predictions.
 - Editable native steering position and wheel plane orientation, with independent steering geometry bound to the rotating native joint across three LODs.
 - Offline fixed-grip steering sequence preview and runtime-validated phase calculation from measured angle and range. Full motion blending, passenger heading and exact hand IK remain experimental research.

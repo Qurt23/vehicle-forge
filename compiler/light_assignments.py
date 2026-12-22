@@ -148,7 +148,7 @@ def filter_atlas(source,doc,blob,rows,regions):
     from glb_geometry import primitive_streams
     from PIL import Image
     by_material={}
-    for key,(idx,side,ids) in regions.items():
+    for key,(idx,side,ids,*_) in regions.items():
         if not any(rows[idx]["emission"]):
             by_material.setdefault(idx,[]).append(key)
     for idx,keys in by_material.items():
@@ -183,6 +183,46 @@ def filter_atlas(source,doc,blob,rows,regions):
                 values=sampled[i,j][regions[key][2]]
                 if not led_coverage(values):
                     del regions[key]
+
+
+
+def filter_emissive_regions(source, doc, blob, rows, regions, white, overrides):
+    """Qualify neutral front emission using precisely the selected source UVs."""
+    from complex_drawable import material_uv
+    from glb_geometry import primitive_streams
+    from material_pixels import neutral_emission
+    from native_materials import neutral_map
+    from PIL import Image
+    images = {}
+    for key, (idx, side, ids, *flags) in list(regions.items()):
+        row = rows[idx]
+        mat = doc["materials"][idx]
+        ref = mat.get("emissiveTexture")
+        rgb = mat.get("emissiveFactor", [0]*3)
+        if not ref or row["role"] != "light" or row["name"] in overrides or min(rgb) <= 0 or len(set(rgb)) != 1:
+            continue
+        tex = ref["index"]
+        if tex not in images:
+            raw = mapped_texture(source, doc, blob, ref)
+            with Image.open(BytesIO(raw)) as im:
+                images[tex] = (neutral_map(raw), im.convert("RGBA"))
+        neutral, image = images[tex]
+        if neutral:
+            continue  # Existing global correction remains valid.
+        white.discard(idx)  # Mixed atlases require isolated material variants.
+        i,j,_ = map(int,key.split(":"))
+        prim = doc["meshes"][doc["nodes"][i]["mesh"]]["primitives"][j]
+        try:
+            streams = primitive_streams(doc,blob,prim)[3]
+            uv = np.asarray(material_uv({"emissiveTexture":ref},streams)["TEXCOORD_0"])
+            faces = triangles(doc,blob,prim)
+            selected = faces[np.isin(faces,ids).all(1)]
+            if selected.size and neutral_emission(image,uv,selected.ravel()) is not None:
+                regions[key] = (idx,side,ids,True,*flags[1:])
+                continue
+        except (KeyError,ValueError):
+            pass
+        del regions[key]  # Intentional color or ambiguous coverage: keep source unchanged.
 
 
 def rear_assignments(source,doc,blob,rows,parts,overrides):
@@ -250,7 +290,11 @@ def rear_assignments(source,doc,blob,rows,parts,overrides):
         if not hint and not third and not any(emit) and (y<.38 or w<.03):
             continue
         role="brake" if third or "brake" in roles else "tail"
-        item=dict(role=role,color=[1.,.004,.001],strength=8. if role=="brake" else 2.,
+        # Source emission already carrying credible red color retains its tint.
+        # Only inferred non-emissive assemblies require the existing red heuristic.
+        color = list(emit) if any(emit) else [1.,.004,.001]
+        strength = mat.get("extensions",{}).get("KHR_materials_emissive_strength",{}).get("emissiveStrength",8. if role=="brake" else 2.)
+        item=dict(role=role,color=color,strength=strength,
                   mask="Source emission" if mask else "Solid",
                   confidence="high" if roles or any(emit) else "medium")
         if strip:
@@ -278,6 +322,7 @@ def resolve_auto(source,doc,blob,cfg,rows,rear=None,midline=None, vehicle_bounds
         rear.update(selected)
     white=white_led_slots(doc,rows,lamps,overrides,front)
     filter_atlas(source,doc,blob,rows,led)
+    filter_emissive_regions(source,doc,blob,rows,led,white,overrides)
     return lamps,regions,white,led
 
 def surface_bindings(anchors,automatic,manual):

@@ -206,7 +206,7 @@ class DrawableWriter:
     def __init__(self,f,slot_base):
         self.f=f;self.slot_base=slot_base
         self.deformation=None
-        self.steering_deformation={}
+        self.joint_deformation={}
         self.digests=set()
         self.level=f.ptr(f.draw+80)
         self.model=f.ptr(f.ptr(self.level))
@@ -244,9 +244,9 @@ class DrawableWriter:
             tangent.extend(struct.pack("<I",tangent_word(frame)))
         joint_width=max(self.channels[8][1],2 if bone>255 else 1)
         payload={0:packed,2:normal,11:tangent,8:bone.to_bytes(joint_width,"little")*count}
-        if bone in self.steering_deformation:
+        if bone in self.joint_deformation:
             from donor_deformation import transfer
-            payload[17]=transfer(self.steering_deformation,bone,pts)
+            payload[17]=transfer(self.joint_deformation,bone,pts)
         elif self.deformation is not None:
             from donor_deformation import transfer
             payload[17]=transfer(self.deformation,bone,pts)
@@ -337,11 +337,12 @@ class DrawableWriter:
             joints=mapping(skeleton,read_groups(f,skeleton),donor)
         bones={b["name"]:b["index"] for b in reference["drawable"]["skeleton"]}
         windows=read_windows(f.v)
-        if preserve:
-            from donor_sections import retain
+        if preserve or config.get("panels"):
             from donor_deformation import bindings
             if self.channels.get(17,())[:3]!=(33,8,0x42):
                 raise ValueError("Unexpected donor deformation channel")
+        if preserve:
+            from donor_sections import retain
             extra=retain(f,donor,windows,skeleton)
         self.window_slots={}
         bounds_by_level=[]
@@ -351,10 +352,14 @@ class DrawableWriter:
                 # Each present native LOD owns its model list and buffer descriptors.
                 from seat_group import steering_instance
                 steering=steering_instance(doc,config) if config.get("apply_seat_anchors") else None
-                self.steering_deformation={}
+                # bind_windows may split glass onto its own joints. Only replace
+                # the chassis and selected panel records on this path.
+                self.joint_deformation = {}
+                if config.get("panels") and not preserve:
+                    self.joint_deformation = bindings(f, lod, donor, skeleton, panel_roles=config["panels"])
                 if steering is not None and "steeringwheel" in bones and 17 in self.channels:
                     from donor_deformation import steering_binding
-                    self.steering_deformation=steering_binding(f,lod,donor,skeleton)
+                    self.joint_deformation.update(steering_binding(f,lod,donor,skeleton))
                 items=parts(doc,data,config,reference,grid,lamps,led_slots)
                 if preserve:
                     self.deformation=bindings(f,lod,donor,skeleton)

@@ -186,42 +186,9 @@ def lamp_channels(attrs, faces):
 
 
 def lamp_role(channel, front):
-    if channel in (1,2): return "headlight"
-    if channel in (3,4): return "taillight"
-    if 5<=channel<=8: return "indicator"
-    if 9<=channel<=11: return "brakelight"
-    if channel in (12,13): return "reverse"
-    if channel in (14,15) and front: return "daytime"
-    return ""
-
-
-def neutral_emission(image, uv=None, indices=None):
-    # Near-grayscale block compression can leave sparse chroma in a mask.
-    rgb = np.asarray(image.convert("RGB"))
-    spread = np.ptp(rgb,axis=2)
-    if spread.max()>36 or np.count_nonzero(spread>2)>.01*spread.size:
-        # A mixed atlas can include colored indicators elsewhere. Check every
-        # triangle in this primitive, not just its vertices or the whole atlas.
-        if uv is None or indices is None:
-            return None
-        from PIL import ImageDraw
-        points = np.asarray(uv,dtype=float)
-        cover = Image.new("1",image.size)
-        draw = ImageDraw.Draw(cover)
-        triangles = points[indices.reshape(-1,3)]
-        triangles -= np.floor(triangles.min(axis=1,keepdims=True))
-        if triangles.max()>2:
-            return None
-        for tri in triangles:
-            for x in range(1+int(tri[:,0].max())):
-                for y in range(1+int(tri[:,1].max())):
-                    pixels = np.floor((tri-[x,y])*image.size).astype(int)
-                    draw.polygon(pixels.ravel().tolist(),fill=1)
-        active = spread[np.asarray(cover)]
-        if not active.size or active.max()>20 or np.median(active)>8:
-            return None
-    gray = image.convert("L")
-    return Image.merge("RGBA",(gray,gray,gray,image.convert("RGBA").getchannel("A")))
+    from vehicle_lighting import gta5_lamp_role
+    role = gta5_lamp_role(channel,front)
+    return {"low":"headlight","tail":"taillight","brake":"brakelight"}.get(role,role)
 
 
 def write_glb(root, folder, destination, name, row=None):
@@ -264,27 +231,12 @@ def write_glb(root, folder, destination, name, row=None):
         return dict(index=cache[key])
 
     variants = {}
-    masks = {}
-    def variant(index,role,uv,indices):
+    def variant(index,role):
         if not role:
             return index
         mat = dict(doc["materials"][index])
         mat["name"] += f" {role} {index}"
-        mask = mat.get("emissiveTexture")
-        if role in ("headlight","daytime") and mask and len(set(mat["emissiveFactor"]))==1:
-            original = mask["index"]
-            buf = doc["bufferViews"][doc["images"][original]["bufferView"]]
-            start = buf["byteOffset"]
-            with Image.open(io.BytesIO(blob[start:start+buf["byteLength"]])) as image:
-                mono = neutral_emission(image,uv,indices)
-            if mono is not None and original not in masks:
-                png = io.BytesIO()
-                mono.save(png,"PNG",compress_level=1)
-                masks[original] = dict(index=len(doc["textures"]))
-                doc["textures"].append(dict(source=len(doc["images"])))
-                doc["images"].append(dict(bufferView=view(png.getvalue()),mimeType="image/png"))
-            mat["emissiveTexture"] = masks[original] if mono is not None else mask
-        key = index,role,mat.get("emissiveTexture",{}).get("index")
+        key = index,role
         if key in variants:
             return variants[key]
         variants[key] = len(doc["materials"])
@@ -313,6 +265,14 @@ def write_glb(root, folder, destination, name, row=None):
             # HDR control values are not normalized diffuse colour factors.
             material["emissiveFactor"] = (tint if np.all((0<=tint)&(tint<=1)) and tint.any()
                                            else np.ones(3)).tolist()
+            # The source diffuse color participates in both reflected and emitted light.
+            # Keep its normalized factor and the source emission multiplier separately.
+            pbr["baseColorFactor"] = [*material["emissiveFactor"],1.]
+            multiplier = shader.find("Parameters/Item[@name='emissiveMultiplier']")
+            if multiplier is not None:
+                strength = float(multiplier.get("x", "1"))
+                if np.isfinite(strength) and 0 <= strength <= 100:
+                    material["extensions"] = {"KHR_materials_emissive_strength":{"emissiveStrength":strength}}
             if tex:
                 material["emissiveTexture"]=tex
         bump = texture(samplers.get("bumpsampler",""))
@@ -395,8 +355,7 @@ def write_glb(root, folder, destination, name, row=None):
                                 out[f"TEXCOORD_{n}"]=accessor(attrs["TexCoord"+str(n)][used],"VEC2")
                         parts[int(owner)].append(dict(attributes=out,indices=accessor(idx,"SCALAR",True),
                                                       extras={"gta5LightChannel":channel} if channel else {},
-                                                      material=variant(shader_index,lamp_role(channel,pos[:,2].mean()<0),
-                                                                       attrs["TexCoord0"][used] if "TexCoord0" in attrs else None,idx)))
+                                                      material=variant(shader_index,lamp_role(channel,pos[:,2].mean()<0))))
     for i,b in enumerate(bones):
         node = dict(name=names[i],extras=dict(sourceJoint=number(b,"Tag"),pivot=(axis@matrices[i][:3,3]).tolist()))
         if parts[i]:
@@ -417,7 +376,9 @@ def write_glb(root, folder, destination, name, row=None):
     for field in ("textures","images"):
         if not doc[field]:
             del doc[field]
-    doc["extras"] = dict(sourceModel=name,missingTextures=sorted(missing))
+    if any("KHR_materials_emissive_strength" in m.get("extensions",{}) for m in doc["materials"]):
+        doc["extensionsUsed"] = ["KHR_materials_emissive_strength"]
+    doc["extras"] = dict(sourceModel=name,sourceLightingVersion=1,missingTextures=sorted(missing))
     if row is not None:
         doc["extras"]["vehicle"]={x.tag:x.text for x in row if x.tag in
                                   ("vehicleMakeName","gameName","handlingId","vehicleClass")}

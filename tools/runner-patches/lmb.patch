@@ -1,0 +1,84 @@
+--- a/apps/larp/src/run.rs
++++ b/apps/larp/src/run.rs
+@@ -613,7 +613,7 @@
+     let start = if trace_jobs {
+         crate::tupdate_trace::start_main
+     } else {
+-        larp_hle::modules::placement::title_thread
++        larp_hle::modules::title_begin
+     };
+     let main = unsafe { image.clone().spawn_main(dlls, start)? };
+     let result = main.join();
+--- a/crates/larp-hle/build.rs
++++ b/crates/larp-hle/build.rs
+@@ -452,7 +452,10 @@
+     archive(&objects, &out_dir.join("opus.lib"));
+ }
+ 
++include!("forge_probe.rs");
++
+ fn main() {
++    build_forge_probe();
+     println!("cargo::rustc-check-cfg=cfg(native_opus)");
+     println!("cargo:rerun-if-changed=build.rs");
+     for var in TARGET_TRIPLE_VARS {
+--- a/crates/larp-loader/src/tls.rs
++++ b/crates/larp-loader/src/tls.rs
+@@ -362,6 +362,29 @@
+     runs
+ }
+ 
++// A plugin can finish installing a callback after the loader took its snapshot.
++// Preserve unrelated bytes on the same page during both commit and rollback.
++unsafe fn write_tls_delta(dst: *mut u8, before: &[u8], after: &[u8]) {
++    for (i, (&a, &b)) in before.iter().zip(after).enumerate() {
++        if a != b {
++            // SAFETY: caller provides a writable mapped run spanning both slices.
++            unsafe { dst.add(i).write(b) };
++        }
++    }
++}
++
++#[test]
++fn tls_commit_preserves_independent_changes_on_same_page() {
++    let mut live = [1u8, 8, 3];
++    let original = [1, 2, 3];
++    let planned = [4, 2, 6];
++    // SAFETY: both slices have the length of the live buffer.
++    unsafe { write_tls_delta(live.as_mut_ptr(), &original, &planned) };
++    assert_eq!(live, [4, 8, 6]);
++    unsafe { write_tls_delta(live.as_mut_ptr(), &planned, &original) };
++    assert_eq!(live, [1, 8, 3]);
++}
++
+ /// Commits changed code pages and returns (dirty pages, total pages).
+ ///
+ /// # Safety
+@@ -393,9 +416,9 @@
+                 let old = protect(at, len, PAGE_EXECUTE_READWRITE)?;
+                 // SAFETY: writable, quiescent image and a disjoint heap snapshot.
+                 unsafe {
+-                    std::ptr::copy_nonoverlapping(planned[run.clone()].as_ptr(), at as *mut u8, len);
+-                }
+-                committed.push((at, &orig[run], old));
++                    write_tls_delta(at as *mut u8, &orig[run.clone()], &planned[run.clone()]);
++                }
++                committed.push((at, &orig[run.clone()], &planned[run], old));
+                 protect(at, len, old)?;
+                 // SAFETY: flush only the bytes just written in our image.
+                 unsafe { FlushInstructionCache(GetCurrentProcess(), at as _, len) };
+@@ -406,12 +429,12 @@
+     })();
+ 
+     if result.is_err() {
+-        for (at, orig, old) in committed.into_iter().rev() {
++        for (at, orig, planned, old) in committed.into_iter().rev() {
+             let len = orig.len();
+             let restore = (|| {
+                 protect(at, len, PAGE_EXECUTE_READWRITE)?;
+                 // SAFETY: writable image and the disjoint original snapshot.
+-                unsafe { std::ptr::copy_nonoverlapping(orig.as_ptr(), at as *mut u8, len) };
++                unsafe { write_tls_delta(at as *mut u8, planned, orig) };
+                 let restored = protect(at, len, old);
+                 // SAFETY: flush the bytes restored in our image.
+                 unsafe { FlushInstructionCache(GetCurrentProcess(), at as _, len) };

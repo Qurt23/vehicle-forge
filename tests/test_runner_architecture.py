@@ -10,6 +10,27 @@ from vehicle_runtime.runner_dependencies import requirements
 
 
 class RunnerArchitecture(unittest.TestCase):
+    def test_new_release_families_require_independent_startup_approval(self):
+        from vehicle_runtime.runner_selection import versions, description
+        from tools.runner_architecture import adapter
+        for key, binary, count in (("lmb-0.8.1", "larp", 0), ("vodka-0.9.0", "vodka", 197)):
+            revision, host, version = RUNNER_PROFILES[key]
+            self.assertEqual(host, binary)
+            self.assertIn(key, versions())
+            self.assertIn("Gameplay validated (prepared host, controller)" if binary == "larp" else "Gameplay validated", description(key))
+            self.assertTrue(adapter(key))
+            spec = requirements(key, revision)
+            self.assertEqual(len(spec["shaderFiles"]), count)
+            self.assertTrue(spec["agilityFiles"])
+            stocks = [(name, abi) for name, abi in runners.HOSTS.values()
+                      if runners.PROFILES[name].profile_id == key]
+            self.assertTrue(stocks)
+            for name, abi in stocks:
+                self.assertEqual(abi, 0)
+                self.assertEqual(runners.PROFILES[name].version, version)
+            with self.assertRaises(ValueError):
+                requirements(key, RUNNER_PROFILES["vodka-0.8.1"][0])
+
     def test_encoder_launches_cargo_from_refreshed_environment(self):
         from tools import setup_sources
         from subprocess import CompletedProcess

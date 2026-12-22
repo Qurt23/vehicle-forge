@@ -1,6 +1,7 @@
 """Optional deployment for a private, isolated 1.0.2.1 development copy."""
 import hashlib,os,shutil,subprocess,sys,tempfile,zlib
 from contextlib import ExitStack
+from contextvars import ContextVar
 import workspace_paths
 from pathlib import Path
 from reference_data import stock_ids, environment
@@ -8,10 +9,28 @@ from project import HOME,load,save
 from .library import locked,refresh
 from .startup import compile_set,ENTRY,STORED
 
+play_helper = ContextVar("verified_play_helper", default=None)
+
 def idle(profile):
-    tasks=subprocess.check_output(["tasklist.exe","/fo","csv","/nh"],stderr=sys.stderr,creationflags=subprocess.CREATE_NO_WINDOW)
-    if ('"'+profile["process"]+'"').lower().encode() in tasks.lower():
-        raise ValueError("Close the test host first")
+    import csv
+    import time
+    name = profile["process"].casefold()
+    helper = play_helper.get() if name == "larp.exe" else None
+    # Compare exact CSV fields locally. A short launcher probe can overlap
+    # Play. Recheck it, but never exempt another process with the same name.
+    for attempt in range(3 if helper else 1):
+        if attempt:
+            time.sleep(0.35)
+        tasks = subprocess.check_output(
+            ["tasklist.exe", "/fo", "csv", "/nh"], stderr=sys.stderr,
+            creationflags=subprocess.CREATE_NO_WINDOW)
+        rows = csv.reader(tasks.decode("latin1").splitlines())
+        matches = [row for row in rows if row and row[0].casefold() == name
+                   and not (helper and len(row) > 1 and row[1] == str(helper))]
+        if not matches:
+            return
+    raise ValueError(f"Close the test host first: {profile['process']} is already running. "
+                     "Exit the game and press Play again.")
 
 from . import runners
 from .package_storage import storage_id
@@ -110,6 +129,9 @@ if __name__=="__main__":print(stage())
 def verified_snapshot(provider, index, cfg):
     from project import digest
     from .library import ordinary_path
+    from startup_family import PLATE_POLICY
+    if index.get("platePolicy") != PLATE_POLICY:
+        return False
     files = index.get("stagedFiles")
     required = {"startup.deflate","resources.tsv","vehicles.lang",
                 "changesets/ccs_core_vehicle_nonrpf.meta"}
@@ -130,7 +152,27 @@ def verified_snapshot(provider, index, cfg):
         return hashlib.sha256(zlib.decompress(stream.read(STORED))).hexdigest()==cfg["lastBody"]
 
 
-def launch_prepared(key=runners.REFERENCE):
+def check_installed_catalog(base, rows):
+    """Missing packages are not confirmed uninstalls. Keep the last good snapshot."""
+    from .package_storage import runtime_data
+    from .library import ordinary_path
+    catalog = runtime_data(base) / "catalog.json"
+    ordinary_path(catalog, missing=True)
+    if not catalog.exists():
+        return
+    entries = load(catalog)
+    if not isinstance(entries, list) or any(
+        not isinstance(item, dict) or not isinstance(item.get("model"), str)
+        for item in entries
+    ):
+        raise ValueError("Invalid installation catalog. Review the Package Manager before launch.")
+    missing = {item["model"] for item in entries} - {row["modelId"] for row in rows}
+    if missing:
+        raise ValueError("Missing installed packages: " + ", ".join(sorted(missing)) +
+                         ". Reconnect the workspace or reinstall the missing packages before launch.")
+
+
+def launch_prepared(key=runners.REFERENCE, *, wait=False, options=None):
     """Reuse a current startup snapshot and stage pending package changes safely."""
     from .library import discover
     from .package_status import revision
@@ -142,6 +184,7 @@ def launch_prepared(key=runners.REFERENCE):
     if not provider.is_relative_to(root/"data") or provider.name!="vise_addons":
         raise ValueError("Unsafe startup resource provider path")
     rows = list(discover(base))
+    check_installed_catalog(base, rows)
     try:
         index = load(provider/"index.json")
         current = (index.get("packageStore")==storage_id(base) and
@@ -154,10 +197,12 @@ def launch_prepared(key=runners.REFERENCE):
     if not current:
         print("Startup changes pending. Preparing verified snapshot.",flush=True)
         stage(key)
-    return launch(key)
+    if options is not None:
+        return launch(key, wait=wait, options=options)
+    return launch(key, wait=True) if wait else launch(key)
 
 
-def launch(key=runners.REFERENCE):
+def launch(key=runners.REFERENCE, *, wait=False, options=None):
     """Launch a locally configured reference host with the current snapshot."""
     base=runners.require(key)
     cfg=load(base/"multi-host.json")
@@ -166,6 +211,9 @@ def launch(key=runners.REFERENCE):
     with locked():
         idle(cfg)
         index=load(provider/"index.json")
+        from startup_family import PLATE_POLICY
+        if index.get("platePolicy") != PLATE_POLICY:
+            raise ValueError("Startup plate policy changed. Rebuild startup before launch.")
         rows=refresh(base)
         if index.get("packageStore")!=storage_id(base):
             raise ValueError("Package storage changed. Rebuild startup before launch.")
@@ -180,6 +228,10 @@ def launch(key=runners.REFERENCE):
             raise ValueError("Handling catalog changed or missing. Rebuild startup before launch.")
         env=os.environ.copy()
         env.update(cfg["environment"])
+        if key!=runners.REFERENCE:
+            from .runner_storage import identity, reuse, startup_options
+            startup_options(identity(runners.executable(key)), env)
+            provider = reuse(runners.executable(key), Path(environment(HOME)["archive"]).resolve().parent, env, idle, provider, external=options is not None)
         env.pop("VEHICLE_FORGE_STARTUP_ARCHIVE",None)
         if cfg.get("archiveOverlay")=="startup-v1":
             env["VEHICLE_FORGE_STARTUP_ARCHIVE"]=cfg["privateArchive"]
@@ -209,7 +261,12 @@ def launch(key=runners.REFERENCE):
         else:
             output=logs
         with (output/"studio-session.log").open("wb") as stream:
-            command=[str(runners.executable(key)),*cfg["arguments"]]
+            arguments = cfg["arguments"]
+            if options is not None:
+                if arguments[0] != "run" or arguments[2] != "--execute":
+                    raise ValueError("Unexpected runner launch contract.")
+                arguments = [*arguments[:3], *options]
+            command=[str(runners.executable(key)),*arguments]
             options=dict(cwd=root,env=env,creationflags=subprocess.CREATE_NO_WINDOW,
                          stdout=stream,stderr=subprocess.STDOUT)
             if cfg.get("sharedGameSource"):
@@ -221,4 +278,6 @@ def launch(key=runners.REFERENCE):
             record_launch(base, child.pid, index)
         except OSError as exc:
             print("Warning: cannot save session status:",exc)
-        return child.pid
+    if wait:
+        return getattr(child, "supervisor", child).wait()
+    return child.pid

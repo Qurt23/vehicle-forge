@@ -33,15 +33,12 @@ def compile_set(out,profile=None):
     years={m["modelId"]:m["modelYear"] for m in entries if "modelYear" in m}
     localized={}
     words={}
-    from identity_text import labels
+    from .library import verified_labels
     for m in entries:
         if "labelVersion" not in m:continue
         name=m["modelId"]
         meta=m["identity"]
-        if m["labelVersion"]!=1:raise ValueError("Unsupported localization version")
-        texts=labels(name,meta)
-        if m["localization"]!={f"{k:08x}":v for k,v in texts.items()}:
-            raise ValueError("Identity text mismatch: "+name)
+        texts=verified_labels(m)
         localized[name]=bool(meta["manufacturer"].strip())
         for role in ("name","make"):
             token="vsdk_"+role+"_"+name
@@ -111,17 +108,20 @@ def compile_set(out,profile=None):
         from native_materials import srgb
         colors=[r["linear"][:3] for r in row.get("materials",[]) if r.get("nativePart")==36]
         rgb=row.get("paintRGB",[srgb(c) for c in colors[0]] if colors else None)
-        single=extend(stock,name,donor=donor,localized=localized,years=years,handling=handling & {name},layouts=layouts,filters=filters,classes=classes,vehicle_info=info,own_body=True,early_info=linked,paint_rgb=rgb)
+        arguments=dict(donor=donor,localized=localized,years=years,handling=handling & {name},layouts=layouts,filters=filters,classes=classes,vehicle_info=info,own_body=True,early_info=linked,paint_rgb=rgb)
+        single=extend(stock,name,**arguments)
         if hashlib.sha256(single).hexdigest()!=row["startupBody"]:
-            # Recognize the exact Studio 26 private build for local migration.
-            # Only the corrected set is ever passed to the native host.
-            if name not in handling or row.get("handlingOverrides") or row.get("handlingRevision"):
-                raise ValueError("Rebuilt metadata does not match package: "+name)
-            old=extend(stock,name,donor=donor,localized=localized,years=years,handling={name},layouts=layouts,
-                       filters=filters,classes=classes,vehicle_info=info,own_body=True,
-                       early_info=linked,paint_rgb=rgb,_legacy_handling=True)
-            if hashlib.sha256(old).hexdigest()!=row["startupBody"]:
-                raise ValueError("Unknown legacy handling metadata: "+name)
+            # Older installed packages retain their original verified metadata.
+            # Reconstruct the exact legacy body solely for the integrity check.
+            previous=extend(stock,name,**arguments,_legacy_plate_attachments=True)
+            if hashlib.sha256(previous).hexdigest()!=row["startupBody"]:
+                previous=extend(stock,name,**arguments,_legacy_plate=True)
+                if hashlib.sha256(previous).hexdigest()!=row["startupBody"]:
+                    if name not in handling or row.get("handlingOverrides") or row.get("handlingRevision"):
+                        raise ValueError("Rebuilt metadata does not match package: "+name)
+                    old=extend(stock,name,**arguments,_legacy_plate=True,_legacy_handling=True)
+                    if hashlib.sha256(old).hexdigest()!=row["startupBody"]:
+                        raise ValueError("Unknown legacy handling metadata: "+name)
         packages.append((name,info,linked,rgb))
     body=stock if not packages else extend(stock,packages[0][0],donor=donors,localized=localized,years=years,handling=handling,layouts=layouts,filters=filters,own_body=True,early_info=packages[0][2],_packages=packages,classes=classes)
     from handling_info import validate_binding,validate_presets
@@ -180,5 +180,6 @@ def compile_set(out,profile=None):
     (out/"changesets/ccs_core_vehicle_nonrpf.meta").write_bytes(xml)
     from .package_status import revision
     staged_files={p.relative_to(out).as_posix():digest(p) for p in out.rglob("*") if p.is_file()}
-    save(out/"index.json",dict(donors=donors,packageStore=storage_id(profile),stagedFiles=staged_files,body=checksum,revisions={r["modelId"]:revision(r) for r in entries},models=[r["modelId"] for r in entries],handlingRevision=2 if handling else None,handling=overrides,handlingDigest=hashlib.sha256(catalog_data).hexdigest() if handling else None))
+    from startup_family import PLATE_POLICY
+    save(out/"index.json",dict(platePolicy=PLATE_POLICY,donors=donors,packageStore=storage_id(profile),stagedFiles=staged_files,body=checksum,revisions={r["modelId"]:revision(r) for r in entries},models=[r["modelId"] for r in entries],handlingRevision=2 if handling else None,handling=overrides,handlingDigest=hashlib.sha256(catalog_data).hexdigest() if handling else None))
     return checksum

@@ -19,6 +19,37 @@ def ordinary_path(path, *, missing=False):
             raise ValueError("Linked vehicle package path")
 
 
+def installation_folder(base):
+    """Allow a new default library, but reject disappearance of installed data."""
+    folder = installed(base)
+    ordinary_path(folder, missing=True)
+    if folder.exists():
+        if not folder.is_dir():
+            raise ValueError("Invalid installed library directory. Check Settings > Workspace.")
+    else:
+        from .package_storage import runtime_data
+        output = runtime_data(base)
+        catalog = output/"catalog.json"
+        index = output/"addons.tsv"
+        ordinary_path(catalog, missing=True)
+        ordinary_path(index, missing=True)
+        if ((catalog.exists() and load(catalog) != []) or
+                (index.exists() and index.read_bytes().strip())):
+            raise ValueError("Installed library is missing. Restore the package directory or check Settings > Workspace.")
+    return folder
+
+
+def verified_labels(item):
+    from identity_text import labels
+    name = item["modelId"]
+    if item["labelVersion"] != 1:
+        raise ValueError("Unsupported localization version")
+    texts = labels(name, item["identity"])
+    if item.get("localization") != {f"{k:08x}": v for k, v in texts.items()}:
+        raise ValueError(f"Identity text mismatch: {name}. Recompile the vehicle and reinstall it.")
+    return texts
+
+
 def check_build(path):
     from .package_preflight import manifest
     item=manifest(path)
@@ -26,6 +57,8 @@ def check_build(path):
     donor=package_profile(item)
     import handling_catalog
     handling_catalog.validate(item.get("handlingOverrides",{}),item.get("privateHandlingInfo",False),donor=donor)
+    if "labelVersion" in item:
+        verified_labels(item)
     model=item["modelId"]
     if not re.fullmatch("[a-z][a-z0-9_]{1,47}",model) or model_hash(model)!=item["modelHash"]:
         raise ValueError("Invalid native identity")
@@ -51,7 +84,7 @@ def check_build(path):
 def discover(base=None):
     base=base or HOME
     hashes=set()
-    for path in installed(base).glob("*/package.json"):
+    for path in installation_folder(base).glob("*/package.json"):
         if path.parent.name.startswith("."):continue
         row=check_build(path.parent)
         if path.parent.name!=row["modelId"]:raise ValueError("Invalid installation folder")
@@ -84,9 +117,8 @@ def publish(model,source=None,base=None,*,reviewed=None):
             check_inputs(metadata["donor"],environment(HOME,compile_only=True)["archive"])
         check_package(source,model)
     with locked():
-        folder=installed(base)
+        folder=installation_folder(base)
         if not folder.exists():
-            ordinary_path(folder,missing=True)
             folder.mkdir()
         target=folder/model
         backup=folder/(".previous-"+model)

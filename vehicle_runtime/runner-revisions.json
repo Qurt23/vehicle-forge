@@ -109,6 +109,17 @@
       "revision": "5cb78238da86f064735556fc617ceb9ca6287431",
       "version": "0.9.9",
       "shaders": "a8c89ed36e9e"
+    },
+    "vodka-0.9.0": {
+      "revision": "e71f45ab581e2a6e4562e3dd4413ee72a29add5b",
+      "version": "0.9.0",
+      "shaders": "60e48268588c"
+    },
+    "lmb-0.8.1": {
+      "revision": "82a3657af3d76bd4daaa305663344a59ff32d8b5",
+      "version": "0.8.1",
+      "shaders": null,
+      "binary": "larp"
     }
   },
   "sets": {
