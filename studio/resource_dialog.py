@@ -100,6 +100,7 @@ class Work(QThread):
         super().__init__(owner)
         self.task = task
         self.error = None
+        self.failure = None
         self.diagnostics = ""
 
     def run(self):
@@ -108,6 +109,7 @@ class Work(QThread):
         except Exception as exc:
             self.error = str(exc) or type(exc).__name__
             self.diagnostics = traceback.format_exc()
+            self.failure = exc.with_traceback(None)
 
 
 class Resources(QDialog):

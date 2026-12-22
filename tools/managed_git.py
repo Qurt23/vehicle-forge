@@ -139,6 +139,9 @@ def explain_git_error(detail):
         return "The source download could not connect. Check your internet connection and retry."
     if "not a git repository" in error or "invalid reference" in error or "unknown revision" in error:
         return "The source checkout or revision is invalid. Select a supported source checkout or retry in a new workspace."
+    if any(part in error for part in ("terminal prompts disabled", "interaction has been disabled",
+                                      "could not read username", "cannot prompt")):
+        return "The public source is unavailable without sign-in. Choose an authorized local source folder."
     if "authentication failed" in error or "repository not found" in error:
         return "Git could not access the required source repository. Check repository availability and authorized access."
     return "Git source preparation failed. Check source availability and drive access, then retry."

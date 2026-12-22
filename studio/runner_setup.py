@@ -238,6 +238,7 @@ class RunnerSetup(QDialog):
         actions = QHBoxLayout()
         form.addLayout(actions,2,0,1,2)
         self.source_folder = None
+        self.source_permission = None
         self.preparation_chain = False
         self.completed_tasks = set()
         self.vise_source=None
@@ -360,7 +361,16 @@ class RunnerSetup(QDialog):
         if height < 0:
             height = body.sizeHint().height()
         target = height + self.height()-self.scroll.height() + 10
-        self.resize(self.width(),min(max(244,target),int(self.screen().availableGeometry().height()*.88)))
+        area = self.screen().availableGeometry()
+        self.resize(self.width(),min(max(244,target),int(area.height()*.88)))
+        # Qt retains the top edge when the page grows. Keep the footer above
+        # the taskbar, respecting the current monitor and the window frame.
+        if self.isVisible():
+            frame = self.frameGeometry()
+            x = max(area.left(), min(frame.left(), area.right()-frame.width()+1))
+            y = max(area.top(), min(frame.top(), area.bottom()-frame.height()+1))
+            if (x,y) != (frame.left(),frame.top()):
+                self.move(x,y)
 
     @property
     def key(self):
@@ -1225,15 +1235,39 @@ class RunnerSetup(QDialog):
             self.preparation_chain=False
             dialog=QMessageBox(self)
             dialog.setIcon(QMessageBox.Warning)
+            from tools.setup_sources import SourceUnavailable
+            failure = getattr(worker, "failure", None)
             dialog.setWindowTitle("Source preparation needs attention")
-            dialog.setText(worker.error.splitlines()[0]+"\nChoose existing compatible sources in Advanced options or retry.")
+            dialog.setTextFormat(Qt.PlainText)
             dialog.setDetailedText(worker.diagnostics)
-            dialog.exec()
+            if isinstance(failure, SourceUnavailable):
+                dialog.setText(worker.error.splitlines()[0])
+                dialog.setInformativeText("Choose the matching local Git folder, including its .git directory. "
+                                          "Studio checks the selected files before building.")
+                choose = dialog.addButton("Choose local folder…", QMessageBox.ActionRole)
+                dialog.addButton(QMessageBox.Cancel)
+                dialog.setDefaultButton(choose)
+                dialog.exec()
+                if dialog.clickedButton() is choose:
+                    self.retry_local_source(failure.name)
+            else:
+                dialog.setText(worker.error.splitlines()[0]+"\nChoose existing compatible sources in Advanced options or retry.")
+                dialog.exec()
             return
         self.source_folder,self.vise_source,self.native_inputs,self.prepared_profiles=worker.result
         self.sources_ready=True
         self.complete("sources")
         self.prepare_source()
+
+    def retry_local_source(self, name):
+        folder = QFileDialog.getExistingDirectory(self, "Select local source for " + name)
+        if not folder:
+            return
+        field = {"vise-forge":"vise_source", "vise-authorized":"native_inputs"}.get(name,"source_folder")
+        setattr(self, field, Path(folder))
+        self.sources_ready = False
+        self.preparation_chain = True
+        self.run_preparation()
 
     def check_build_tools(self,needs_inputs=True):
         return check_build_tools(self,needs_inputs=needs_inputs)
@@ -1256,13 +1290,16 @@ class RunnerSetup(QDialog):
                                  for r in self.rows.values())
             if not self.check_build_tools(needs_inputs):
                 return
-            if not (self.source_folder and self.vise_source and (self.native_inputs or not needs_inputs)):
+            scope = (target, needs_inputs)
+            if self.source_permission != scope and not (
+                    self.source_folder and self.vise_source and (self.native_inputs or not needs_inputs)):
                 if QMessageBox.question(self,"Prepare runner files",
-                    "Studio can download the supported public runner and Vise Forge source code. "
+                    "Studio can download missing runner and Vise Forge sources. "
                     "A first build also needs the official VISE native inputs. Continue only if you are authorized "
-                    "to use those local resources. Existing installations are retained.",
+                    "to use those resources. Existing installations are retained.",
                     QMessageBox.Yes|QMessageBox.Cancel,QMessageBox.Cancel)!=QMessageBox.Yes:
                     return
+                self.source_permission = scope
             self.set_busy("Preparing the source files and checking local resources…")
             self.worker=Work(self,lambda:prepare_sources(workspace_paths.root(self.home)/"RunnerSources",
                              target,self.source_folder,self.vise_source,self.native_inputs,profiles,

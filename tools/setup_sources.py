@@ -14,6 +14,14 @@ from .managed_git import managed_environment, new_clone_environment, explain_git
 from vehicle_runtime.filesystem import require_build_volume
 
 
+class SourceUnavailable(ValueError):
+    """Offer a local checkout only for the public download which failed."""
+
+    def __init__(self, name, reason):
+        self.name = name
+        super().__init__(f"Could not download {name}. {reason}")
+
+
 def git(*args,env=None):
     env=build_environment() if env is None else env
     try:
@@ -36,7 +44,14 @@ def checkout(parent,name,url,revision=None):
     with tempfile.TemporaryDirectory(prefix=".source-",dir=parent) as temp:
         stage=Path(temp)/"checkout"
         env=build_environment()
-        git("clone","--no-checkout","--",url,stage,env=env)
+        if url.startswith("https://github.com/"):
+            # A standard public download must not open a credential manager
+            # or block a hidden terminal. Local authorized checkouts stay available.
+            env=dict(env, GCM_INTERACTIVE="never", GIT_TERMINAL_PROMPT="0")
+        try:
+            git("clone","--no-checkout","--",url,stage,env=env)
+        except ValueError as exc:
+            raise SourceUnavailable(name, str(exc)) from exc
         scoped=new_clone_environment(stage,url,env)
         git("-C",stage,"checkout","--detach",revision or "HEAD",env=scoped)
         if revision and git("-C",stage,"rev-parse","HEAD",env=scoped)!=revision:
@@ -52,6 +67,61 @@ def verified_profiles(path):
     return all((Path(path)/Path(name).name).is_file()
                and digest(Path(path)/Path(name).name)==checksum
                for name,checksum in COMPONENTS.items() if name.startswith("profiles/"))
+
+
+def prepare_profiles(parent, inputs, vise, revision):
+    """Read the fixed VISE profiles as data without requiring a script policy change."""
+    import hashlib
+    import re
+    from .managed_git import ordinary
+
+    if not isinstance(revision, str) or not re.fullmatch(r"[a-f0-9]{40}", revision):
+        raise ValueError("Invalid VISE revision. Choose the supported Vise Forge source.")
+    root = ordinary(parent)
+    if any((folder/".git").exists() for folder in (root, *root.parents)):
+        raise ValueError("Choose a workspace outside a source checkout for the private profiles.")
+    local = root/"ViseForge"
+    local.mkdir(exist_ok=True)
+    target = ordinary(local)/"profiles"
+    target.mkdir(exist_ok=True)
+    ordinary(target)
+    if (local/".git").exists() or (target/".git").exists():
+        raise ValueError("Choose a private profile directory outside a source checkout.")
+
+    env = dict(managed_environment((inputs,vise),build_environment()), GIT_NO_LAZY_FETCH="1")
+    executable = shutil.which("git",path=env["PATH"]) or "git"
+    files = {}
+    for key, expected in COMPONENTS.items():
+        if not key.startswith("profiles/"):
+            continue
+        name = Path(key).name
+        try:
+            blob = subprocess.check_output(
+                [executable,"--no-replace-objects","cat-file","blob",revision+":"+key],
+                cwd=inputs, env=env, stderr=subprocess.PIPE, timeout=30,
+                creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+            raise ValueError("Missing VISE profiles. Choose the matching authorized VISE checkout.") from exc
+        # Match Vise Forge's import_profiles.py, including canonical Windows line endings.
+        data = blob.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+        if hashlib.sha256(data).hexdigest() != expected:
+            raise ValueError("Unverified VISE input: "+name)
+        files[name] = data
+    files["schema.json"] = ordinary(vise/"profiles/schema.json").read_bytes()
+    # Check every conflict before creating anything. Existing files are never replaced.
+    missing = []
+    for name, data in files.items():
+        path = target/name
+        if not path.exists():
+            missing.append(path)
+        elif ordinary(path).read_bytes() != data:
+            raise ValueError("Conflicting local profile: "+name+". Select a matching profile or a new workspace.")
+    for path in missing:
+        with path.open("xb") as stream:
+            stream.write(files[path.name])
+    if not verified_profiles(target):
+        raise ValueError("The prepared VISE profiles changed. Check the workspace and try again.")
+    return target
 
 
 def prepare_sources(parent,target,runner=None,vise=None,inputs=None,profiles=None,*,needs_inputs=True,progress=lambda message:None):
@@ -86,14 +156,7 @@ def prepare_sources(parent,target,runner=None,vise=None,inputs=None,profiles=Non
             inputs=checkout(parent,"vise-authorized","https://github.com/letilav0/VISE.git",manifest["revision"])
         inputs=Path(inputs)
         if not verified_profiles(profiles):
-            # Reuse the official importer with its existing pinned fingerprint checks.
-            env=managed_environment((inputs,vise),build_environment())
-            env["LOCALAPPDATA"]=str(parent)
-            subprocess.run([sys.executable,str(vise/"tools/import_profiles.py"),str(inputs)],
-                           check=True,env=env,creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
-            profiles=parent/"ViseForge"/"profiles"
-            if not verified_profiles(profiles):
-                raise ValueError("Required verified Vise Forge title profiles are unavailable. Choose authorized local inputs.")
+            profiles = prepare_profiles(parent, inputs, vise, manifest["revision"])
     progress("Checking the required Rust toolchain...")
     ensure_rust_target(runner)
     return runner,vise,inputs,profiles

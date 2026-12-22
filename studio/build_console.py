@@ -96,7 +96,8 @@ class BuildConsole:
             except (OSError,ValueError,KeyError) as exc:
                 self.say(str(exc),"warning")
                 if not self.runner_dialog():
-                    self.activity.failed("Runner setup required",exc,self.runner_dialog,"Runner setup")
+                    self.activity.report("Finish runner setup to install vehicles or launch the game.",
+                                         details=str(exc), error=True, recovery=self.runner_dialog, action="Runner setup")
                     return
                 runners.require(self.runner_key)
                 if runners.target_conflict(self.runner_key,runners.inspect(self.runner_key,display=True)):
@@ -163,6 +164,19 @@ class BuildConsole:
             bar.setRange(0, self.total or 0)
             bar.setValue(done)
             bar.setFormat("%v / %m stages" if self.total else "")
+
+    def report_build_error(self, issue):
+        recovery = self.runner_dialog if self.action=="launch" else None
+        label = "Runner setup"
+        if issue.startswith("Library saved."):
+            recovery, label = lambda:self.start_job("stage"), "Retry startup"
+        elif issue.startswith("Native build prerequisites:"):
+            issue = "Check your original game files and build tools, then retry."
+            recovery = self.runner_dialog
+            self.ready_snapshot = None
+            self.requirements.setText(issue)
+        self.activity.report(issue, details=self.log.toPlainText(), error=True,
+                             recovery=recovery, action=label)
 
     def cancel_job(self):
         if not self.proc or self.proc.poll() is not None:
@@ -294,11 +308,7 @@ class BuildConsole:
             if level=="success":
                 self.ready_snapshot=self.snapshot
         if level=="error":
-            issue = self.last_error or "Check the task details and retry."
-            staged = issue.startswith("Library saved.")
-            self.activity.report(issue, details=self.log.toPlainText(), error=True,
-                recovery=(lambda:self.start_job("stage")) if staged else self.runner_dialog if self.action=="launch" else None,
-                action="Retry startup" if staged else "Runner setup")
+            self.report_build_error(self.last_error or "Check the task details and retry.")
         elif level=="warning":
             self.statusBar().showMessage(summary,5000)
             self.activity.hide()
@@ -312,6 +322,9 @@ class BuildConsole:
             if level=="success":
                 source_only=self.action=="validate"
                 self.validation="Source checked" if source_only else "Structure checked"
+                if not source_only:
+                    self.ready_snapshot = self.snapshot
+                    self.requirements.setText("Native inputs checked for this build.")
                 self.validation_log.appendPlainText("Source only. Compile to check native resources." if source_only else
                     "Structure checked · Experimental · Driving and gameplay have not been verified by this build.")
             else:

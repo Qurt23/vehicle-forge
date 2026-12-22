@@ -160,6 +160,29 @@ class RunnerSetupTests(unittest.TestCase):
             self.assertEqual(d.page,setup.READY)
             self.assertTrue(d.finish.isEnabled())
 
+    def test_advanced_page_keeps_footer_on_screen_and_retries_only_missing_source(self):
+        from PySide6.QtCore import Qt
+        key = self.install(abi=0,pairing_status="not-authorized")
+        d = self.dialog()
+        d.setAttribute(Qt.WA_DontShowOnScreen)
+        d.select(key)
+        d.goto(setup.PREPARE)
+        d.show()
+        area = d.screen().availableGeometry()
+        d.move(area.left(), area.bottom()-85)
+        d.toggle()
+        self.app.processEvents()
+        self.assertLessEqual(d.frameGeometry().bottom(),area.bottom())
+        d.vise_source=self.root/"existing"
+        with patch.object(d,"run_preparation") as retry, patch.object(
+                setup.QFileDialog,"getExistingDirectory",side_effect=["",str(self.root)]):
+            d.retry_local_source("vodka-0.8.1")
+            retry.assert_not_called()
+            d.retry_local_source("vodka-0.8.1")
+            retry.assert_called_once()
+            self.assertEqual(d.source_folder,self.root)
+            self.assertEqual(d.vise_source, self.root/"existing")
+
     def test_fresh_rescan_switch_and_recheck(self):
         d = self.dialog()
         self.assertEqual(d.page, setup.SELECT)

@@ -36,6 +36,8 @@ Direct protected META/XML reading requires the supported title and matching comm
 
 Studio checks the requirements, obtains supported source files if necessary, prepares missing runtime and runner components, validates runtime dependencies and creates the compact modded environment. The percentage counts verified or reused preparation tasks. Long builds can take several minutes.
 
+If a public source download is unavailable, choose **Choose local folder** and select an authorized Git checkout for the named dependency. Keep the hidden .git folder intact. A ZIP of just the files cannot supply the revision history. The runner must match the selected release. You can also use **Advanced options → Choose local build sources**. If you have no matching source or previously verified installation, you can continue editing offline. The graphical setup verifies the required VISE profiles directly and leaves Windows script policy unchanged.
+
 Review the pairing information if Studio asks you to approve a new local build. Approve only the exact build you trust. Studio saves the selected profile after verification and returns to the library. Studio manages source checkouts on exFAT with exact repository-scoped Git trust after validation. If Git cannot verify a manually supplied checkout, choose an owned NTFS checkout or let Studio download new sources. FAT32 is unsuitable for writing the private archive or large build outputs. Newly prepared runners do not require hardlink support on the original game drive.
 
 ![Ready page of the Runner Setup Wizard](screens/quick-start-ready.png)

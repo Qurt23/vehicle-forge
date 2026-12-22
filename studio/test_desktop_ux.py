@@ -165,6 +165,18 @@ class DesktopTests(unittest.TestCase):
                 self.assertEqual(ui.proc.stdin.getvalue(),expected)
         ui.proc = None
 
+    def test_missing_native_files_offer_setup_and_preserve_build_details(self):
+        self.ui.action="compile"
+        self.ui.log.setPlainText("Missing local files")
+        with patch.object(self.ui,"runner_dialog") as setup:
+            self.ui.report_build_error("Native build prerequisites: missing files")
+            self.assertIn("original game files",self.ui.activity.label.text())
+            self.assertIn("Missing local files",self.ui.activity.details)
+            self.ui.activity.retry.click()
+            setup.assert_called_once()
+            self.ui.report_build_error("Library saved. Game startup needs attention.")
+            self.assertEqual(self.ui.activity.retry.text(),"Retry startup")
+
     def test_copied_details_hide_local_paths_and_secrets(self):
         result = shareable("warning\nC:\\Users\\Private\\game\\test\nTOKEN=secret-value\nfailed")
         self.assertNotIn("Private",result)

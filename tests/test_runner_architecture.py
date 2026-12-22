@@ -181,6 +181,47 @@ class RunnerArchitecture(unittest.TestCase):
             with patch("tools.setup_sources.git",return_value="expected"):
                 self.assertEqual(checkout(Path(work),"vodka-072","unused","expected"),folder)
 
+    def test_public_download_fails_without_a_hidden_signin(self):
+        from tools import setup_sources as sources
+        import subprocess
+        with tempfile.TemporaryDirectory() as work, patch.object(
+                sources.subprocess, "check_output",
+                side_effect=subprocess.CalledProcessError(128, "git", output="terminal prompts disabled")) as call:
+            with self.assertRaisesRegex(sources.SourceUnavailable,"authorized local source") as issue:
+                sources.checkout(Path(work),"runner","https://github.com/example/runner.git")
+            self.assertEqual(issue.exception.name,"runner")
+            env = call.call_args.kwargs["env"]
+            self.assertEqual((env["GIT_TERMINAL_PROMPT"],env["GCM_INTERACTIVE"]), ("0","never"))
+            self.assertEqual(list(Path(work).iterdir()), [])
+
+    def test_native_profiles_use_pinned_blobs_without_shell_and_do_not_overwrite(self):
+        import hashlib
+        from tools import setup_sources as sources
+        revision = "a"*40
+        expected = {"profiles/info.json":hashlib.sha256(b"first\r\nsecond\r\n").hexdigest()}
+        with tempfile.TemporaryDirectory() as work, patch.object(sources,"COMPONENTS",expected):
+            parent = Path(work).resolve()
+            inputs, vise = parent/"inputs", parent/"fork"
+            inputs.mkdir()
+            (vise/"profiles").mkdir(parents=True)
+            (vise/"profiles/schema.json").write_text("{}")
+            with patch.object(sources,"build_environment",return_value={"PATH":""}), \
+                    patch.object(sources,"managed_environment",return_value={"PATH":""}), \
+                    patch.object(sources.subprocess,"check_output",return_value=b"first\nsecond\r\n") as git:
+                target = sources.prepare_profiles(parent,inputs,vise,revision)
+                self.assertEqual(git.call_args.args[0][-1],revision+":profiles/info.json")
+                self.assertEqual(git.call_args.kwargs["env"]["GIT_NO_LAZY_FETCH"],"1")
+                self.assertTrue(sources.verified_profiles(target))
+                self.assertEqual(sources.prepare_profiles(parent,inputs,vise,revision),target)
+                other = target/"info.json"
+                other.write_bytes(b"keep")
+                with self.assertRaisesRegex(ValueError,"Conflicting"):
+                    sources.prepare_profiles(parent,inputs,vise,revision)
+                git.return_value=b"unreviewed"
+                with self.assertRaisesRegex(ValueError,"Unverified"):
+                    sources.prepare_profiles(parent,inputs,vise,revision)
+                self.assertEqual(other.read_bytes(),b"keep")
+
     def test_prepared_title_profiles_are_fingerprint_checked(self):
         import hashlib
         from tools.setup_sources import verified_profiles
