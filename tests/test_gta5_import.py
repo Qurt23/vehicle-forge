@@ -56,6 +56,20 @@ class ModImportTests(unittest.TestCase):
         files["162/dlc.rpf/carvariations.meta"]=b"<other/>"
         self.assertEqual(len(list(models(files))),2)
 
+    def test_shared_wheel_requires_matching_disc_and_scale_across_axles(self):
+        from gta5_convert import wheel_instances
+        names=["wheel_"+c for c in ("lf","rf","lr","rr")]
+        row=xml(b'<Item><wheelScale value=".3"/><wheelScaleRear value=".3"/></Item>')
+        discs={i:np.array([.241,.7,.7]) for i in range(4)}
+        discs[3][0]=.24
+        self.assertEqual(wheel_instances(names,{0:[1]},discs,row),{1:0,2:0,3:0})
+        self.assertEqual(wheel_instances(names,{0:[1],2:[2]},discs,row),{1:0,3:2})
+        self.assertEqual(wheel_instances(names,{0:[1]},discs,None),{1:0})
+        discs[2][0]=.4
+        self.assertNotIn(2,wheel_instances(names,{0:[1]},discs,row))
+        row.find("wheelScaleRear").set("value",".4")
+        self.assertEqual(wheel_instances(names,{0:[1]},discs,row),{1:0})
+
     def test_reject_traversal(self):
         with tempfile.TemporaryDirectory() as t:
             path = Path(t)/"mod.zip"

@@ -169,6 +169,8 @@ def convert(files, key, destination):
         root = xml((folder/"model.yft.xml").read_bytes())
         info = write_glb(root,folder,destination,name,row)
         info["sourceHandling"] = handling
+        info["resources"] = {n:hashlib.sha256(data).hexdigest() for n,data in parts.items()}
+        info["resources"]["base.yft"] = hashlib.sha256(files[key]).hexdigest()
         return info
 
 
@@ -230,6 +232,31 @@ def lamp_role(channel, front):
     from vehicle_lighting import gta5_lamp_role
     role = gta5_lamp_role(channel,front)
     return {"low":"headlight","tail":"taillight","brake":"brakelight"}.get(role,role)
+
+
+def wheel_instances(names, groups, discs, row):
+    """Resolve empty fragment children without replacing authored axle designs."""
+    corners = {n[-2:]:i for i,n in enumerate(names) if re.fullmatch("wheel_[lr][fr]",n)}
+    authored = {c:i for c,i in corners.items() if groups.get(i)}
+    result = {}
+    for corner,target in corners.items():
+        if corner in authored:
+            continue
+        opposite = ("l" if corner[0]=="r" else "r")+corner[1]
+        if opposite in authored:
+            result[target] = authored[opposite]
+        elif len(authored)==1 and len(corners)==4 and row is not None:
+            source = next(iter(authored.values()))
+            scales = [row.find(k) for k in ("wheelScale","wheelScaleRear")]
+            if any(v is None or not v.get("value") for v in scales):
+                continue
+            front,rear = (float(v.get("value")) for v in scales)
+            if (front == rear and 0 < front < np.inf and source in discs and target in discs
+                    and np.all(discs[source]>0)
+                    # Disc widths are serialized at different decimal precision.
+                    and np.max(np.round(np.abs(discs[source]-discs[target]), 8)) <= .001):
+                result[target] = source
+    return result
 
 
 def write_glb(root, folder, destination, name, row=None):
@@ -334,15 +361,24 @@ def write_glb(root, folder, destination, name, row=None):
         parent = number(b,"ParentIndex")
         matrices.append(matrices[parent]@matrix if parent>=0 else matrix)
     groups = defaultdict(list)
-    for child in root.findall("Physics/LOD1/Children/Item"):
+    children = root.findall("Physics/LOD1/Children/Item")
+    bounds = root.findall("Physics/LOD1/Archetype/Bounds/Children/Item")
+    discs = {}
+    for ci,child in enumerate(children):
+        joint = tags.get(number(child,"BoneTag"))
+        if joint is None:
+            continue
         drawer = child.find("Drawable")
-        if drawer is not None and drawer.find("DrawableModelsHigh/Item") is not None:
-            groups[tags[number(child,"BoneTag")]].append(drawer)
-    for i,label in enumerate(names):
-        if i not in groups and re.fullmatch("wheel_[lr][fr]",label):
-            other = label[:-2]+("l" if label[-2]=="r" else "r")+label[-1]
-            if other in names and names.index(other) in groups:
-                groups[i] = groups[names.index(other)]
+        if drawer is not None and any(drawer.find("DrawableModels"+level+"/Item") is not None
+                                      for level in ("High","Medium","Low","VeryLow")):
+            groups[joint].append(drawer)
+        if len(bounds)==len(children) and bounds[ci].get("type")=="Disc":
+            lo,hi = bounds[ci].find("BoxMin"),bounds[ci].find("BoxMax")
+            if lo is not None and hi is not None:
+                discs[joint] = xyz(hi)-xyz(lo)
+    instances = wheel_instances(names,groups,discs,row)
+    for target,source in instances.items():
+        groups[target] = groups[source]
     parts = defaultdict(list)
     axis = np.array([[1,0,0],[0,0,1],[0,-1,0]])
     for joint,drawers in [(None,[d]),*groups.items()]:
@@ -375,6 +411,14 @@ def write_glb(root, folder, destination, name, row=None):
                         used,idx = np.unique(faces[pairs==pair].ravel(),return_inverse=True)
                         transform = matrices[owner] if joint is not None or not number(model,"HasSkin") else np.eye(4)
                         linear = axis@transform[:3,:3]
+                        if joint in instances:
+                            source = instances[joint]
+                            # Mirror across the vehicle centre plane around the target
+                            # pivot. Do not reflect twice for already mirrored bones.
+                            if names[source][-2]!=names[joint][-2] and np.dot(
+                                    matrices[source][:3,0], transform[:3,0])>0:
+                                linear = linear.copy()
+                                linear[:,0] *= -1
                         pos = attrs["Position"][used]@linear.T+axis@transform[:3,3]
                         if np.linalg.det(linear)<0:
                             idx = idx.reshape(-1,3)[:,::-1].ravel()
@@ -399,6 +443,11 @@ def write_glb(root, folder, destination, name, row=None):
                                                       material=variant(shader_index,lamp_role(channel,pos[:,2].mean()<0))))
     for i,b in enumerate(bones):
         node = dict(name=names[i],extras=dict(sourceJoint=number(b,"Tag"),pivot=(axis@matrices[i][:3,3]).tolist()))
+        node["extras"]["bindMatrix"] = matrices[i][:3].tolist()
+        if i in instances:
+            node["extras"]["wheelInstanceOf"] = names[instances[i]]
+        if i in discs:
+            node["extras"]["discDimensions"] = discs[i].tolist()
         if parts[i]:
             node["mesh"]=len(doc["meshes"])
             doc["meshes"].append(dict(name=names[i],primitives=parts[i]))
@@ -420,6 +469,12 @@ def write_glb(root, folder, destination, name, row=None):
     if any("KHR_materials_emissive_strength" in m.get("extensions",{}) for m in doc["materials"]):
         doc["extensionsUsed"] = ["KHR_materials_emissive_strength"]
     doc["extras"] = dict(sourceModel=name,sourceLightingVersion=1,missingTextures=sorted(missing))
+    doc["extras"]["sourceLODs"] = {level:len(root.findall(".//DrawableModels"+level+"/Item"))
+                                    for level in ("High","Medium","Low","VeryLow")}
+    doc["extras"]["collisionBounds"] = [dict(type=item.get("type"),boneTag=number(child,"BoneTag"),
+        minimum=xyz(item.find("BoxMin")).tolist(),maximum=xyz(item.find("BoxMax")).tolist())
+        for child,item in zip(children,bounds) if len(children)==len(bounds)
+        and item.find("BoxMin") is not None and item.find("BoxMax") is not None]
     if row is not None:
         doc["extras"]["vehicle"]={x.tag:x.text for x in row if x.tag in
                                   ("vehicleMakeName","gameName","handlingId","vehicleClass")}

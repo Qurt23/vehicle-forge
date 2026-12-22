@@ -61,7 +61,13 @@ def scene_instances(doc, config, reference, *, placement_only=False, with_nodes=
     translation=[sum(target[k][i]-anchors[k][i]*scale[i] for k in anchors)/4 for i in range(3)]
     placement=affine({"translation":translation,"scale":scale})
     if placement_only:return placement
-    return [(i if with_nodes else doc["nodes"][i]["mesh"],compose(placement,m),corner)
+    def place(matrix, corner):
+        if corner and config.get("wheel_source")=="imported":
+            # Keep each rotating assembly concentric with its own native hub.
+            offset=[target[corner][j]-anchors[corner][j]*scale[j] for j in range(3)]
+            return compose(affine({"translation":offset,"scale":scale}),matrix)
+        return compose(placement,matrix)
+    return [(i if with_nodes else doc["nodes"][i]["mesh"],place(m,corner),corner)
             + ((i,) if with_node else ())
             for i,m,corner in instances]
 

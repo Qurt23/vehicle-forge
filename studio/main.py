@@ -185,6 +185,13 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
                     self.sections.append((widget,pages))
                     return box
                 body=group(5)
+                body.addWidget(label("WHEEL SOURCE"))
+                self.wheel_source=QComboBox()
+                self.wheel_source.addItem("Use imported wheels","imported")
+                self.wheel_source.addItem("Use donor wheels","native")
+                self.wheel_source.activated.connect(self.change_wheel_source)
+                body.addWidget(self.wheel_source)
+                body.addWidget(label("Donor rims are supplied in-game. Guides show wheel fit."))
                 action(body,"Auto Detect && Fit Wheels",lambda:self.configure_vehicle("wheels"))
                 body=group(4)
                 self.show_occupants=QCheckBox("Show Occupants")
@@ -488,6 +495,7 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
             pt.setText(", ".join(map(str,w.get("point",[0,0,0]))))
         self.orientation.setText(", ".join(map(str,cfg["orientation"])))
         self.import_mode.setCurrentIndex(self.import_mode.findData(cfg.get("import_mode","auto")))
+        self.wheel_source.setCurrentIndex(self.wheel_source.findData(cfg.get("wheel_source","native")))
         self.lod.setCurrentIndex(0)
         self.reset()
         self.preview()
@@ -634,6 +642,36 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         dep=hash32(row["modelId"]+"_handlinginfo" if row.get("privateHandlingInfo") else row["donor"]+"/handlinginfo")
         if dep not in struct.unpack_from("<3I",data,pos):raise ValueError("Handling dependency missing")
         self.handling.setText(f"Installed • {row['modelId']}\n{mode}\nTemplate: {row['donor']}\nHandling ID: {u('I',data,at+172):08x}\nHandling dependency: {dep:08x}\nClass code: {data[at+568]}")
+    def change_wheel_source(self, *_):
+        if not self.p:return
+        self.sync()
+        cfg=self.p["config"]
+        before=json.loads(json.dumps((cfg,self.p["fit"])))
+        mode=self.wheel_source.currentData()
+        if mode=="imported":
+            from complex_drawable import scene_nodes
+            trial=dict(cfg,wheel_source=mode)
+            try:
+                if self.p["template"]=="deviant":
+                    raise ValueError("This experimental donor requires native wheels.")
+                corners={c for _,_,c in scene_nodes(self.doc,trial)[0] if c}
+                if cfg.get("anchor_only") or corners!={"lf","rf","lr","rr"}:
+                    raise ValueError("Imported wheels need four separate mesh roots. Check the assignments or use donor wheels.")
+            except ValueError as exc:
+                self.wheel_source.setCurrentIndex(self.wheel_source.findData(cfg.get("wheel_source","native")))
+                QMessageBox.warning(self,"Wheel Source",str(exc))
+                return
+            if cfg.get("import_mode")=="compatibility":
+                self.import_mode.setCurrentIndex(self.import_mode.findData("auto"))
+        cfg["wheel_source"]=mode
+        self.brakes.setText("Brake scale: "+str(effective_fit(self.p).get("brake_scale","inherited")))
+        if mode=="native":self.guides.setChecked(True)
+        self.preview()
+        after=json.loads(json.dumps((cfg,self.p["fit"])))
+        if before!=after:
+            self.edits.append(("setup",before,after))
+            self.redos.clear()
+
     def fit_brakes(self):
         if not self.p:return
         if self.p["config"].get("wheel_source")!="native" or self.p["template"] not in ("phoenix","deviant"):
@@ -735,8 +773,8 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
                 from vehicle_lighting import detect, summary
                 self.say(summary(detect(self.doc,self.data,cfg)))
             if "clean" in operations:self.clean_donor()
-            if "brakes" in operations:self.fit_brakes()
-            self.say(self.p["template"].title()+" 1.0.2.1 • inherited skeleton, handling, collision, suspension and native wheels. Three LODs generated at compile time.")
+            if "brakes" in operations and cfg.get("wheel_source")=="native":self.fit_brakes()
+            self.say(self.p["template"].title()+" 1.0.2.1 • inherited skeleton, handling, collision, suspension and selected wheels. Three LODs generated at compile time.")
         self.sync()
         self.lod.setCurrentIndex(0)
         self.guides.setChecked(True)
@@ -750,6 +788,7 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         cfg,fit=json.loads(json.dumps(state))
         self.orientation.setText(", ".join(map(str,cfg["orientation"])))
         self.import_mode.setCurrentIndex(self.import_mode.findData(cfg.get("import_mode","auto")))
+        self.wheel_source.setCurrentIndex(self.wheel_source.findData(cfg.get("wheel_source","native")))
         for key in ("orientation","wheels","seat_preview","steering_target","steering_normal","wheel_measurements","wheel_meshes","anchor_only","uniform_fit","ground_planes","recovery_method","wheel_source","import_mode"):
             if key in cfg:self.p["config"][key]=cfg[key]
             else:self.p["config"].pop(key,None)

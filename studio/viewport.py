@@ -35,11 +35,14 @@ def scene(doc,blob,cfg,tier, *, frame=None, keys=None):
         ref=reference_data.reference(require(cfg.get("donor","phoenix"))+".zft")[1]
         items=scene_instances(doc,cfg,ref)
     else:
+        native=cfg.get("wheel_source")=="native"
+        roots={w["node"] for k,w in cfg.get("wheels",{}).items() if k not in cfg.get("anchor_only",())}
         def visit(i,parent,seen):
             if i in seen:raise ValueError("Cycle in scene graph")
             node=doc["nodes"][i]
             m=compose(parent,affine(node))
-            if "mesh" in node:items.append((node["mesh"],m,None,i))
+            if native and node.get("name") in roots:return
+            if "mesh" in node and not (native and node.get("name") in cfg.get("wheel_meshes",[])):items.append((node["mesh"],m,None,i))
             for j in node.get("children",[]):visit(j,m,seen|{i})
         for i in doc["scenes"][doc.get("scene",0)]["nodes"]:visit(i,IDENTITY,set())
     parts=Parts()
