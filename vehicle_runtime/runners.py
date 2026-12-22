@@ -140,7 +140,18 @@ def executable(key):
 
 def label(key):
     if key==REFERENCE:return "LARP City"
-    return load(directory(key)/"runner.json").get("label",key[:8])
+    profile=load(directory(key)/"runner.json")
+    if profile.get("label"):
+        return profile["label"]
+    # A display hint only. Never infer compatibility or approval from a path.
+    exe=Path(profile["executable"])
+    folder=exe.parent
+    location=folder.name or folder.anchor
+    if location in ("verified-pair","evaluation-pair"):
+        # Studio's generated build folders end in a nanosecond timestamp.
+        source=re.sub(r"-[0-9]{18,20}$","",folder.parent.name)
+        location="Studio build" + (f" ({source})" if source else "")
+    return f"{exe.name} · {location}" if location else exe.name
 
 def rename(key,name):
     if key==REFERENCE or not name.strip():raise ValueError("Choose a non-empty custom profile name")

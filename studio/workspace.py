@@ -655,13 +655,14 @@ class Workspace:
         except (OSError,ValueError,KeyError) as exc:
             return unavailable_status("No local runner configured" if isinstance(exc, FileNotFoundError) else str(exc))
 
-    def runner_dialog(self,browse=False):
+    def runner_dialog(self,browse=False,*,saved=False):
         if self.proc:
             raise ValueError("Wait for the current job before changing runners")
-        from runner_setup import RunnerSetup
+        from runner_setup import RunnerSetup, SELECT
         d=RunnerSetup(self,HOME,automatic=True)
+        if saved or browse:
+            d.goto(SELECT)
         if browse:
-            d.goto(0)
             QTimer.singleShot(0,d.browse_folder)
         if d.exec() and d.key:
             key=d.key
@@ -854,11 +855,11 @@ class Workspace:
                 profile_info.setText("\n".join(labels) or "No saved runners")
             except (OSError,ValueError,KeyError,TypeError) as exc:
                 profile_info.setText(str(exc))
-        def configure_runner(browse=False):
-            self.runner_dialog(browse)
+        def configure_runner(browse=False,*,saved=False):
+            self.runner_dialog(browse,saved=saved)
             populate_profiles()
         button(runner,"Change runner…",lambda:configure_runner(True),True)
-        button(runner,"Use a saved runner…",configure_runner)
+        button(runner,"Use a saved runner…",lambda:configure_runner(saved=True))
         button(runner,"Manage game files…",self.prepare_references)
         runner.addRow("Saved runners",profile_info)
         populate_profiles()

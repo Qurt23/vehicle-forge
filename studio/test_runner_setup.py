@@ -56,6 +56,34 @@ class RunnerSetupTests(unittest.TestCase):
         save(ref/"multi-host.json",{})
         self.assertEqual(len(saved_runner_labels(key)),2)
 
+    def test_settings_offer_readable_saved_choices_and_switch_back(self):
+        from PySide6.QtWidgets import QDialog
+        from workspace import saved_runner_labels
+        first=self.install()
+        other=self.install("0.9.0")
+        labels=saved_runner_labels(first)
+        self.assertTrue(any("vodka.exe" in name and "0.8.1" in name for name in labels))
+        self.assertFalse(any(first[:8] in name for name in labels))
+        runners.rename(other, "Test installation")
+        self.assertIn("Test installation",saved_runner_labels(first))
+        save(self.root/"active-runner.json",dict(profile=first))
+        def pick(dialog):
+            self.assertEqual(dialog.page,setup.SELECT)
+            self.assertFalse(dialog.picker.isHidden())
+            index=dialog.combo.findData(target)
+            self.assertGreaterEqual(index,0)
+            dialog.combo.setCurrentIndex(index)
+            dialog.combo.activated.emit(index)
+            return dialog.result()
+        with patch("workspace.HOME",self.root), patch.object(runners,"detect"), \
+                patch.object(QDialog,"exec",pick), patch.object(main.Studio,"start_job") as job:
+            host=main.Studio()
+            self.addCleanup(host.deleteLater)
+            for target in (other,first):
+                self.assertTrue(host.runner_dialog(saved=True))
+                self.assertEqual(runners.active(),target)
+            job.assert_not_called()
+
     def test_folder_selection_defers_abi_preparation(self):
         from PySide6.QtWidgets import QFileDialog
         key=self.install(abi=0,pairing_status="not-authorized")
