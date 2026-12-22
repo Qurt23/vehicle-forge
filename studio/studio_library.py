@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QTreeW
 from project import workspace_paths, HOME, package_storage, load
 from vehicle_runtime import library
 from workspace import text, button, icon
+from design import XS, S, M, L, XL, ICON, LARGE
 
 
 def describe(p):
@@ -58,16 +59,18 @@ class StudioLibrary(QWidget):
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
         header = QHBoxLayout()
-        header.setSpacing(10)
+        header.setSpacing(S)
         header.setContentsMargins(24, 16, 24, 16)
         logo = QLabel()
-        logo.setPixmap(ui.windowIcon().pixmap(44, 44))
+        logo.setPixmap(ui.windowIcon().pixmap(LARGE, LARGE))
         header.addWidget(logo)
         title = QVBoxLayout()
         title.addWidget(heading("Vehicle Forge", "hero"))
-        title.addWidget(text("Create native GTA VI vehicles from GLB, glTF and GTA V mods."))
+        self.context = text("")
+        self.context.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        title.addWidget(self.context)
         header.addLayout(title, 1)
-        for label, fn, glyph in [("Launch Game", ui.launch_game, 0xe768), ("Quick Start", ui.guide, 0xe82d), ("Settings", ui.settings_dialog, 0xe713)]:
+        for label, fn, glyph in [("Launch game", ui.launch_game, 0xe768), ("Settings", ui.settings_dialog, 0xe713)]:
             button(header, label, fn).setIcon(icon(glyph))
         outer.addLayout(header)
         body = QHBoxLayout()
@@ -77,30 +80,34 @@ class StudioLibrary(QWidget):
         rail.setObjectName("rail")
         rail.setMinimumWidth(222)
         actions = QVBoxLayout(rail)
-        actions.setContentsMargins(16, 20, 16, 16)
+        actions.setContentsMargins(L, XL, L, L)
         actions.setSpacing(8)
         rail_scroll = QScrollArea()
         rail_scroll.setWidgetResizable(True)
         rail_scroll.setWidget(rail)
         body.addWidget(rail_scroll)
-        actions.addWidget(heading("START", "eyebrow"))
+        actions.addWidget(heading("PROJECTS", "eyebrow"))
         def link(label, fn, glyph, primary=False):
             b = button(actions, label, fn, primary)
             b.setIcon(icon(glyph, "#092c2b" if primary else "#70dec9"))
-            b.setIconSize(QSize(19, 19))
+            b.setIconSize(QSize(ICON, ICON))
+            if not primary:
+                b.setObjectName("ghost")
             return b
+        from import_dialog import auto_import
+        link("Import vehicle", lambda: auto_import(ui), 0xe8b5, True)
+        actions.addWidget(text("Drop a GTA V archive, folder, GLB or glTF anywhere here."))
         self.resume = link("Resume editing", lambda: ui.stack.setCurrentIndex(0), 0xe72a)
-        link("Create new vehicle", ui.wizard, 0xe710, True)
         link("Open project…", ui.open_file, 0xe8e5)
-        actions.addSpacing(9)
-        actions.addWidget(heading("IMPORT", "eyebrow"))
-        link("GLB / glTF", ui.import_file, 0xe8b5)
-        from gta5_import import import_vehicle
-        link("GTA V vehicle", lambda: import_vehicle(ui), 0xe804)
-        actions.addWidget(text("GTA V  ·  Experimental reader"))
-        actions.addStretch()
+        link("New project…", ui.wizard, 0xe710)
+        actions.addSpacing(L)
+        actions.addWidget(heading("LIBRARY", "eyebrow"))
+        link("All vehicles", lambda: (self.query.clear(), self.filter.setCurrentIndex(0)), 0xe80f)
         link("Installed vehicles", self.show_installed, 0xe7b8)
         link("Recover autosave…", ui.recover, 0xe777)
+        actions.addStretch()
+        link("Runner setup", ui.runner_dialog, 0xe713)
+        link("Quick start", ui.guide, 0xe82d)
         rail_scroll.setFixedWidth(max(rail.minimumWidth(), actions.minimumSize().width())+14)
         area = QVBoxLayout()
         area.setContentsMargins(20, 18, 20, 16)
@@ -144,9 +151,11 @@ class StudioLibrary(QWidget):
         row = QHBoxLayout()
         area.addLayout(row)
         self.folder = button(row, "Show files", self.show_files)
-        self.remove = button(row, "Uninstall…", self.uninstall)
+        self.reinstall = button(row,"Install build…",self.reinstall_selected)
+        self.remove = button(row, "Remove…", self.uninstall)
+        self.remove.setObjectName("remove")
         row.addStretch()
-        self.compile = button(row, "Recompile", lambda: self.edit(True))
+        self.compile = button(row, "Compile && Install", lambda: self.edit(True))
         self.open = button(row, "Open project", self.edit, True)
         self.list.itemActivated.connect(lambda *_: self.edit())
         self.list.currentItemChanged.connect(self.selected)
@@ -181,7 +190,7 @@ class StudioLibrary(QWidget):
             self.preview.setVisible(available)
         self.example.setVisible(available)
         self.title.setText("Kiri '86   /   Example project" if available else "Vehicle library")
-        for control in (self.list, self.query, self.filter, self.order, self.folder, self.remove, self.compile, self.open):
+        for control in (self.list, self.query, self.filter, self.order, self.folder, self.reinstall, self.remove, self.compile, self.open):
             control.setVisible(not available)
 
     def show_installed(self):
@@ -193,7 +202,13 @@ class StudioLibrary(QWidget):
         ui = self.ui
         self.resume.setVisible(bool(ui.p))
         self.rows = []
+        self.context.setText(ui.library_error or ui.session_note or "Local workspace")
+        self.context.setToolTip(self.context.text())
+        label = self.context.text().split(" · ")[0] if not ui.library_error else "Check runner"
+        ui.profile_button.setText(ui.fontMetrics().elidedText(label,Qt.ElideRight,176))
+        ui.profile_button.setToolTip(self.context.text()+"\nChange runner")
         installed = {r["modelId"]:r for r in ui.packages}
+        self.installed = installed
         builds = {}
         package_notice = ""
         try:
@@ -249,7 +264,7 @@ class StudioLibrary(QWidget):
         except (OSError,ValueError,KeyError) as exc:
             self.notice += "Project library settings invalid: "+str(exc)+" "
         self.notice += package_notice
-        self.notice += (ui.library_error or ui.session_note)+"\n"
+        if self.notice:self.notice+="\n"
         self.populate()
 
     def populate(self, *_):
@@ -265,7 +280,10 @@ class StudioLibrary(QWidget):
             if q not in " ".join((name, model, kind)).casefold():
                 continue
             state = self.ui.package_states.get(model,"Compiled" if compiled else "Project")
-            item = QTreeWidgetItem([name+"\n"+model, kind, state])
+            if installed:
+                version = self.installed[model]["identity"]["version"]
+                state = f"v{version}   ·   {state}"
+            item = QTreeWidgetItem([name, kind, state])
             item.setData(0, Qt.UserRole, row)
             try:
                 image = thumbnail(file) if file else None
@@ -285,8 +303,11 @@ class StudioLibrary(QWidget):
         row = item.data(0, Qt.UserRole) if item else None
         for b in (self.open, self.compile):
             b.setEnabled(bool(row and row[3]))
+        self.compile.setText("Update vehicle" if row and row[5] else "Compile && Install")
         self.folder.setEnabled(bool(row and (row[3] or row[5] or row[2]=="Build")))
         self.remove.setEnabled(bool(row and row[5]))
+        self.reinstall.setEnabled(bool(row and row[1] in self.builds))
+        self.reinstall.setText("Reinstall…" if row and row[5] else "Install build…")
         message = ("No matches. Try another filter or search." if self.rows else
                    "Drop a project, GLB, glTF or GTA V archive here to begin.")
         if row:
@@ -297,8 +318,9 @@ class StudioLibrary(QWidget):
             if row[2]=="Session":
                 message="Staged session only. Rebuild startup to apply removal."
             if row[3] and (row[5] or row[6]):
-                message += "\nProject"+(" / Compiled" if row[6] else "")
-                message += "\nStatus matches the model ID. Saved edits may need rebuilding."
+                manifest = self.ui.package_library()/row[1]/"package.json" if row[5] else self.builds[row[1]]
+                if manifest.is_file() and row[4] > manifest.stat().st_mtime:
+                    message += "\nProject saved after this build. Rebuild to include edits."
         self.detail.setToolTip(message)
         self.detail.setText(self.notice+message)
 
@@ -307,7 +329,11 @@ class StudioLibrary(QWidget):
         if item:
             path = item.data(0, Qt.UserRole)[3]
             if path and self.ui.open(path) and compile_now:
-                self.ui.build(False)
+                self.ui.build(True)
+
+    def reinstall_selected(self):
+        row=self.list.currentItem().data(0,Qt.UserRole)
+        self.ui.install_build(model=row[1])
 
     def show_files(self):
         row = self.list.currentItem().data(0, Qt.UserRole)

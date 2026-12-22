@@ -713,7 +713,7 @@ class RunnerSetup(QDialog):
         elif self.page==DATA:
             hint = "Select your existing game directory once. Studio copies only the required archive (about 4.5 GiB) into a modded environment and protects the original game files."
             selected=self.requested_folder or self.folder
-            values = [("Original game files",selected or "No folder selected"),
+            values = [("Runner", release), ("Original game files",selected or "No folder selected"),
                       ("Modded game environment",binding or ("Unavailable on this filesystem" if self.environment_error else "Will be prepared automatically"))]
             self.resource_choose.setVisible(bool(selected))
             self.resource_manual.setVisible(bool(selected))

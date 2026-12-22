@@ -14,8 +14,10 @@ from PySide6.QtGui import QColor, QTextCharFormat, QTextCursor
 from PySide6.QtWidgets import (QApplication, QCheckBox, QFileDialog, QHBoxLayout,
     QLabel, QMessageBox, QProgressBar, QPushButton, QVBoxLayout, QWidget)
 from project import workspace_paths, HOME, save, load, package_storage
+from activity import shareable
+from vehicle_runtime.studio_history import key_for
 
-TITLES = {"requirements":"Build readiness", "copy":"Install existing package", "validate":"Validation", "compile":"Compile", "install":"Compile + install",
+TITLES = {"restore":"Install saved vehicle","requirements":"Build readiness", "copy":"Install existing package", "validate":"Validation", "compile":"Compile", "install":"Compile + install",
           "remove":"Uninstall", "stage":"Startup build", "launch":"Build + launch"}
 COLORS = {"info":"#b9ccdf", "success":"#67dba2", "warning":"#ffc66b", "error":"#ff8585"}
 
@@ -40,7 +42,7 @@ class BuildConsole:
         row.addWidget(self.stage_label, 1)
         for widget in (self.overall, self.elapsed, self.pause):
             row.addWidget(widget)
-        for title, action in [("Copy", lambda: QApplication.clipboard().setText(self.log.toPlainText())),
+        for title, action in [("Copy", lambda: QApplication.clipboard().setText(shareable(self.log.toPlainText()))),
                               ("Clear", self.log.clear), ("Export", self.export_log),
                               ("Cancel", self.cancel_job)]:
             button = QPushButton(title)
@@ -55,7 +57,7 @@ class BuildConsole:
         name = QFileDialog.getSaveFileName(self, "Export build output", str(workspace_paths.location(HOME)/"build.log"),
                                            "Log files (*.log *.txt)")[0]
         if name:
-            Path(name).write_text(self.log.toPlainText(), encoding="utf8")
+            Path(name).write_text(shareable(self.log.toPlainText()), encoding="utf8")
 
     def follow(self):
         bar = self.log.verticalScrollBar()
@@ -83,7 +85,7 @@ class BuildConsole:
         self.start_job("validate")
 
     def start_job(self, action, data=None):
-        if action in ("install","launch") and not self.proc:
+        if action in ("install","restore","launch") and not self.proc:
             from vehicle_runtime import runners
             try:
                 runners.require(self.runner_key)
@@ -92,19 +94,13 @@ class BuildConsole:
                 if conflict:
                     raise ValueError(conflict)
             except (OSError,ValueError,KeyError) as exc:
-                if QMessageBox.question(self,"Runner setup",
-                        str(exc)+"\n\nOpen Runner setup to prepare the game environment or resolve prerequisites?",
-                        QMessageBox.Yes|QMessageBox.Cancel,QMessageBox.Cancel)==QMessageBox.Yes:
-                    self.runner_dialog()
-                    try:
-                        runners.require(self.runner_key)
-                        if runners.target_conflict(self.runner_key,runners.inspect(self.runner_key,display=True)):
-                            return
-                    except (OSError,ValueError,KeyError):
-                        return
-                else:
+                self.say(str(exc),"warning")
+                if not self.runner_dialog():
+                    self.activity.failed("Runner setup required",exc,self.runner_dialog,"Runner setup")
                     return
-        self.console.show()
+                runners.require(self.runner_key)
+                if runners.target_conflict(self.runner_key,runners.inspect(self.runner_key,display=True)):
+                    return
         self.console.setCurrentIndex(0)
         if self.proc:
             raise ValueError("A job is already running")
@@ -125,9 +121,9 @@ class BuildConsole:
             self.work = Path(tempfile.mkdtemp(dir=root))
         except (OSError,ValueError) as exc:
             self.say(str(exc),"error")
-            QMessageBox.warning(self,"Build directory",str(exc))
+            self.activity.failed("Build folder unavailable",exc,self.settings_dialog,"Settings")
             return
-        save(self.work/"job.json", dict(action=action, data=data, runner=self.runner_key))
+        save(self.work/"job.json", dict(action=action, data=data, runner=self.runner_key, owner=key_for(self.path) if action=="install" else None))
         self.output = self.work/"build.log"
         self.action = action
         self.started = time.monotonic()
@@ -136,27 +132,29 @@ class BuildConsole:
         self.pending_lines = []
         self.decoder = codecs.getincrementaldecoder("utf8")("replace")
         self.offset = self.steps = 0
-        self.total = {"compile":12, "install":13}.get(action)
+        self.total = None  # The compiler can reuse or skip individual stages.
         self.overall.setFormat("")
         self.say(TITLES[action] + " started  /  " + str(self.work))
         args = [] if getattr(sys, "frozen", False) else [str(Path(__file__).with_name("main.py").resolve())]
         try:
             with self.output.open("ab", buffering=0) as log:
                 self.proc = subprocess.Popen([sys.executable, *args, "--worker", str(self.work)],
-                    creationflags=subprocess.CREATE_NO_WINDOW, stdin=subprocess.PIPE if action in ("install","copy") else subprocess.DEVNULL,
+                    creationflags=subprocess.CREATE_NO_WINDOW, stdin=subprocess.PIPE if action in ("install","copy","restore") else subprocess.DEVNULL,
                     stdout=log, stderr=subprocess.STDOUT,
                     env=dict(os.environ, PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8"))
         except OSError as exc:
             self.overall.setValue(0)
             self.say("Worker failed to start: " + str(exc), "error")
             self.stage_label.setText("Start failed")
+            self.activity.failed("Worker could not start",exc)
             return
         self.stage_label.setObjectName("")
         self.stage_label.style().polish(self.stage_label)
         self.stage_label.setText("Starting " + TITLES[action])
         self.elapsed.setText("00:00")
         self.cancel_button.setEnabled(action in ("compile","install","validate","requirements"))
-        self.progress.show()
+        self.activity.report(self.stage_label.text(),busy=True,
+                             cancel=self.cancel_job if self.cancel_button.isEnabled() else None)
         self.set_steps(0)
         self.timer.start(60)
 
@@ -192,8 +190,10 @@ class BuildConsole:
             self.steps += 1
             line = line[8:]
             self.stage_label.setText(line)
+            self.activity.label.setText(line)
             if line == "Installation":
                 self.cancel_button.setEnabled(False)
+                self.activity.cancel.hide()
         level = "info"
         if re.search(r"error\b|exception\b|traceback|failed|fatal", line, re.I):
             level = "error"
@@ -227,18 +227,21 @@ class BuildConsole:
             box.setIcon(QMessageBox.Warning)
             box.setStandardButtons(QMessageBox.Ok)
         else:
-            box.setInformativeText("Apply this change to the selected library? Startup will need rebuilding.")
+            box.setInformativeText("Install this vehicle and prepare game startup?")
             box.setStandardButtons(QMessageBox.Yes | QMessageBox.Cancel)
             box.setDefaultButton(QMessageBox.Cancel)
         link = None
         if not blocked and report.get("launcherLink"):
             link = QCheckBox("Link VODKA Play to this profile (backs up the current runner path)")
-            link.setChecked(True)
+            link.setChecked(False)
             box.setCheckBox(link)
             box.setInformativeText("Close the VODKA launcher before installing. Its Play button can use this profile with Studio closed.")
         self.timer.stop()
         try:
-            accept = box.exec()==QMessageBox.Yes and not blocked
+            needs_input = bool(link or report["warnings"] or report.get("differentProject"))
+            if report.get("differentProject"):
+                box.setText("This ID belongs to another or unlinked project. Replace the installed vehicle?\n"+box.text())
+            accept = not blocked and (not needs_input or box.exec()==QMessageBox.Yes)
             if not accept and not blocked:
                 self.cancelled = True
             command = b"install-link\n" if link and link.isChecked() else b"install\n"
@@ -290,11 +293,18 @@ class BuildConsole:
                                       else self.last_error or summary)
             if level=="success":
                 self.ready_snapshot=self.snapshot
+        if level=="error":
+            issue = self.last_error or "Check the task details and retry."
+            staged = issue.startswith("Library saved.")
+            self.activity.report(issue, details=self.log.toPlainText(), error=True,
+                recovery=(lambda:self.start_job("stage")) if staged else self.runner_dialog if self.action=="launch" else None,
+                action="Retry startup" if staged else "Runner setup")
+        elif level=="warning":
+            self.statusBar().showMessage(summary,5000)
+            self.activity.hide()
+        else:
+            self.activity.report(summary, details=self.log.toPlainText())
         if self.stack.currentIndex()==1:
-            if level=="error":
-                QMessageBox.warning(self,summary,self.log.toPlainText()[-900:])
-            else:
-                self.statusBar().showMessage(summary,6000)
             self.refresh()
         self.say(summary + " in " + self.elapsed.text(), level)
         if self.action in ("validate","compile","install") and self.snapshot == json.dumps(self.p, sort_keys=True):
@@ -310,5 +320,5 @@ class BuildConsole:
             self.update_status()
         if self.action=="requirements" and self.snapshot!=json.dumps(self.p,sort_keys=True):
             self.requirements.setText("Project changed. Check prerequisites again.")
-        if self.stack.currentIndex()!=1 and self.action in ("compile", "install", "copy", "remove", "stage", "launch"):
+        if self.stack.currentIndex()!=1 and self.action in ("compile", "install", "copy", "restore", "remove", "stage", "launch"):
             self.refresh()

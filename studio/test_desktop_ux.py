@@ -1,0 +1,152 @@
+"""GUI boundary tests. No host configuration or original files required."""
+import io
+from pathlib import Path
+import tempfile
+import time
+import unittest
+from unittest.mock import patch, Mock
+
+from PySide6.QtCore import QTimer, Qt
+from PySide6.QtWidgets import QApplication, QMessageBox
+import main
+from activity import shareable, read_task, CancelledError
+from project import save
+from first_launch import first_run
+
+EXAMPLE = main.ROOT / "examples/kiri86/kiri86.glb"
+
+
+class DesktopTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        for obj in [patch("main._verify_offline", True), patch("workspace.HOME", self.root),
+                    patch("studio_library.HOME", self.root),
+                    patch("document_loader.HOME", self.root),
+                    patch("document_loader.project_directory", return_value=self.root)]:
+            obj.start()
+            self.addCleanup(obj.stop)
+        self.ui = main.Studio()
+        self.ui.setAttribute(Qt.WA_DontShowOnScreen)
+        self.addCleanup(self.ui.deleteLater)
+
+    def test_virtual_display_backend_respects_manual_selection(self):
+        from preview_backend import needs_software
+        virtual = "VirtualBox Graphics Adapter (WDDM)"
+        self.assertTrue(needs_software(None, virtual))
+        self.assertFalse(needs_software("desktop", virtual))
+        self.assertFalse(needs_software(None, "Discrete GPU"))
+        self.assertTrue(needs_software("software", "Discrete GPU"))
+
+    def test_missing_donor_recovers_to_source_and_offers_setup(self):
+        ui = self.ui
+        self.assertTrue(ui.open(EXAMPLE.with_suffix(".vehicle")))
+        real = main.scene
+        def fitted(*args, **kwargs):
+            if args[3]:
+                raise ValueError("Missing game files")
+            return real(*args, **kwargs)
+        with patch("main.scene", fitted):
+            for level in (1, 2, 3):
+                ui.set_lod(level)
+                self.assertEqual(ui.lod.currentIndex(), 0)
+                self.assertTrue(ui.view.parts)
+                self.assertIn("Missing game files", ui.activity.details)
+                self.assertEqual(ui.activity.retry.text(), "Runner setup")
+
+    def test_small_desktop_keeps_all_sections_and_viewport_toggle(self):
+        ui = self.ui
+        ui.resize(760, 410)
+        ui.show()
+        self.addCleanup(ui.hide)
+        self.app.processEvents()
+        self.assertTrue(ui.open(EXAMPLE.with_suffix(".vehicle")))
+        self.assertTrue(ui.section_picker.isVisible())
+        self.assertTrue(ui.left.isHidden())
+        ui.section_picker.activated.emit(5)
+        self.assertEqual(ui.nav.currentRow(), 5)
+        ui.show_hierarchy()
+        self.assertTrue(ui.left.isVisible())
+        ui.nav.setCurrentRow(2)
+        self.assertTrue(ui.inspector.isVisible())
+        ui.full_view()
+        self.assertTrue(ui.inspector.isHidden())
+        ui.full_view()
+        self.assertTrue(ui.inspector.isVisible())
+        ui.resize(1280, 680)
+        self.app.processEvents()
+        self.assertTrue(ui.left.isVisible())
+        self.assertTrue(ui.section_picker.isHidden())
+
+    def test_drop_glb_has_no_review_and_creates_distinct_saved_documents(self):
+        from import_dialog import auto_import
+        with patch("main.DonorDialog", side_effect=AssertionError), patch("import_dialog.diagnostics", side_effect=AssertionError):
+            self.assertTrue(auto_import(self.ui, EXAMPLE))
+            first = self.ui.path
+            self.assertTrue(first.is_file())
+            data = first.read_bytes()
+            self.assertTrue(self.ui.confirm_leave())
+            self.assertTrue(auto_import(self.ui, EXAMPLE))
+            self.assertNotEqual(first, self.ui.path)
+            self.assertEqual(first.read_bytes(), data)
+            self.assertTrue(self.ui.open(first))
+            self.assertFalse(self.ui.guides.isChecked())
+            self.ui.navigate(5)
+            self.assertTrue(self.ui.guides.isChecked())
+            self.ui.navigate(0)
+            self.assertFalse(self.ui.guides.isChecked())
+            self.ui.navigate(5)
+            self.ui.guides.click()
+            self.ui.navigate(4)
+            self.assertFalse(self.ui.guides.isChecked())
+
+    def test_failed_or_cancelled_read_keeps_document(self):
+        self.ui.open(EXAMPLE.with_suffix(".vehicle"))
+        original = self.ui.p
+        self.assertFalse(self.ui.open(self.root/"missing.glb"))
+        self.assertIs(self.ui.p, original)
+        QTimer.singleShot(0,self.ui.activity.cancel.click)
+        with self.assertRaises(CancelledError):
+            read_task(self.ui,"Reading",lambda:time.sleep(.07))
+        self.assertTrue(self.ui.stack.isEnabled())
+        self.assertFalse(self.ui.reading)
+        self.assertIs(self.ui.p, original)
+
+    def test_existing_ready_profile_does_not_open_setup(self):
+        with patch("vehicle_runtime.runners.require"), patch("vehicle_runtime.runners.inspect"), \
+                patch("vehicle_runtime.runners.target_conflict",return_value=""), \
+                patch("runner_setup.resources",return_value=("data","")), patch.object(self.ui,"runner_dialog") as setup:
+            first_run(self.ui)
+            setup.assert_not_called()
+            self.assertTrue(self.ui.prefs.value("setupCompleted",type=bool))
+
+    def test_safe_installs_approved_but_conflicts_and_links_need_review(self):
+        ui = self.ui
+        class Input(io.BytesIO):
+            def close(self):
+                pass
+        for changes,ask,expected in [({},False,b"install\n"), ({"differentProject":True},True,b"cancel\n"),
+                                     ({"launcherLink":True},True,b"cancel\n"),
+                                     ({"warnings":["review"]},True,b"cancel\n"),
+                                     ({"errors":["invalid"]},False,b"cancel\n")]:
+            report = dict(notes=[],operation="Update",errors=[],warnings=[])
+            report.update(changes)
+            save(self.root/"preflight.json",report)
+            ui.proc = Mock(stdin=Input())
+            with patch.object(QMessageBox,"exec",return_value=QMessageBox.Cancel) as message:
+                ui.review_install(self.root/"preflight.json")
+                ui.timer.stop()
+                self.assertEqual(message.called,ask)
+                self.assertEqual(ui.proc.stdin.getvalue(),expected)
+        ui.proc = None
+
+    def test_copied_details_hide_local_paths_and_secrets(self):
+        result = shareable("warning\nC:\\Users\\Private\\game\\test\nTOKEN=secret-value\nfailed")
+        self.assertNotIn("Private",result)
+        self.assertNotIn("secret-value",result)
+        self.assertIn("failed",result)

@@ -70,7 +70,7 @@ class DonorSelectionTests(unittest.TestCase):
 
         with patch.object(DonorDialog, "exec", choose), patch("project.native_build_inputs"), \
                 patch("donor_selection.check_hinges"), patch("donor_selection.QMessageBox.warning") as error:
-            self.assertTrue(ui.open(self.path), error.call_args)
+            self.assertTrue(ui.open(self.path, review=True), error.call_args)
         with tempfile.TemporaryDirectory() as directory:
             ui.path = Path(directory) / "test.vehicle"
             ui.save_file()
@@ -86,7 +86,7 @@ class DonorSelectionTests(unittest.TestCase):
                 ui.choose_donor()
                 self.assertEqual(ui.template.currentData(), "deviant")
                 self.assertEqual(ui.p, before)
-                self.assertFalse(ui.open(self.path))
+                self.assertFalse(ui.open(self.path, review=True))
                 self.assertEqual(ui.p, before)
             self.assertTrue(ui.open(EXAMPLE))
             self.assertEqual(ui.template.currentData(), "phoenix")

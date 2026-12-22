@@ -1,37 +1,17 @@
 """Studio entry point for the optional local GTA V converter."""
-from concurrent.futures import ThreadPoolExecutor
+from activity import read_task as run_job, CancelledError
 from pathlib import Path
 import tempfile
-import shutil
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QTreeWidget, QTreeWidgetItem,
     QDialogButtonBox, QHeaderView, QLineEdit, QLabel)
 from workspace import text
 
-from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import QFileDialog, QInputDialog, QMessageBox, QProgressDialog
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QFileDialog, QInputDialog
 
 from gta5_archive import discover
 from gta5_convert import models, convert, make_project
 import project
-
-
-def run_job(ui, label, job):
-    progress = QProgressDialog(label, "", 0, 0, ui)
-    progress.setWindowTitle("GTA V import · Experimental")
-    progress.setMinimumWidth(360)
-    progress.setCancelButton(None)
-    progress.setWindowModality(Qt.WindowModality.ApplicationModal)
-    progress.setMinimumDuration(0)
-    with ThreadPoolExecutor(max_workers=1) as pool:
-        future = pool.submit(job)
-        timer = QTimer(progress)
-        timer.timeout.connect(lambda: progress.accept() if future.done() else None)
-        timer.start(100)
-        while not future.done():
-            progress.exec()
-        timer.stop()
-        progress.deleteLater()
-        return future.result()
 
 
 def select_vehicle(ui, choices, files):
@@ -86,12 +66,6 @@ def select_vehicle(ui, choices, files):
 
 
 def import_vehicle(ui, path=None):
-    reader = Path(__file__).resolve().parents[1]/"tools/gta5/bin/Release/net8.0/Read.dll"
-    if not reader.is_file() or not shutil.which("dotnet"):
-        QMessageBox.warning(ui, "GTA V reader missing",
-                            "Install .NET 8 and build the optional CodeWalker helper. "
-                            "See Help > GTA V import guide. GLB / glTF import remains available.")
-        return
     manual = False
     if path is None:
         mode, ok = QInputDialog.getItem(ui, "Import GTA V Vehicle · Experimental", "Source",
@@ -102,6 +76,8 @@ def import_vehicle(ui, path=None):
         path = (QFileDialog.getExistingDirectory(ui, "Select mod folder") if "folder" in mode
                 else QFileDialog.getOpenFileName(ui, "Select GTA V mod", "", "Vehicle mods (*.rar *.zip *.rpf)")[0])
     if not path:
+        return
+    if ui.p and not ui.confirm_leave():
         return
     try:
         def scan():
@@ -114,34 +90,41 @@ def import_vehicle(ui, path=None):
         if not selection:
             return
         key, edition = selection
+        from reader_setup import ensure_reader
+        if not ensure_reader(ui):
+            return
 
-        def build():
-            base = project.project_directory()
-            base.mkdir(parents=True,exist_ok=True)
+        base = project.project_directory()
+        with tempfile.TemporaryDirectory(prefix=".import-",dir=base) as staging:
+            def build():
+                glb = Path(staging)/"vehicle.glb"
+                info = convert(files,key,glb)
+                info["edition"] = edition
+                p = make_project(glb,info)
+                p["source"]=glb.name
+                return p,info
+
+            p,info = run_job(ui, "2 / 2   Converting geometry, textures and anchors…", build)
             folder = Path(tempfile.mkdtemp(prefix="gta5-",dir=base))
-            glb = folder/"vehicle.glb"
-            info = convert(files,key,glb)
-            info["edition"] = edition
-            p = make_project(glb,info)
-            p["source"]=glb.name
             target = folder/"import.vehicle"
+            (Path(staging)/"vehicle.glb").rename(folder/"vehicle.glb")
             project.save(target,p)
-            return target,info
-
-        target,info = run_job(ui, "2 / 2   Converting geometry, textures and anchors…", build)
-        if ui.open(target) is True:
-            ui.console.show()
-            ui.console.setCurrentIndex(0)
+        if ui.open(target,confirmed=True) is True:
+            ui.activity.report("Imported "+info["sourceModel"]+" · GTA V "+edition)
             ui.say(f"GTA V {edition} · {info['sourceModel']} imported into {target.parent}", "success")
             ui.say("Review identity, wheels, seat preview and materials. Collision and handling use the SDK template.")
             if info.get("colorVariations"):
                 ui.say("Source paint palette preserved. Indexed colours require a matching palette and may differ in-game.","warning")
             if info["missingTextures"]:
+                ui.activity.report("Some textures are missing. Add the matching texture files and reimport.",
+                                   details="\n".join(map(str,info["missingTextures"])),error=True)
                 ui.say("Missing GTA V textures: "+", ".join(info["missingTextures"])+
                        ". Keep the original YTDs beside the model or set VEHICLE_FORGE_GTAV_TEXTURES "
                        "to an authorized same-edition shared dictionary folder, restart Studio and "
                        "reimport. Runtime display textures may not have a static image.","warning")
             if info["sourceHandling"]:
                 ui.say("Source handling: "+str(info["sourceHandling"])+". Only in-range mass is applied.")
+    except CancelledError:
+        ui.statusBar().showMessage("Import cancelled",4000)
     except Exception as exc:
-        QMessageBox.warning(ui,"GTA V import failed",str(exc)+"\nSee docs/GTA-V.md for reader setup and supported files.")
+        ui.activity.failed("GTA V import failed",exc,lambda:import_vehicle(ui,path))

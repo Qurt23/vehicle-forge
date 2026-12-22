@@ -8,21 +8,12 @@ from project import HOME, workspace_paths, package_storage, load, save, model_ha
 from vehicle_runtime import library, runners
 from runner_status import format_status, unavailable_status
 
-PAGES=["Overview / Identity","Geometry","Materials","Components","Seats & Occupants",
-       "Wheels & Suspension","Advanced / Skeleton","Handling & Physics","LODs","Build & Install","Package Manager","Lighting"]
+PAGES=["Overview","Geometry","Materials","Components","Seats & Occupants",
+       "Wheels & suspension","Skeleton","Handling & Physics","LODs","Build & Install","Installed vehicles","Lighting"]
 GLYPHS=[0xe80f,0xf158,0xe790,0xe74c,0xe77b,0xe804,0xe8a9,0xe9d9,0xe81e,0xe90f,0xe7b8,0xe706]
 
-def icon(code,col="#c9d1db"):
-    pix=QPixmap(48,48)
-    pix.fill(Qt.transparent)
-    paint=QPainter(pix)
-    font=QFont("Segoe MDL2 Assets")
-    font.setPixelSize(34)
-    paint.setFont(font)
-    paint.setPen(QColor(col))
-    paint.drawText(pix.rect(),Qt.AlignCenter,chr(code))
-    paint.end()
-    return QIcon(pix)
+from design import THEME, icon, disclosure, ICON, S, M, L, XL
+
 
 def text(s):
     out=QLabel(s)
@@ -37,72 +28,6 @@ def button(layout,title,func,primary=False):
     b.clicked.connect(lambda:func())
     layout.addWidget(b)
     return b
-
-THEME="""
-QMainWindow,QWidget{background:#151b21;color:#dce1e8;font:10pt 'Segoe UI'}
-QMenuBar,QMenuBar::item,QMenu,QMenu::item,QToolBar{background:#192128}
-QMenuBar::item{padding:5px 10px}
-QMenu::item{padding:7px 26px}
-QMenu::item:selected,QMenuBar::item:selected{background:#343e4a}
-QToolBar{spacing:3px;padding:4px 8px;border:0;border-bottom:1px solid #373b43}
-QToolBar::separator{background:#3a404a;width:1px;margin:6px}
-QToolButton{padding:6px;border-radius:3px;background:transparent}
-QToolButton:hover,QPushButton:hover{background:#39434e}
-QToolButton:pressed,QPushButton:pressed{background:#405260}
-QToolButton#install,QPushButton#primary{background:#63dfc7;color:#102624;font-weight:600}
-QToolButton#install:hover,QPushButton#primary:hover{background:#90ead7}
-QPushButton{background:#2b3038;border:1px solid #3a4049;border-radius:3px;padding:7px 9px}
-QWidget:disabled{color:#8594a2}
-QPushButton#primary:disabled{background:#29363e;color:#94a1ac}
-QLabel#success{color:#69e3bf;font-weight:600}
-QLabel#error{color:#ff9797;font-weight:600}
-QLabel#brand{color:#71dfc6;font-weight:600;padding:5px 2px}
-QLabel#muted{color:#bac6d3;font-size:9pt}
-QLabel#head{font:600 12pt 'Segoe UI';color:#f3f5f8}
-QLabel#hero{font:600 18pt 'Segoe UI';color:#f3f5f8}
-QLineEdit,QComboBox,QSpinBox,QDoubleSpinBox,QPlainTextEdit{padding:6px;background:#14171c;border:1px solid #363b44;border-radius:3px;selection-background-color:#33685f}
-QLineEdit:focus,QComboBox:focus,QPushButton:focus,QDoubleSpinBox:focus{border:1px solid #65cfbb}
-QComboBox QAbstractItemView{background:#22262c;selection-background-color:#355952}
-QTreeWidget,QListWidget{border:0;background:#11171d;outline:none}
-QTreeWidget::item,QListWidget::item{padding:5px 3px;border-radius:3px}
-QListWidget#nav::item{padding:4px 5px}
-QListWidget::item:hover,QTreeWidget::item:hover{background:#2b3139}
-QTreeWidget::item:selected,QListWidget::item:selected{background:#24433f;color:#92e9d8}
-QScrollArea,QTabWidget::pane{border:0}
-QSplitter::handle{background:#101216;width:3px}
-QTabBar::tab{padding:6px 12px;color:#a8b2c1;background:#192128;border-bottom:2px solid transparent}
-QTabBar::tab:selected{border-color:#63dfc7;color:#f0f3f5}
-QStatusBar{border-top:1px solid #353942}
-QProgressBar{border:0;background:#252930}
-QProgressBar::chunk{background:#63dfc7}
-QScrollBar:vertical{width:10px;background:#181b20}
-QScrollBar::handle:vertical{background:#49505a;min-height:24px;border-radius:3px}
-QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical{height:0}
-QLabel,QCheckBox,QRadioButton{background:transparent}
-QDialog,QWizard,QWizardPage,QMessageBox{background:#151b21}
-QHeaderView::section{background:#202b33;color:#c1cdd7;font-weight:600;padding:7px;border:0;border-bottom:1px solid #35434d}
-QTreeWidget#library::item{padding:10px 6px;border-bottom:1px solid #202b33}
-QTreeWidget{alternate-background-color:#172028;selection-background-color:#204841}
-QWidget#rail{background:#11171d;border-right:1px solid #29363e}
-QWidget#rail QPushButton{text-align:left;padding:9px 12px}
-QLabel#eyebrow{font:600 9pt 'Segoe UI';color:#73dcca;padding:2px 0}
-QListWidget#nav::item:selected{border-left:3px solid #63dfc7;background:#1f3a39;color:#91efdb}
-QGroupBox{border:1px solid #35424a;margin-top:12px;padding-top:10px}
-QGroupBox::title{color:#74dfca;subcontrol-origin:margin;left:8px;padding:0 6px}
-QCheckBox,QRadioButton{spacing:7px;padding:2px 0}
-QCheckBox::indicator,QTreeWidget::indicator{width:13px;height:13px;border:1px solid #728596;border-radius:2px;background:#11171d}
-QCheckBox::indicator:checked,QTreeWidget::indicator:checked{background:#63dfc7;border:2px solid #305d58;width:11px;height:11px}
-QCheckBox::indicator:indeterminate,QTreeWidget::indicator:indeterminate{background:#48766e}
-QCheckBox::indicator:disabled{border-color:#44545e}
-QToolTip{background:#24323d;color:white;border:1px solid #49616b;padding:5px}
-QProgressBar{text-align:center;color:#e5f4f3;min-height:4px}
-QProgressBar::chunk{background:#20766e}
-QSplitter::handle:hover{background:#4cb8a8}
-QSplitter::handle:horizontal{width:5px}
-QSplitter::handle:vertical{height:5px}
-QPlainTextEdit#log{font:9pt 'Consolas';background:#10161b}
-QStatusBar::item{border:0}
-"""
 
 def workspace_choice(parent, target, existing):
     dialog = QDialog(parent)
@@ -153,7 +78,7 @@ class Workspace:
         self.menus={s:self.menuBar().addMenu(s) for s in ("File","Edit","View","Vehicle","Tools","Build","Help")}
         self.tools=self.addToolBar("Vehicle tools")
         self.tools.setMovable(False)
-        self.tools.setIconSize(QSize(19,19))
+        self.tools.setIconSize(QSize(ICON,ICON))
         self.tools.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
         self.requires=[]
         def cmd(menu,name,fn,code=None,key=None,project=True,short=None):
@@ -175,11 +100,11 @@ class Workspace:
         cmd("File","Open project",self.open_file,0xe8e5,"Ctrl+O",False)
         cmd("File","Save project",self.save_file,0xe74e,"Ctrl+S")
         from import_dialog import auto_import, diagnostics
-        cmd("File","Auto Import Vehicle",lambda:auto_import(self),0xe8b5,"Ctrl+Shift+I",False,"Auto Import")
+        cmd("File","Import vehicle",lambda:auto_import(self),0xe8b5,"Ctrl+Shift+I",False,"Import vehicle")
         cmd("File","Import GLB / glTF",self.import_file,None,"Ctrl+I",False)
         from gta5_import import import_vehicle
-        cmd("File","Import GTA V Vehicle (Experimental)",lambda:import_vehicle(self),0xe804,project=False,short="GTA V")
-        cmd("Vehicle","Import diagnostics",lambda:diagnostics(self),0xe9d9,"Ctrl+Shift+D",True)
+        cmd("File","Import GTA V Vehicle (Experimental)",lambda:import_vehicle(self),project=False)
+        cmd("Vehicle","Import diagnostics",lambda:diagnostics(self),None,"Ctrl+Shift+D",True)
         cmd("File","Duplicate project",lambda:self.save_file(True))
         cmd("File","Export source package",self.export_file)
         self.tools.addSeparator()
@@ -187,12 +112,13 @@ class Workspace:
         cmd("Edit","Redo anchor edit",lambda:self.view.history(True),0xe7a6)
         cmd("Edit","Preferences",self.settings_dialog,project=False)
         self.tools.addSeparator()
-        cmd("Vehicle","Auto Configure Vehicle",self.auto_dialog,0xe945,short="Configure")
+        cmd("Vehicle","Auto Configure Vehicle",self.auto_dialog,None)
         cmd("Vehicle","Lighting...",lambda:self.navigate(11))
         cmd("Vehicle","Inspect handling",lambda:self.navigate(7))
-        cmd("Tools","Validate project",self.validate_async,0xe73e,"F7",short="Validate")
+        cmd("Tools","Validate project",self.validate_async,None,"F7")
         cmd("Tools","Open build directory",self.open_builds,project=False)
         cmd("View","Viewport only",self.full_view,None,"F11")
+        cmd("View","Hierarchy",self.show_hierarchy,None,"Ctrl+Alt+H")
         cmd("View","Restore layout",self.restore_layout)
         cmd("View","Output panel",self.toggle_console,None,"Ctrl+J")
         cmd("Help","Quick Start Guide",self.guide,project=False)
@@ -201,8 +127,15 @@ class Workspace:
         spacer.setStyleSheet("background:transparent")
         spacer.setSizePolicy(QSizePolicy.Expanding,QSizePolicy.Preferred)
         self.tools.addWidget(spacer)
-        cmd("Build","Compile vehicle",lambda:self.build(False),0xe90f,"F8",short="Compile")
-        add=cmd("Build","Compile and install",lambda:self.build(True),0xe896,"Ctrl+F8",short="Compile + install")
+        self.profile_button=QToolButton()
+        self.profile_button.clicked.connect(lambda:self.runner_dialog())
+        self.profile_button.setToolTip("Change runner")
+        self.tools.addWidget(self.profile_button)
+        cmd("Build","Install a saved build…",self.install_build,project=False)
+        cmd("Build","Restore previous vehicle…",lambda:self.install_build(history=True),project=False)
+        cmd("Build","Check game startup",lambda:self.stage(False),project=False)
+        cmd("Build","Compile vehicle",lambda:self.build(False),None,"F8")
+        add=cmd("Build","Compile and install",lambda:self.build(True),0xe896,"Ctrl+F8",short="Compile && Install")
         self.install_action=add
         self.tools.widgetForAction(add).setObjectName("install")
         add.setIcon(icon(0xe896,"#132a26"))
@@ -222,11 +155,11 @@ class Workspace:
         l.addWidget(title)
         self.nav=QListWidget()
         self.nav.setObjectName("nav")
-        self.nav.setIconSize(QSize(19,19))
+        self.nav.setIconSize(QSize(ICON,ICON))
         for i,s in enumerate(PAGES):
             item=QListWidgetItem(icon(GLYPHS[i]),"  "+s,self.nav)
             item.setToolTip(s)
-        self.nav.setMaximumHeight(440)
+        self.nav.setMaximumHeight(12*32)
         self.nav.setVerticalScrollMode(QAbstractItemView.ScrollPerPixel)
         self.nav.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.project_split=QSplitter(Qt.Vertical)
@@ -268,6 +201,15 @@ class Workspace:
         self.heading=QLabel("Overview")
         self.heading.setObjectName("head")
         layout.addWidget(self.heading)
+        self.section_picker=QComboBox()
+        self.section_picker.setAccessibleName("Project section")
+        self.section_picker.addItems(PAGES+["Hierarchy"])
+        self.section_picker.activated.connect(
+            lambda i:self.show_hierarchy() if i==len(PAGES) else self.navigate(i))
+        self.section_picker.hide()
+        layout.addWidget(self.section_picker)
+        self.viewport_only=False
+        self.narrow=None
         self.tabs=QTabWidget()
         self.tabs.tabBar().hide()
         layout.addWidget(self.tabs)
@@ -275,24 +217,24 @@ class Workspace:
         self.split.setCollapsible(1,False)
         self.split.setSizes([216,940,348])
         self.split.setStretchFactor(1,1)
-        self.left.setMinimumWidth(202)
-        self.inspector.setMinimumWidth(292)
+        self.left.setMinimumWidth(196)
+        self.inspector.setMinimumWidth(344)
 
     def page(self,tab):
         s=QScrollArea()
         s.setWidgetResizable(True)
         w=QWidget()
         layout=QVBoxLayout(w)
-        layout.setContentsMargins(4,8,7,6)
-        layout.setSpacing(9)
+        layout.setContentsMargins(S,S,M,S)
+        layout.setSpacing(S)
         s.setWidget(w)
         self.tabs.addTab(s,tab)
         self.panel_map[tab]=layout
         return layout
 
     def complete_shell(self,col):
-        self.panel_map["Identity"].insertWidget(0,text("Vehicle details and package identity"))
-        self.panel_map["Materials"].insertWidget(0,text("CLASSIFICATION   /   AUTO OR OVERRIDE"))
+        self.overlay_preference=None
+        self.panel_map["Materials"].insertWidget(0,text("Material assignment"))
         self.panel_map["Materials"].insertWidget(2,text("Use the hierarchy to find and highlight materials. Swatches show source color without texture sampling."))
         for title in ("Model","LODs","Build","Packages"):
             box=self.page(title)
@@ -315,16 +257,17 @@ class Workspace:
                 box.addWidget(self.build_state)
                 self.requirements=text("Native prerequisites have not been checked.")
                 box.addWidget(self.requirements)
+                button(box,"Compile && Install",lambda:self.build(True),True)
+                button(box,"Change runner…",self.runner_dialog)
+                box=disclosure(box,"More build tools")
                 button(box,"Check build prerequisites",lambda:self.start_job("requirements"))
                 button(box,"Original game files && resources…",self.prepare_references)
                 self.runner_label=text(self.runner_summary())
                 self.runner_label.setWordWrap(True)
                 box.addWidget(self.runner_label)
-                button(box,"Runner profiles…",self.runner_dialog)
                 button(box,"Install existing package…",self.copy_package)
                 button(box,"Validate source",self.validate_async)
                 button(box,"Compile vehicle",lambda:self.build(False))
-                button(box,"Compile + install",lambda:self.build(True),True)
                 button(box,"Export source package",self.export_file)
                 button(box,"Open build directory",self.open_builds)
                 button(box,"Show output",lambda:self.console.setVisible(True))
@@ -344,14 +287,29 @@ class Workspace:
                 button(box,"Open source package",self.open_file)
                 button(box,"Install existing package…",self.copy_package)
                 button(box,"Compile + install current project",lambda:self.build(True))
-                button(box,"Uninstall selected",self.uninstall)
-            box.addStretch()
+                button(box,"Remove selected…",self.uninstall).setObjectName("remove")
+            self.panel_map[title].addStretch()
         from lighting_panel import LightingPanel
         self.lighting=LightingPanel(self)
         self.page("Lighting").addWidget(self.lighting)
         self.status=QLabel()
         self.status.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
         self.statusBar().addWidget(self.status,1)
+        from activity import Activity
+        self.activity=Activity(self)
+        container=QWidget()
+        outer=QVBoxLayout(container)
+        outer.setContentsMargins(0,0,0,0)
+        outer.setSpacing(0)
+        # Extremely small work areas can still reach every control, including
+        # the optional console and the library, without resizing off-screen.
+        scroll=QScrollArea()
+        scroll.setFrameShape(QFrame.NoFrame)
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(self.takeCentralWidget())
+        outer.addWidget(scroll,1)
+        outer.addWidget(self.activity)
+        self.setCentralWidget(container)
         self.progress=QProgressBar()
         self.progress.setFixedSize(105,6)
         self.progress.hide()
@@ -382,6 +340,7 @@ class Workspace:
         self.statusBar().addPermanentWidget(b)
         self.stack.currentChanged.connect(lambda index:b.setVisible(index==0))
         b.hide()
+        self.guides.clicked.connect(self.pin_guides)
         self.nav.currentRowChanged.connect(self.navigate)
         self.nav.setCurrentRow(0)
         self.dirty_tick=QTimer(self)
@@ -471,16 +430,30 @@ class Workspace:
             if key and key[0]=="mesh":item.setCheckState(0,Qt.Checked if only is None or key[1] in only else Qt.Unchecked)
             it+=1
 
+    def pin_guides(self, checked):
+        self.overlay_preference=checked
+
+    def context_guides(self, page):
+        show=self.overlay_preference
+        if show is None:
+            show=page in (4,5) and self.prefs.value("contextGuides", True, type=bool)
+        self.guides.setChecked(show)
+
     def navigate(self,i):
         if i<0:return
         if self.nav.currentRow()!=i:
             self.nav.setCurrentRow(i)
             return
+        self.section_picker.setCurrentIndex(i)
+        if self.narrow and self.left.isVisible() and not self.viewport_only:
+            self.left.hide()
+            self.inspector.show()
         self.heading.setText(PAGES[i])
         self.tabs.setCurrentIndex([0,5,1,2,2,2,3,4,6,7,8,9][i])
         if i!=11:
             self.lighting.emitters.stop()
         self.view.lighting=self.lighting if i==11 else None
+        if self.p:self.context_guides(i)
         if self.p and i==11:
             self.lod.setCurrentIndex(0)
             self.view.focus=None
@@ -492,14 +465,12 @@ class Workspace:
             for widget,sections in self.sections:widget.setVisible(i in sections)
             if i in (4,5) and self.p:
                 self.lod.setCurrentIndex(0)
-                self.guides.setChecked(True)
                 self.preview()
                 if i==4:
                     import anchor_editor
                     anchor_editor.read_native_pose(self,quiet=True)
-                self.view.pick("left" if i==4 else "lf")
+                if self.guides.isChecked():self.view.pick("left" if i==4 else "lf")
         if i==9:
-            self.console.show()
             self.runner_label.setText(self.runner_summary())
         if i==10 and not self.proc:self.refresh()
         if i==10 and self.installed.count() and self.installed.currentRow()<0:self.installed.setCurrentRow(0)
@@ -515,14 +486,30 @@ class Workspace:
             self.console.show()
         else:
             self.console.setVisible(self.console.isHidden())
+    def arrange_panels(self):
+        self.heading.setVisible(not self.narrow)
+        self.section_picker.setVisible(bool(self.narrow))
+        self.section_picker.setCurrentIndex(self.nav.currentRow())
+        self.left.setVisible(not self.narrow and not self.viewport_only)
+        self.inspector.setVisible(not self.viewport_only)
+        self.split.setCollapsible(2,not self.narrow)
+
+    def show_hierarchy(self):
+        self.viewport_only=False
+        self.arrange_panels()
+        if self.narrow:
+            self.inspector.hide()
+            self.left.show()
+        self.search.setFocus()
+
     def full_view(self):
-        flag=self.left.isHidden()
-        self.left.setVisible(flag)
-        self.inspector.setVisible(flag)
-        if not flag:self.console.hide()
+        self.viewport_only=not self.viewport_only
+        self.arrange_panels()
+        if self.viewport_only:self.console.hide()
+
     def restore_layout(self):
-        self.left.show()
-        self.inspector.show()
+        self.viewport_only=False
+        self.arrange_panels()
         self.split.setSizes([216,940,348])
         self.project_split.setSizes([365,240])
         self.vertical.setSizes([740,184])
@@ -596,11 +583,15 @@ class Workspace:
     def resizeEvent(self, event):
         super().resizeEvent(event)
         if hasattr(self, "install_action"):
-            compact=self.width()<1150
+            compact=self.width()<960
+            if hasattr(self,"section_picker") and self.narrow!=compact:
+                self.narrow=compact
+                self.arrange_panels()
+            self.profile_button.setVisible(not compact)
             for action in self.tools.actions():
                 widget=self.tools.widgetForAction(action)
                 if isinstance(widget,QToolButton) and action.iconText() in (
-                    "Auto Import","Configure","Validate","GTA V"):
+                    "Import vehicle","Launch Game"):
                     widget.setToolButtonStyle(Qt.ToolButtonIconOnly if compact else Qt.ToolButtonTextBesideIcon)
 
     def home(self):
@@ -611,14 +602,14 @@ class Workspace:
 
     def dragEnterEvent(self, event):
         urls=event.mimeData().urls()
-        if len(urls)==1 and urls[0].isLocalFile() and not self.proc:
+        if len(urls)==1 and urls[0].isLocalFile() and not self.proc and not getattr(self,"reading",False):
             path=Path(urls[0].toLocalFile())
             if path.is_dir() or path.suffix.lower() in (".vehicle",".vadd",".glb",".gltf",".rar",".zip",".rpf"):
                 event.acceptProposedAction()
 
     def dropEvent(self, event):
         urls=event.mimeData().urls()
-        if self.proc or len(urls)!=1 or not urls[0].isLocalFile():
+        if self.proc or getattr(self,"reading",False) or len(urls)!=1 or not urls[0].isLocalFile():
             return
         from import_dialog import auto_import
         path=Path(urls[0].toLocalFile())
@@ -650,21 +641,49 @@ class Workspace:
         except (OSError,ValueError,KeyError) as exc:
             return unavailable_status("No local runner configured" if isinstance(exc, FileNotFoundError) else str(exc))
 
-    def runner_dialog(self):
+    def runner_dialog(self,browse=False):
         if self.proc:
             raise ValueError("Wait for the current job before changing runners")
         from runner_setup import RunnerSetup
-        d=RunnerSetup(self,HOME)
+        d=RunnerSetup(self,HOME,automatic=True)
+        if browse:
+            d.goto(0)
+            QTimer.singleShot(0,d.browse_folder)
         if d.exec() and d.key:
             key=d.key
-            save(HOME/"active-runner.json",dict(profile=key,target=d.manual))
+            import tempfile
+            with tempfile.NamedTemporaryFile(dir=HOME,delete=False) as handle:
+                draft=Path(handle.name)
+            try:
+                save(draft,dict(profile=key,target=d.manual))
+                draft.replace(HOME/"active-runner.json")
+            finally:
+                draft.unlink(missing_ok=True)
             self.runner_key=key
+            self.ready_snapshot=None
+            self.prefs.setValue("setupCompleted",True)
             self.requirements.setText("Runner changed. Check prerequisites again.")
             self.runner_label.setText(self.runner_summary())
+            self.landing.reload()
             self.refresh()
             self.update_status()
             return d.result()==2
         return False
+
+    def install_build(self,history=False,model=None):
+        from vehicle_runtime.studio_history import saved_packages
+        rows=saved_packages(runners.directory(self.runner_key),history,model)
+        if not rows:
+            self.activity.report("No saved versions available. Compile a vehicle first.",error=True)
+            return
+        labels=[f"{label}  ·  {i+1}" for i,(label,_) in enumerate(rows)]
+        index=0
+        if not model or len(rows)>1:
+            choice,ok=QInputDialog.getItem(self,"Restore a version" if history else "Install a saved build",
+                                           "Choose a vehicle and version",labels,0,False)
+            if not ok:return
+            index=labels.index(choice)
+        self.start_job("restore",rows[index][1])
 
     def copy_package(self):
         choices={}
@@ -722,13 +741,43 @@ class Workspace:
     def settings_dialog(self):
         d=QDialog(self)
         d.setWindowTitle("Vehicle Forge settings")
-        d.resize(530,360)
-        layout=QFormLayout(d)
+        area=self.screen().availableGeometry()
+        d.resize(min(640,area.width()-32),min(536,area.height()-48))
+        outer=QVBoxLayout(d)
+        outer.setContentsMargins(L,L,L,L)
+        tabs=QTabWidget()
+        outer.addWidget(tabs)
+        def category(title):
+            scroll=QScrollArea()
+            scroll.setWidgetResizable(True)
+            panel=QWidget()
+            scroll.setWidget(panel)
+            tabs.addTab(scroll,title)
+            form=QFormLayout(panel)
+            form.setContentsMargins(L,L,L,L)
+            form.setSpacing(M)
+            form.setRowWrapPolicy(QFormLayout.WrapLongRows)
+            return form
+        general=category("General")
+        runner=category("Runner")
+        layout=category("Workspace")
+        advanced=category("Diagnostics")
         seconds=QSpinBox()
         seconds.setRange(15,3600)
         seconds.setValue(int(self.prefs.value("autosave",120)))
         layout.setRowWrapPolicy(QFormLayout.WrapLongRows)
-        layout.addRow("Autosave interval (s)",seconds)
+        general.addRow(text("Studio keeps recovery copies separately from saved projects."))
+        general.addRow("Recovery interval",seconds)
+        seconds.setSuffix(" s")
+        context=QCheckBox("Show editing guides for seats and wheels")
+        context.setChecked(self.prefs.value("contextGuides", True, type=bool))
+        general.addRow(context)
+        manual=QCheckBox("Review identity and donor on GLB / glTF import")
+        manual.setChecked(self.prefs.value("reviewImport",False,type=bool))
+        general.addRow(manual)
+        button(general,"Restore panel layout",self.restore_layout)
+        button(general,"Restore general defaults",lambda:(seconds.setValue(120),
+               context.setChecked(True), manual.setChecked(False)))
         import workspace_storage
         from project_library import location
         try:
@@ -742,18 +791,19 @@ class Workspace:
             state=selection(HOME)
             current=Path(state["locations"].get(state["active"],HOME))
             unavailable=True
-        layout.addRow(text("WORKSPACE"))
         layout.addRow("Active workspace",text(str(current)))
-        reset=button(layout,"Reset Studio Configuration…",lambda:self.recovery_dialog(d))
+        reset=button(advanced,"Reset Studio configuration…",lambda:self.recovery_dialog(d))
+        reset.setObjectName("remove")
+        advanced.addRow(text("Review the scope before resetting. Your source models stay in place."))
         if unavailable:
             layout.addRow(text("Storage unavailable. Reconnect the drive, open a relocated workspace or reset Studio to restore AppData."))
-            reset.setObjectName("primary")
+            tabs.setCurrentIndex(2)
         if current == HOME and not unavailable:
             layout.addRow("Projects",text(str(location(HOME))))
             layout.addRow("Compiled packages",text(str(package_storage.location(HOME))))
         folder = QComboBox()
         folder.setObjectName("workspaceLocation")
-        folder.setMinimumContentsLength(32)
+        folder.setMinimumContentsLength(18)
         folder.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         layout.addRow("Workspace location", folder)
         def select(path):
@@ -780,14 +830,33 @@ class Workspace:
         button(controls,"Reset to Default",lambda:select(HOME))
         note=text("")
         layout.addRow(note)
-        button(layout,"Original game files && resources…",self.prepare_references)
-        initial_seconds=seconds.value()
-        def configure_runner():
-            if self.runner_dialog() and Path(folder.currentText().strip())==current and seconds.value()==initial_seconds:
-                d.reject()
-        button(layout,"Runner profiles and compatibility…",configure_runner)
-        button(layout,"Restore panel layout",self.restore_layout)
-        save_button=button(layout,"Save",d.accept,True)
+        summary=text(self.session_note or "Select a runner to install and launch vehicles.")
+        runner.addRow(summary)
+        profile_info=text("")
+        def populate_profiles():
+            summary.setText(self.library_error or self.session_note)
+            try:
+                labels=[runners.label(k)+("  ·  Selected" if k==self.runner_key else "")
+                        for k in runners.profiles()]
+                profile_info.setText("\n".join(labels) or "No saved runners")
+            except (OSError,ValueError,KeyError,TypeError) as exc:
+                profile_info.setText(str(exc))
+        def configure_runner(browse=False):
+            self.runner_dialog(browse)
+            populate_profiles()
+        button(runner,"Change runner…",lambda:configure_runner(True),True)
+        button(runner,"Use a saved runner…",configure_runner)
+        button(runner,"Manage game files…",self.prepare_references)
+        runner.addRow("Saved runners",profile_info)
+        populate_profiles()
+        from support_report import preview
+        button(advanced,"Review support report…",lambda:preview(self))
+        button(advanced,"Runner details and repair…",configure_runner)
+        footer=QHBoxLayout()
+        outer.addLayout(footer)
+        footer.addStretch()
+        button(footer,"Close",d.reject)
+        save_button=button(footer,"Save settings",d.accept,True)
 
         def update():
             target=Path(folder.currentText().strip())
@@ -822,6 +891,11 @@ class Workspace:
                 QMessageBox.warning(self,"Storage settings",workspace_storage.message(exc))
                 update()
                 continue
+            self.prefs.setValue("contextGuides",context.isChecked())
+            self.prefs.setValue("reviewImport",manual.isChecked())
+            if self.p:
+                self.overlay_preference=None
+                self.context_guides(self.nav.currentRow())
             self.prefs.setValue("autosave",seconds.value())
             self.backup.start(seconds.value()*1000)
             break
@@ -856,7 +930,7 @@ class Workspace:
         show(self)
     def wizard(self):
         src=self.choose("Choose a model","glTF (*.glb *.gltf)")
-        if src and self.open(Path(src)):
+        if src and self.open(Path(src),review=True):
             self.auto_dialog()
 
     def lighting_dialog(self):

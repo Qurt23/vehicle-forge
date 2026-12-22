@@ -5,16 +5,9 @@ if _verify_offline:
     import os, tempfile
     _verification = tempfile.TemporaryDirectory(prefix="forge-check-")
     os.environ.update(LOCALAPPDATA=_verification.name, APPDATA=_verification.name)
-    if os.name=="nt" and os.environ.get("QT_OPENGL")=="software":
-        # Qt and PyOpenGL must call the same Mesa library on GPU-less CI hosts.
-        import ctypes
-        import PySide6
-        from OpenGL import platform
-        software_gl = ctypes.WinDLL(str(Path(PySide6.__file__).parent/"opengl32sw.dll"))
-        software_gl.wglGetCurrentContext.restype = ctypes.c_void_p
-        platform.PLATFORM.GL = software_gl
-        platform.PLATFORM.GetCurrentContext = software_gl.wglGetCurrentContext
-        platform.GetCurrentContext = software_gl.wglGetCurrentContext
+if __name__=="__main__" and sys.argv[1:2] not in (["--worker"],["--build"],["--startup"]):
+    from preview_backend import configure
+    configure()
 from project import *
 
 sys.path.insert(0,str(ROOT))
@@ -50,7 +43,8 @@ from PySide6.QtWidgets import *
 from PySide6.QtCore import Qt,QTimer
 from PySide6.QtGui import QColor,QSurfaceFormat,QFont,QShortcut,QKeySequence
 
-from first_launch import setup
+from first_launch import setup,first_run
+from design import disclosure
 from workspace import Workspace, THEME as STYLE
 
 def panel(vertical=True):
@@ -99,7 +93,11 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         self.p=self.path=self.proc=None
         if not _verify_offline:
             runners.detect()
-        self.runner_key=runners.active()
+        try:
+            self.runner_key=runners.active()
+        except (ValueError,TypeError,KeyError,OSError):
+            self.runner_key=runners.REFERENCE
+            self.prefs_invalid=True
         self.package_states={}
         self.session_note=self.library_error=""
         self.saved=None
@@ -125,7 +123,8 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         c.addWidget(title)
         from transform_view import TransformView
         self.view=TransformView()
-        self.view.setMinimumSize(320,180)
+        self.view.setMinimumSize(240,128)
+        self.view.setToolTip("Drag to orbit · Scroll to zoom · Double-click to frame · F11 for viewport only")
         c.addWidget(self.view,1)
         display=QHBoxLayout()
         self.shading=QComboBox()
@@ -143,7 +142,7 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         c.addLayout(display)
         self.stats=label("Import a GLB or glTF to begin")
         c.addWidget(self.stats)
-        c.addWidget(label("Drag to orbit    /    Scroll to zoom    /    Double-click to frame     •     Approximate shading"))
+        self.stats.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
         self.init_inspector()
         self.fields={}
         self.sections=[]
@@ -151,17 +150,22 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
             body=self.page(tab)
             if tab=="Identity":
                 form=QFormLayout()
+                form.setVerticalSpacing(8)
                 body.addLayout(form)
+                package=QFormLayout()
+                package.setVerticalSpacing(8)
+                disclosure(body,"Package details").addLayout(package)
                 for k,s in zip("name manufacturer modelName modelYear variant model category author license version description".split(),
                     ["Display name","Manufacturer","Model","Model year","Variant / trim","Internal ID","Class label","Author","License","Version","Description"]):
                     self.fields[k]=v=QLineEdit()
-                    form.addRow(s,v)
+                    (package if k in ("category","author","license","version","description") else form).addRow(s,v)
+                    v.setAccessibleName(s)
                     if k=="model":
                         self.hash=label("")
                         v.textChanged.connect(lambda val:self.hash.setText("0x"+model_hash(val)))
-                        form.addRow("Model hash",self.hash)
-                body.addWidget(label("Package metadata · Only the model ID determines native identity. Class labels do not change handling."))
-                self.identity_tools(body)
+                        package.addRow("Model hash",self.hash)
+                        v.setToolTip("The game identifies installations by this ID. Change it to create a separate vehicle.")
+                self.identity_tools(disclosure(body,"Detect or restore metadata"))
                 self.source=label("")
                 body.addWidget(self.source)
             elif tab=="Materials":
@@ -191,7 +195,8 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
                 self.wheel_source.addItem("Use donor wheels","native")
                 self.wheel_source.activated.connect(self.change_wheel_source)
                 body.addWidget(self.wheel_source)
-                body.addWidget(label("Donor rims are supplied in-game. Guides show wheel fit."))
+                self.wheel_note=label("")
+                body.addWidget(self.wheel_note)
                 action(body,"Auto Detect && Fit Wheels",lambda:self.configure_vehicle("wheels"))
                 body=group(4)
                 self.show_occupants=QCheckBox("Show Occupants")
@@ -219,7 +224,8 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
                 self.apply_seats=QCheckBox("Compile native occupant anchors")
                 body.addWidget(self.apply_seats)
                 body.addWidget(label("XYZ adjusts native seat and steering targets. Seat yaw is preview-only because the native animation determines occupant heading."))
-                body.addWidget(label("SEATS   /   X Y Z YAW°"))
+                body=disclosure(body,"Seat and steering coordinates")
+                body.addWidget(label("Seat position · X, Y, Z, yaw (°)"))
                 self.seat_fields={}
                 for side in ("left","right"):
                     field=QLineEdit()
@@ -243,6 +249,7 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
                     self.pose_state.addItem(title,state)
                 body.addWidget(self.pose_state)
                 self.steering_phase_label=QLabel("Fixed-grip animation sample")
+                self.steering_phase_label.setWordWrap(True)
                 self.steering_phase=QSlider(Qt.Horizontal)
                 self.steering_phase.setRange(0,0)
                 self.steering_phase.valueChanged.connect(lambda _:anchor_editor.update(self) if self.p and self.guides.isChecked() else None)
@@ -254,7 +261,7 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
                 action(body,"Read native pose",lambda:anchor_editor.read_native_pose(self))
                 action(body,"Reset seat preview",self.reset_seats)
                 body=group(5)
-                body.addWidget(label("NATIVE WHEEL ROOTS"))
+                body=disclosure(body,"Wheel anchors and brakes")
                 action(body,"Fit Brakes to Wheels",self.fit_brakes)
                 self.brakes=QLabel()
                 body.addWidget(self.brakes)
@@ -373,7 +380,8 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
             self.package_states,note=snapshot(runners.directory(self.runner_key), self.packages)
             configured = (runners.directory(self.runner_key)/"multi-host.json").is_file()
             label = "No runner configured" if self.runner_key==runners.REFERENCE and not configured else runners.label(self.runner_key)
-            self.session_note=label+" · "+note
+            self.session_note=("Offline · Set up a runner to install and play." if label=="No runner configured"
+                               else label+" · "+note)
             self.library_error=""
         except (ValueError,OSError,KeyError,TypeError,AttributeError) as exc:
             self.packages=[]
@@ -391,11 +399,7 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
             QMessageBox.warning(self,"Launch Game","Wait for the current job to complete.")
             return
         try:
-            if self.p:
-                self.sync()
-                if json.dumps(self.p,sort_keys=True)!=self.saved:
-                    if QMessageBox.question(self,"Launch Game","Launch the installed package set? Unsaved project edits will remain in Studio.")!=QMessageBox.Yes:
-                        return
+            # Launch uses installed packages. The editable document stays open.
             self.start_job("launch")
         except (OSError,ValueError,KeyError) as exc:
             QMessageBox.warning(self,"Launch Game",str(exc))
@@ -404,7 +408,6 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         self.console.show()
         self.console.setCurrentIndex(0)
         if self.proc:raise ValueError("Build already running")
-        if QMessageBox.question(self,"Runner adapter",f"Rebuild private startup for {runners.inspect(self.runner_key)['name']}? A backup will be kept.")!=QMessageBox.Yes:return
         self.start_job("launch" if launch else "stage")
     def uninstall(self):
         if self.proc:raise ValueError("Build already running")
@@ -423,42 +426,31 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         if name:
             from import_dialog import open_source
             open_source(self,Path(name))
-    def open(self,path):
-        if self.p and not self.confirm_leave():return
-        if path.suffix.lower()==".vadd":path=unpack(path)
-        imported=path.suffix.lower() in (".glb",".gltf")
-        p=new(path) if imported else load(path)
-        src=Path(p["source"])
-        if not src.is_absolute():
-            src=(path.parent/src).resolve(strict=True)
-            if not src.is_relative_to(path.parent.resolve()):
-                raise ValueError("Project source must be inside the project directory")
-            p["source"]=str(src)
-        source_profile=False
-        if imported and (HOME/"profiles.json").exists():
-            match=load(HOME/"profiles.json").get(digest(src))
-            if match:
-                source_profile=True
-                p.update(match)
-                self.say("Applied local source profile by SHA-256")
-        migrate(p)
-        doc,data=read_geometry_source(src)
+    def open(self,path,*,confirmed=False,review=False):
+        if self.proc or getattr(self,"reading",False):
+            self.statusBar().showMessage("Wait for the current task before changing projects.",4000)
+            return False
+        if self.p and not confirmed and not self.confirm_leave():return False
+        from document_loader import read_document
+        review=review or self.prefs.value("reviewImport",False,type=bool)
+        from activity import read_task, CancelledError
+        try:
+            path,imported,p,src,doc,data,source_profile=read_task(
+                self,"Reading geometry, materials and wheel anchors…",lambda:read_document(path,review=review))
+        except CancelledError:
+            self.statusBar().showMessage("Import cancelled",4000)
+            return False
+        except (OSError,ValueError,TypeError,KeyError,IndexError) as exc:
+            self.activity.failed("Could not open "+path.name,exc,lambda:self.open(path))
+            return False
+        if source_profile:self.say("Applied local source profile by SHA-256")
         if doc.get("_skipped_guides"):
             self.say(f"Skipped {doc['_skipped_guides']} point/line primitives without surfaces.","warning")
-        cfg=p["config"]
-        if imported and not cfg["wheels"]:
-            from fit_scene import auto_fit
-            cfg.update(auto_fit(doc,data,cfg) or detect_wheels(doc))
-            if cfg["wheels"]:self.say("Detected four wheel pivots. Check the fitted preview before compiling.")
-        if imported:
-            extras=doc.get("asset",{}).get("extras",{})
-            if isinstance(extras,dict):
-                for key in ("author","license"):
-                    if not p[key] and isinstance(extras.get(key),str):p[key]=extras[key]
+        if imported and review:
             dialog=DonorDialog(self,p,doc,data,importing=True)
             if not dialog.exec():return False
             p=dialog.selection
-            cfg=p["config"]
+        cfg=p["config"]
         rows=plan(doc,cfg["material_overrides"])
         self.source_profile=source_profile
         self.path=None if imported else path
@@ -498,16 +490,26 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         self.import_mode.setCurrentIndex(self.import_mode.findData(cfg.get("import_mode","auto")))
         self.wheel_source.setCurrentIndex(self.wheel_source.findData(cfg.get("wheel_source","native")))
         self.lod.setCurrentIndex(0)
+        self.overlay_preference=None
+        self.navigate(0)
+        self.context_guides(0)
+        self.view.focus=None
         self.reset()
         self.preview()
-        if self.nav.currentRow()==4:
-            import anchor_editor
-            anchor_editor.read_native_pose(self,quiet=True)
         if rows:self.show_material(0)
         self.remember()
         # Spin boxes represent integer coordinates as floats after the first sync.
         if self.saved and json.loads(self.saved)==self.p:
             self.saved=json.dumps(self.p,sort_keys=True)
+        if imported:
+            from document_loader import create_document
+            try:
+                self.path=create_document(self.p)
+                self.saved=json.dumps(self.p,sort_keys=True)
+                self.remember()
+                self.activity.report("Project created · "+display_name(p))
+            except (OSError,ValueError) as exc:
+                self.activity.failed("Project opened but could not be saved",exc,self.save_file,"Save as…")
         self.say("Loaded "+src.name+"  /  "+str(len(rows))+" materials")
         return True
     def load_donor(self):
@@ -671,7 +673,6 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
                 self.import_mode.setCurrentIndex(self.import_mode.findData("auto"))
         cfg["wheel_source"]=mode
         self.brakes.setText("Brake scale: "+str(effective_fit(self.p).get("brake_scale","inherited")))
-        if mode=="native":self.guides.setChecked(True)
         self.preview()
         after=json.loads(json.dumps((cfg,self.p["fit"])))
         if before!=after:
@@ -837,7 +838,27 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         self.sync()
         self.view.part_keys=[]
         self.view.source_bounds=[]
-        parts,dims=scene(self.doc,self.data,self.p["config"],self.lod.currentIndex(),keys=self.view.part_keys,frame=self.view.source_bounds)
+        cfg=self.p["config"]
+        donor=cfg.get("wheel_source","native")=="native"
+        source=self.lod.currentIndex()==0
+        # The source view shows the original model. Fitted views keep native exclusions.
+        proxy=donor and source
+        self.wheel_note.setText(("Donor assembly in game. Source wheels shown for reference." if proxy
+                                else "Donor assembly supplied in game.") if donor else
+                                "Imported rims and tyres with available source brakes.")
+        preview_config=dict(cfg,wheel_source="imported") if proxy else cfg
+        try:
+            parts,dims=scene(self.doc,self.data,preview_config,self.lod.currentIndex(),
+                             keys=self.view.part_keys,frame=self.view.source_bounds)
+        except (OSError,ValueError) as exc:
+            if source:
+                raise
+            self.lod.setCurrentIndex(0)
+            self.preview()
+            self.activity.report("Fitted preview unavailable. Showing the source model.",
+                                 details=str(exc),error=True,recovery=self.runner_dialog,
+                                 action="Runner setup")
+            return
         self.view.parts=parts
         self.view.lines=[]
         self.view.targets={}
@@ -848,7 +869,7 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
             import anchor_editor
             anchor_editor.update(self,True)
         self.view.update()
-        self.stats.setText(f"{len(parts)} primitives     /     {sum(len(x[-1]) for x in parts)//3:,} triangles     /     "+" × ".join("%.2f"%x for x in dims)+"   •   "+("fitted grid preview" if self.lod.currentIndex() else "source units"))
+        self.stats.setText(f"{len(parts)} primitives     /     {sum(len(x[-1]) for x in parts)//3:,} triangles     /     "+" × ".join("%.2f"%x for x in dims)+"   •   "+("Fitted preview" if not source else "Source · donor wheels in game" if proxy else "Source · imported wheels"))
         self.lod_info.setText(self.stats.text())
         self.resources.setPlainText("\n".join([self.p["source"],self.stats.text(),
             "Native template: "+self.p["template"],"Preview primitives by source mesh:",
@@ -908,6 +929,7 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         self.saved=json.dumps(self.p,sort_keys=True)
         self.remember()
         self.say("Saved "+str(self.path))
+        self.statusBar().showMessage("Saved "+self.path.name,3500)
         if self.view.isValid() and self.view.isVisible():
             from studio_library import thumbnail
             image=thumbnail(self.path)
@@ -947,7 +969,7 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         self.prefs.setValue("vertical",self.vertical.saveState())
         self.prefs.setValue("hierarchy",self.project_split.saveState())
         self.prefs.setValue("geometry",self.saveGeometry())
-        if self.proc:
+        if self.proc or getattr(self,"reading",False):
             event.ignore()
             self.say("Wait for the current build to finish.")
         elif self.p and not self.confirm_leave():event.ignore()
@@ -992,7 +1014,7 @@ if __name__=="__main__":
         ui.console.show()
         ui.console.setCurrentWidget(ui.validation_log)
         ui.validation_log.appendPlainText(str(value))
-        ui.say("Error   /   "+str(value))
+        ui.activity.failed("Could not complete the operation",value)
         try:
             with (workspace_paths.root(HOME)/"error.log").open("a",encoding="utf8") as f:
                 traceback.print_exception(kind,value,tb,file=f)
@@ -1003,6 +1025,9 @@ if __name__=="__main__":
     if sys.argv[1:]==["--launch-active"]:
         QTimer.singleShot(100,ui.launch_game)
     elif len(sys.argv)>1:QTimer.singleShot(100,lambda:ui.open(Path(sys.argv[1])))
+    elif getattr(ui,"prefs_invalid",False):
+        ui.activity.report("Selected runner unavailable. Choose a saved installation or reconnect the drive.",
+                           error=True,recovery=ui.runner_dialog,action="Runner setup")
     elif not ui.prefs.value("setupCompleted",False,type=bool):
-        QTimer.singleShot(100, lambda: setup(ui))
+        QTimer.singleShot(100, lambda: first_run(ui))
     sys.exit(app.exec())

@@ -11,33 +11,17 @@ from import_rules import analyze,apply_verified
 
 
 def auto_import(ui, path=None):
-    path=path or ui.choose("Auto Import Vehicle","Vehicle sources (*.glb *.gltf *.rar *.zip *.rpf)")
+    path=path or ui.choose("Import vehicle","Vehicle sources (*.glb *.gltf *.rar *.zip *.rpf)")
     if not path:return
     path=Path(path)
     if path.is_dir() or path.suffix.lower() in (".zip",".rar",".rpf"):
         from gta5_import import import_vehicle
         return import_vehicle(ui,path)
-    if open_source(ui,path):
-        diagnostics(ui, fresh=True)
+    return open_source(ui,path)
 
 
 def open_source(ui, path):
-    from PySide6.QtWidgets import QApplication, QProgressDialog
-    progress=QProgressDialog("Reading geometry, materials and wheel anchors…","",0,0,ui)
-    progress.setWindowTitle("Import "+path.name)
-    progress.setCancelButton(None)
-    progress.setWindowModality(Qt.WindowModal)
-    progress.show()
-    QApplication.processEvents()
-    try:
-        return ui.open(path)
-    except (OSError,ValueError,TypeError,KeyError,IndexError) as exc:
-        ui.say("Import blocked: "+str(exc),"error")
-        QMessageBox.warning(ui,"Import blocked",str(exc)+"\nCheck linked assets and export an uncompressed glTF 2.0 triangle mesh.")
-        return
-    finally:
-        progress.close()
-        progress.deleteLater()
+    return ui.open(path)
 
 
 def diagnostics(ui, fresh=False):
@@ -114,8 +98,6 @@ def diagnostics(ui, fresh=False):
     def apply(retry=False,compat=False):
         if retry and QMessageBox.question(window,"Retry wheel detection",
                 "Replace wheel positions and orientation from source geometry? Other overrides will be kept.")!=QMessageBox.Yes:return
-        if not retry and not fresh and QMessageBox.question(window,"Apply missing settings",
-                "Add missing native brake settings, omit optional donor parts and estimate missing seat guides? Existing overrides are retained.")!=QMessageBox.Yes:return
         candidate=deepcopy(ui.p)
         if compat:
             candidate["config"]["import_mode"]="compatibility"

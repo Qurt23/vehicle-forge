@@ -29,7 +29,7 @@ class StudioWorkflows(unittest.TestCase):
             for source in ("a.GLB", "a.gltf"):
                 auto_import(ui, source)
                 glb.assert_called_with(ui, Path(source))
-                review.assert_called_with(ui, fresh=True)
+                review.assert_not_called()  # Optional from the Vehicle menu.
             self.assertEqual(gta.call_count, 4)
 
     def test_filtered_choice_preserves_full_path_and_edition(self):
