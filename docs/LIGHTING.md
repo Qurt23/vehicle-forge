@@ -191,7 +191,9 @@ and intentionally imported plate meshes remain intact. Existing packages retain
 their original integrity checks and receive the new policy on startup regeneration.
 The local five-add-on startup rebuild read back all five `VPT_NONE` values and
 all 327 original plate definitions retained their stock values. The separate
-donor `platelight` joint is retained pending native checks of plate illumination; configurable native plate positioning remains a separate task.
+donor `platelight` joint is retained. A subsequent visual report still showed a misplaced plate or plate-related surface. Source inspection established that imported models can also contain their own plate geometry, which must be preserved.
+
+The 1.0.2.1 skeleton lookup at RVA `0x47dc0` uses a power-of-two array of eight-byte key/index entries, linear probing and an empty key of `0xffffffff`. A native path at RVA `0x36a98cc` references `plate_r` and calls this lookup. The private compiler now removes the inherited plate and plate-light name and tag keys from that table, retaining all other entries, bone indices, transforms, fragment groups and imported geometry. All three native tiers are processed. This is a candidate suppression mechanism: actual rendered geometry, projected light and retained donor lamp surfaces still require gameplay validation. Configurable native plate positioning remains a separate task.
 
 ## Rear surfaces (experimental)
 

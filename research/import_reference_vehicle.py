@@ -140,6 +140,9 @@ def main():
                     print(f"Warning: {tier} LOD has no unique glass match for {', '.join(names)}. "
                           "Breakable glass disabled for these windows.",flush=True)
                 if args.model_id:
+                    from plate_attachments import suppress
+                    removed = suppress(fragment, bones)
+                    print(f"Suppressed {removed} inherited plate attachment lookup keys", flush=True)
                     original = Path(name).stem
                     target = args.model_id + suffix
                     fragment.rename_vehicle(original, target)
