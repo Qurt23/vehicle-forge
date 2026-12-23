@@ -45,7 +45,8 @@ class SessionStatus(unittest.TestCase):
         self.assertEqual(stamp,status.process_stamp(os.getpid()))
 
     @patch("native_preflight.check_package")
-    def test_transactions_and_same_version_update(self, native):
+    @patch("vehicle_runtime.startup.check_capacity")
+    def test_transactions_and_same_version_update(self, capacity, native):
         with tempfile.TemporaryDirectory() as folder:
             base = Path(folder)
             (base/"Installed").mkdir()
@@ -81,3 +82,4 @@ class SessionStatus(unittest.TestCase):
             self.assertIn("Pending update",state())
             library.publish("example",base=base)
             self.assertIn("Pending removal",state())
+            self.assertEqual(capacity.call_count, 2)

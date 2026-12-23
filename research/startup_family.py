@@ -245,11 +245,12 @@ def linked_id(stock, name, key, ids, reserved):
     raise ValueError(f"{name}: no available link for donor record {key:08x}")
 
 
-def extend(stock, name, donor="phoenix", *, vehicle_info=None, own_body=False, early_info=None, paint_rgb=None, imported_wheels=None, _packages=None, classes=None, filters=None, layouts=None, handling=None, years=None, localized=None, _legacy_handling=False, _legacy_plate=False, _legacy_plate_attachments=False):
+def extend(stock, name, donor="phoenix", *, vehicle_info=None, own_body=False, early_info=None, paint_rgb=None, imported_wheels=None, _packages=None, classes=None, filters=None, layouts=None, handling=None, years=None, localized=None, _legacy_handling=False, _legacy_plate=False, _legacy_plate_attachments=False, space=None):
     if hashlib.sha256(stock).hexdigest()!=BASE_SHA or not name.isidentifier() or not name.isascii() or name.lower()!=name:
         raise ValueError("unexpected control or model identifier")
     if own_body != (early_info is not None):
         raise ValueError("independent body requires a startup LOD catalog")
+    from startup_component import StartupCapacityError
     t=directory(stock)
     # Each tuple identifies a pool in the hash-pinned merged resource.
     for index, expected in ((41,0x51019114),(56,0xfc1c7000),(57,0xfc1c7000),
@@ -304,7 +305,7 @@ def extend(stock, name, donor="phoenix", *, vehicle_info=None, own_body=False, e
         def add(i,row):
             extra=additions.setdefault(i,bytearray())
             off=t[i-1][1]+len(extra)
-            if off+len(row)>1<<20: raise ValueError("pool overflow")
+            if off+len(row)>1<<20: raise StartupCapacityError(f"Startup metadata pool {i} overflow")
             extra.extend(row)
             return (off<<20)|i
         def addrow(i,row):
@@ -568,11 +569,15 @@ def extend(stock, name, donor="phoenix", *, vehicle_info=None, own_body=False, e
         else:
             target=pos
             pos=(pos+len(blob)+15)&~15
-        if pos>end or tail>len(stock):raise ValueError("resource allocation exhausted")
+        if pos>end or tail>len(stock):
+            raise StartupCapacityError(f"Startup resource allocation exhausted at pool {i}")
         out[target:target+len(blob)]=blob
         struct.pack_into("<IIQ",out,end+16*(i-1),t[i-1][0],len(blob),0x50000000+target)
     if additions:raise ValueError("unplaced pool")
-    if early_info:finish(out,stock,early_info,extra,pos,tail,end)
+    if early_info:
+        main_free, tail_free = finish(out,stock,early_info,extra,pos,tail,end)
+        if space is not None:
+            space.update(main=main_free, tail=tail_free)
     td=directory(out)
     _,root=address(u("I",out,32),td,56)
     count,cap,vec=struct.unpack_from("<IIQ",out,root+40)

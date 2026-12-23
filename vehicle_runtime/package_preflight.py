@@ -25,6 +25,8 @@ def inspect_package(source, base, expected, stock, profile=None):
         raise ValueError("Invalid project model ID")
     errors, warnings, notes = [], [], []
     revisions = {}
+    current = []
+    proposed = None
     seen, resources = {}, dict.fromkeys(stock, "original vehicle")
     update = False
     if profile:
@@ -93,13 +95,25 @@ def inspect_package(source, base, expected, stock, profile=None):
                 check_package(path,model)
                 notes.append(f"{model} · {identity['name']} · {identity['version']} · {row['modelHash']}")
                 revisions[".incoming"] = revision(checked)
+                proposed = checked
             else:
+                current.append(checked)
                 revisions[path.name] = revision(checked)
                 if replacing:
                     notes.append(f"Update {model} (currently {identity['version']}). Confirm replacement for an unrelated project or change the model ID.")
                     del seen[model]
         except (OSError,ValueError,TypeError,KeyError,AttributeError,IndexError) as exc:
             errors.append(f"{label}: {exc}. Restore or recompile the package.")
+    if proposed and not errors and (base/"multi-host.json").is_file():
+        from .startup import check_capacity
+        try:
+            space = check_capacity(base, current, source, proposed)
+            if space:
+                notes.append(f"Startup metadata · {space['models']} add-ons · "
+                             f"{space['main']:,} bytes in the main area and {space['tail']:,} bytes "
+                             "in the separate tail area remain. Space per vehicle varies.")
+        except (OSError, ValueError, TypeError, KeyError, IndexError) as exc:
+            errors.append(f"Startup check failed. {exc}")
     return dict(errors=errors,warnings=warnings,notes=notes,operation="Update" if update else "Install",revisions=revisions)
 
 

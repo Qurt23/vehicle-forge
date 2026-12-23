@@ -3,6 +3,10 @@ import struct
 from late_vehicle_package import u,system,directory
 from component_catalog import identity
 
+class StartupCapacityError(ValueError):
+    """The combined metadata does not fit the fixed native allocation."""
+
+
 def prepare(info,table,name,add,weights_pool):
     b=info[16:]
     blocks=directory(b)
@@ -83,10 +87,14 @@ def finish(out,stock,info,extra,pos,tail,end):
             place=pos
             pos=(pos+len(data)+15)&~15
         if not pool_fits(place,len(data),len(out)):
-            raise ValueError(f"Startup component pool {i+1} cannot be relocated in the allocated section")
+            raise StartupCapacityError(f"Startup component pool {i+1} cannot be relocated in the allocated section")
         struct.pack_into("<IIQ",out,new_end+16*i,tag,len(data),0x50000000+place)
         out[place:place+len(data)]=data
-    if pos+len(schema)>new_end:raise ValueError(("startup catalog overflow",pos+len(schema)-new_end,tail-len(out)))
+    free = new_end - pos - len(schema)
+    if free < 0:
+        raise StartupCapacityError(f"Startup catalog overflow by {-free} bytes")
     struct.pack_into("<Q",out,40,0x50000000+pos)
     struct.pack_into("<H",out,72,len(schema)//32)
     out[pos:pos+len(schema)]=schema
+    # Alignment and pool placement constrain both areas independently.
+    return free, max(0, len(out) - tail)

@@ -21,9 +21,23 @@ def original(env):
 
 def compile_set(out,profile=None):
     profile=profile or HOME
+    return _assemble(out, profile, list(discover(profile)))
+
+
+def check_capacity(profile, current, source, incoming):
+    """Dry-run exactly the proposed set against the bound title, without staging."""
+    if not (profile / "multi-host.json").is_file():
+        return None
+    model = incoming["modelId"]
+    proposed = [r for r in current if r["modelId"] != model] + [incoming]
+    return _assemble(None, profile, proposed, replacement=(model, source))
+
+
+def _assemble(out, profile, rows, *, replacement=None):
+    measuring = replacement is not None
     env=environment(HOME)
     stock,packed=original(env)
-    entries=sorted(discover(profile),key=lambda m:m["modelId"])
+    entries=sorted(rows,key=lambda m:m["modelId"])
     identities={s.zfill(16) for s in stock_ids(HOME)}
     if len(identities)!=327:raise ValueError("Invalid local stock index")
     filters={m["modelId"]:m.get("omitVisuals",[]) for m in entries}
@@ -53,7 +67,6 @@ def compile_set(out,profile=None):
                      if "importedWheelAssembly" in row}
     resources=[]
     catalog=Path(env["catalog"]).read_bytes()
-    target=out/"sdk_addons"
     from donor_profiles import package_profile,check_inputs
     donors={r["modelId"]:package_profile(r) for r in entries}
     for donor in {r["donor"] for r in entries if r.get("retainDonorWindows")}:
@@ -63,11 +76,12 @@ def compile_set(out,profile=None):
     for row in entries:
         name=row["modelId"]
         donor=donors[name]
-        source=installed(profile)/name
+        source=replacement[1] if measuring and name==replacement[0] else installed(profile)/name
         # Older installations may pass their original file hashes but still
         # carry an undersized transform palette. Reject before staging.
         from native_preflight import check_package
-        check_package(source,name)
+        if not measuring:
+            check_package(source,name)
         info=name+"_vehicleinfostr"
         suffixes=["","_hi","_mid","_vehicleinfostr"]
         if row.get("privateHandlingInfo"):
@@ -86,6 +100,10 @@ def compile_set(out,profile=None):
             identities.add(hashval)
             keys.add(stem)
             filename=stem+(".zmt" if meta else ".zft")
+            # Build verification already covered the fragments. Only the small
+            # metadata files participate in allocation. Never stage meshes here.
+            if measuring and not meta:
+                continue
             data=(source/filename).read_bytes()
             if data[:5]!=(b"RSC8\x03" if meta else b"RSC8b") or len(data)!=16+sum(x&~15 for x in struct.unpack_from("<II",data,8)):
                 raise ValueError("Invalid resource: "+filename)
@@ -107,6 +125,9 @@ def compile_set(out,profile=None):
         from native_materials import srgb
         colors=[r["linear"][:3] for r in row.get("materials",[]) if r.get("nativePart")==36]
         rgb=row.get("paintRGB",[srgb(c) for c in colors[0]] if colors else None)
+        packages.append((name,info,linked,rgb))
+        if measuring:
+            continue
         arguments=dict(donor=donor,imported_wheels={name:imported_wheels[name]} if name in imported_wheels else {},localized=localized,years=years,handling=handling & {name},layouts=layouts,filters=filters,classes=classes,vehicle_info=info,own_body=True,early_info=linked,paint_rgb=rgb)
         single=extend(stock,name,**arguments)
         if hashlib.sha256(single).hexdigest()!=row["startupBody"]:
@@ -121,8 +142,21 @@ def compile_set(out,profile=None):
                     old=extend(stock,name,**arguments,_legacy_plate=True,_legacy_handling=True)
                     if hashlib.sha256(old).hexdigest()!=row["startupBody"]:
                         raise ValueError("Unknown legacy handling metadata: "+name)
-        packages.append((name,info,linked,rgb))
-    body=stock if not packages else extend(stock,packages[0][0],donor=donors,imported_wheels=imported_wheels,localized=localized,years=years,handling=handling,layouts=layouts,filters=filters,own_body=True,early_info=packages[0][2],_packages=packages,classes=classes)
+    from startup_component import StartupCapacityError
+    space = {"models": len(packages)}
+    try:
+        body=stock if not packages else extend(
+            stock, packages[0][0], donor=donors, imported_wheels=imported_wheels,
+            localized=localized, years=years, handling=handling, layouts=layouts,
+            filters=filters, own_body=True, early_info=packages[0][2],
+            _packages=packages, classes=classes, space=space)
+    except StartupCapacityError as exc:
+        raise StartupCapacityError(
+            f"These {len(packages)} add-ons exceed the runner's startup metadata capacity. "
+            f"Remove an add-on from this profile or select a smaller library. {exc}."
+        ) from exc
+    if measuring:
+        return space
     from handling_info import validate_binding,validate_presets
     for name,*_ in packages:
         validate_binding(body,name,name in handling)
@@ -165,6 +199,7 @@ def compile_set(out,profile=None):
     xml=base.replace(b"</fileList>",b"\n".join(declarations)+b"</fileList>")
     if len(ET.fromstring(xml).find("fileList"))!=7+3*len(packages):raise ValueError("Wrong declaration count")
     # No package or startup output until the whole mixed set validates.
+    target=out/"sdk_addons"
     target.mkdir(parents=True)
     for filename,(src,digest_expected) in staged.items():
         shutil.copyfile(src,target/filename)

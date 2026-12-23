@@ -2,6 +2,7 @@
 
 ## Unreleased · Source Developer Preview
 
+- Check native startup metadata allocation for the proposed library before installing into a configured runner. Show the remaining space per area and keep the previous installation intact if the combined set cannot fit.
 - Distinguish an unsupported stock executable from a recognized adapted runner awaiting VISE setup. Runner setup now offers the appropriate next step immediately.
 - Start Studio from an extracted Windows source ZIP with **Start Vehicle Forge.cmd**. Check installed Python and locked editor dependencies, verify missing downloads, reuse per-user caches and repair from **System**. Manual updates use a fresh folder.
 - Connect only existing adapted runner installations. Remove runner acquisition, automatic host builds, runner dependency installation and binary packaging. Separate profile pairing, original resource consent and encoder setup. Replace the repeated permission dialog with scoped inline authorization.

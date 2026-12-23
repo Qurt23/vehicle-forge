@@ -137,16 +137,25 @@ def publish(model,source=None,base=None,*,reviewed=None):
             if source:
                 meta=check_build(source)
                 if meta["modelId"]!=model:raise ValueError("Identity mismatch")
+                # Check the locked library even for direct callers without a Studio
+                # report. Never allocate a second set of fragments for an oversized set.
+                bound = (base/"multi-host.json").is_file()
+                rows = list(discover(base)) if bound or reviewed is not None else []
+                if reviewed is not None:
+                    from .package_status import revision
+                    current={r["modelId"]:revision(r) for r in rows}
+                    current[".incoming"]=revision(meta)
+                    if current!=reviewed:
+                        raise ValueError("Package or library changed during review. Repeat preflight.")
+                if bound:
+                    from .startup import check_capacity
+                    check_capacity(base, rows, source, meta)
                 pending.mkdir()
                 for key in [*meta["files"],"package.json","startup.body"]:
                     shutil.copyfile(source/key,pending/key)
                 copied=check_build(pending)
-                if reviewed is not None:
-                    from .package_status import revision
-                    current={r["modelId"]:revision(r) for r in discover(base)}
-                    current[".incoming"]=revision(copied)
-                    if current!=reviewed:
-                        raise ValueError("Package or library changed during review. Repeat preflight.")
+                if copied != meta:
+                    raise ValueError("Package changed during capacity check. Repeat preflight.")
                 from native_preflight import check_package
                 check_package(pending,model)
             if target.exists():target.rename(backup)

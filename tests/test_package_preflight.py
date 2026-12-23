@@ -73,6 +73,53 @@ class PackagePreflight(unittest.TestCase):
         self.assertFalse(second["errors"])
         self.assertIn("Confirm replacement"," ".join(second["notes"]))
 
+    def test_capacity_is_measured_for_replacement_without_copying_meshes(self):
+        from vehicle_runtime import startup
+        from metadata_control import hash32
+        from startup_component import StartupCapacityError
+        installed = self.base/"Installed"
+        (self.base/"multi-host.json").write_text("{}")
+        fixture(installed/"example")
+        fixture(installed/"another", "another")
+        catalog = self.base/"catalog"
+        catalog.write_bytes(b"fixture")
+        # Old and incoming files differ. Only the replacement can be linked.
+        for folder, model in ((self.source, "example"), (installed/"another", "another")):
+            stem = model + "_vehicleinfostr"
+            data = folder/(stem + ".zmt")
+            data.write_bytes(b"RSC8\x03" + bytes(11))
+            meta = project.load(folder/"package.json")
+            meta["infoKey"] = f"{hash32(stem):08x}"
+            meta["files"][data.name] = project.digest(data)
+            project.save(folder/"package.json", meta)
+        self.enterContext(patch.object(startup, "environment", return_value={"catalog":catalog}))
+        self.enterContext(patch.object(startup, "original", return_value=(b"stock", b"packed")))
+        self.enterContext(patch.object(startup, "stock_ids", return_value=[str(i) for i in range(327)]))
+        self.enterContext(patch.object(startup, "link_donor_info", return_value=b"linked"))
+        def allocate(stock, first, *, _packages, space, **kwargs):
+            self.assertEqual(first, "another")
+            self.assertEqual([r[0] for r in _packages], ["another", "example"])
+            space.update(main=321, tail=16)
+            return b"fixture"
+        with patch.object(startup, "extend", side_effect=allocate) as extend:
+            report = self.report()
+            self.assertEqual(report["errors"], [])
+            self.assertIn("321 bytes", " ".join(report["notes"]))
+            extend.assert_called_once()
+        with patch.object(startup, "extend", side_effect=StartupCapacityError("pool overflow")):
+            self.assertIn("2 add-ons exceed", " ".join(self.report()["errors"]))
+            before = self.state()
+            with patch.object(library.shutil, "copyfile") as copy:
+                for review in (None, report["revisions"]):
+                    with self.assertRaisesRegex(StartupCapacityError, "Remove an add-on"):
+                        library.publish("example", self.source, self.base, reviewed=review)
+                copy.assert_not_called()
+            self.assertEqual(before, self.state())
+            # Removing a package must stay possible even above the limit.
+            library.publish("example", base=self.base)
+            self.assertFalse((installed/"example").exists())
+            self.assertTrue((installed/"another").exists())
+
     def test_deviant_review_checks_dependencies_before_install(self):
         from test_donor_profiles import candidate
         model = self.row["modelId"]
