@@ -136,9 +136,12 @@ class StartupStaging(unittest.TestCase):
         self.profile_before = self.profile.read_bytes()
         replace = Path.replace
 
+        interrupted = False
         def interrupt(path, target):
+            nonlocal interrupted
             result = replace(path, target)
-            if path == self.profile.with_suffix(".json.tmp") and target == self.profile:
+            if target == self.profile and not interrupted:
+                interrupted = True
                 raise KeyboardInterrupt()
             return result
 

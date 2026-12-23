@@ -108,6 +108,7 @@ def inspect_package(source, base, expected, stock, profile=None):
                 current.append(checked)
                 revisions[path.name] = revision(checked)
                 if replacing:
+                    library.package_inventory(path,checked)
                     notes.append(f"Update {model} (currently {identity['version']}). Confirm replacement for an unrelated project or change the model ID.")
                     del seen[model]
         except (OSError,ValueError,TypeError,KeyError,AttributeError,IndexError) as exc:

@@ -113,7 +113,7 @@ def check_build(path):
 def package_inventory(folder, row):
     names = {"package.json", "startup.body", *row["files"]}
     if {p.name for p in folder.iterdir()} != names:
-        raise ValueError("Extra files in the installed vehicle folder. Move them to a safe location before updating.")
+        raise ValueError("Extra files in the installed vehicle folder. Move them to a safe location before updating or removing this vehicle.")
     return names
 
 
@@ -166,6 +166,20 @@ def locked():
         finally:
             f.seek(0)
             msvcrt.locking(f.fileno(),msvcrt.LK_UNLCK,1)
+
+def _retire(backup, existing):
+    """Retire only our files after commit. A locked remnant is never a recovery candidate."""
+    from uuid import uuid4
+    names = package_inventory(backup,existing)
+    retired = backup.with_name(".retired-"+uuid4().hex)
+    backup.rename(retired)
+    try:
+        for name in sorted(names):
+            (retired/name).unlink()
+        retired.rmdir()
+    except OSError as exc:
+        raise OSError(f"Catalog updated. Close programs using {retired} and check its remaining files.") from exc
+
 
 def publish(model,source=None,base=None,*,reviewed=None):
     base=base or HOME
@@ -226,15 +240,26 @@ def publish(model,source=None,base=None,*,reviewed=None):
                     raise ValueError("Package changed during capacity check. Repeat preflight.")
                 from native_preflight import check_package
                 check_package(pending,model)
-            if target.exists():target.rename(backup)
+            existing=None
+            if target.exists():
+                # Repeat under lock, including direct callers and removals. A
+                # directory name alone never establishes package ownership.
+                if not (target/"package.json").is_file():
+                    raise ValueError("Unrecognized installation folder. Keep its files and check the library.")
+                existing=check_build(target)
+                if existing["modelId"]!=model:
+                    raise ValueError("Invalid installation folder. Check the vehicle identity.")
+                package_inventory(target,existing)
+                target.rename(backup)
             try:
                 if source:pending.rename(target)
                 refresh(base)
             except Exception:
                 if target.exists():target.rename(pending)
-                if backup.exists():backup.rename(target)
+                if existing is not None:backup.rename(target)
                 raise
-            if backup.exists():shutil.rmtree(backup)
+            if existing is not None:
+                _retire(backup,existing)
 
 def refresh(base=None):
     base=base or HOME

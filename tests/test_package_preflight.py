@@ -33,6 +33,66 @@ class PackagePreflight(unittest.TestCase):
         self.assertEqual(state,self.state())
         return report
 
+    def test_foreign_file_added_after_review_protected_for_update_and_removal(self):
+        library.publish("example",self.source,self.base)
+        report = self.report()
+        extra = self.base/"Installed/example/unrelated.txt"
+        extra.write_text("keep")
+        before = self.state()
+        self.assertIn("Extra files"," ".join(self.report()["errors"]))
+        with self.assertRaisesRegex(ValueError,"Extra files"):
+            library.publish("example",self.source,self.base,reviewed=report["revisions"])
+        with self.assertRaisesRegex(ValueError,"Extra files"):
+            library.publish("example",base=self.base)
+        self.assertEqual(self.state(),before)
+
+    def test_locked_cleanup_never_offers_a_partial_rollback(self):
+        library.publish("example",self.source,self.base)
+        unlink = Path.unlink
+        def busy(path,*args,**kwargs):
+            if path.parent.name.startswith(".retired-") and path.name=="startup.body":
+                raise PermissionError("locked")
+            return unlink(path,*args,**kwargs)
+        with patch.object(Path,"unlink",busy),self.assertRaisesRegex(OSError,"Catalog updated"):
+            library.publish("example",base=self.base)
+        self.assertEqual(list(library.discover(self.base)),[])
+        self.assertFalse((self.base/"Installed/.previous-example").exists())
+        self.assertFalse(self.report()["errors"])
+        library.publish("example",self.source,self.base)
+        self.assertEqual(list(library.discover(self.base)),[self.row])
+
+    def test_untracked_folder_cannot_be_claimed_by_model_id(self):
+        folder = self.base/"Installed/example"
+        folder.mkdir()
+        (folder/"project.vehicle").write_text("keep")
+        before = self.state()
+        for source in (self.source,None):
+            with self.assertRaisesRegex(ValueError,"Unrecognized installation folder"):
+                library.publish("example",source,self.base)
+        self.assertEqual(self.state(),before)
+
+    def test_damaged_startup_cache_recovers_atomically_and_reuses_verified_data(self):
+        from vehicle_runtime import startup
+        import hashlib
+        import zlib
+        body=b"stock-data"*42
+        cache=self.base/"Compression"
+        cache.mkdir()
+        key=hashlib.sha256(body).hexdigest()
+        dest=cache/(key+".deflate")
+        with patch.object(startup,"STORED",160):
+            for bad in (b"incomplete",bytes(160),startup.pad_deflate(zlib.compress(b"another"),160)):
+                dest.write_bytes(bad)
+                with patch.object(Path,"replace",side_effect=PermissionError), self.assertRaises(PermissionError):
+                    startup.compressed_body(cache,key,body)
+                self.assertEqual(dest.read_bytes(),bad)
+                self.assertEqual(list(cache.iterdir()),[dest])
+                good=startup.compressed_body(cache,key,body)
+                self.assertEqual(zlib.decompress(good),body)
+                self.assertEqual(dest.read_bytes(),good)
+                with patch("zopfli.zlib.compress",side_effect=AssertionError("unexpected rebuild")):
+                    self.assertEqual(startup.compressed_body(cache,key,body),good)
+
     def test_first_install_on_fresh_runner_creates_library_only_after_approval(self):
         for key, existing_empty_index in (("a"*24, False), ("b"*24, True)):
             with self.subTest(existing_empty_index=existing_empty_index):

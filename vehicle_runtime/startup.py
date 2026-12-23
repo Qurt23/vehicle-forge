@@ -19,6 +19,43 @@ def original(env):
     if hashlib.sha256(body).hexdigest()!=BASE_SHA:raise ValueError("Unexpected local donor build")
     return body,data
 
+def valid_stream(packed, body):
+    """Bound cache expansion and require the complete expected startup body."""
+    if len(packed) != STORED:
+        return False
+    decoder = zlib.decompressobj()
+    try:
+        return (decoder.decompress(packed,len(body)+1) == body and
+                decoder.eof and not decoder.unused_data)
+    except zlib.error:
+        return False
+
+
+def compressed_body(cache, checksum, body):
+    import tempfile
+    from .library import ordinary_path
+    cache.mkdir(exist_ok=True)
+    ordinary_path(cache)
+    dest = cache/(checksum+".deflate")
+    ordinary_path(dest,missing=True)
+    if dest.exists() and dest.stat().st_size == STORED:
+        packed = dest.read_bytes()
+        if valid_stream(packed,body):
+            return packed
+    import zopfli.zlib
+    for iterations in (2,5,12):
+        encoded=zopfli.zlib.compress(body,numiterations=iterations)
+        if len(encoded)<=STORED-25:break
+    with tempfile.TemporaryDirectory(dir=cache,prefix=".compress-") as work:
+        pending = Path(work)/dest.name
+        pending.write_bytes(pad_deflate(encoded,STORED))
+        packed = pending.read_bytes()
+        if not valid_stream(packed,body):
+            raise ValueError("Startup compression readback failed. Check free space and retry.")
+        pending.replace(dest)
+    return packed
+
+
 def compile_set(out,profile=None):
     profile=profile or HOME
     return _assemble(out, profile, list(discover(profile)))
@@ -151,18 +188,8 @@ def _assemble(out, profile, rows, *, replacement=None):
     checksum=hashlib.sha256(body).hexdigest()
     if packages:
         import workspace_paths
-        cache=workspace_paths.root(HOME)/"Compression"
-        cache.mkdir(exist_ok=True)
-        dest=cache/(checksum+".deflate")
-        if not dest.exists():
-            import zopfli.zlib
-            for iterations in (2,5,12):
-                encoded=zopfli.zlib.compress(body,numiterations=iterations)
-                if len(encoded)<=STORED-25:break
-            dest.write_bytes(pad_deflate(encoded,STORED))
-        packed=dest.read_bytes()
-    decoder=zlib.decompressobj()
-    if len(packed)!=STORED or decoder.decompress(packed)!=body or not decoder.eof or decoder.unused_data:
+        packed=compressed_body(workspace_paths.root(HOME)/"Compression",checksum,body)
+    elif not valid_stream(packed,body):
         raise ValueError("Startup compression readback failed")
     base=validated_changeset(env["changeset"])
     tree=ET.fromstring(base)
