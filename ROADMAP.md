@@ -6,6 +6,8 @@ Vehicle Forge owns Studio, conversion, package preparation and profile checks. O
 
 The **local source candidate** has a Windows launcher, editor repair, library drop area, automatic VISE preparation for two exact hosts and a verified image encoder with an optional developer build. Public availability awaits approval. GLB/glTF editing and previously converted projects remain usable. [Past acceptance](docs/RELEASE.md) and [runtime sessions](docs/PERSISTENT_PLAY.md) apply only to their recorded builds.
 
+[Integration checks](docs/INTEGRATION.md) cover mixed libraries, cache repair and fitted previews. Next, measure native transitions, frame cost and streaming pressure in a controlled driving scene. Check mixed donors, contacts, occupants, lights, deformation and wheel motion before extending gameplay claims.
+
 ## P0 — Native vehicle functionality
 
 **First milestone:** A GLB-built independent add-on behaves like a stock GTA VI vehicle in the essential scenarios below. Check the same vehicle in an authorized offline session and retain a stock vehicle as a control. Report fixture coverage, compilation, native entry and observable behavior separately.

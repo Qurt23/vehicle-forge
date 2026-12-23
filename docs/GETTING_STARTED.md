@@ -39,6 +39,10 @@ The [included encoder](../compiler/prebuilt/NOTICES.md) handles images only. For
 - If a VISE download fails, use **Retry download** in **Runner setup**. Only the exact [original archive](RUNNER_PROFILES.md#player-files) can populate that cache. Mixed or changed files require a separate supported folder. Never transfer local approvals between folders or accounts.
 - For a failed compiler operation, use **Set up vehicle compiler** again after any required restart. If a tool was blocked by policy, keep editing and consult the administrator. The editor never installs game or graphics dependencies.
 
+## Recovering an interrupted operation
+
+An archive import creates an editable project together with its converted model. A failed conversion or save can be retried from the same input. If Windows reports a locked package, close the other installer or running session and retry. Keep personal files outside installed package folders. If a replacement stopped between renames, use [the library recovery procedure](WORKSPACE.md#package-status-and-install-review). Only the derived startup compression cache can be rebuilt automatically here. Repair a missing source or runner dependency separately.
+
 ## Manual upgrades
 
 Close the game, launcher and Studio. Extract a new ZIP to a new folder. Open its command file. Review **Settings**, the selected workspace, project library and runner. Compatible per-user inputs are reused. Keep previous files until you have verified your projects and refreshed any [Play links](PERSISTENT_PLAY.md). Do not merge program folders, copy credentials, move your game or overwrite a working runner. Automatic updates are deferred to beta.

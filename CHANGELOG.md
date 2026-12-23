@@ -2,6 +2,11 @@
 
 ## Unreleased · Source Developer Preview
 
+- Keep small disconnected surfaces in fitted previews, use the compiler’s progressive reduction and wheel ownership, and preserve the source node for picking. Prepare fitted views off the UI thread.
+- Report malformed archives, disconnected material and vertex streams and invalid scene hierarchies. Keep a readable high-detail variant when a sibling is truncated or belongs to another edition.
+- Parse the model once per import step, decode packed geometry in batches and hash large files in chunks. Publish the editable project and converted model together.
+- Protect unrelated files during package updates and removals. Check compressed startup entries before reuse and replace damaged cache data only after validating the new copy.
+
 - Preserve Unicode model names when a manufacturer's spelling changes length across case variants. Use the same year formatting in Studio and compiled labels. Check conflicting add-on text keys even before a local library is connected to a runner.
 - Check native wheel, brake and steering links at every compiled detail level. Detect reversed axles, off-axis pivots and calipers assigned to a rotating hub.
 - Estimate collision overhang in the import report and compare inherited collision bounds with the compiled drawable at each detail level. Reject missing child links and inconsistent physics envelopes. Exact contacts still need gameplay checks.

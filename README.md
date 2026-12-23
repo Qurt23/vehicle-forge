@@ -58,6 +58,10 @@ Keep the source folder and the prepared environment. Use the Play target shown a
 
 See the [illustrated workflow](docs/QUICK_START.md) and [historical gameplay evidence](docs/PERSISTENT_PLAY.md). These captures show the local editor. No fresh gameplay acceptance is claimed for this candidate.
 
+## Checking a new import
+
+Use **Source** to see the original model and **High**, **Medium** or **Distant** to inspect fitted surfaces. The fitted views use the compiler’s wheel selection and progressive mesh reduction. Native donor parts, glass, lighting and animations still need an in-game check. If Studio reports missing shared textures, supply the matching same-edition dictionaries and reimport. [Integration evidence and limits](docs/INTEGRATION.md)
+
 ## Development status
 
 [How progress is calculated](docs/PROGRESS.md) · [Roadmap](ROADMAP.md) · [Build guide for developers](docs/BUILD.md)

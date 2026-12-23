@@ -1,5 +1,9 @@
 # Credits
 
+The Git history records contributions by T3ddyGrahams to donor selection, fitted components, lighting and handling, Qurt23 to bind-matrix checks and deformation transfer, and timorjay to startup rollback and partial-build cleanup. See [Authors](AUTHORS.md) and the history of each file.
+
+See the [third-party notices](THIRD_PARTY_NOTICES.md) for SixNG contributors, OpenRage, original VISE and the separate runner patches.
+
 OpenRage contributors provided the MIT meshlet implementation and the or-io dependency. See [license](compiler/OpenRage-LICENSE.txt). Qt for Python, NumPy, Pillow and PyOpenGL support the editor. The branding and synthetic geometry test fixtures were created for this project.
 
 The active example, [Kiri ’86](https://sketchfab.com/3d-models/kiri-86-low-poly-model-5c17c582ef9549798f694b660feea42a), is by Daniel Zhabotinsky and separately licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The original GLB is unchanged. See [asset details](examples/kiri86/README.md).

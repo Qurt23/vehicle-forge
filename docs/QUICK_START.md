@@ -64,6 +64,8 @@ Review any destination or environment replacement prompt and finish runner setup
 
 Files are limited to 64 MiB, one million triangles and one million entries per attribute. OBJ material libraries, material assignments, vertex colours, curves and untriangulated polygons are outside the prototype. Studio stops on unsupported input and reports the line. Use GLB with embedded textures when the source needs materials or a hierarchy.
 
+**Check the fit.** Start in **Source**. Choose **High**, **Medium** and **Distant** below the viewport. Compare small trim, both wheel arches and the position of each hub. Fitted views show selected source parts. A donor part appears in the game. If the fit cannot be prepared, Studio returns to Source. Check **Runner setup**, the selected donor and the wheel anchors before retrying.
+
 ## 7. Compile and install
 
 Use **Compile & Install** in the editor with a prepared profile. Check the destination and resolve any identity conflict. On success, check **Installed vehicles** for one entry. Use **Launch Game**, load a save, press **F4** and open the vehicle spawner. Select your installed display name and the spawn or enter action. After updating or removing a package, start a fresh session. The [compatibility record](RUNNER_PROFILES.md) explains what has actually been observed.
@@ -71,6 +73,8 @@ Use **Compile & Install** in the editor with a prepared profile. Check the desti
 ## 8. Updates and troubleshooting
 
 Close Studio, the game and any linked launcher. Extract the newer ZIP into a **fresh** folder. Start the new copy using step 1. Check your workspace and saved runner. Keep the old source until any linked Play target has been refreshed and verified. Do not copy approval files. If tools need rebuilding, follow step 5. If the connection drops, retry setup when online or use [offline recovery](GETTING_STARTED.md#offline-recovery).
+
+If a package folder contains extra files, move your own files to a safe location before retrying the update or removal. After an interrupted replacement, use **Build → Restore previous vehicle** in the affected profile. A damaged startup compression entry is regenerated on demand. Leave the game’s shader and pipeline caches in place.
 
 The images show the local preview on a prepared Windows host. Current captures of GitHub extraction, first network setup, pairing, game resources, installation, upgrades and the in-game menu are unavailable. Those steps are described in text.
 

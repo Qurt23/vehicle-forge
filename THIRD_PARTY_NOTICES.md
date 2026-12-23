@@ -33,3 +33,8 @@ The [built-in vehicle reader](docs/GTA-V.md) is project source. Its format refer
 ## Kiri ’86 reference vehicle
 
 `examples/kiri86/kiri86.glb` is the original model and its embedded textures by Daniel Zhabotinsky, [Kiri ’86 – Low poly model](https://sketchfab.com/3d-models/kiri-86-low-poly-model-5c17c582ef9549798f694b660feea42a), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). This asset retains its own license alongside the GPL-3.0-only SDK. The GLB is unchanged; the accompanying Studio project contains Vehicle Forge configuration. Native conversion modifies the representation locally. See [asset attribution](examples/kiri86/README.md).
+
+
+### Integration checks
+
+The fitted preview, archive diagnostics, atomic saves and startup cache recovery use the existing Python runtime and dependencies. This work adds no package to the installation. The [encoder notices](compiler/prebuilt/NOTICES.md), [license texts](compiler/prebuilt/LICENSES.txt) and matching Rust inputs are checked with the source archive. Integrity checks do not grant permission to redistribute a binary. Review the encoder and its dependencies separately before distribution.

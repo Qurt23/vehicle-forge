@@ -87,6 +87,8 @@ Use the selector below the viewport. Changes here affect the preview only.
 
 The editor uses studio reflections and a soft contact shadow. It approximates native rendering and cannot predict every in-game shader or dynamic lamp response. Fitted LOD views are estimates. Check all three compiled tiers in the target environment.
 
+The fitted views keep the source node and visible primitive for selection. Medium and Distant reduce connected faces progressively in the fitted coordinate system. Wheels use their own hub as the origin. Disconnected trim and separate UV islands remain distinct. Native-only fallback components and special handling of dynamic lights, steering, moving panels and glass can change final counts. Source view remains available while troubleshooting a fit.
+
 PNG and JPEG maps use the source UV assignments. The preview limits each image to 4096 pixels per side or the GPU limit, whichever is smaller, and budgets 512 MiB for preview textures. Missing maps, unsupported KTX2 images or unusable UVs can leave only material factors visible. Open **Texture log** for details. Changes to watched external images reload locally. Reimport to replace embedded images or recover missing GTA V shared maps.
 
 Drag panel dividers to resize navigation, hierarchy, properties and output. **F11** toggles the side panels, **Ctrl+J** toggles output and **View > Restore layout** resets the panel layout.

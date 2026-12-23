@@ -1329,15 +1329,19 @@
           "state": "automated_test_validated",
           "native_required": false,
           "evidence": {
-            "summary": "The built-in reader handles supported OPEN inputs. Tests cover nested archives, distinct metadata, high-detail companions, stream/data pairs and replacement isolation.",
+            "summary": "The built-in reader handles supported OPEN inputs. Tests cover incomplete containers, high variants across edition mismatches, distinct metadata, stream/data pairs and replacement isolation.",
             "files": [
               "docs/GTA-V.md",
-              "studio/gta5_convert.py"
+              "studio/gta5_convert.py",
+              "docs/INTEGRATION.md"
             ],
             "tests": [
               "tests/test_gta5_import.py::test_nested_dlc_and_editions",
               "tests/test_gta5_import.py::test_equal_fragments_do_not_hide_distinct_package_metadata",
-              "tests/test_gta5_import.py::test_stream_sidecar_is_scoped_and_loose_replacement_cannot_borrow_a_dlc"
+              "tests/test_gta5_import.py::test_stream_sidecar_is_scoped_and_loose_replacement_cannot_borrow_a_dlc",
+              "tests/test_gta5_import.py::test_incomplete_containers_name_the_input_and_do_not_return_partial_results",
+              "tests/test_gta5_import.py::test_incomplete_or_other_edition_base_does_not_hide_readable_high",
+              "studio/test_source_integration.py::test_import_publishes_only_a_complete_pair"
             ],
             "issues": [
               "#12"
@@ -1453,13 +1457,16 @@
           "state": "automated_test_validated",
           "native_required": false,
           "evidence": {
-            "summary": "Equivalent geometry tests, contained local asset paths.",
+            "summary": "Equivalent geometry, local resource containment, stream lengths, material links and distinct node instances.",
             "files": [
-              "docs/ARCHITECTURE.md"
+              "docs/ARCHITECTURE.md",
+              "docs/INTEGRATION.md"
             ],
             "tests": [
               "tests/test_glb_geometry.py::test_external_gltf_matches_glb",
-              "studio/test_sources.py::test_local_asset_uris"
+              "studio/test_sources.py::test_local_asset_uris",
+              "studio/test_source_integration.py::test_surface_contract_before_preview_or_build",
+              "studio/test_source_integration.py::test_mesh_instancing_is_valid_reused_node_is_not"
             ],
             "issues": []
           }
@@ -1840,13 +1847,16 @@
           "state": "automated_test_validated",
           "native_required": false,
           "evidence": {
-            "summary": "Viewport data and resource invalidation tests; approximation to native rendering.",
+            "summary": "Source preview tests cover UVs and resource invalidation. Fitted views retain editor node keys and use progressive mesh reduction and wheel selection. Native-only sections can differ.",
             "files": [
-              "docs/WORKSPACE.md"
+              "docs/WORKSPACE.md",
+              "docs/INTEGRATION.md"
             ],
             "tests": [
               "studio/test_preview_renderer.py::test_normalized_interleaved_secondary_uv_and_transform",
-              "studio/test_preview_renderer.py::test_invalidate_only_affected_texture_variants"
+              "studio/test_preview_renderer.py::test_invalidate_only_affected_texture_variants",
+              "studio/test_preview_renderer.py::test_fitted_tiers_keep_disconnected_trim_and_node_keys",
+              "studio/test_preview_renderer.py::test_fitted_wheel_uses_original_selector_after_guide_filter"
             ],
             "issues": []
           }
@@ -2028,15 +2038,19 @@
           "state": "automated_test_validated",
           "native_required": false,
           "evidence": {
-            "summary": "Transactional status and package preflight, including first installation without an existing library directory and rejection of missing previously populated libraries. A fresh Kiri GLB import compiled all three native tiers, installed into an initially absent library and passed a subsequent update in an isolated local library.",
+            "summary": "Seven mixed-profile local packages, replacements, four removal and reinstallation cycles and a consistent index. Preflight protects unrelated files even when added after review. Direct updates and removals verify ownership.",
             "files": [
-              "docs/WORKSPACE.md"
+              "docs/WORKSPACE.md",
+              "docs/INTEGRATION.md"
             ],
             "tests": [
               "tests/test_package_status.py::test_transactions_and_same_version_update",
               "tests/test_package_preflight.py::test_resource_collision",
               "tests/test_package_preflight.py::test_first_install_on_fresh_runner_creates_library_only_after_approval",
-              "tests/test_package_preflight.py::test_missing_previous_library_cannot_be_treated_as_fresh"
+              "tests/test_package_preflight.py::test_missing_previous_library_cannot_be_treated_as_fresh",
+              "tests/test_package_preflight.py::test_foreign_file_added_after_review_protected_for_update_and_removal",
+              "tests/test_package_preflight.py::test_untracked_folder_cannot_be_claimed_by_model_id",
+              "tests/test_package_preflight.py::test_locked_cleanup_never_offers_a_partial_rollback"
             ],
             "issues": [
               "#3",
@@ -2065,13 +2079,15 @@
           "state": "automated_test_validated",
           "native_required": false,
           "evidence": {
-            "summary": "Interruption tests for provider moves and profile replace.",
+            "summary": "Provider moves and profile replacement are covered by interruption tests. Damaged compression entries are rebuilt and verified before replacement.",
             "files": [
-              "docs/ARCHITECTURE.md"
+              "docs/ARCHITECTURE.md",
+              "docs/INTEGRATION.md"
             ],
             "tests": [
               "tests/test_staging.py::test_interrupt_after_provider_moves",
-              "tests/test_staging.py::test_interrupt_after_profile_replace"
+              "tests/test_staging.py::test_interrupt_after_profile_replace",
+              "tests/test_package_preflight.py::test_damaged_startup_cache_recovers_atomically_and_reuses_verified_data"
             ],
             "issues": [
               "#6",
@@ -2101,13 +2117,14 @@
           "state": "in_development",
           "native_required": false,
           "evidence": {
-            "summary": "Configured profiles now measure the combined startup metadata before installation. Fixed pools and the compressed archive limit still apply. The limit depends on the package set. On-demand registration remains open.",
+            "summary": "Seven real packages staged locally. Synthetic mixed-donor metadata fit 18 entries and exceeded a fixed pool at 67. Compressed size is a separate constraint. On-demand registration remains open.",
             "files": [
               "ROADMAP.md",
               "docs/ARCHITECTURE.md",
               "vehicle_runtime/startup.py",
               "vehicle_runtime/package_preflight.py",
-              "docs/WORKSPACE.md"
+              "docs/WORKSPACE.md",
+              "docs/INTEGRATION.md"
             ],
             "tests": [
               "tests/test_package_preflight.py::test_capacity_is_measured_for_replacement_without_copying_meshes"

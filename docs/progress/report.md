@@ -494,7 +494,7 @@ No demonstrated custom audio pipeline. · [ROADMAP.md](../../ROADMAP.md)
 
 **Automated test validated** · Recorded evidence (no current test results). Recorded state was automated test validated.
 
-The built-in reader handles supported OPEN inputs. Tests cover nested archives, distinct metadata, high-detail companions, stream/data pairs and replacement isolation. · [docs/GTA-V.md](../../docs/GTA-V.md) · [studio/gta5_convert.py](../../studio/gta5_convert.py) · [`test_nested_dlc_and_editions`](../../tests/test_gta5_import.py) · [`test_equal_fragments_do_not_hide_distinct_package_metadata`](../../tests/test_gta5_import.py) · [`test_stream_sidecar_is_scoped_and_loose_replacement_cannot_borrow_a_dlc`](../../tests/test_gta5_import.py) · [#12](https://github.com/zexrox/vehicle-forge/issues/12)
+The built-in reader handles supported OPEN inputs. Tests cover incomplete containers, high variants across edition mismatches, distinct metadata, stream/data pairs and replacement isolation. · [docs/GTA-V.md](../../docs/GTA-V.md) · [studio/gta5_convert.py](../../studio/gta5_convert.py) · [docs/INTEGRATION.md](../../docs/INTEGRATION.md) · [`test_nested_dlc_and_editions`](../../tests/test_gta5_import.py) · [`test_equal_fragments_do_not_hide_distinct_package_metadata`](../../tests/test_gta5_import.py) · [`test_stream_sidecar_is_scoped_and_loose_replacement_cannot_borrow_a_dlc`](../../tests/test_gta5_import.py) · [`test_incomplete_containers_name_the_input_and_do_not_return_partial_results`](../../tests/test_gta5_import.py) · [`test_incomplete_or_other_edition_base_does_not_hide_readable_high`](../../tests/test_gta5_import.py) · [`test_import_publishes_only_a_complete_pair`](../../studio/test_source_integration.py) · [#12](https://github.com/zexrox/vehicle-forge/issues/12)
 
 ### Convert supported geometry, textures and associated resources (offline)
 
@@ -532,7 +532,7 @@ Synthetic Legacy and Enhanced conversion, bounds, texture and offline checks. Ex
 
 **Automated test validated** · Recorded evidence (no current test results). Recorded state was automated test validated.
 
-Equivalent geometry tests, contained local asset paths. · [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md) · [`test_external_gltf_matches_glb`](../../tests/test_glb_geometry.py) · [`test_local_asset_uris`](../../studio/test_sources.py)
+Equivalent geometry, local resource containment, stream lengths, material links and distinct node instances. · [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md) · [docs/INTEGRATION.md](../../docs/INTEGRATION.md) · [`test_external_gltf_matches_glb`](../../tests/test_glb_geometry.py) · [`test_local_asset_uris`](../../studio/test_sources.py) · [`test_surface_contract_before_preview_or_build`](../../studio/test_source_integration.py) · [`test_mesh_instancing_is_valid_reused_node_is_not`](../../studio/test_source_integration.py)
 
 ### Normal editable projects with automatic configuration (offline)
 
@@ -666,7 +666,7 @@ A six-file host session published the native mount and reached the menu. In-worl
 
 **Automated test validated** · Recorded evidence (no current test results). Recorded state was automated test validated.
 
-Viewport data and resource invalidation tests; approximation to native rendering. · [docs/WORKSPACE.md](../../docs/WORKSPACE.md) · [`test_normalized_interleaved_secondary_uv_and_transform`](../../studio/test_preview_renderer.py) · [`test_invalidate_only_affected_texture_variants`](../../studio/test_preview_renderer.py)
+Source preview tests cover UVs and resource invalidation. Fitted views retain editor node keys and use progressive mesh reduction and wheel selection. Native-only sections can differ. · [docs/WORKSPACE.md](../../docs/WORKSPACE.md) · [docs/INTEGRATION.md](../../docs/INTEGRATION.md) · [`test_normalized_interleaved_secondary_uv_and_transform`](../../studio/test_preview_renderer.py) · [`test_invalidate_only_affected_texture_variants`](../../studio/test_preview_renderer.py) · [`test_fitted_tiers_keep_disconnected_trim_and_node_keys`](../../studio/test_preview_renderer.py) · [`test_fitted_wheel_uses_original_selector_after_guide_filter`](../../studio/test_preview_renderer.py)
 
 ### Workspace/library persistence, relocation and recovery (offline)
 
@@ -728,7 +728,7 @@ Locked offline build and cache hit observed on a prepared host. Fresh tool insta
 
 **Automated test validated** · Recorded evidence (no current test results). Recorded state was automated test validated.
 
-Transactional status and package preflight, including first installation without an existing library directory and rejection of missing previously populated libraries. A fresh Kiri GLB import compiled all three native tiers, installed into an initially absent library and passed a subsequent update in an isolated local library. · [docs/WORKSPACE.md](../../docs/WORKSPACE.md) · [`test_transactions_and_same_version_update`](../../tests/test_package_status.py) · [`test_resource_collision`](../../tests/test_package_preflight.py) · [`test_first_install_on_fresh_runner_creates_library_only_after_approval`](../../tests/test_package_preflight.py) · [`test_missing_previous_library_cannot_be_treated_as_fresh`](../../tests/test_package_preflight.py) · [#3](https://github.com/zexrox/vehicle-forge/issues/3) · [#4](https://github.com/zexrox/vehicle-forge/issues/4)
+Seven mixed-profile local packages, replacements, four removal and reinstallation cycles and a consistent index. Preflight protects unrelated files even when added after review. Direct updates and removals verify ownership. · [docs/WORKSPACE.md](../../docs/WORKSPACE.md) · [docs/INTEGRATION.md](../../docs/INTEGRATION.md) · [`test_transactions_and_same_version_update`](../../tests/test_package_status.py) · [`test_resource_collision`](../../tests/test_package_preflight.py) · [`test_first_install_on_fresh_runner_creates_library_only_after_approval`](../../tests/test_package_preflight.py) · [`test_missing_previous_library_cannot_be_treated_as_fresh`](../../tests/test_package_preflight.py) · [`test_foreign_file_added_after_review_protected_for_update_and_removal`](../../tests/test_package_preflight.py) · [`test_untracked_folder_cannot_be_claimed_by_model_id`](../../tests/test_package_preflight.py) · [`test_locked_cleanup_never_offers_a_partial_rollback`](../../tests/test_package_preflight.py) · [#3](https://github.com/zexrox/vehicle-forge/issues/3) · [#4](https://github.com/zexrox/vehicle-forge/issues/4)
 
 ### Native startup installs independent add-on resources
 
@@ -740,7 +740,7 @@ Reference run verified mounted resources and original registry. **Native scope**
 
 **Automated test validated** · Recorded evidence (no current test results). Recorded state was automated test validated.
 
-Interruption tests for provider moves and profile replace. · [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md) · [`test_interrupt_after_provider_moves`](../../tests/test_staging.py) · [`test_interrupt_after_profile_replace`](../../tests/test_staging.py) · [#6](https://github.com/zexrox/vehicle-forge/issues/6) · [#26](https://github.com/zexrox/vehicle-forge/issues/26)
+Provider moves and profile replacement are covered by interruption tests. Damaged compression entries are rebuilt and verified before replacement. · [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md) · [docs/INTEGRATION.md](../../docs/INTEGRATION.md) · [`test_interrupt_after_provider_moves`](../../tests/test_staging.py) · [`test_interrupt_after_profile_replace`](../../tests/test_staging.py) · [`test_damaged_startup_cache_recovers_atomically_and_reuses_verified_data`](../../tests/test_package_preflight.py) · [#6](https://github.com/zexrox/vehicle-forge/issues/6) · [#26](https://github.com/zexrox/vehicle-forge/issues/26)
 
 ### Compact isolated environment without full game duplication or hardlinks (offline)
 
@@ -752,7 +752,7 @@ Overlay copies only mutable archive, protected shared sources and VM setup. · [
 
 **In development** · Recorded evidence (no current test results). Recorded state was in development.
 
-Configured profiles now measure the combined startup metadata before installation. Fixed pools and the compressed archive limit still apply. The limit depends on the package set. On-demand registration remains open. · [ROADMAP.md](../../ROADMAP.md) · [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md) · [vehicle_runtime/startup.py](../../vehicle_runtime/startup.py) · [vehicle_runtime/package_preflight.py](../../vehicle_runtime/package_preflight.py) · [docs/WORKSPACE.md](../../docs/WORKSPACE.md) · [`test_capacity_is_measured_for_replacement_without_copying_meshes`](../../tests/test_package_preflight.py) · [#25](https://github.com/zexrox/vehicle-forge/issues/25)
+Seven real packages staged locally. Synthetic mixed-donor metadata fit 18 entries and exceeded a fixed pool at 67. Compressed size is a separate constraint. On-demand registration remains open. · [ROADMAP.md](../../ROADMAP.md) · [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md) · [vehicle_runtime/startup.py](../../vehicle_runtime/startup.py) · [vehicle_runtime/package_preflight.py](../../vehicle_runtime/package_preflight.py) · [docs/WORKSPACE.md](../../docs/WORKSPACE.md) · [docs/INTEGRATION.md](../../docs/INTEGRATION.md) · [`test_capacity_is_measured_for_replacement_without_copying_meshes`](../../tests/test_package_preflight.py) · [#25](https://github.com/zexrox/vehicle-forge/issues/25)
 
 ### Player-only add-on install and rollback without SDK (offline)
 
