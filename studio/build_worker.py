@@ -57,7 +57,7 @@ def review_install(work, key, source, model, owner=None):
             print(field+": "+message,flush=True)
     decision = sys.stdin.readline().strip()
     if report["errors"]:
-        raise ValueError("Resolve the package conflicts above and retry. Library unchanged.")
+        raise ValueError("Library unchanged. "+report["errors"][0])
     if decision not in ("install", "install-link"):
         print("Installation declined. Library unchanged.")
         return
@@ -73,7 +73,7 @@ def review_install(work, key, source, model, owner=None):
         reference_host.idle(project.load(base/"multi-host.json"))
     (work/"commit").touch(exist_ok=False)
     build_events.stage("Installation")
-    if current:
+    if current and ".recovery" not in report["revisions"]:
         print("Kept previous package:",studio_history.backup(base,model,current))
     library.publish(model,source,base,reviewed=report["revisions"])
     try:

@@ -61,6 +61,10 @@ Close the runner before changing packages. Pending install, update and removal c
 
 **Compile & Install** and cross-profile installation both check the selected profile, dependencies and installed revisions before changing the library. An update from the same project with a matching receipt can proceed without a dialog. Unlinked replacements, warnings and launcher integration require a decision. A blocking conflict stops the operation. Give the project another ID if both vehicles should coexist. Use **Build → Restore previous vehicle** to reinstall a verified backup. Builds and version backups use local disk space. Source edits and previously installed files remain separate.
 
+If Windows stopped during an update, close the game. Choose **Build → Restore previous vehicle** in the affected runner profile. Select **Interrupted installation** and check the vehicle, version and profile before confirming. Studio verifies the previous package and the current library again. If a valid newer installation exists, Studio keeps that version in history before restoring the older one. Check the startup status before relaunching. An already running game needs to be closed and relaunched to pick up changes.
+
+Recovery needs the intact prior folder. When no such entry appears or validation reports damaged or extra files, keep the folder and check your workspace backup. Studio does not repair corrupt native resources. Unrelated projects stay in place. This workflow covers local packages in the selected workspace. There is no installer for downloaded third-party binaries.
+
 ## Open, import and inspect
 
 Drop a local file or folder on Studio or the library's **Drop vehicle here** target. GLB/glTF and the [built-in GTA V reader](GTA-V.md) work offline once the editor is ready. Existing converted projects can be opened with their converted resources.

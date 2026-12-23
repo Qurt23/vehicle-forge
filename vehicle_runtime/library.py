@@ -81,6 +81,33 @@ def check_build(path):
         if digest(resource)!=value:raise ValueError("Invalid resource: "+name)
     return item
 
+def package_inventory(folder, row):
+    names = {"package.json", "startup.body", *row["files"]}
+    if {p.name for p in folder.iterdir()} != names:
+        raise ValueError("Extra files in the installed vehicle folder. Move them to a safe location before updating.")
+    return names
+
+
+def _restore_interrupted(base, model, prior, target, displaced, current):
+    """Called under the library lock only after a complete, explicitly reviewed preflight."""
+    if target.exists():
+        # Keep a verified fallback even if interrupted again between renames.
+        from .studio_history import backup
+        backup(base, model, current[model])
+        target.rename(displaced)
+    try:
+        prior.rename(target)
+        try:
+            refresh(base)
+        except Exception:
+            target.rename(prior)
+            raise
+    except Exception:
+        if displaced.exists():
+            displaced.rename(target)
+        raise
+
+
 def discover(base=None):
     base=base or HOME
     hashes=set()
@@ -131,7 +158,9 @@ def publish(model,source=None,base=None,*,reviewed=None):
         backup=folder/(".previous-"+model)
         ordinary_path(target, missing=True)
         ordinary_path(backup, missing=True)
-        if backup.exists():raise ValueError("Recover previous installation first: "+str(backup))
+        recovery = source == backup and reviewed is not None and ".recovery" in reviewed
+        if backup.exists() and not recovery:
+            raise ValueError("Use Build > Restore previous vehicle and choose Interrupted installation for "+model+".")
         with tempfile.TemporaryDirectory(dir=folder,prefix=".incoming-") as work:
             pending=Path(work)/model
             if source:
@@ -145,11 +174,19 @@ def publish(model,source=None,base=None,*,reviewed=None):
                     from .package_status import revision
                     current={r["modelId"]:revision(r) for r in rows}
                     current[".incoming"]=revision(meta)
+                    if recovery:
+                        current[".recovery"]=current[".incoming"]
                     if current!=reviewed:
                         raise ValueError("Package or library changed during review. Repeat preflight.")
                 if bound:
                     from .startup import check_capacity
                     check_capacity(base, rows, source, meta)
+                if recovery:
+                    package_inventory(backup, meta)
+                    if target.exists() and model not in current:
+                        raise ValueError("Unrecognized installation folder. Keep its files and check the library.")
+                    check_package(backup, model)
+                    return _restore_interrupted(base, model, backup, target, pending, current)
                 pending.mkdir()
                 for key in [*meta["files"],"package.json","startup.body"]:
                     shutil.copyfile(source/key,pending/key)

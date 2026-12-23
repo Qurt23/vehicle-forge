@@ -45,8 +45,13 @@ def inspect_package(source, base, expected, stock, profile=None):
     folder = library.installation_folder(base)
     paths = [(p,False) for p in sorted(folder.iterdir())
              if not p.name.startswith(".") and p.is_dir()] if folder.is_dir() else []
-    if (folder/(".previous-"+expected)).exists():
-        errors.append("Recover the previous installation before replacing "+expected)
+    previous = folder/(".previous-"+expected)
+    recovery = source == previous and previous.is_dir()
+    if recovery:
+        warnings.append("Restore the prior version of "+expected+" after an interrupted installation? "
+                        "A current version will be saved in history.")
+    elif previous.exists():
+        errors.append("Use Build > Restore previous vehicle and choose Interrupted installation for "+expected+".")
     for path, incoming in paths+[(source,True)]:
         label = "Incoming" if incoming else path.name
         try:
@@ -95,6 +100,9 @@ def inspect_package(source, base, expected, stock, profile=None):
                 check_package(path,model)
                 notes.append(f"{model} · {identity['name']} · {identity['version']} · {row['modelHash']}")
                 revisions[".incoming"] = revision(checked)
+                if recovery:
+                    library.package_inventory(path, checked)
+                    revisions[".recovery"] = revisions[".incoming"]
                 proposed = checked
             else:
                 current.append(checked)
@@ -114,7 +122,7 @@ def inspect_package(source, base, expected, stock, profile=None):
                              "in the separate tail area remain. Space per vehicle varies.")
         except (OSError, ValueError, TypeError, KeyError, IndexError) as exc:
             errors.append(f"Startup check failed. {exc}")
-    return dict(errors=errors,warnings=warnings,notes=notes,operation="Update" if update else "Install",revisions=revisions)
+    return dict(errors=errors,warnings=warnings,notes=notes,operation="Recover" if recovery else "Update" if update else "Install",revisions=revisions)
 
 
 def review(source,key,model):

@@ -237,6 +237,22 @@ f -4/-1/-1 -2/3/1 -1/4/1
             setup.assert_not_called()
             self.assertTrue(self.ui.prefs.value("setupCompleted",type=bool))
 
+    def test_restore_menu_keeps_interrupted_selection_and_requires_review(self):
+        ui = self.ui
+        label = "Interrupted installation · Example"
+        record = dict(folder=".previous-example", history=True, model="example",
+                      interrupted=True, revision="a"*64)
+        action = next(a for a in ui.menus["Build"].actions() if a.text().startswith("Restore previous vehicle"))
+        with patch("vehicle_runtime.studio_history.saved_packages",return_value=[(label,record)]), \
+                patch("workspace.QInputDialog.getItem",return_value=("",False)) as choose, \
+                patch.object(ui,"start_job") as worker:
+            action.trigger()
+            worker.assert_not_called()
+            self.assertIn(label, choose.call_args.args[3][0])
+            choose.return_value = (choose.call_args.args[3][0],True)
+            action.trigger()
+            worker.assert_called_once_with("restore",record)
+
     def test_safe_installs_approved_but_conflicts_and_links_need_review(self):
         ui = self.ui
         class Input(io.BytesIO):

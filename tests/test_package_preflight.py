@@ -51,6 +51,75 @@ class PackagePreflight(unittest.TestCase):
                 self.assertEqual(list(library.discover(base)),[self.row])
                 self.assertTrue((base/"Installed/example/package.json").is_file())
 
+    def interrupted(self):
+        from vehicle_runtime import studio_history
+        previous = self.base/"Installed/.previous-example"
+        prior = fixture(previous)
+        label, selection = studio_history.saved_packages(self.base, True)[0]
+        self.assertIn("Interrupted installation", label)
+        self.assertEqual(studio_history.saved_path(self.base, selection), previous)
+        with self.assertRaises(ValueError):
+            studio_history.saved_path(self.base, dict(selection, folder=".previous-unrelated"))
+        return previous, prior
+
+    def test_restore_interrupted_between_renames_requires_its_own_review(self):
+        previous, prior = self.interrupted()
+        untouched = fixture(self.base/"Installed/neighbour","neighbour")
+        ordinary = self.report()
+        self.assertIn("Restore previous vehicle", ordinary["errors"][0])
+        review = pre.inspect_package(previous, self.base, "example", ())
+        self.assertEqual(review["operation"], "Recover")
+        self.assertTrue(review["warnings"])
+        self.assertFalse(review["errors"])
+        for approval in (None, ordinary["revisions"]):
+            with self.assertRaises(ValueError):
+                library.publish("example",previous,self.base,reviewed=approval)
+        self.assertTrue(previous.is_dir())
+        library.publish("example",previous,self.base,reviewed=review["revisions"])
+        self.assertFalse(previous.exists())
+        self.assertEqual(list(sorted(r["modelId"] for r in library.discover(self.base))),["example","neighbour"])
+        self.assertEqual(library.check_build(self.base/"Installed/example"),prior)
+        self.assertEqual(library.check_build(self.base/"Installed/neighbour"),untouched)
+        self.assertEqual(len(project.load(self.base/"catalog.json")), 2)
+        self.assertEqual((self.base/"addons.tsv").read_text().count("example\t"), 1)
+
+    def test_restore_after_replacement_preserves_current_even_when_index_write_fails(self):
+        from vehicle_runtime import studio_history
+        previous, prior = self.interrupted()
+        target = self.base/"Installed/example"
+        newer = fixture(target)
+        newer["identity"]["version"] = "2.0.0"
+        project.save(target/"package.json",newer)
+        library.refresh(self.base)
+        before = (self.base/"addons.tsv").read_bytes()
+        review = pre.inspect_package(previous,self.base,"example",())
+        self.assertFalse(review["errors"])
+        with patch.object(library,"refresh",side_effect=OSError("busy")), self.assertRaises(OSError):
+            library.publish("example",previous,self.base,reviewed=review["revisions"])
+        self.assertEqual(library.check_build(target),newer)
+        self.assertEqual(library.check_build(previous),prior)
+        self.assertEqual((self.base/"addons.tsv").read_bytes(),before)
+        library.publish("example",previous,self.base,reviewed=review["revisions"])
+        self.assertEqual(library.check_build(target),prior)
+        [(label, saved)] = studio_history.saved_packages(self.base,True)
+        self.assertIn("2.0.0",label)
+        self.assertEqual(library.check_build(studio_history.saved_path(self.base,saved)),newer)
+
+    def test_interrupted_restore_rejects_foreign_files_and_changes_since_review(self):
+        previous, prior = self.interrupted()
+        review = pre.inspect_package(previous,self.base,"example",())
+        other = previous/"unrelated.txt"
+        other.write_text("keep")
+        self.assertTrue(pre.inspect_package(previous,self.base,"example",())["errors"])
+        with self.assertRaisesRegex(ValueError,"Extra files"):
+            library.publish("example",previous,self.base,reviewed=review["revisions"])
+        self.assertEqual(other.read_text(),"keep")
+        prior["identity"]["version"]="3.0.0"
+        project.save(previous/"package.json",prior)
+        with self.assertRaisesRegex(ValueError,"changed during review"):
+            library.publish("example",previous,self.base,reviewed=review["revisions"])
+        self.assertFalse((self.base/"Installed/example").exists())
+
     def test_missing_previous_library_cannot_be_treated_as_fresh(self):
         (self.base/"Installed").rmdir()  # Only the empty synthetic test directory.
         project.save(self.base/"catalog.json", [{"model":"example"}])
@@ -169,7 +238,7 @@ class PackagePreflight(unittest.TestCase):
             with patch("sys.stdin",io.StringIO("cancel\n")):
                 build_worker.review_install(self.base,"key",self.source,"example")
             report["errors"].append("blocked")
-            with patch("sys.stdin",io.StringIO("install\n")), self.assertRaises(ValueError):
+            with patch("sys.stdin",io.StringIO("install\n")), self.assertRaisesRegex(ValueError, "Library unchanged. blocked"):
                 build_worker.review_install(self.base,"key",self.source,"example")
             publish.assert_not_called()
             self.assertFalse((self.base/"commit").exists())
