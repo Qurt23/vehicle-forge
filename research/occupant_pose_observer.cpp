@@ -14,7 +14,9 @@ using namespace vise::natives;
 std::mutex callback_mutex;
 const vise_host_api_v1* api{};
 vise_handle_t token{};
-Clock::time_point next;
+Clock::time_point next, next_motion;
+std::optional<vise::Vec3> previous;
+uint64_t last_model{};
 uint64_t sample{};
 vise_str_view_t view(const char* x) { return {x, std::strlen(x)}; }
 
@@ -79,17 +81,50 @@ std::optional<vise::Vec3> bone_rotation(const vise::game::NativeInvoker& inv,
         ENTITY::_GET_WORLD_ROTATION_OF_ENTITY_BONE,entity,*index,false,int32_t{0});
 }
 
+// Measure signed travel independently of rendered rotations. Store only
+// vehicle-relative positions. Each wheel has its own non-rolling reference.
+void motion(const vise::game::NativeInvoker& inv, vise::NativeHandle car,
+            uint64_t model, Clock::time_point now) {
+    constexpr const char* joints[] = {
+        "chassis", "steeringwheel", "wheel_lf", "wheel_rf", "wheel_lr", "wheel_rr",
+        "caliper_lf", "caliper_rf", "caliper_lr", "caliper_rr"
+    };
+    const auto position = inv.try_call<vise::Vec3>(ENTITY::GET_ENTITY_COORDS,car,true);
+    const auto offset = previous && model==last_model ? local_point(inv,car,*previous) : std::nullopt;
+    previous=position;
+    last_model=model;
+    char header[160];
+    const auto ms=std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count();
+    std::snprintf(header,sizeof(header),"[wheel-motion] {\"ms\":%lld,\"vehicle\":\"%016llx\",",
+                  static_cast<long long>(ms),static_cast<unsigned long long>(model));
+    std::string line(header);
+    line += "\"steer\":";
+    const auto angle=inv.try_call<float>(VEHICLE::_GET_VEHICLE_STEERING_ANGLE,car);
+    line += angle && std::isfinite(*angle) ? std::to_string(*angle) : "null";
+    append_point(line,"previous",offset);
+    line += ",\"drawn\":{";
+    for (const char* joint : joints) append_point(line,joint,bone_rotation(inv,car,joint,true));
+    line += "},\"centres\":{";
+    for (const char* joint : joints) append_point(line,joint,bone_point(inv,car,car,joint));
+    line += "}}";
+    api->log(api->ctx,VISE_LOG_INFO,view(line.c_str()));
+}
+
 void VISE_CALL observe(void*,double) {
     std::lock_guard lock(callback_mutex);
     if (!api) return;
     const auto now = Clock::now();
-    if (now < next) return;
-    next = now + std::chrono::seconds(1);
+    if (now < next_motion) return;
+    if (now > next_motion + std::chrono::milliseconds(125)) previous.reset();
+    next_motion = now + std::chrono::milliseconds(30);
     const vise::game::NativeInvoker inv(api);
     if (!inv.ready()) return;
     const auto player = vise::game::Player::local(api);
     const auto car = player.current_vehicle(false);
-    if (!car.valid() || !car.exists()) return;
+    if (!car.valid() || !car.exists()) { previous.reset(); return; }
+    motion(inv,car.handle(),car.model_hash(),now);
+    if (now < next) return;
+    next = now + std::chrono::seconds(1);
     char header[256];
     std::snprintf(header,sizeof(header),"[occupant-pose] {\"sample\":%llu,\"vehicle\":\"%016llx\",\"speed\":%.5g,\"vehicleJoints\":{",
                   static_cast<unsigned long long>(++sample), static_cast<unsigned long long>(car.model_hash()), car.speed());
@@ -138,7 +173,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host,vise_plugin_info_v1* info) {
     {
         std::lock_guard lock(callback_mutex);
         if (api) return VISE_ERR_ALREADY_REGISTERED;
-        sample=0; next={}; api=host;
+        sample=0; next={}; next_motion={}; previous.reset(); api=host;
     }
     *info={sizeof(*info),VISE_ABI_MAJOR,VISE_ABI_MINOR,view("occupant-pose-observer"),view("1"),view("Occupant pose observer")};
     const auto result=host->register_tick(host->ctx,observe,nullptr,&token);

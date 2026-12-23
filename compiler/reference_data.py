@@ -4,7 +4,16 @@ import numpy as np
 from reference_fragment import ReferenceFragment
 from native_preflight import verify_pose
 
-def extract(path):
+def texture_name_hash(f, obj):
+    """The object points into its own name record at +16. The u32 key is at +8."""
+    link = f.ptr(obj+48)
+    if (link < 16 or link+16 > len(f.v) or f.ptr(link) != link-11
+            or struct.unpack_from("<Q", f.v, link-16)[0] != 6):
+        raise ValueError("Invalid native texture name record")
+    return struct.unpack_from("<I", f.v, link-8)[0]
+
+
+def extract(path, *, _legacy_texture_filter=False):
     f = ReferenceFragment(path)
     data = f.v
     def read(fmt, pos):
@@ -67,8 +76,14 @@ def extract(path):
                 index = desc >> 2
                 if index>=data[info+1]:
                     raise ValueError("Invalid texture slot")
-                if read("Q", slots+index*8)[0] and read("I",f.ptr(f.ptr(slots+index*8)+48)+24)[0]:
-                    textures.append(dict(param=index,param_hash=f"{key:08x}"))
+                if read("Q", slots+index*8)[0]:
+                    obj = f.ptr(slots+index*8)
+                    # Older prepared indexes filtered on the following record.
+                    # Reproduce that omission only for exact cache comparison.
+                    bound = (read("I", f.ptr(obj+48)+24)[0] if _legacy_texture_filter
+                             else texture_name_hash(f, obj))
+                    if bound:
+                        textures.append(dict(param=index,param_hash=f"{key:08x}"))
             elif desc & 3 == 3:
                 constants.append(dict(buffer=desc&255,offset=(desc>>8)&16383,
                                       count=desc>>22,hash=f"{key:08x}"))
@@ -245,10 +260,9 @@ def environment(home, *, compile_only=False):
     validated_input(folder/"catalog.pso", catalog_checksums().values(), "component catalog")
     if not compile_only:
         validated_changeset(folder/"changeset.meta")
-    import sys
-    tools = Path(getattr(sys,"_MEIPASS",Path(__file__).resolve().parents[1]))/"tools"
-    if not (tools/"vehicle-texture-dictionary.exe").is_file():
-        raise ValueError("Build the texture encoder in tools before compiling")
+    # Reading an existing prepared index for Play requires no compiler.
+    from tools.setup_sources import encoder_path
+    tools = encoder_path().parent
     return dict(tools=str(tools),title=obj["title"],archive=str(Path(obj["title"]).parent/"packs.rpf"),
                 catalog=str(folder/"catalog.pso"),changeset=None if compile_only else str(folder/"changeset.meta"))
 
@@ -367,10 +381,14 @@ def reference(name="phoenix.zft"):
         raise ValueError(f"Missing local reference {name}. Select its donor in Studio or scan and prepare again.")
     path = Path(obj["source"])/name
     data = obj["records"][name]
-    if (not path.is_file() or path.is_symlink() or path.stat().st_size>512*1024**2
-            or json.loads(json.dumps(extract(path),allow_nan=False))!=data):
+    if not path.is_file() or path.is_symlink() or path.stat().st_size>512*1024**2:
         raise ValueError(f"Reference data changed for {name}. Prepare references again.")
-    return path,data
+    current = json.loads(json.dumps(extract(path), allow_nan=False))
+    if current != data:
+        if (current["source_sha256"] != data.get("source_sha256") or
+                json.loads(json.dumps(extract(path, _legacy_texture_filter=True), allow_nan=False)) != data):
+            raise ValueError(f"Reference data changed for {name}. Prepare references again.")
+    return path,current
 
 def ensure_donor(donor):
     """Prepare extra reference tiers on demand, retaining the previous cache on failure."""

@@ -1,4 +1,14 @@
-# Developer review 0.1.0-dev.1
+# Developer Preview review
+
+**Local source candidate, publication pending.** See [Quick Start](QUICK_START.md), [build inputs](BUILD.md), [compatibility](RUNNER_PROFILES.md) and [Play evidence](PERSISTENT_PLAY.md). The built-in reader handles supported OPEN vehicle files. Verify the source ZIP and review integration limits and private inputs before publication.
+
+## Source distribution review
+
+Only the GitHub source ZIP is planned. The candidate proposes exactly one binary exception, the [project image encoder](../compiler/prebuilt/NOTICES.md). Require explicit approval of the exception, dependency notices, continued access to corresponding sources and the exact binary hash before publication. Verify the archive using `python tools/check_bundle.py vehicle-forge-main.zip`. Review all outgoing commits, pending files and the extracted ZIP with its top-level directory. Exclude native inputs, private paths, caches, approvals, credentials, downloaded dependencies, all other compiled files and helper outputs from history, LFS, CI uploads and remote storage. Keep required notices, source pins, lockfiles, scripts and licensed examples. [Third-party review](../THIRD_PARTY_NOTICES.md).
+
+## Historical developer review 0.1.0-dev.1
+
+The following records refer to earlier branches and installations. Use the current guides above for setup.
 
 | Runner | Historical private gameplay | Developer Preview status | Current source build evidence |
 | --- | --- | --- | --- |
@@ -40,10 +50,4 @@ Studio 27 used the same five compiler mappings and bounds. Private Vodka compari
 
 ## Installation, verification and recovery
 
-Start with the [Windows build](BUILD.md) and [first steps](GETTING_STARTED.md). Keep a separate clean checkout and install directory for each candidate. There is no approved installer. Back up local projects, settings, package library and runner configuration separately before upgrading. Keep prior binaries and their manifests together. Never merge DLL directories across versions.
-
-The offline path covers synthetic fixtures. The existing private reference covers five individual adjustments on Vodka 0.7.2 only, namely mass, braking force, steering lock, engine inertia and suspension raise. No public comparative measurements are certified. Other handling fields, dynamic unloading, complete entity deletion and rendering parity across arbitrary imports remain outside verified coverage.
-
-If a profile is unavailable, compare exact build and component fingerprints and prepare the local profiles again. If the installed list is stale, stop the host and rebuild the session before retrying. Do not copy game inputs out of another developer's cache. To roll back, stop the session and restore the whole prior matched set using the runner backup. Retain user data unless deliberately retiring it.
-
-Contributors can start with an offline test, a keyboard accessibility check or a reproducible synthetic compatibility case. Use [the contribution guide](../CONTRIBUTING.md) and specify whether the result was an offline check or gameplay.
+Use [Getting started](GETTING_STARTED.md) for manual upgrades and [Play recovery](PERSISTENT_PLAY.md#recovery) for missing packages or moved installations.

@@ -17,7 +17,7 @@ import project
 
 def select_vehicle(ui, choices, files):
     dialog = QDialog(ui)
-    dialog.setWindowTitle("Import GTA V vehicle · Experimental")
+    dialog.setWindowTitle("Import GTA V Vehicle")
     dialog.resize(720, 420)
     layout = QVBoxLayout(dialog)
     title = QLabel("Select a vehicle")
@@ -78,7 +78,7 @@ def save_import_defaults(ui, target):
 def import_vehicle(ui, path=None):
     manual = False
     if path is None:
-        mode, ok = QInputDialog.getItem(ui, "Import GTA V Vehicle · Experimental", "Source",
+        mode, ok = QInputDialog.getItem(ui, "Import GTA V Vehicle", "Source",
                                        ["Archive or DLC package", "Extracted mod folder", "Advanced · choose archive variant", "Advanced · choose folder variant"], 0, False)
         if not ok:
             return
@@ -86,6 +86,9 @@ def import_vehicle(ui, path=None):
         path = (QFileDialog.getExistingDirectory(ui, "Select mod folder") if "folder" in mode
                 else QFileDialog.getOpenFileName(ui, "Select GTA V mod", "", "Vehicle mods (*.rar *.zip *.rpf)")[0])
     if not path:
+        return
+    from reader_setup import ensure_reader
+    if not ensure_reader(ui):
         return
     if ui.p and not ui.confirm_leave():
         return
@@ -100,10 +103,6 @@ def import_vehicle(ui, path=None):
         if not selection:
             return
         key, edition = selection
-        from reader_setup import ensure_reader
-        if not ensure_reader(ui):
-            return
-
         base = project.project_directory()
         with tempfile.TemporaryDirectory(prefix=".import-",dir=base) as staging:
             def build():
@@ -126,8 +125,14 @@ def import_vehicle(ui, path=None):
             ui.activity.report("Imported "+info["sourceModel"]+" · GTA V "+edition)
             ui.say(f"GTA V {edition} · {info['sourceModel']} imported into {target.parent}", "success")
             ui.say("Review identity, wheels, seat preview and materials. Collision and handling use the SDK template.")
-            if info.get("colorVariations"):
-                ui.say("Source paint palette preserved. Indexed colours require a matching palette and may differ in-game.","warning")
+            if info.get("resolvedPaint"):
+                indices = sorted({str(r["index"]) for r in info["resolvedPaint"]})
+                ui.say("First GTA V paint variation baked into materials. Resolved indices: "+", ".join(indices))
+            elif info.get("colorVariations"):
+                ui.say("No supported paint selector matched the first variation. Check the source materials.","warning")
+            if info.get("ambiguousTextures"):
+                ui.say("Skipped ambiguous GTA V textures: "+", ".join(info["ambiguousTextures"])+
+                       ". Check duplicate names in the supplied texture dictionaries.","warning")
             if info["missingTextures"]:
                 ui.activity.report("Some textures are missing. Add the matching texture files and reimport.",
                                    details="\n".join(map(str,info["missingTextures"])),error=True)

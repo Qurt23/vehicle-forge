@@ -123,10 +123,15 @@ class OccupantTargets(unittest.TestCase):
         with patch("complex_drawable.scene_instances",return_value=[(0,IDENTITY,None),(1,IDENTITY,None)]), \
              patch("complex_drawable.scene_nodes",return_value=([(0,IDENTITY,None),(1,IDENTITY,None)],{})), \
              patch("panels.assignments",return_value={}),patch("complex_drawable.primitive_streams",return_value=streams):
-            for grid in (0,.025,.08):
-                out=list(parts(doc,b"",cfg,ref,grid));self.assertIn(1,[item[-2] for item in out])
-            cfg["apply_seat_anchors"]=False
-            self.assertTrue(all(item[-2]==0 for item in parts(doc,b"",cfg,ref,0)))
+            for enabled in (True,False):
+                cfg["apply_seat_anchors"]=enabled
+                for grid in (0,.025,.08):
+                    with self.subTest(anchors=enabled,grid=grid):
+                        out=list(parts(doc,b"",cfg,ref,grid))
+                        self.assertEqual(sum(item[-2]==1 for item in out),1)
+            # An explicitly empty selection from the fitting pass suppresses
+            # even a named mesh if the pivot could not safely be assigned.
+            self.assertTrue(all(item[-2]==0 for item in parts(doc,b"",cfg,ref,0,steering=set())))
 
     def test_one_pose_moves_without_duplicate_or_capture_mutation(self):
         capture={"fit":{"seats":{"left":{"position":[0,0,0]}}},"pose":{"occupants":{"driver":{"joints":{

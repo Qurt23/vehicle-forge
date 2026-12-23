@@ -106,7 +106,4 @@ def recovery_message(errors, spec):
     if len(errors) > 4:
         sample += f" (+{len(errors)-4} more)"
     return (f"Missing or incompatible runner runtime dependencies: {sample}. "
-            f"Restore the matching compiled shader-replace folder and Agility SDK "
-            f"{spec['agilityPackage']} using build_runner.py --repair-runtime "
-            "with the original build directory, or rebuild the pair in a new output directory. "
-            "See docs/BUILD.md.")
+            "Select a complete installation from your runner provider. Studio cannot repair runner files.")

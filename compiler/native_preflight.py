@@ -58,19 +58,54 @@ def check_windows(v, group, windows, materials, joints, layout):
               f"Glass child {child} targets the wrong joint in section {slot}")
 
 
-def check_wheel_sections(names, source):
-    wheels={"wheel_"+corner for corner in ("lf","rf","lr","rr")}
-    found=wheels.intersection(names)
+WHEELS={"wheel_"+corner for corner in ("lf","rf","lr","rr")}
+ASSEMBLY=WHEELS | {"caliper_"+corner for corner in ("lf","rf","lr","rr")}
+
+
+def check_wheel_owner(bone, width, fmt, values):
+    check(fmt == {1:62, 2:57}[width] and bone < 1 << (width*8),
+          f"Invalid rigid format for wheel joint {bone}")
+    check(np.all((values & 0xffff) == (0x8000 | bone)),
+          f"Wrong deformation binding for wheel joint {bone}")
+
+
+def check_meshlet_joints(index_data, vertex_data, width, count, joint):
+    """Replay the rigid mesh shader fetch from the two independent GPU buffers."""
+    check(len(index_data) >= 12 and len(vertex_data) >= 128, "Missing GPU geometry header")
+    header, faces, entries = struct.unpack_from("<3I", index_data)
+    groups = header & 0x1ffff
+    mode = (header >> 17) & 0xfff
+    check((header & 0x60000000) != 0x60000000 and mode in (0, 1)
+          and 1 << mode == width, "Meshlet joint stride disagrees with vertex declaration")
+    remap = 12 + groups*16 + faces*4
+    check(groups and faces and entries and remap+2*entries <= len(index_data),
+          "Invalid meshlet remap extent")
+    # Use the actual indexed vertices and the shader's aligned slot offset.
+    refs = np.frombuffer(index_data, "<u2", entries, remap)
+    slot = struct.unpack_from("<I", vertex_data, 8*4)[0]
+    start = (slot >> 7) & 0x1fffffc
+    check(int(refs.max()) < count and 128 <= start <= len(vertex_data)-(count << mode),
+          "Meshlet references an invalid vertex or joint stream")
+    joints = np.frombuffer(vertex_data, "<u2" if mode else "u1", count, start)
+    check((joints[refs] == joint).all(), f"Mesh shader reads a different joint than {joint}")
+
+
+def check_wheel_sections(names, source, components=None):
+    wheels=WHEELS
+    found=ASSEMBLY.intersection(names)
     if source=="imported":
-        check(found==wheels,"Missing imported wheel sections: "+", ".join(sorted(wheels-found))+
+        check(wheels<=found,"Missing imported wheel sections: "+", ".join(sorted(wheels-found))+
               ". Check Wheel Source and the four mesh roots.")
+        if components is not None:
+            expected=ASSEMBLY if "calipers" in components else wheels
+            check(found==expected,"Unexpected or missing imported caliper sections")
     elif source=="native":
         check(not found,"Imported wheel geometry remains in donor wheel mode")
     else:
         raise ValueError("Invalid wheel source")
 
 
-def inspect_fragment(raw, *, panel_sections=None, donor="phoenix", retained_tier=None, lamp_levels=None, wheel_source=None):
+def inspect_fragment(raw, *, panel_sections=None, donor="phoenix", retained_tier=None, lamp_levels=None, wheel_source=None, meshlet_revision=None, components=None, steering_expected=False):
     from panels import JOINTS, alignment, mapping, read_groups, section_owners
     from position_buffer import position_bounds
     from reference_fragment import FragmentView
@@ -146,6 +181,8 @@ def inspect_fragment(raw, *, panel_sections=None, donor="phoenix", retained_tier
             check(first+len(retained[lod])==n and not any(j>=first for j in expected),"Unexpected retained section range")
             samples=bindings(stock,lod,donor,stock_bones)
         joints=[]
+        wheel_roots=set()
+        strict_wheels=wheel_source=="imported" if wheel_source is not None else None
         for j in range(n):
             g=ptr(table+8*j,80)
             check(word(g+44)==count,"Geometry palette does not match the primary skeleton")
@@ -177,9 +214,36 @@ def inspect_fragment(raw, *, panel_sections=None, donor="phoenix", retained_tier
                 continue
             bone=int(ids[0])
             check(bone<count and (ids==bone).all(),f"Section {j} has an invalid rigid joint")
+            if meshlet_revision == 1 or wheel_source is not None:
+                holder=ptr(g+64,16)
+                ib=ptr(holder,64)
+                index_start=word(ib+24,"Q")-0x60000000
+                index_length=4*word(ib+8,"I")
+                check(0<=index_start<=gpu-index_length,"Invalid meshlet index allocation")
+                check_meshlet_joints(p[index_start:index_start+index_length],p[offset:offset+length],
+                                      width,vertices,bone)
             joints.append(bone)
             role=expected.get(j)
             name=layout[bone][0]
+            if name == "steeringwheel" and steering_expected:
+                from donor_deformation import records
+                values=records(v,p,decl,offset,length,vertices)
+                check(np.all((values & 0xffff)==(0x8000|bone)),
+                      f"Wrong steering deformation owner at LOD {lod}, section {j}")
+                if retained and bone not in samples:
+                    from donor_deformation import steering_binding
+                    samples.update(steering_binding(stock,lod,donor,stock_bones))
+            if name in ASSEMBLY:
+                # Earlier packages used joint-only masks. Require consistent
+                # masks and native owners for the new format and every new build.
+                if strict_wheels is None:
+                    strict_wheels=bool(v[mask+j*MASK_STRIDE]&1)
+                if strict_wheels:
+                    from donor_deformation import records
+                    wheel_roots.add(bone)
+                    check(v[decl+228]==width and word(decl+80,"I")==start,
+                          f"Invalid {name} joint declaration")
+                    check_wheel_owner(bone,width,v[decl+280],records(v,p,decl,offset,length,vertices))
             if role:
                 check(name==JOINTS[role],f"LOD {lod} section {j} for {role} uses {name}, expected {JOINTS[role]}")
                 check(v[decl+228]==width and word(decl+80,"I")==start,
@@ -190,17 +254,22 @@ def inspect_fragment(raw, *, panel_sections=None, donor="phoenix", retained_tier
                 boxes.setdefault(role,[]).append(box)
             else:
                 check(name not in visual,f"Undeclared panel joint {name} in section {j}")
-            if retained:
+            # Wheel records come from the base tier even when the donor's
+            # high LOD contributes retained window sections.
+            if retained and bone not in wheel_roots:
                 values=records(v,p,decl,offset,length,vertices)
                 check(bone in samples and np.isin(values,samples[bone][1]).all(),
                       f"Wrong deformation binding for {name} in section {j} at LOD {lod}")
+        if steering_expected:
+            check(any(layout[j][0]=="steeringwheel" for j in joints),
+                  f"Missing animated steering geometry at LOD {lod}")
         if wheel_source is not None:
-            check_wheel_sections((layout[j][0] for j in joints),wheel_source)
+            check_wheel_sections((layout[j][0] for j in joints),wheel_source,components)
         if lamp_levels is not None:
             from vehicle_lighting import check_lamp_sections
             lamp_levels.append(check_lamp_sections(v,ptr(draw+16,26),materials,joints,layout))
         validate_section_masks(v[mask:mask+len(joints)*MASK_STRIDE],joints,count,v[m+49],
-                               include_root=retained is not None)
+                               include_root=retained is not None,root_joints=wheel_roots)
         for role,parts in boxes.items():
             alignment(role,links[JOINTS[role]]["pivot"],parts)
         if windows and not retained:
@@ -238,6 +307,14 @@ def check_handling(path,model):
 def check_package(path,model,*,wheel_source=None):
     manifest=check_handling(path,model) if (path/"package.json").is_file() else {}
     names=[model+suffix+".zft" for suffix in ("","_mid","_hi")]
+    components=None
+    if "importedWheelAssembly" in manifest:
+        from wheel_assembly import validate_components
+        components=validate_components(manifest["importedWheelAssembly"])
+        check(wheel_source in (None,"imported"),"Conflicting imported wheel assembly")
+        wheel_source="imported"
+    revision=manifest.get("meshletJointRevision")
+    check(revision in (None,1),"Unsupported meshlet joint encoding")
     panels=manifest.get("panelSections",{})
     if "panelSections" in manifest:
         check(isinstance(panels,dict) and panels.keys()==set(names)
@@ -250,7 +327,8 @@ def check_package(path,model,*,wheel_source=None):
     for name in names:
         try:
             layout,pose=inspect_fragment((path/name).read_bytes(),panel_sections=panels.get(name),lamp_levels=lamp_levels,wheel_source=wheel_source,
-                donor=manifest.get("donor","phoenix"),
+                donor=manifest.get("donor","phoenix"),meshlet_revision=revision,components=components,
+                steering_expected=manifest.get("steeringBound",False),
                 retained_tier=name[len(model):-4] if manifest.get("retainDonorWindows") else None)
             check(all(level==lamp_levels[0] for level in lamp_levels),
                   "Inconsistent lamp joints across native LODs")

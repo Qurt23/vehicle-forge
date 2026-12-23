@@ -29,13 +29,14 @@ def record_build(p,folder):
     from vehicle_runtime.package_status import revision
     row=project.load(folder/"native/package.json")
     doc,blob=project.read_geometry_source(Path(p["source"]))
-    from seat_group import steering_target
-    target=steering_target(doc,blob,p["config"])
+    fit=project.load(folder/"resources"/"import.json")["occupantFit"]
+    target=fit["steeringSource"]
     project.save(folder/"occupant-fit.json",dict(model=row["modelId"],modelHash=row["modelHash"],
         revision=revision(row),donor=p["template"],inputs=inputs(p),placement=placement(p,doc).tolist(),
-        orientation=p["config"]["orientation"],seats=p["config"].get("seat_preview",{}),steering=target,
+        orientation=p["config"]["orientation"],seats=fit["seats"],steering=target,
         steeringNormal=p["config"].get("steering_normal"),
-        compiledAnchors=bool(p["config"].get("apply_seat_anchors")),compiledYaw=False))
+        compiledAnchors=bool(fit["offsets"]),compiledYaw=False,
+        steeringBound=bool(fit["primitives"]),nativeFit=fit))
 
 
 def cache_folder():
@@ -91,7 +92,7 @@ def current(p,key,state="latest"):
         if record.get("revision")==digest and record.get("modelHash")==row["modelHash"] and record.get("inputs")==source_inputs and record.get("donor")==p["template"]:
             orientation=record.get("orientation",[])
             if len(orientation)==4 and np.allclose(orientation,p["config"]["orientation"]):matches.append(record)
-    if not matches:raise ValueError("No matching build placement record. Compile + Install and restart the game.")
+    if not matches:raise ValueError("No matching build placement record. Compile & Install and restart the game.")
     fit=matches[-1]
     if any(not np.allclose(record["placement"],fit["placement"]) for record in matches):
         raise ValueError("Ambiguous source fit for captured package. Recompile the current project.")

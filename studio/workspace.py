@@ -15,6 +15,32 @@ GLYPHS=[0xe80f,0xf158,0xe790,0xe74c,0xe77b,0xe804,0xe8a9,0xe9d9,0xe81e,0xe90f,0x
 from design import THEME, icon, disclosure, ICON, S, M, L, XL
 
 
+def installed_item(package, state):
+    identity = package["identity"]
+    name = library.display_name(identity)
+    item = QListWidgetItem(f"{name}   ·   v{identity['version']}\n{state}")
+    # Package ownership must never depend on localized text or the displayed name.
+    item.setData(Qt.UserRole, package["modelId"])
+    item.setData(Qt.UserRole + 1, name)
+    item.setToolTip(package["modelId"])
+    return item
+
+
+def confirm_removal(ui, item):
+    dialog = QMessageBox(ui)
+    dialog.setWindowTitle("Remove vehicle")
+    dialog.setTextFormat(Qt.PlainText)
+    dialog.setText(f"Remove {item.data(Qt.UserRole + 1)} from installed vehicles?")
+    dialog.setInformativeText("Your editable project will stay on this computer.\n\n"
+                              f"Model ID   {item.data(Qt.UserRole)}")
+    remove = dialog.addButton("Remove vehicle", QMessageBox.DestructiveRole)
+    cancel = dialog.addButton(QMessageBox.Cancel)
+    dialog.setDefaultButton(cancel)
+    dialog.setEscapeButton(cancel)
+    dialog.exec()
+    return dialog.clickedButton() is remove
+
+
 def saved_runner_labels(selected):
     # The offline library always has a reference slot, even on a clean PC.
     return [runners.label(key)+("  ·  Selected" if key==selected else "")
@@ -110,7 +136,7 @@ class Workspace:
         cmd("File","Import vehicle",lambda:auto_import(self),0xe8b5,"Ctrl+Shift+I",False,"Import vehicle")
         cmd("File","Import GLB / glTF",self.import_file,None,"Ctrl+I",False)
         from gta5_import import import_vehicle
-        cmd("File","Import GTA V Vehicle (Experimental)",lambda:import_vehicle(self),project=False)
+        cmd("File","Import GTA V Vehicle",lambda:import_vehicle(self),project=False)
         cmd("Vehicle","Import diagnostics",lambda:diagnostics(self),None,"Ctrl+Shift+D",True)
         cmd("File","Duplicate project",lambda:self.save_file(True))
         cmd("File","Export source package",self.export_file)
@@ -293,7 +319,7 @@ class Workspace:
                 button(box,"Open package directory",lambda:os.startfile(self.package_root()))
                 button(box,"Open source package",self.open_file)
                 button(box,"Install existing package…",self.copy_package)
-                button(box,"Compile + install current project",lambda:self.build(True))
+                button(box,"Compile && Install current project",lambda:self.build(True))
                 button(box,"Remove selected…",self.uninstall).setObjectName("remove")
             self.panel_map[title].addStretch()
         from lighting_panel import LightingPanel
@@ -524,7 +550,7 @@ class Workspace:
     def package_root(self):
         item=self.installed.currentItem()
         if not item:raise ValueError("Select an installed vehicle")
-        return self.package_library()/item.text().split()[0]
+        return self.package_library()/item.data(Qt.UserRole)
     def package_details(self,*args):
         if not self.installed.currentItem():
             self.package_info.setText("Select an installed package.")
@@ -602,6 +628,7 @@ class Workspace:
                     widget.setToolButtonStyle(Qt.ToolButtonIconOnly if compact else Qt.ToolButtonTextBesideIcon)
 
     def home(self):
+        self.landing.show_library()
         self.stack.setCurrentIndex(1)
         self.tools.hide()
         self.landing.reload()

@@ -109,9 +109,12 @@ class ModImportTests(unittest.TestCase):
         np.testing.assert_array_equal(out[0],[0,0,1])
         np.testing.assert_array_equal(out[1:],normals[1:])
 
-    def test_serialized_glb(self):
-        root = xml(b"""<Fragment><Drawable>
-        <ShaderGroup><Shaders><Item><Name>vehicle_paint1</Name></Item></Shaders></ShaderGroup>
+    @staticmethod
+    def surface_model(kind,parameters):
+        return xml(b"""<Fragment><Drawable>
+        <ShaderGroup><Shaders><Item><Name>%s</Name><Parameters>
+        %s
+        </Parameters></Item></Shaders></ShaderGroup>
         <Skeleton><Bones><Item><Name>body</Name><Tag value="1"/><ParentIndex value="-1"/>
         <Translation x="0" y="0" z="0"/><Rotation x="0" y="0" z="0" w="1"/>
         <Scale x="1" y="1" z="1"/></Item></Bones></Skeleton>
@@ -119,16 +122,97 @@ class ModImportTests(unittest.TestCase):
         <ShaderIndex value="0"/><VertexBuffer><Layout><Position/><Normal/><TexCoord0/></Layout>
         <Data>0 0 0 0 0 0 0 0  1 0 0 0 0 1 1 0  0 1 0 0 0 1 0 1</Data></VertexBuffer>
         <IndexBuffer><Data>0 1 2</Data></IndexBuffer>
-        </Item></Geometries></Item></DrawableModelsHigh></Drawable></Fragment>""")
+        </Item></Geometries></Item></DrawableModelsHigh></Drawable></Fragment>""" % (kind,parameters))
+
+    def test_serialized_glb(self):
+        root = self.surface_model(b"vehicle_paint1",
+            b'<Item name="matDiffuseColor" type="Vector" x="2" y="1" z="1" w="0"/>')
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
             (folder/"textures.json").write_text("{}")
             dest = folder/"car.glb"
-            write_glb(root,folder,dest,"car")
+            write_glb(root,folder,dest,"car",colors=[{"indices":[36,2,0,0]}])
             doc,_ = read_geometry_source(dest)
+            self.assertEqual(doc["extras"]["resolvedPaint"][0]["srgb"],"802800")
+            from native_materials import srgb
+            rgba=doc["materials"][0]["pbrMetallicRoughness"]["baseColorFactor"]
+            self.assertEqual(list(map(srgb,rgba)),[128,40,0,255])
             self.assertEqual(doc["accessors"][0]["min"],[0,0,-1])
             self.assertEqual(doc["nodes"][0]["name"],"body")
             self.assertEqual(doc["meshes"][0]["primitives"][0]["material"],0)
+
+    def test_black_diffuse_keeps_independent_specular_and_normal_inputs(self):
+        from native_materials import solid_png
+        from gta5_surface import native_surface, normal_xy
+        from PIL import Image
+        from material_sources import image_bytes
+        root = self.surface_model(b"vehicle_tire", b"""
+        <Item name="DiffuseSampler" type="Texture"><Name>dark</Name></Item>
+        <Item name="SpecSampler" type="Texture"><Name>shine</Name></Item>
+        <Item name="BumpSampler" type="Texture"><Name>detail</Name></Item>
+        <Item name="specularIntensityMult" type="Vector" x="0.5"/>
+        <Item name="specMapIntMask" type="Vector" x="1" y="0" z="0"/>
+        <Item name="specularFalloffMult" type="Vector" x="180"/>
+        <Item name="specularFresnel" type="Vector" x="0.75"/>
+        <Item name="bumpiness" type="Vector" x="0.4"/>""")
+        with tempfile.TemporaryDirectory() as tmp:
+            folder=Path(tmp)
+            (folder/"textures.json").write_text('{"dark":"a.png","shine":"b.png","detail":"c.png"}')
+            for name,rgb in (("a",(0,0,0)),("b",(90,203,33)),("c",(120,140,251))):
+                (folder/(name+".png")).write_bytes(solid_png([*rgb,255]))
+            dest=folder/"sample.glb"
+            write_glb(root,folder,dest,"sample")
+            doc,data=read_geometry_source(dest)
+            m=doc["materials"][0]
+            pbr=m["pbrMetallicRoughness"]
+            def read(ref):
+                img=doc["images"][doc["textures"][ref["index"]]["source"]]
+                return image_bytes(dest,doc,data,img)[0]
+            def pixels(ref):
+                with Image.open(io.BytesIO(read(ref))) as im:
+                    return im.convert("RGBA").tobytes()
+            self.assertEqual(pixels(pbr["baseColorTexture"]),bytes((0,0,0,255))*16)
+            self.assertEqual(pbr["metallicFactor"],0)
+            self.assertAlmostEqual(pbr["roughnessFactor"],(2/182)**.25)
+            surface=m["_gtaSurface"]
+            self.assertEqual(pixels(surface["map"]),bytes((90,203,33,255))*16)
+            constants,scalar=native_surface(surface,pbr["roughnessFactor"])
+            self.assertIsNone(scalar)
+            self.assertEqual(constants,dict(specMapIntMask=(.5,0,0),fresnel=(.75,),bumpiness=(.4,)))
+            with Image.open(io.BytesIO(normal_xy(read(m["normalTexture"])))) as im:
+                self.assertEqual(im.getpixel((0,0)),(120,140,0,255))
+
+    def test_transparent_padding_does_not_discard_real_normals(self):
+        from gta5_surface import normal_xy
+        from PIL import Image
+        tile=Image.new("RGBA",(4,4))
+        tile.putpixel((1,2),(96,155,243,210))
+        buf=io.BytesIO()
+        tile.save(buf,"PNG")
+        with Image.open(io.BytesIO(normal_xy(buf.getvalue()))) as image:
+            self.assertEqual(image.getpixel((1,2)),(96,155,0,255))
+            self.assertEqual(image.getpixel((0,0)),(128,128,0,255))
+
+    def test_missing_specular_uses_only_same_source_data_and_respects_zero(self):
+        from gta5_surface import resolve_surfaces, native_surface
+        from automotive import classify
+        material=dict(extras=dict(sourceShader="vehicle_mesh",samplers={"specsampler":"detail"},
+                                  vectors={"reflectivePower":{"x":"0.45"}}))
+        doc=dict(asset={"generator":"Vehicle Forge"},extras={"sourceModel":"example"},
+                 textures=[{"source":0}],materials=[material])
+        resolve_surfaces(doc)
+        surface=material["_gtaSurface"]
+        self.assertIn("Missing source specular texture detail",classify(material)["notes"])
+        self.assertEqual(native_surface(surface,.65),({},(.45,.65)))
+        self.assertEqual(native_surface(dict(surface,intensity=0),.5)[1],(0,.5))
+        doc["materials"].append(dict(extras=dict(samplers={"diffusesampler":"detail"}),
+                                     pbrMetallicRoughness=dict(baseColorTexture={"index":0})))
+        resolve_surfaces(doc)
+        self.assertEqual(material["_gtaSurface"]["map"],{"index":0})
+        del material["_gtaSurface"]
+        doc["asset"]["generator"]="independent glTF"
+        resolve_surfaces(doc)
+        self.assertNotIn("_gtaSurface",material)
 
     def test_source_light_color_strength_and_channel_survive_glb(self):
         root = xml(b"""<Fragment><Drawable>

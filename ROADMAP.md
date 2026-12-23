@@ -1,12 +1,10 @@
 # Roadmap
 
-Vehicle Forge owns Studio, the compiler and package preparation. Vise Forge owns the host adapter and in-game workflow. Coordinate changes to the package and startup contracts in both projects. [Vise Forge roadmap](https://github.com/zexrox/vise-forge/blob/vise-forge/ROADMAP.md) · [Contributor guide](CONTRIBUTING.md)
-
-[Open issues](https://github.com/zexrox/vehicle-forge/issues) · [Open P0 issues](https://github.com/zexrox/vehicle-forge/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22priority%3A%20P0%22)
+Vehicle Forge owns Studio, conversion, package preparation and profile checks. Original VISE 0.9.7 is the player provider for eligible adapted runners. The [Vise Forge fork](https://github.com/zexrox/vise-forge/blob/vise-forge/ROADMAP.md) remains separate. [Open issues](https://github.com/zexrox/vehicle-forge/issues) · [Contributing](CONTRIBUTING.md) · [Evidence](docs/progress/report.md)
 
 ## Available today
 
-Studio imports GLB/glTF, provides offline editing, prepares verified local title 1.0.2.1 resources, and compiles and installs native packages. The Phoenix-based compiler supports independent add-on identities and five editable handling values. The public-source Kestrel acceptance verified registration, spawning, entry and driving on VODKA 0.7.2 ABI-1. The current Kiri ’86 example passed registration, spawning and driving on VODKA 0.8.1. The current preview ships as source. [Acceptance and test limits](docs/RELEASE.md)
+The **local source candidate** has a Windows launcher, editor repair, library drop area, automatic VISE preparation for two exact hosts and a verified image encoder with an optional developer build. Public availability awaits approval. GLB/glTF editing and previously converted projects remain usable. [Past acceptance](docs/RELEASE.md) and [runtime sessions](docs/PERSISTENT_PLAY.md) apply only to their recorded builds.
 
 ## P0 — Native vehicle functionality
 
@@ -30,19 +28,21 @@ Studio imports GLB/glTF, provides offline editing, prepares verified local title
 
 ## P0 — End-user accessibility
 
-- Guide first-time setup, detect dependencies and runners automatically, and give a next action for unsupported inputs. Provide ready-to-use builds in the future where distribution permits. [Setup](https://github.com/zexrox/vehicle-forge/issues/1) · [Prerequisite detection](https://github.com/zexrox/vehicle-forge/issues/2) · [First-run guide](https://github.com/zexrox/vehicle-forge/issues/9)
+- Validate first-use and repair on clean Windows, the six-file VODKA 0.9.0 profile and fresh LMB activation. Keep development tools out of editing and Play. Use manual upgrades by fresh extraction for the source preview. Automatic Studio updates belong to a future beta.
+- Extend [GTA V conversion](https://github.com/zexrox/vehicle-forge/issues/12) coverage to more open layouts and texture formats. The built-in reader has synthetic and local sample coverage. Expand independent native comparisons before claiming broad compatibility.
 - Work toward one-click install and removal, a lightweight player mod manager, automatic compatibility checks, and safe updates with backups and rollback. Finished add-ons should eventually be usable without the full SDK, compiler or terminal. [Package status](https://github.com/zexrox/vehicle-forge/issues/3) · [Player-only workflow](https://github.com/zexrox/vehicle-forge/issues/18) · [Vise Forge diagnostics](https://github.com/zexrox/vise-forge/issues/4)
 
 ## P1 — Complete vehicle integration
 
-- Add independent engine audio, working dashboard instruments, native damage and deformation, breakable windows and detachable components.
+- Verify native damage, deformation and repair after donor data transfer [#24](https://github.com/zexrox/vehicle-forge/issues/24). Transferred records alone do not prove crash behavior. Add independent engine audio, instruments, breakable windows and detachable components.
 - Expand handling and physics beyond the verified fields. Improve automatic component mapping, visual skeleton, material, component and collision editing, interior configuration, and LOD generation and optimization.
+- Extend the existing donor architecture with [discovery and compatibility assessment](https://github.com/zexrox/vehicle-forge/issues/36). Keep [PR #29](https://github.com/zexrox/vehicle-forge/pull/29) separate from this future scope.
 - Expand vehicle classes and templates to motorcycles, trucks, buses and specialized vehicles. Explore safe editing and replacement of existing vehicles.
 - Improve multiple-add-on management, standardize the versioned package and session-index formats, stabilize SDK and runtime interfaces, and shorten the in-game iteration loop. [Session-index contract](https://github.com/zexrox/vise-forge/issues/7)
 
 ## P2 — Extended import and customization
 
-- Explore [GTA V YFT/YTD import](https://github.com/zexrox/vehicle-forge/issues/12), [OBJ](https://github.com/zexrox/vehicle-forge/issues/10), FBX, DAE, Blender integration, dedicated exporters and batch importing. GLB/glTF is sufficient for the P0 reference milestone.
+- Explore [OBJ](https://github.com/zexrox/vehicle-forge/issues/10), FBX, DAE, Blender integration, dedicated exporters and batch importing. GLB/glTF is sufficient for the P0 reference milestone.
 - Explore tuning and upgrade parts, custom liveries and advanced paint, extras and special abilities, specialized components, richer interactive previews, particle effects and advanced drivetrain customization.
 
 ## P3 — Long-term modding ecosystem

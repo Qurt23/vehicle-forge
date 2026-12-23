@@ -49,6 +49,8 @@ def compile_set(out,profile=None):
     handling=set()
     overrides={}
     packages=[]
+    imported_wheels={row["modelId"]:row["importedWheelAssembly"] for row in entries
+                     if "importedWheelAssembly" in row}
     resources=[]
     catalog=Path(env["catalog"]).read_bytes()
     target=out/"sdk_addons"
@@ -105,7 +107,7 @@ def compile_set(out,profile=None):
         from native_materials import srgb
         colors=[r["linear"][:3] for r in row.get("materials",[]) if r.get("nativePart")==36]
         rgb=row.get("paintRGB",[srgb(c) for c in colors[0]] if colors else None)
-        arguments=dict(donor=donor,localized=localized,years=years,handling=handling & {name},layouts=layouts,filters=filters,classes=classes,vehicle_info=info,own_body=True,early_info=linked,paint_rgb=rgb)
+        arguments=dict(donor=donor,imported_wheels={name:imported_wheels[name]} if name in imported_wheels else {},localized=localized,years=years,handling=handling & {name},layouts=layouts,filters=filters,classes=classes,vehicle_info=info,own_body=True,early_info=linked,paint_rgb=rgb)
         single=extend(stock,name,**arguments)
         if hashlib.sha256(single).hexdigest()!=row["startupBody"]:
             # Older installed packages retain their original verified metadata.
@@ -120,7 +122,7 @@ def compile_set(out,profile=None):
                     if hashlib.sha256(old).hexdigest()!=row["startupBody"]:
                         raise ValueError("Unknown legacy handling metadata: "+name)
         packages.append((name,info,linked,rgb))
-    body=stock if not packages else extend(stock,packages[0][0],donor=donors,localized=localized,years=years,handling=handling,layouts=layouts,filters=filters,own_body=True,early_info=packages[0][2],_packages=packages,classes=classes)
+    body=stock if not packages else extend(stock,packages[0][0],donor=donors,imported_wheels=imported_wheels,localized=localized,years=years,handling=handling,layouts=layouts,filters=filters,own_body=True,early_info=packages[0][2],_packages=packages,classes=classes)
     from handling_info import validate_binding,validate_presets
     for name,*_ in packages:
         validate_binding(body,name,name in handling)

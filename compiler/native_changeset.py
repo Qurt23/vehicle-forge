@@ -11,12 +11,16 @@ from reference_data import changeset_from_bytes
 
 
 def prepare_protected_changeset(title):
-    root = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1]))
-    helper = root / "tools" / "vehicle-texture-dictionary.exe"
+    from tools.setup_sources import encoder_ready, encoder_path
+    if not encoder_ready():
+        raise ValueError("Select Set up vehicle compiler before reading protected files.")
+    helper = encoder_path()
     from vehicle_runtime.helper_status import capabilities
     info=capabilities(helper)
     if info is None:
         raise ValueError("The current integrated resource reader is missing or cannot start. Return to Original game files, select Retry and let Studio prepare the native helper.")
+    if info.get("textureOnly"):
+        raise ValueError("The included encoder reads images only. Select an authorized startup META/XML export.")
     if not info["protectedReader"]:
         raise ValueError("This computer does not support the AVX2 instructions required by the protected resource reader. Select an existing authorized startup META/XML file or use an AVX2-capable Windows x64 computer.")
     try:

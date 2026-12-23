@@ -11,3 +11,7 @@ Apply these rules across existing and future runner profiles, projects, importer
 # GitHub publication approval
 
 Publishing changes to GitHub always requires my explicit approval, even if all tests pass or a previous task included publication. Keep all work local until the user expressly authorizes the specific publication. Do not interpret ambiguous replies, prior publication approvals, or successful tests as permission to push, merge, revert, force-push, or otherwise change remote history.
+
+# Universal import and compiler corrections
+
+Implement vehicle fixes in the shared importer and compiler so they apply automatically on new imports and recompilation. Use source data and verified donor capabilities across GTA V Legacy, GTA V Enhanced and GLB/glTF, all compiled LODs and current or future compatible donors. Preserve the user's wheel source and unrelated working functionality. Do not rely on model names, vehicle-specific transformations, manual edits or patches to individual packages. Use named vehicles only as regression cases. Verify compiled resources and keep structural results separate from native gameplay confirmation.

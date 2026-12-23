@@ -98,6 +98,43 @@ def steering_binding(f,lod,donor,skeleton):
     return {joint:result}
 
 
+def wheel_bindings(donor, skeleton):
+    """Use the base wheel skin for the rolling and non-rolling corner joints."""
+    from reference_fragment import ReferenceFragment
+    from reference_data import reference
+    target = {b["name"]: b for b in skeleton}
+    path, ref = reference(donor + ".zft")
+    bones = {b["name"]: b for b in ref["drawable"]["skeleton"]}
+    rows = list(rigid_samples(ReferenceFragment(path), 0))
+    if not rows:
+        raise ValueError(f"No native wheel samples for {donor}")
+    ids, points, values = (np.concatenate(col) for col in zip(*rows))
+    samples = {}
+    for corner in ("lf", "rf", "lr", "rr"):
+        wheel, caliper = "wheel_"+corner, "caliper_"+corner
+        for name in (wheel,caliper):
+            if name not in target or name not in bones:
+                raise ValueError(f"Missing native assembly joint {name}")
+            bone = bones[name]
+            if (bone["index"] != target[name]["index"] or bone["parent"] != target[name]["parent"]
+                    or not np.allclose(bone["bind_matrix"], target[name]["bind_matrix"], rtol=0, atol=3e-6)):
+                raise ValueError(f"Incompatible {name} across donor tiers")
+        if bones[wheel]["parent"] != bones[caliper]["parent"]:
+            raise ValueError(f"Wheel and caliper need a shared suspension parent at {corner}")
+        joint = bones[wheel]["index"]
+        fixed = bones[caliper]["index"]
+        selected = ids == joint
+        records = values[selected]
+        if not len(records) or not np.all((records & 0xffff) == (0x8000 | joint)):
+            raise ValueError(f"Missing or incompatible native owner for {wheel}")
+        xyz = points[selected]
+        samples[joint] = xyz, records
+        # The remaining 48 bits are spatial deformation samples. Keep them
+        # from this corner and replace only the rigid owner in slot 17.
+        samples[fixed] = xyz, (records & np.uint64(0xffffffffffff0000)) | np.uint64(0x8000 | fixed)
+    return samples
+
+
 def transfer(samples, bone, points):
     if bone not in samples:
         raise ValueError(f"No deformation binding for joint {bone}")

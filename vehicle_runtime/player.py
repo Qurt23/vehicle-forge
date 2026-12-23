@@ -1,0 +1,278 @@
+"""Original VISE only. Never fetch, clone, repair or change a host or launcher."""
+import hashlib
+import json
+import os
+from pathlib import Path, PurePosixPath, PureWindowsPath
+import shutil
+import stat
+import ssl
+import subprocess
+import urllib.error
+import tempfile
+import urllib.request
+import zipfile
+
+from .local_pairing import UPSTREAM_097, RUNNER_PROFILES, approval_path, approval
+from .compatibility import BUILD
+from .runner_selection import executable_architecture
+from .runner_dependencies import runtime_errors, requirements
+
+HOSTS = {
+    "1a0d45645bcffb4610007be22a5a5d79a42a5b0d586fbc87959fd375cb75668e": "vodka-0.9.0",
+    "001607591f83436dbbb497c1831f48f20efdc9ea455e2f2ddeb1182777dfe581": "lmb-0.8.1",
+}
+ASSET = "VISE-Runner-Bundle-0.9.7-windows-x64.zip"
+URL = "https://github.com/letilav0/VISE/releases/download/v0.9.7/" + ASSET
+# Matches both the release API asset digest and upstream SHA256SUMS.txt.
+PIN = "22a939caae53e8982e54e299b98d354dc501dd2632234c28a84c3f2228f204e8"
+SIZE = 16076139
+NOTICES = ("licenses/VISE.txt", "licenses/vicehook.txt", "licenses/Kerosene.txt", "licenses/Luau.txt")
+SCOPE = "upstream-097-player"
+
+
+def digest(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def regular(path):
+    if path.resolve() != path or path.is_symlink() or path.is_junction():
+        raise ValueError("Select an ordinary local folder without links.")
+    if path.exists() and not path.is_dir() and (not path.is_file() or path.stat().st_nlink != 1):
+        raise ValueError("A linked or special file cannot be used.")
+
+
+def exact(path, expected):
+    regular(path)
+    return (path.is_file() and digest(path) == expected
+            and (path.suffix.lower() not in (".dll", ".asi", ".exe")
+                 or executable_architecture(path) == "x64"))
+
+
+def reserved(part):
+    if hasattr(os.path, "isreserved"):
+        return os.path.isreserved(part)
+    return PureWindowsPath(part).is_reserved()
+
+
+def check_entries(z):
+    seen = set()
+    for entry in z.infolist():
+        name = entry.orig_filename
+        parts = name.rstrip("/").split("/")
+        if (name != entry.filename or "\\" in name or ":" in name or
+                parts[0] != ASSET[:-4] or any(p in ("", ".", "..") or
+                p.endswith((" ", ".")) or reserved(p) for p in parts)
+                or PurePosixPath(name).is_absolute() or name.casefold().rstrip("/") in seen
+                or stat.S_ISLNK(entry.external_attr >> 16) or entry.external_attr & 0x400
+                or entry.flag_bits & 1):
+            raise ValueError("Unsafe or duplicate path in VISE archive.")
+        seen.add(name.casefold().rstrip("/"))
+
+
+OFFLINE = Path(__file__).resolve().parents[1] / "Offline"
+
+
+def cache_base():
+    return Path(os.environ["LOCALAPPDATA"]) / "VehicleForge" / "VISE" / PIN
+
+
+def _save_response(response, file, cancelled):
+    with file.open("xb") as out:
+        while chunk := response.read(256 * 1024):
+            if cancelled():
+                raise InterruptedError("Setup cancelled. Your profile is unchanged.")
+            if out.tell() + len(chunk) > SIZE:
+                raise ValueError("Unexpected VISE download size.")
+            out.write(chunk)
+
+
+def _windows_download(file, cancelled):
+    """Use Windows certificate chain discovery when embedded Python lacks an issuer."""
+    import ctypes
+    folder = ctypes.create_unicode_buffer(32768)
+    length = ctypes.windll.kernel32.GetSystemDirectoryW(folder, len(folder))
+    if not 0 < length < len(folder):
+        raise ValueError("Could not locate the Windows download tool.")
+    exe = Path(folder.value) / "curl.exe"
+    if not exe.is_file():
+        raise ValueError("Windows could not verify the download. See Quick Start for offline setup.")
+    if cancelled():
+        raise InterruptedError("Setup cancelled. Your profile is unchanged.")
+    # Disable curl configuration. Only the fixed upstream URL and HTTPS redirects
+    # are permitted. fetch() enforces the same length and SHA-256 on either path.
+    args = [str(exe), "-q", "--proto", "=https", "--proto-redir", "=https",
+            "--location", "--max-redirs", "5", "--fail", "--silent",
+            "--connect-timeout", "15", "--max-time", "90", "--max-filesize", str(SIZE), URL]
+    with subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                          stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW) as proc:
+        try:
+            _save_response(proc.stdout, file, cancelled)
+            if proc.wait(timeout=10):
+                raise ValueError("Windows could not download VISE securely. Check the connection, "
+                                 "date and Windows updates, then retry or use the verified offline ZIP.")
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+
+
+def fetch(progress, cancelled):
+    cache = cache_base()
+    regular(cache)
+    cache.mkdir(parents=True, exist_ok=True)
+    target = cache / ASSET
+    if cancelled():
+        raise InterruptedError("Setup cancelled. Your profile is unchanged.")
+    if exact(target, PIN):
+        return target
+    local = OFFLINE / ASSET
+    if local.is_file() and local.stat().st_size == SIZE and exact(local, PIN):
+        progress("Verifying the local VISE 0.9.7 archive…")
+        with tempfile.TemporaryDirectory(dir=cache) as tmp:
+            file = Path(tmp) / ASSET
+            shutil.copyfile(local, file)
+            if cancelled():
+                raise InterruptedError("Setup cancelled. Your profile is unchanged.")
+            if not exact(file, PIN):
+                raise ValueError("The VISE archive changed. Check the original ZIP and retry.")
+            os.replace(file, target)
+        return target
+    progress("Downloading VISE 0.9.7 from GitHub (15.3 MiB)…")
+    with tempfile.TemporaryDirectory(dir=cache) as tmp:
+        file = Path(tmp) / ASSET
+        try:
+            with urllib.request.urlopen(URL, timeout=30) as response:
+                if not response.url.startswith("https://"):
+                    raise ValueError("Secure download unavailable.")
+                _save_response(response, file, cancelled)
+        except urllib.error.URLError as exc:
+            if os.name != "nt" or not isinstance(exc.reason, ssl.SSLCertVerificationError):
+                raise
+            progress("Checking the GitHub certificate with Windows…")
+            _windows_download(file, cancelled)
+        if cancelled():
+            raise InterruptedError("Setup cancelled. Your profile is unchanged.")
+        if file.stat().st_size != SIZE or not exact(file, PIN):
+            raise ValueError("The VISE download failed verification. Retry download.")
+        os.replace(file, target)
+    return target
+
+
+def extract(source, stage):
+    if not exact(source, PIN):
+        raise ValueError("The cached VISE archive failed verification.")
+    with zipfile.ZipFile(source) as z:
+        check_entries(z)
+        for key in (*UPSTREAM_097, *NOTICES):
+            item = z.getinfo(ASSET[:-4] + "/" + key)
+            if item.file_size > 16 * 1024 * 1024:
+                raise ValueError("Unexpected component size.")
+            dest = stage / key
+            dest.parent.mkdir(exist_ok=True, parents=True)
+            with z.open(item) as src, dest.open("xb") as dst:
+                shutil.copyfileobj(src, dst)
+            if key in UPSTREAM_097 and not exact(dest, UPSTREAM_097[key]):
+                raise ValueError("The VISE file set is incompatible.")
+
+
+def conflicts(root):
+    """The proxy uses the host directory. Never share it with another provider."""
+    for name in ("plugins", "profiles"):
+        folder = root / name
+        regular(folder)
+        if folder.exists():
+            for child in folder.rglob("*"):
+                regular(child)
+                if child.is_file() and child.suffix.casefold() in (".asi", ".dll", ".luau", ".lua"):
+                    if child.relative_to(root).as_posix() not in UPSTREAM_097:
+                        return True
+    return any(p.suffix.casefold() == ".asi" for p in root.iterdir())
+
+
+def inspect_host(exe, fingerprint):
+    regular(exe)
+    target = HOSTS.get(fingerprint)
+    if not target or not exact(exe, fingerprint):
+        raise ValueError("Choose a supported, already adapted runner.")
+    revision, binary, _ = RUNNER_PROFILES[target]
+    if exe.name.lower() != binary + ".exe":
+        raise ValueError("Keep the original runner filename.")
+    if runtime_errors(exe.parent, requirements(target, revision), revision):
+        raise ValueError("This runner is incomplete. Select a complete local installation.")
+    if conflicts(exe.parent):
+        raise ValueError("This folder contains other plugins. Choose a separate adapted installation.")
+    return target, revision
+
+
+def activate(exe, fingerprint, *, consent, progress, cancelled):
+    """Publish missing files only, then bind user approval last. No in-place upgrades."""
+    from .reference_host import idle
+    from .library import locked
+    if not consent:
+        raise PermissionError("Confirm this specific runner and VISE pairing first.")
+    target, revision = inspect_host(exe, fingerprint)
+    policy = approval_path(exe)
+    regular(policy)
+    if policy.exists() and (approval(exe, fingerprint) or {}).get("scope") != SCOPE:
+        raise ValueError("This installation already belongs to another profile. Select a separate folder.")
+    root = exe.parent
+    needed = []
+    for key, expected in UPSTREAM_097.items():
+        dest = root / key
+        if not exact(dest, expected):
+            if dest.exists():
+                raise ValueError("A different VISE file is already present. Select a separate folder.")
+            needed.append(key)
+    progress("Checking original VISE files…")
+    archive = fetch(progress, cancelled) if needed else None
+    with locked(), tempfile.TemporaryDirectory(dir=root, prefix=".vf-player-") as tmp:
+        stage = Path(tmp)
+        if archive:
+            progress("Checking VISE files and game profiles…")
+            extract(archive, stage)
+        created = []
+        folders = []
+        try:
+            idle({"process": exe.name})
+            inspect_host(exe, fingerprint)
+            # The proxy loads the other modules, so make it visible last.
+            for key in sorted(needed, key=lambda n:n=="xinput1_4.dll"):
+                if cancelled():
+                    raise InterruptedError("Setup cancelled.")
+                dest = root / key
+                regular(dest)
+                if not dest.parent.exists():
+                    dest.parent.mkdir()
+                    folders.append(dest.parent)
+                if dest.exists():
+                    raise ValueError("Folder changed during setup.")
+                # Windows rename fails when another process created the destination.
+                (stage / key).rename(dest)
+                created.append((dest, UPSTREAM_097[key]))
+            idle({"process": exe.name})
+            if not all(exact(root / k, v) for k, v in UPSTREAM_097.items()):
+                raise ValueError("The installed VISE set changed during verification.")
+            inspect_host(exe, fingerprint)
+            if cancelled():
+                raise InterruptedError("Setup cancelled.")
+            if not policy.exists():
+                policy.parent.mkdir(parents=True, exist_ok=True)
+                with tempfile.TemporaryDirectory(dir=policy.parent) as temp:
+                    record = Path(temp) / "approval.json"
+                    record.write_text(json.dumps(dict(schema=1, scope=SCOPE, titleBuild=BUILD,
+                        runner=target, startupAbi=1, upstreamRevision=revision,
+                        hostSha256=fingerprint, componentSha256=UPSTREAM_097,
+                        startupArchiveOverlay=1)), encoding="utf-8")
+                    created_policy = digest(record)
+                    record.rename(policy)
+                    created.append((policy, created_policy))
+            if (approval(exe, fingerprint) or {}).get("scope") != SCOPE:
+                raise ValueError("The local pairing was not accepted.")
+        except BaseException:
+            for dest, expected in reversed(created):
+                if exact(dest, expected):
+                    dest.unlink()
+            for folder in reversed(folders):
+                if not any(folder.iterdir()):
+                    folder.rmdir()
+            raise

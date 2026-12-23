@@ -1,6 +1,7 @@
 """Read local mod containers. Never extract archive paths to the filesystem."""
 from pathlib import Path, PurePosixPath
 import io
+import os
 import struct
 import subprocess
 import tempfile
@@ -20,7 +21,10 @@ def safe(name):
 
 
 def rar(path, name=None):
-    cmd = ["tar", "-tf" if name is None else "-xOf", str(path.resolve())]
+    tar = Path(os.environ["SystemRoot"])/"System32/tar.exe" if os.name=="nt" else Path("/usr/bin/tar")
+    if not tar.is_file():
+        raise ValueError("RAR support unavailable. Extract the mod and select its folder.")
+    cmd = [str(tar), "-tf" if name is None else "-xOf", str(path.resolve())]
     if name is not None:
         if any(c in name for c in "*?"):
             raise ValueError("Wildcard in RAR member name")

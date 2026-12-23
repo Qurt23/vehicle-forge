@@ -1,25 +1,35 @@
-# Try Kiri ’86
+# Getting started on Windows x64
 
-Before preparing resources, choose **Settings → Workspace** if you want to use another drive. See [workspace location and migration](WORKSPACE.md#workspace-location). Existing installations keep their current paths until you choose to switch.
+[Illustrated Quick Start](QUICK_START.md) · [Studio guide](WORKSPACE.md) · [Build requirements](BUILD.md)
 
-## Offline editor checklist
+## Installing the source preview
 
-- [ ] Install [64-bit Python for Windows](BUILD.md), extract the whole project and double-click **Start Vehicle Forge.pyw**. Approve a verified download or choose matching local packages.
-- [ ] Select **Work offline** to edit without game files. Choose **Explore the Kiri '86 example** or open [kiri86.vehicle](../examples/kiri86/kiri86.vehicle) beside its GLB.
-- [ ] Run **Validate project**. Source validation works without a runner. Use **File → Duplicate project** before editing the example.
+This candidate is unreleased. After publication download the **main** source ZIP using GitHub's **Code** button, extract it to a new local folder and double-click **Start Vehicle Forge.cmd**. Run it as your normal user. Do not copy files into Windows, change script policy or run Studio as administrator.
 
-Compare **Material Preview**, **Solid** and **Wireframe** below the vehicle. See the [Studio guide](WORKSPACE.md) for drag-and-drop import and library management. The original GLB contains 30 meshes, eight materials and 13 images. Auto Import detects four named wheel roots, estimates a 2.459 m wheelbase and 1.422 m tracks, and rotates the model into the expected orientation. The saved example uses Phoenix, native wheels, estimated seat guides and a separate engine-inertia value of 0.3. Review the [asset attribution and import findings](../examples/kiri86/README.md).
+The launcher looks for a compatible local environment or standard Windows x64 CPython 3.12–3.15. Otherwise it verifies and extracts private Python 3.12.10 from python.org. Eight locked packages come from PyPI as needed. It verifies the downloads, imports the libraries in a child process and opens Studio. Neither a Git checkout nor an account is needed.
 
-## Native setup checklist
+| Step | Download when missing | Local storage and permissions |
+|---|---|---|
+| Editor | 107,009,456 bytes of wheels measured for 3.12 plus about 11 MiB for private Python | On the prepared host the Python 3.12 archives and extracted files occupied about 413 MiB, excluding temporary files. Other versions differ. Per-user files. |
+| Connect an eligible adapted runner | 16,076,139 bytes for the official VISE ZIP | Cached per user. Requires write access to the dedicated host folder and approval of the exact pairing. |
+| Prepare original resources | User-supplied game data | Requires permission to process selected resources and room for generated data. [Storage options](WORKSPACE.md#workspace-location) depend on the volume. |
+| Texture encoding | Included in the ZIP | 1,390,592 bytes plus a per-user verified copy. No Rust, C++ tools or Windows SDK required. |
+| GTA V conversion | Included with the editor | [Supported inputs](GTA-V.md#local-reader-setup) need no .NET or external reader. |
 
-- [ ] Use **Runner setup** or **Settings → Runner → Change runner**. Choose the folder containing your game runner.
-- [ ] Confirm the authorized game location if prompted. Supply any missing inputs described in [resource troubleshooting](RESOURCES.md).
-- [ ] Studio checks tools, prepares missing components and requests approval of new local pairings. See the [Quick Start Guide](QUICK_START.md) and [runner compatibility](RUNNER_PROFILES.md).
-- [ ] Open a vehicle and choose **Compile & Install** with the game closed. Review any installation conflicts. Check **Installed vehicles** in the library.
-- [ ] With the game closed, click **Launch Game**. Studio prepares pending startup changes and starts the selected runner. Check the vehicle list in Vise Forge. Keep the original game installation untouched. Only export authorized source packages. Do not share generated native output.
+Choose **Work offline** to open the library. You can open Kiri ’86, import GLB/glTF, edit and save projects without a runner. To install, supply a compatible [runner](RUNNER_PROFILES.md) and original game files. Studio cannot convert a stock executable into an adapted host.
 
-If only stock references are available, source validation can use the stock index. Native compilation still requires the component catalog. Compile & install also requires the verified startup changeset. See the [resource guide](RESOURCES.md) for precise prerequisites and supported inputs.
+## Offline recovery
 
-For local Vise Forge profile reproduction see the companion repository's docs/BUILD.md. Build-specific native plugin fingerprints are checked as a complete set. Never authorize unknown binaries by importing their hashes.
+You can use your own previously downloaded originals. In File Explorer, create a folder named `Offline` beside **Start Vehicle Forge.cmd**. Put the original `python-3.12.10-embed-amd64.zip`, the eight matching `.whl` files and, if needed, `VISE-Runner-Bundle-0.9.7-windows-x64.zip` directly inside. Keep filenames intact. Retry setup. Studio verifies the pinned files before use and stores them locally. Missing or incorrect files still need a working connection. See the [build guide](BUILD.md) for the version locks.
 
-[Manage game resources, cache regeneration and standalone Vise Forge profiles](RESOURCES.md)
+The [included encoder](../compiler/prebuilt/NOTICES.md) handles images only. For game preparation, use clear resources or select your authorized startup META/XML export. Studio verifies the encoder's source fingerprint, size, SHA-256 and capabilities, then reuses it across extractions. A matching verified previous installation can also be reused. If verification fails, re-extract the original ZIP. Developers can still use **Set up vehicle compiler** with the [local build requirements](BUILD.md).
+
+- With a full cache, start the same command file as usual. On a new offline PC missing inputs require a connection or a verified cache. The setup window offers retry. Interrupted downloads leave previous usable environments available.
+- For advanced recovery, use your own original matching Python archive (`python-3.12.10-embed-amd64.zip`) under `%LOCALAPPDATA%\VehicleForge\Studio` and the eight matching wheels in its `wheels` subfolder. See `studio/windows-runtime-py312.lock` or the corresponding lock for the selected Python. The launcher checks their hashes. Never substitute arbitrary executables or loose DLLs.
+- If Studio opens, choose **System** → **Check again**. Expand **Show details**. **Missing** and **Check failed** are different. Reconnect removable drives and close programs holding files before using **Retry**. Reopen Studio after repair. If a library still cannot load, check your Windows x64 runtime installation. The included image encoder needs no separate VC++ installation. The existing runner itself may require the [x64 Visual C++ runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170) to launch.
+- If a VISE download fails, use **Retry download** in **Runner setup**. Only the exact [original archive](RUNNER_PROFILES.md#player-files) can populate that cache. Mixed or changed files require a separate supported folder. Never transfer local approvals between folders or accounts.
+- For a failed compiler operation, use **Set up vehicle compiler** again after any required restart. If a tool was blocked by policy, keep editing and consult the administrator. The editor never installs game or graphics dependencies.
+
+## Manual upgrades
+
+Close the game, launcher and Studio. Extract a new ZIP to a new folder. Open its command file. Review **Settings**, the selected workspace, project library and runner. Compatible per-user inputs are reused. Keep previous files until you have verified your projects and refreshed any [Play links](PERSISTENT_PLAY.md). Do not merge program folders, copy credentials, move your game or overwrite a working runner. Automatic updates are deferred to beta.

@@ -7,6 +7,8 @@ import sys
 if __name__ == "__main__":
     try:
         sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from launch_site import configure_site
+        configure_site()
         import project
         from vehicle_runtime.launcher_link import play
         options = [base64.b64decode(arg[1:], validate=True).decode("utf8") for arg in sys.argv[3:]]

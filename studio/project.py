@@ -10,6 +10,7 @@ from reference_data import environment
 from game_resources import has_index
 import build_events
 from automotive import plan
+from vehicle_fit import NATIVE_BRAKE_SCALE
 import vehicle_identity as identity
 from glb_geometry import read_geometry_source
 HOME=Path(os.environ["LOCALAPPDATA"])/"VehicleForge"
@@ -224,8 +225,8 @@ def validate(p, *, source_only=False):
             or p["fit"].get("omit_visuals") or p["fit"].get("paint")
             or "exclude_box" in p["fit"] or "seat_group_offsets" in p["fit"]):
         raise ValueError("Unsupported Deviant fit. Use native wheels, retained windows and default private handling")
-    if p["config"].get("apply_seat_anchors") and not (p["config"].get("seat_preview") or "steering_target" in p["config"]):
-        raise ValueError("Set a seat or steering anchor before enabling native occupant translation")
+    if type(p["config"].get("apply_seat_anchors", True)) is not bool:
+        raise ValueError("Invalid native seat fitting option")
     if "steering_normal" in p["config"]:
         import numpy as np
         normal=np.asarray(p["config"]["steering_normal"],dtype=float)
@@ -345,6 +346,9 @@ def native_build_inputs(donor="phoenix", *, retained=False):
     from struct import error as struct_error
     from zlib import error as zlib_error
     build_events.stage("Native build prerequisites")
+    from tools.setup_sources import encoder_ready
+    if not encoder_ready():
+        raise ValueError("Open System and choose Set up vehicle compiler before building.")
     try:
         paths=environment(HOME, compile_only=True)
         from donor_profiles import require, check_inputs, TIERS
@@ -361,8 +365,7 @@ def native_build_inputs(donor="phoenix", *, retained=False):
         stock_index(Path(paths["archive"]))
     except (OSError,ValueError,KeyError,struct_error,zlib_error) as exc:
         raise ValueError(f"Native build prerequisites: {exc}. "
-                         "Run Original game files & resources > Scan and prepare for the matching title. "
-                         "If the encoder is missing, run tools/Start-Studio.ps1 -BuildEncoder (docs/BUILD.md).") from exc
+                         "Open Runner setup and check the matching original game files.") from exc
     print("Native build prerequisites passed: encoder, reference tiers and stock metadata.",flush=True)
     return paths
 
@@ -392,7 +395,7 @@ def compile_project(p):
     try:
         sys.argv=["import",str(src),str(raw),"--config",str(tmp/"config.json"),"--model-id",model,
                   "--base-color-tools",paths["tools"]]
-        import_reference_vehicle.main()
+        import_reference_vehicle.main(vehicle=p)
     finally:sys.argv=saved
     build_events.stage("Metadata generation")
     if not build_events.on_stage: print("80  Linking local reference metadata",flush=True)
@@ -407,9 +410,6 @@ def compile_project(p):
     if not build_events.on_stage: print("100  "+str(tmp/"native"),flush=True)
     return tmp/"native"
 
-NATIVE_BRAKE_SCALE = 0.4
-
-
 def effective_fit(p):
     """Apply verified wheel profile defaults even for projects saved before Auto Import."""
     fit = p["fit"].copy()
@@ -421,6 +421,8 @@ def effective_fit(p):
     else:
         # A previous native-wheel Auto Import must not rotate imported geometry.
         fit.pop("orient_right_wheels", None)
+        if p["config"].get("wheel_source") == "imported":
+            fit.pop("brake_scale", None)
     return fit
 
 
@@ -432,23 +434,8 @@ def finish(p,raw,out):
     if "modelYear" in p:
         fit["model_year"]=int(p["modelYear"] or -1)
     if any(key in fit for key in ("seat_group_offsets","seat_group_yaws","steering_target","steering_rotation")):raise ValueError("Use source occupant anchors")
-    if p["config"].get("apply_seat_anchors"):
-        from seat_group import anchor_offsets, steering_position, steering_orientation
-        from reference_data import reference as load_reference
-        doc,blob=read_geometry_source(Path(p["source"]))
-        ref=load_reference(p["template"]+".zft")[1]
-        if p["config"].get("seat_preview"):
-            fit["seat_group_offsets"]=anchor_offsets(doc,p["config"],ref)
-        steering=steering_position(doc,blob,p["config"],ref)
-        if steering is not None:
-            fit["steering_target"]=steering
-            rotation=steering_orientation(doc,blob,p["config"],ref)
-            if rotation is not None:fit["steering_rotation"]=rotation
-            elif "steering_normal" in p["config"]:raise ValueError("Cannot map this steering plane normal to the native steering joint")
-        elif "steering_normal" in p["config"]:
-            raise ValueError("Set a steering target before compiling the steering plane normal")
-        if "seat_group_offsets" not in fit and steering is None:
-            raise ValueError("Set a seat or steering anchor before enabling native occupant translation")
+    # Tiers already contain the resolved source-space fit. Never apply
+    # a second translation when linking the startup package.
     import reference_data
     from donor_profiles import info_path
     donor=p["template"]

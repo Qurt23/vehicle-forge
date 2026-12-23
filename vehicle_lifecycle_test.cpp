@@ -50,6 +50,7 @@ vise_status_t VISE_CALL invoke(void* opaque, uint64_t native, vise_native_ctx_v1
 int main() {
     Context c;
     vise_host_api_v1 host{};
+    host.size = sizeof(host);
     host.ctx = &c;
     host.query_capability = capability;
     host.invoke_native = invoke;

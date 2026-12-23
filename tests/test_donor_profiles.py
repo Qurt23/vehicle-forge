@@ -84,7 +84,8 @@ class Profiles(unittest.TestCase):
             def reference(name):
                 tier=next(i for i,s in enumerate(TIERS) if "deviant"+s+".zft"==name)
                 return Path(directory)/name,dict(source_sha256=PINS["deviant"][tier])
-            with patch.object(reference_data,"reference",side_effect=reference), \
+            with patch("tools.setup_sources.encoder_ready",return_value=True), \
+                    patch.object(reference_data,"reference",side_effect=reference), \
                     patch.object(reference_data,"ensure_donor"), \
                     patch.object(project,"environment",return_value={"archive":"packs.rpf"}), \
                     patch.object(project,"validate_with_output") as geometry:
@@ -100,7 +101,7 @@ class Profiles(unittest.TestCase):
         for changes in [dict(template="unknown"),dict(model="deviant"),dict(fit={}),
                         dict(config=cfg|{"donor":"phoenix"}),dict(config=cfg|{"panels":{}}),
                         dict(config=cfg|{"retain_donor_windows":1}),
-                        dict(config=cfg|{"apply_seat_anchors":True}),
+                        dict(config=cfg|{"apply_seat_anchors":"yes"}),
                         dict(config=cfg|{"wheel_source":"imported"})]:
             with self.subTest(changes=changes), self.assertRaises(ValueError):
                 project.validate(p|changes,source_only=True)

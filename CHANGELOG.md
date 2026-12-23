@@ -1,6 +1,19 @@
 # Changelog
 
-## Unreleased · Guided setup, independent storage and experimental Deviant donor
+## Unreleased · Source Developer Preview
+
+- Start Studio from an extracted Windows source ZIP with **Start Vehicle Forge.cmd**. Check installed Python and locked editor dependencies, verify missing downloads, reuse per-user caches and repair from **System**. Manual updates use a fresh folder.
+- Connect only existing adapted runner installations. Remove runner acquisition, automatic host builds, runner dependency installation and binary packaging. Separate profile pairing, original resource consent and encoder setup. Replace the repeated permission dialog with scoped inline authorization.
+- Prepare the pinned original VISE 0.9.7 player files on eligible VODKA 0.9.0 and LMB 0.8.1 hosts. Keep previous approved sets separate. Developer diagnostics are optional. Preserve launcher argument handling and the isolated LMB Play path.
+- Verify and cache one source-pinned Windows x64 image encoder automatically. Preserve the developer source build and use authorized clear resources or XML exports with the image-only helper.
+- Retry certificate validation with the Windows HTTPS client if Python cannot verify the official VISE server. Keep the same pinned length, SHA-256, component checks and pairing consent.
+- Redesign the library, sidebar file drop, project editing, setup progress and recovery. Update Quick Start, compatibility evidence and development status.
+- Convert supported Legacy and Enhanced YFT/YTD files with the built-in OPEN reader. Keep automatic archive discovery, edition and high-detail grouping, shared textures, wheels, materials, paint and editable projects.
+- Reuse verified local compiler builds and recover pinned Python, editor and VISE downloads from an optional Offline folder.
+- Improve source colour variations, native material family selection, texture slot isolation, packed maps, normals, texture encoding and geometry. Preserve source plates and lighting. Keep native wheels intact in donor mode. In imported mode select rims, tyres and brakes by component, revise axle fit, wheel motion and occupant alignment. Full visual and motion parity remains open.
+- Add focused checks for profile isolation, incomplete inventories, player setup without diagnostics, cache use, launcher handoff and source export. Keep pure source and older private binary results separate.
+
+## Earlier work · Guided setup, independent storage and experimental Deviant donor
 
 - Shared GLB/glTF and GTA V lamp conversion preserves source light colors and channel assignments, qualifies neutral LED regions and improves dedicated DRL and reverse calibration. Full native light-state coverage remains open.
 - Independent add-ons exclude inherited native license plate assemblies during startup, preserving imported plate meshes and stock vehicles. The corrected Enhanced Urus spawned successfully and the unwanted plate was absent in maintainer gameplay validation. Existing packages receive the policy on startup regeneration.
@@ -13,7 +26,6 @@
 - Editable native steering position and wheel plane orientation, with independent steering geometry bound to the rotating native joint across three LODs.
 - Offline fixed-grip steering sequence preview and runtime-validated phase calculation from measured angle and range. Full motion blending, passenger heading and exact hand IK remain experimental research.
 
-- Four-step Runner Setup Wizard detects runner folders, prepares missing tools, ABI-1 integration and runtime dependencies, and saves the ready configuration without launching the game.
 - Integrated local resource preparation builds and reuses the SixNG helper, validates META/XML and prepares donor references from the authorized title.
 - New runner builds use early startup archive redirection across filesystems. Only the private 4.47 GiB packs.rpf is copied; unchanged GameData is read directly with original file protection.
 - Standalone source ZIP setup, secure scoped Git trust, reset/recovery, actionable diagnostics and a [beginner Quick Start](docs/QUICK_START.md). Independent Windows VM setup, installation and startup staging passed using a read-only GameData share; new overlay gameplay remains pending.

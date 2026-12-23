@@ -11,36 +11,61 @@ import game_resources as resources
 from reference_data import prepare
 
 
-def authorize_scan(parent,*,require_helper=False):
-    """Ask once before an authorized protected-resource scan."""
-    authorized_provider_port = None
-    authorized_protected_read = False
-    port = os.environ.get("VEHICLE_FORGE_STOCK_PORT")
-    provider_ready = port and port.isascii() and port.isdecimal() and len(port) <= 5 and 1 <= int(port) <= 65535
-    provider_notice = f" This also permits contacting the configured local provider on port {port}." if provider_ready else ""
-    answer = QMessageBox.question(
-        parent, "Authorize local game resource processing",
-        "Allow this scan to process the selected game's protected resources?"
-        + provider_notice + "\n\n"
-        "Confirm only if you have the necessary rights to process these resources.\n\n"
-        "Choosing No still allows preparation from clear files and existing authorized exports.",
-        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No,
-    )
-    if answer == QMessageBox.StandardButton.Yes:
-        authorized_protected_read = True
-        if provider_ready:
-            authorized_provider_port = port
-    # A fresh source checkout has no native helper yet. Prepare it locally
-    # only after the user has authorized protected resource processing.
-    build_helper=False
-    if authorized_protected_read or require_helper:
+def provider_port():
+    port = os.environ.get("VEHICLE_FORGE_STOCK_PORT", "")
+    return port if port.isascii() and port.isdecimal() and len(port)<=5 and 1<=int(port)<=65535 else None
+
+
+def authorization_control(parent, layout):
+    from PySide6.QtWidgets import QCheckBox
+    box = QCheckBox("Allow local processing of protected game files")
+    layout.addWidget(box)
+    note = QLabel("Confirm only if you have the necessary rights for the selected folder. "
+                  "Leave unchecked to use clear files or an authorized export." +
+                  (f" This includes the configured local provider on port {provider_port()}." if provider_port() else ""))
+    from tools.setup_sources import image_only
+    if not provider_port() and image_only():
+        box.setEnabled(False)
+        note.setText("The included encoder handles textures. Use clear game files or select your authorized "
+                     "ccs_core_vehicle_nonrpf.meta or XML export below.")
+    note.setWordWrap(True)
+    layout.addWidget(note)
+    parent.permission_scope = None
+    def remember(checked):
+        from PySide6.QtCore import QSettings
+        if parent.permission_scope:
+            QSettings("Vehicle Forge","Resource permissions").setValue(parent.permission_scope, checked)
+    box.toggled.connect(remember)
+    return box
+
+
+def set_authorization_scope(parent, directory):
+    import hashlib
+    from PySide6.QtCore import QSettings, QSignalBlocker
+    if not parent.authorization.isEnabled():
+        return False
+    key = hashlib.sha256((str(Path(directory).resolve()).casefold()+"|"+str(provider_port())).encode()).hexdigest()
+    if parent.permission_scope != key:
+        parent.permission_scope = key
+        parent.approved_port = provider_port()
+        with QSignalBlocker(parent.authorization):
+            parent.authorization.setChecked(QSettings("Vehicle Forge","Resource permissions").value(key, False, type=bool))
+    return parent.authorization.isChecked()
+
+
+def authorize_scan(parent, *, require_helper=False):
+    from PySide6.QtCore import QSettings
+    approved = (parent.authorization.isChecked() and bool(parent.permission_scope)
+                and provider_port() == parent.approved_port)
+    if parent.permission_scope:
+        QSettings("Vehicle Forge","Resource permissions").setValue(parent.permission_scope, approved)
+    if approved or require_helper:
         from tools.setup_sources import encoder_ready
         if not encoder_ready():
             from runner_setup import check_build_tools
             if not check_build_tools(parent,encoder_only=True):
                 return None
-            build_helper=True
-    return authorized_provider_port,authorized_protected_read,build_helper
+    return parent.approved_port if approved else None, approved, False
 
 
 def scan_resources(directory,name,vise="",*,authorized_provider_port=None,
@@ -173,6 +198,9 @@ class Resources(QDialog):
         manual.setAutoDefault(False)
         manual.clicked.connect(partial(self.start, "prepare"))
         advanced_form.addRow(manual)
+        self.authorization = authorization_control(self, layout)
+        self.fields["directory"].textChanged.connect(lambda value: set_authorization_scope(self, value))
+        set_authorization_scope(self, self.fields["directory"].text())
         form.addRow(actions)
         self.progress = QProgressBar()
         self.progress.setRange(0, 0)
@@ -241,18 +269,14 @@ class Resources(QDialog):
         name = self.names.currentText()
         authorized_provider_port=None
         authorized_protected_read=False
-        build_helper=False
         if op=="discover" and fields["directory"]:
+            set_authorization_scope(self,fields["directory"])
             authorization=authorize_scan(self)
             if authorization is None:
                 self.output.setPlainText("Resource preparation cancelled. Install the listed tools or select an existing authorized META/XML file.")
                 return
-            authorized_provider_port,authorized_protected_read,build_helper=authorization
+            authorized_provider_port,authorized_protected_read,_=authorization
         def run():
-            if build_helper:
-                from tools.setup_sources import prepare_encoder
-                from workspace_paths import root
-                prepare_encoder(workspace=root(resources.home()))
             if op == "discover":
                 if not fields["directory"]:
                     raise ValueError("Select a game data directory first.")
@@ -276,8 +300,8 @@ class Resources(QDialog):
             return None, ["Active profile: " + name, *notes]
         self.controls.setEnabled(False)
         self.progress.show()
-        self.output.setPlainText("Building the local resource reader and preparing references. This may take a while..." if build_helper else
-                                 "Checking local inputs and preparing references…" if op == "discover" else "Working…")
+        self.output.setPlainText("Checking local inputs and preparing references…"
+                                 if op in ("discover","prepare") else "Working…")
         self.task = Work(self, run)
         self.task.finished.connect(self.finish_work)
         self.task.start()

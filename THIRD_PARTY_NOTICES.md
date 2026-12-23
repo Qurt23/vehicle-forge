@@ -22,11 +22,13 @@ For source-only use, the locked Python dependencies are installed separately.
 PySide6 Essentials and Shiboken6 6.12.1 offer a GPL-3.0-only option alongside
 their other license options. The locked NumPy, Pillow, PyOpenGL, mmh3,
 zstandard and zopfli dependencies report permissive terms in their distribution
-metadata. The separately installed PyInstaller build tool retains its GPL
-terms and bootloader exception. Package license files and upstream copyright
-notices govern the corresponding dependencies.
+metadata. Preserve upstream copyright and license notices in the separate local installations.
 
-The adapted meshlet encoder retains the [OpenRage MIT notice](compiler/OpenRage-LICENSE.txt). The Rust encoder pins or-io in compiler/texture_dictionary/Cargo.toml. Review the complete lockfile and upstream third-party notices for bundled dependencies. The Python entry points depend on Qt for Python, Shiboken, PyOpenGL, NumPy, Pillow, mmh3, zstandard, zopfli and PyInstaller. Preserve component terms. Before binary redistribution, audit each Qt module, supply applicable license texts and corresponding sources, ensure replacement of shared libraries, and review bundled codecs and the bootloader. Binary clearance is pending.
+The adapted meshlet encoder retains the [OpenRage MIT notice](compiler/OpenRage-LICENSE.txt). Rust pins or-io through compiler/texture_dictionary/Cargo.toml and Cargo.lock. The sole proposed project binary is the Windows x64 image encoder. See [source links and build instructions](compiler/prebuilt/NOTICES.md) and [dependency notices](compiler/prebuilt/LICENSES.txt). All other build outputs remain excluded.
+
+Studio references [CPython](https://www.python.org/), PyPI and official Rust and Microsoft installers. Their own notices and terms apply. Original [VISE 0.9.7](https://github.com/letilav0/VISE/releases/tag/v0.9.7) is obtained directly by the user workflow. Keep its original archive and VISE, vicehook, Kerosene and Luau notices. No upstream binaries or installers are included in this repository.
+
+The [built-in vehicle reader](docs/GTA-V.md) is project source. Its format references include the [OpenRage PC records](https://github.com/ragetools/openrage/tree/5f5c0d5dd4e38c6938434a289377b9694ededafc/crates/io/or-io/src/gta5) under the [MIT notice](compiler/OpenRage-LICENSE.txt). It reads unencrypted resources. It uses no CodeWalker assembly, game keys or external reader. The inactive historical .NET project under tools/gta5 contains dependency references to CodeWalker.Core and SharpDX. Their payloads are excluded. The [reviewed terms](https://raw.githubusercontent.com/dexyfex/CodeWalker/485d56bec00262ed7fa472261cce7bbc6202b96e/Readme_Src.txt) do not establish permission for general-purpose integration. Studio never acquires, builds or runs that project.
 
 ## Kiri ’86 reference vehicle
 

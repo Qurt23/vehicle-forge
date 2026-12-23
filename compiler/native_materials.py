@@ -26,6 +26,18 @@ def parameter_hash(name):
     return ((value^(value>>11))*32769)&0xffffffff
 
 
+def write_surface_constants(fragment, block, reflected, values):
+    """Write only named parameters of the cloned opaque shader."""
+    buffers=sorted({c["buffer"] for c in reflected})
+    for name,value in values.items():
+        matches=[c for c in reflected if int(c["hash"],16)==parameter_hash(name)]
+        if len(matches)!=1 or matches[0]["count"]!=len(value):
+            raise ValueError(f"Incompatible native shader parameter {name}")
+        c=matches[0]
+        dest=fragment.ptr(block+8*buffers.index(c["buffer"]))+c["offset"]
+        struct.pack_into(f"<{len(value)}f",fragment.v,dest,*value)
+
+
 def choose_shader(material):
     from automotive import classify
     return classify(material)["shader"]
@@ -134,10 +146,50 @@ def front_variants(appearance, regions, overrides, white_leds):
     return selected
 
 
+def select_template(shaders, family, fragment=None):
+    """Match the native family and minimize auxiliary sampler inheritance."""
+    matches = [s for s in shaders if s["name_hash"] == family]
+    if family == "412da645" and matches:
+        # The first standard material can be dashboard trim. Even within
+        # one family, auxiliary maps and associated constants can differ.
+        required = {"c8e8c282", "c6f46e79", "1e77bf4c"}
+        compatible = [s for s in matches if required <= {t["param_hash"] for t in s["textures"]}]
+        if not compatible:
+            raise ValueError("Missing native diffuse, specular or bump sampler in opaque family")
+        def score(s):
+            # A corrected name lookup can reveal previously omitted slots.
+            # Prefer the stock neutral bump used on other families
+            # over model-specific trim, even if descriptor counts tie.
+            if fragment is None:
+                return (len(s["textures"]),)
+            from native_finishes import sampler_objects
+            from reference_data import texture_name_hash
+            bump = sampler_objects(fragment,s)["1e77bf4c"]
+            shared = texture_name_hash(fragment,bump) in common_normals
+            return (not shared,len(s["textures"]))
+        if fragment is not None:
+            from native_finishes import sampler_objects
+            from reference_data import texture_name_hash
+            common_normals = {texture_name_hash(fragment,slots["1e77bf4c"])
+                              for candidate in shaders if candidate["name_hash"] in ("fa9cc069","5a693bbe")
+                              for slots in [sampler_objects(fragment,candidate)] if "1e77bf4c" in slots}
+        return min(compatible, key=score)
+    if matches:
+        return matches[0]
+    for shader in shaders:
+        if shader["name_hash"] == "476ac73a":
+            return shader
+    raise ValueError("No compatible native material for "+family)
+
+
 class MaterialCompiler:
     def __init__(self,fragment,drawable,work,tool):
         self.f,self.shaders,self.work,self.tool=fragment,drawable["shaders"],work,tool
         self.textures={}
+        self.templates=[]
+        self.surface_slots=set()
+        from native_finishes import neutral_auxiliary
+        self.auxiliary=neutral_auxiliary(fragment,self.shaders)
         self.work.mkdir(exist_ok=True,parents=True)
 
     def texture(self, data, linear, two_channels=False):
@@ -181,8 +233,15 @@ class MaterialCompiler:
         rows=appearance.get("automotive") or plan(appearance)
         for index,(material,row) in enumerate(zip(appearance["materials"],rows,strict=True)):
             family=row["shader"]
-            by_family = {s["name_hash"]:s for s in reversed(self.shaders)}
-            donor=by_family.get(family) or by_family["476ac73a"]
+            from native_finishes import LAYERS, COLOUR, SPECULAR, NORMAL
+            donor=select_template(self.shaders,family,f)
+            layered = row.get("surfaceProfile") == "nativeTwoLayer"
+            if layered:
+                present = {t["param_hash"] for t in donor["textures"]}
+                if not (COLOUR | SPECULAR | NORMAL | {"c8e8c282"}) <= present:
+                    raise ValueError("Incompatible rigid vehicle surface samplers")
+                self.surface_slots.add(index)
+            self.templates.append(donor)
             family=donor["name_hash"]
             if family!=row["shader"]:
                 warning="LOD template substitutes "+family+" for "+row["shader"]
@@ -248,7 +307,57 @@ class MaterialCompiler:
                         Image.merge("RGBA",(gray,gray,gray,source.convert("RGBA").getchannel("A"))).save(output,"PNG")
                         diffuse=output.getvalue()
             bindings={"c8e8c282":self.texture(diffuse,False)}
-            if family!="476ac73a":
+            if family in {"412da645","5a693bbe","fa9cc069"}:
+                surface=material.get("_gtaSurface",{}) if family=="412da645" else {}
+                from gta5_surface import native_surface, normal_xy
+                params, scalars = native_surface(surface,row["roughness"])
+                normal = material.get("normalTexture")
+                has_bump=any(t["param_hash"]=="1e77bf4c" for t in donor["textures"])
+                if normal and has_bump:
+                    normal_data = normal_xy(image(normal,[1]*4))
+                    if normal_data:
+                        bindings["1e77bf4c"]=self.texture(normal_data,True,two_channels=True)
+                        params.setdefault("bumpiness",(float(normal.get("scale",1.)),))
+                    else:
+                        params.pop("bumpiness",None)
+                        warning="Unrecognized normal encoding, preserving geometry normals"
+                        if warning not in row["notes"]:
+                            row["notes"].append(warning)
+                if has_bump and "1e77bf4c" not in bindings:
+                    # Also own the descriptor on paint and ordinary glTF.
+                    # Zero-length XY perturbation in unsigned linear BC5.
+                    flat=solid_png([128,128,0,255])
+                    bindings["1e77bf4c"]=self.texture(flat,True,two_channels=True)
+                    params["bumpiness"]=(0.,)
+                if not has_bump:
+                    params.pop("bumpiness",None)
+                    if normal:
+                        warning="No native normal sampler on this tier"
+                        if warning not in row["notes"]:
+                            row["notes"].append(warning)
+                if surface.get("map"):
+                    bindings["c6f46e79"]=self.texture(image(surface["map"],[1]*4),True)
+                elif scalars is not None:
+                    data=solid_png([*(round(255*x) for x in scalars),0,255])
+                    bindings["c6f46e79"]=self.texture(data,True,two_channels=True)
+                write_surface_constants(f,block,donor["constants"],params)
+            if layered:
+                from gta5_surface import native_surface, normal_xy
+                surface=material["_gtaSurface"]
+                normal=material.get("normalTexture")
+                normal_data=normal_xy(image(normal,[1]*4)) if normal else None
+                if normal and not normal_data:
+                    raise ValueError("Invalid vehicle finish normal encoding")
+                normal_tex=self.texture(normal_data or solid_png([128,128,0,255]),True,two_channels=True)
+                if surface.get("map"):
+                    spec_tex=self.texture(image(surface["map"],[1]*4),True)
+                else:
+                    _, pair=native_surface(surface,row["roughness"])
+                    spec_tex=self.texture(solid_png([*(round(255*x) for x in pair),0,255]),True,two_channels=True)
+                bindings.update(dict.fromkeys(COLOUR,bindings["c8e8c282"]))
+                bindings.update(dict.fromkeys(SPECULAR,spec_tex))
+                bindings.update(dict.fromkeys(NORMAL,normal_tex))
+            if family not in LAYERS and "c6f46e79" not in bindings:
                 mr=[row["metallic"],row["roughness"]]
                 ref=pbr.get("metallicRoughnessTexture")
                 data=image(ref,mr,True) if ref else solid_png([*(round(255*x) for x in mr),0,255])
@@ -278,9 +387,15 @@ class MaterialCompiler:
                             if struct.unpack_from("<3f",f.v,dst)==(1.,1.,1.):
                                 struct.pack_into("<3f",f.v,dst,.537,1.,.492)
                 bindings["8e0d63ee"]=self.texture(data,False)
-            if family=="476ac73a":
+            if family=="476ac73a" and not layered:
                 bindings={t["param_hash"]:bindings["c8e8c282"] for t in donor["textures"]
                           if t["param_hash"] in ("c8e8c282","346394ea","7d4f12e2")}
+            # A decal/detail reference can be active even on a flat
+            # material. Match the no-overlay pair on stock glass/LEDs.
+            for t in donor["textures"]:
+                key=t["param_hash"]
+                if key in self.auxiliary:
+                    bindings[key]=self.auxiliary[key]
             for key,texture in bindings.items():
                 slot,=[t["param"] for t in donor["textures"] if t["param_hash"]==key]
                 if not 0<=slot<slot_count:raise ValueError("texture binding outside reflected table")

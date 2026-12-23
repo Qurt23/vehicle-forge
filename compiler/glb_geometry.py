@@ -58,6 +58,10 @@ def read_geometry_source(path):
     if len(doc.get("nodes", [])) > 100000 or len(doc.get("accessors", [])) > 200000:
         raise ValueError("Source exceeds 100,000 nodes or 200,000 accessors. Simplify the model before import.")
     validate_links(doc)
+    from gta5_paint import resolve_paint
+    resolve_paint(doc)
+    from gta5_surface import resolve_surfaces
+    resolve_surfaces(doc)
     # Provide repeatable project references without editing the source asset.
     reserved = {node.get("name") for node in doc.get("nodes", [])}
     seen = set()
@@ -172,9 +176,9 @@ def entry(records, index):
     return records[index]
 
 
-def rows(doc, data, index, shape, types):
+def rows(doc, data, index, shape, types, *, normalized=False):
     a = entry(doc["accessors"], index)
-    if a["type"] != shape or a["componentType"] not in types or a.get("normalized") or "sparse" in a:
+    if a["type"] != shape or a["componentType"] not in types or bool(a.get("normalized")) != normalized or "sparse" in a:
         raise ValueError("unsupported accessor encoding")
     view = entry(doc["bufferViews"], a["bufferView"])
     fmt = {5121:"B", 5123:"H", 5125:"I", 5126:"f"}[a["componentType"]]
@@ -191,6 +195,22 @@ def rows(doc, data, index, shape, types):
             or offset + (count-1)*stride + element.size > size or start+size > len(data)):
         raise ValueError("accessor exceeds buffer view or is misaligned")
     return [element.unpack_from(data, start + offset + i*stride) for i in range(count)]
+
+
+def vertex_colours(doc, data, index, count):
+    """glTF COLOR_0 is linear. Private GTA attributes contain masks/light ids."""
+    a = entry(doc["accessors"], index)
+    kind, shape = a["componentType"], a["type"]
+    if shape not in ("VEC3","VEC4") or a["count"] != count:
+        raise ValueError("Invalid vertex colour shape or count")
+    source = rows(doc,data,index,shape,(5121,5123,5126),normalized=kind!=5126)
+    scale = 255/{5121:255,5123:65535,5126:1}[kind]
+    result = []
+    for value in source:
+        if not all(0 <= x*scale <= 255 for x in value):
+            raise ValueError("Invalid vertex colour value")
+        result.append(bytes(round(x*scale) for x in value) + (b"\xff" if shape=="VEC3" else b""))
+    return result
 
 
 def primitive_streams(doc, data, prim):

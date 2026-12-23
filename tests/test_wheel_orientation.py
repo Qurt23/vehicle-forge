@@ -42,6 +42,21 @@ class WheelOrientation(unittest.TestCase):
             buf[inverse + i*64:inverse + (i+1)*64] = np.linalg.inv(pose).tobytes()
 
         original = bytes(buf)
+        from vehicle_fit import fit_leaf_scales
+        factors = {name: .2 if i < 2 else .17 for i,name in enumerate(names[1:])}
+        fitted = fit_leaf_scales(original, factors)
+        for i,name in enumerate(names[1:], 1):
+            def matrix(buf, start):
+                return np.frombuffer(buf, "<f4", 16, start+i*64).reshape(4,4)
+            before, after = matrix(original,local), matrix(fitted,local)
+            np.testing.assert_array_equal(before[3], after[3])
+            self.assertAlmostEqual(np.linalg.norm(after[0,:3]), factors[name])
+            # A separate attachment follows the scaled socket, but a model-space
+            # wheel with its inverse bind must still roll at its authored radius.
+            turn = np.eye(4)
+            turn[1:3,1:3] = [[0,1],[-1,0]]
+            np.testing.assert_allclose(matrix(original,inverse) @ turn @ before,
+                                       matrix(fitted,inverse) @ turn @ after, atol=1e-6)
         corrected = orient_right_wheels(original)
         self.assertEqual(corrected, orient_right_wheels(corrected))
         for i, corner in enumerate(CORNERS, 1):
@@ -109,5 +124,81 @@ class WheelOrientation(unittest.TestCase):
                 for frame in tangents(pts,ns,uv["TEXCOORD_0"],ix):
                     self.assertAlmostEqual(np.dot(frame[:3],ns[0]),0)
                     self.assertEqual(frame[3], -1 if i==1 else 1)
+        # Fit a shorter wheelbase without making the circular wheels oval.
+        for mount in ref["wheel_mounts"]:
+            mount["centre"][1] *= .75
+        for pts,_,_,_,i,_ in parts(doc,blob,cfg,ref,0):
+            self.assertAlmostEqual(np.ptp(np.array(pts)[:,1]), np.ptp(np.array(pts)[:,2]))
+            self.assertAlmostEqual(pts[0][1], ref["wheel_mounts"][i]["centre"][1])
         cfg["wheel_source"] = "native"
         self.assertEqual(list(parts(doc,blob,cfg,ref,0)),[])
+
+    def test_front_right_cannot_truncate_or_keep_template_owner(self):
+        from native_preflight import check_wheel_owner
+        from native_palette import section_masks, validate_section_masks, MASK_STRIDE
+        joints = [223, 258]
+        masks = section_masks(joints, 295, 0x31, root_joints=joints)
+        self.assertEqual(masks[MASK_STRIDE], 1)
+        self.assertEqual(masks[MASK_STRIDE+32], 4)
+        with self.assertRaises(ValueError):
+            validate_section_masks(section_masks(joints,295,0x31),joints,295,0x31,root_joints=joints)
+        correct = np.array([0x8102], dtype="<u8")
+        check_wheel_owner(258,2,57,correct)
+        with self.assertRaises(ValueError):
+            check_wheel_owner(258,1,62,correct)
+        for bad in [0x8002,0x5987454f6e7900b0]:
+            with self.assertRaises(ValueError):
+                check_wheel_owner(258,2,57,np.array([0x8102,bad],dtype="<u8"))
+
+    def test_local_wheel_sections_across_native_tiers(self):
+        import os
+        from pathlib import Path
+        from unittest.mock import patch
+        from complex_drawable import DrawableWriter
+        from donor_deformation import rigid_samples
+        from native_preflight import inspect_fragment
+        from reference_data import extract
+        from reference_fragment import ReferenceFragment
+        from resource_packer import ResourcePacker
+        from vehicle_glass import is_glass
+        directory = os.getenv("FORGE_TEST_PHOENIX_DIR")
+        if not directory:
+            self.skipTest("set FORGE_TEST_PHOENIX_DIR to run native wheel readback")
+        def reference(name):
+            path = Path(directory) / name
+            return path, extract(path)
+        for suffix in ("_hi","_mid",""):
+            path, ref = reference("phoenix"+suffix+".zft")
+            fragment = ReferenceFragment(path)
+            writer = DrawableWriter(fragment, 0)
+            slot = next(i for i in range(100) if not is_glass(fragment.v, fragment.group, i))
+            bones = {b["name"]: b for b in ref["drawable"]["skeleton"]}
+            items = []
+            for key in ("wheel_","caliper_"):
+                for corner in CORNERS:
+                    b = bones[key+corner]
+                    x,y,z = b["pivot"]
+                    pts = [(x,y,z),(x,y+.2,z),(x,y,z+.2)]
+                    items.append((pts,[(1,0,0)]*3,{"TEXCOORD_0":[(0,0),(1,0),(0,1)]},
+                                  [0,1,2],b["index"],slot))
+            with patch("reference_data.reference",side_effect=reference), patch("complex_drawable.parts",return_value=items):
+                writer.replace({},b"",{"wheel_source":"imported"},ref,0)
+            for lod in range(4):
+                if not struct.unpack_from("<Q",fragment.v,fragment.draw+80+8*lod)[0]:
+                    continue
+                for item,(ids,pts,values) in zip(items,rigid_samples(fragment,lod),strict=True):
+                    self.assertTrue((ids==item[4]).all())
+                    self.assertTrue(((values & 0xffff)==(0x8000 | item[4])).all())
+                    np.testing.assert_allclose(pts,item[0],atol=1e-4)
+            raw = ResourcePacker.stored_vehicle_fragment(fragment.v,fragment.p)
+            inspect_fragment(raw,wheel_source="imported",components={"rims","calipers"})
+            # Flip only the shader's independent joint stride flag. The
+            # declaration, ownership records and section masks remain valid.
+            model = fragment.ptr(fragment.ptr(fragment.ptr(fragment.draw+80)))
+            geom = fragment.ptr(fragment.ptr(model+8)+8)
+            ib = fragment.ptr(fragment.ptr(geom+64))
+            offset = struct.unpack_from("<Q",fragment.v,ib+24)[0]-0x60000000
+            fragment.p[offset+2] ^= 2
+            broken = ResourcePacker.stored_vehicle_fragment(fragment.v,fragment.p)
+            with self.assertRaisesRegex(ValueError,"Meshlet joint stride"):
+                inspect_fragment(broken,meshlet_revision=1)

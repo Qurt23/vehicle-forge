@@ -15,7 +15,7 @@ def source_keys(doc, bindings):
     return result
 
 
-def main():
+def main(*,vehicle=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source",type=Path)
     parser.add_argument("destination",type=Path,help="new private output directory")
@@ -53,10 +53,25 @@ def main():
         binding=None
         if complex_materials:
             from reference_fragment import ReferenceFragment
-            from complex_drawable import DrawableWriter
+            manifest["meshletJointRevision"]=1
+            from complex_drawable import DRAWABLE_TIERS, DrawableWriter
             from native_materials import MaterialCompiler
             from glb_geometry import read_geometry_source
             doc,binary=read_geometry_source(source)
+            from reference_data import reference as load_reference
+            import occupant_pipeline
+            cockpit=occupant_pipeline.prepare(doc,binary,config,load_reference(donor+".zft")[1],vehicle)
+            manifest["occupantFit"]=cockpit
+            steering={tuple(key) for key in cockpit["primitives"]}
+            print("Occupant fit:",len(cockpit["offsets"]),"seat groups,",len(steering),"steering primitives",flush=True)
+            for warning in cockpit["diagnostics"]["warnings"]:
+                print("Warning:",warning,flush=True)
+            assembly=None
+            if config.get("wheels") and config.get("wheel_source","imported")=="imported":
+                from wheel_assembly import plan as wheel_plan
+                assembly=wheel_plan(doc,binary,config)
+                manifest["importedWheelAssembly"]=list(assembly.components)
+                print("Imported wheel components:",", ".join(assembly.components),flush=True)
             from automotive import plan
             rows=plan(doc,config.get("material_overrides"))
             from vehicle_lighting import summary, bindings, legacy_gta5_lighting
@@ -81,6 +96,7 @@ def main():
             fit_emitters(doc,binary,config,candidates,regions)
             candidates=prefer_source_channels(doc,candidates,regions,manual,config.get("material_overrides") or {})
             lamp_map=None
+            source_materials=list(doc["materials"])
             if config.get("import_mode","auto")!="manual":
                 from complex_drawable import compatible_samplers
                 for index,row in enumerate(rows):
@@ -94,9 +110,12 @@ def main():
             from native_materials import front_variants
             led_slots=front_variants(manifest["sourceAppearance"],led_regions,config.get("material_overrides") or {},white_leds)
             apply_edits(manifest["sourceAppearance"],edits,led_slots,white_leds,{})
-            for suffix,grid in (("_hi",0),("_mid",.025),("",.08)):
+            from native_finishes import classify_finishes
+            classify_finishes(manifest["sourceAppearance"],out)
+            from conversion_report import ConversionReport
+            report=ConversionReport(doc,manifest["sourceAppearance"],assembly=assembly,source_materials=source_materials)
+            for suffix,grid in DRAWABLE_TIERS:
                 name=donor+suffix+".zft"
-                from reference_data import reference as load_reference
                 path,reference=load_reference(name)
                 selected=bindings(candidates,rows,reference["drawable"]["skeleton"],regions)
                 for pair,_,ids,item in edits.values():
@@ -127,8 +146,16 @@ def main():
                 base=compiler.compile(manifest["sourceAppearance"],out,white_leds)
                 build_events.stage(tier + " LOD · Geometry")
                 writer=DrawableWriter(fragment,base)
+                writer.surface_slots=compiler.surface_slots
                 surfaces=surface_bindings(lamp_map,rear,manual)
-                count=writer.replace(doc,binary,config,reference,grid,source_keys(doc,surfaces),source_keys(doc,led_slots))
+                count=writer.replace(doc,binary,config,reference,grid,source_keys(doc,surfaces),source_keys(doc,led_slots),assembly=assembly,steering=steering)
+                report.record(tier,writer,reference,compiler)
+                occupant_pipeline.verify_owners(report.data["tiers"][tier]["levels"],steering)
+                occupant_pipeline.apply(fragment,bones,cockpit)
+                if config.get("wheels"):
+                    from wheel_assembly import verify_native_wheels
+                    report.data["tiers"][tier]["wheelMeasurements"]=verify_native_wheels(
+                        writer,assembly,reference,placement[1,1],grid)
                 for role,(gap,edge) in writer.hinges.items():
                     # Advisory fit margins, independent of the native motion limits.
                     prefix="Warning: review" if gap>.02 or edge>.10 else "Checked"
@@ -144,15 +171,26 @@ def main():
                     target = args.model_id + suffix
                     fragment.rename_vehicle(original, target)
                     name = target + ".zft"
-                if config.get("wheel_source", "imported") == "native":
+                if config.get("wheel_source", "imported") == "native" or (
+                        assembly and not {"rims","tyres"}.issubset(assembly.components)):
                     from vehicle_fit import orient_right_wheels
                     fragment.v=bytearray(orient_right_wheels(fragment.v))
+                if assembly:
+                    from wheel_assembly import retained_brake_scales
+                    from vehicle_fit import fit_leaf_scales
+                    scales=retained_brake_scales(assembly,placement[1,1],writer.wheel_samples,bones)
+                    if scales:
+                        fragment.v=bytearray(fit_leaf_scales(fragment.v,scales))
+                if config.get("wheels"):
+                    from wheel_kinematics import verify_kinematics
+                    report.data["tiers"][tier]["wheelKinematics"]=verify_kinematics(fragment,reference,assembly)
                 payload=fragment.finish()
                 (out/name).write_bytes(payload)
                 manifest["tiers"][name]={"bytes":len(payload),"geometries":count,
                     "materialSlotBase":base,"sha256":hashlib.sha256(payload).hexdigest()}
                 if writer.panel_sections:
                     manifest["tiers"][name]["panelSections"]=writer.panel_sections
+            report.save(out/"conversion-report.json")
             (out/"automotive.json").write_text(json.dumps(rows,indent=2))
         (out/"import.json").write_text(json.dumps(manifest,indent=2))
         out.rename(dest)

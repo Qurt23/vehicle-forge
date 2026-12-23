@@ -71,6 +71,12 @@ class Selection(unittest.TestCase):
             exe.parent.mkdir(parents=True)
             exe.write_bytes(profile.encode())
             installs[profile] = exe
+        # The source preview considers saved registrations only. An unrelated
+        # installation or an obsolete staged build must not be auto-selected.
+        runners.detect()
+        self.assertEqual(runners.profiles(),[runners.REFERENCE])
+        for exe in installs.values():
+            runners.add(exe)
         def status(key, **kwargs):
             if key == runners.REFERENCE:
                 raise FileNotFoundError

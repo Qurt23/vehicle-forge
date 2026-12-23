@@ -19,44 +19,36 @@ def anchor_offsets(doc,cfg,reference):
 
 
 def steering_instance(doc,cfg):
-    """Resolve one separately modeled steering wheel, excluding road wheels."""
-    from complex_drawable import scene_nodes
-    import re
-    instances,_=scene_nodes(doc,cfg)
-    selected=[]
-    for i,m,corner in instances:
-        if corner:continue
-        node=doc["nodes"][i]
-        mesh=doc["meshes"][node["mesh"]]
-        if re.search(r"steer(?:ing)?[ _-]*wheel",node.get("name","")+" "+mesh.get("name",""),re.I):
-            selected.append((i,m))
-    return selected[0] if len(selected)==1 else None
+    """Compatibility query for a uniquely named single mesh."""
+    from steering_geometry import selection
+    group,_=selection(doc,None,cfg)
+    nodes={i for i,j in group}
+    if len(nodes)!=1:return None
+    return next(iter(nodes)),next(iter(group.values()))[0]
+
+
+def steering_primitives(doc,data,cfg):
+    """The same original primitive selectors are used on every native LOD."""
+    from steering_geometry import selection
+    return set(selection(doc,data,cfg)[0])
 
 
 def steering_component(doc,data,cfg):
-    """Return the unique separately modeled steering surface in oriented source space."""
-    from glb_geometry import primitive_streams
-    from vehicle_scene import point
-    selected=steering_instance(doc,cfg)
-    if selected is None:return None
-    i,m=selected
-    mesh=doc["meshes"][doc["nodes"][i]["mesh"]]
-    points=[point(m,(x,z,-y)) for prim in mesh["primitives"] for x,y,z in primitive_streams(doc,data,prim)[0]]
-    if points:
-        pts=np.asarray(points)
-        if np.isfinite(pts).all() and (np.ptp(pts,axis=0)>0).sum()>=2:return pts
-    return None
+    from steering_geometry import selection
+    return selection(doc,data,cfg)[1]
 
 
 def steering_target(doc, data, cfg):
-    """Resolve an explicit source target or a unique separate steering component."""
+    """Resolve an explicit source target or the centre of the fitted grip."""
     if "steering_target" in cfg:
         value=np.asarray(cfg["steering_target"],dtype=float)
         if value.shape!=(3,) or not np.isfinite(value).all():
             raise ValueError("Invalid steering target coordinates")
         return value.tolist()
+    from steering_geometry import fit_ring
     pts=steering_component(doc,data,cfg)
-    return ((pts.min(0)+pts.max(0))/2).tolist() if pts is not None else None
+    ring=fit_ring(pts) if pts is not None else None
+    return ring[0].tolist() if ring is not None else None
 
 
 def steering_position(doc,data,cfg,reference):
@@ -69,24 +61,22 @@ def steering_position(doc,data,cfg,reference):
 
 
 def steering_orientation(doc,data,cfg,reference):
-    """Fit the wheel plane; leave donor orientation if no unique planar surface is found."""
+    """Map the grip plane with the inverse transpose of the actual vehicle fit."""
     from complex_drawable import scene_instances
     matrix=np.asarray(scene_instances(doc,cfg,reference,placement_only=True))
     if "steering_normal" in cfg:
         source=np.asarray(cfg["steering_normal"],dtype=float)
         if source.shape!=(3,) or not np.isfinite(source).all() or np.linalg.norm(source)<1e-8:
             raise ValueError("Invalid steering plane normal")
-        fitted=np.linalg.solve(matrix[:3,:3].T,source)
-        normal=fitted[[0,2,1]]*[1,-1,1]
-        normal/=np.linalg.norm(normal)
     else:
+        from steering_geometry import fit_ring
         pts=steering_component(doc,data,cfg)
-        if pts is None:return None
-        fitted=(np.c_[pts,np.ones(len(pts))]@matrix.T)[:,:3]
-        native=fitted[:,[0,2,1]]*[1,-1,1]
-        _,scales,axes=np.linalg.svd(native-native.mean(0),full_matrices=False)
-        if len(scales)!=3 or scales[1]<=0 or scales[2]>.5*scales[1]:return None
-        normal=axes[-1]
+        ring=fit_ring(pts) if pts is not None else None
+        if ring is None:return None
+        source=ring[1]
+    fitted=np.linalg.solve(matrix[:3,:3].T,source)
+    normal=fitted[[0,2,1]]*[1,-1,1]
+    normal/=np.linalg.norm(normal)
     wheel=[b for b in reference["drawable"]["skeleton"] if b["name"]=="steeringwheel"]
     if len(wheel)!=1:return None
     donor=np.asarray(wheel[0]["bind_matrix"]).reshape(4,4)[:3,:3]
@@ -105,16 +95,21 @@ def yaw_matrix(degrees):
     return np.array([[c,s,0],[-s,c,0],[0,0,1.]])
 
 
-def translate(section, bones, offsets, base, steering=None, steering_rotation=None, seat_yaws=None):
+def translate(section, bones, offsets, base, steering=None, steering_rotation=None, seat_yaws=None, automatic_limit=None):
     from reference_fragment import FragmentView
     from joint_pose import translate as translate_joints
     names={"left":("seat_dside_f","seat_base_lf"),
            "right":("seat_pside_f","seat_base_rf")}
+    def limit(key):
+        value=(automatic_limit or {}).get(key,.35)
+        if not isinstance(value,(int,float)) or not np.isfinite(value) or value<0:
+            raise ValueError("Invalid occupant displacement limit")
+        return value
     positions={}
     rotations={}
     for side,xyz in offsets.items():
         delta=np.asarray(xyz,dtype=float)
-        if delta.shape!=(3,) or not np.isfinite(delta).all() or np.linalg.norm(delta)>.35:
+        if delta.shape!=(3,) or not np.isfinite(delta).all() or np.linalg.norm(delta)>limit(side):
             raise ValueError("Seat offset outside test envelope")
         group=[]
         for name in names[side]:
@@ -134,7 +129,7 @@ def translate(section, bones, offsets, base, steering=None, steering_rotation=No
         target=np.asarray(steering,dtype=float)
         if len(matches)!=1 or target.shape!=(3,) or not np.isfinite(target).all():
             raise ValueError("Missing or invalid steering target")
-        if np.linalg.norm(target-np.asarray(matches[0]["pivot"]))>.35:
+        if np.linalg.norm(target-np.asarray(matches[0]["pivot"]))>limit("steeringwheel"):
             raise ValueError("Steering target outside test envelope")
         positions["steeringwheel"]=target
     fragment=FragmentView(bytearray(section),b"")

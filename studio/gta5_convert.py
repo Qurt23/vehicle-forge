@@ -1,4 +1,4 @@
-"""Convert a CodeWalker fragment in bind pose into an ordinary editable GLB."""
+"""Convert an OPEN vehicle fragment in bind pose into an ordinary editable GLB."""
 from collections import defaultdict
 from pathlib import Path
 import hashlib
@@ -7,13 +7,12 @@ import os
 import json
 import re
 import struct
-import subprocess
 import tempfile
 import xml.etree.ElementTree as ET
 
 import numpy as np
 from PIL import Image
-from gta5_archive import FLAGS, discover, LIMIT
+from gta5_archive import discover, LIMIT
 
 
 def models(files, *, manual=False):
@@ -88,43 +87,51 @@ def resources(files, key):
     prefix = key.rsplit("dlc.rpf/",1)[0]+"dlc.rpf/" if "dlc.rpf/" in key else ""
     if not prefix and "/stream/" in key:
         prefix = key.rsplit("/stream/",1)[0]+"/"
-    def find(filename):
+    def find(filename, edition=None):
         if not filename or Path(filename).name != filename:
             raise ValueError("Invalid resource name")
         local = str(Path(key).with_name(filename).as_posix())
-        if local in files:
+        def eligible(data):
+            return edition is None or not data.startswith(b"RSC7") or data[4:8]==edition
+        if local in files and eligible(files[local]):
             return files[local]
-        match = [v for k,v in files.items() if k.startswith(prefix) and Path(k).name==filename]
-        if len(match)>1:
+        match = [v for k,v in files.items() if k.startswith(prefix) and Path(k).name==filename
+                 and (prefix or "dlc.rpf/" not in k) and eligible(v)]
+        if len(match)>1 and not all(v==match[0] for v in match):
             raise ValueError("Multiple candidates for "+filename+". Select a single DLC.")
         return match[0] if match else None
     meta = find("vehicles.meta")
-    row = next((x for x in xml(meta).findall(".//InitDatas/Item")
-                if x.findtext("modelName","").lower()==name),None) if meta else None
-    txd = row.findtext("txdName",name).lower() if row is not None else name
+    document = xml(meta) if meta else None
+    row = next((x for x in document.findall(".//InitDatas/Item")
+                if x.findtext("modelName","").strip().lower()==name),None) if document is not None else None
+    txd = row.findtext("txdName",name).strip().lower() if row is not None else name
     high = files.get(stem+"_hi.yft", b"")
     parts = {"model.yft":high if high and (not files[key].startswith(b"RSC7") or high[:8] == files[key][:8]) else files[key]}
     dictionaries = [txd,name]
-    if meta:
-        parents = {item.findtext("child","").lower():item.findtext("parent","").lower()
-                   for item in xml(meta).findall(".//txdRelationships/Item")}
-        current = txd
-        while current in parents and parents[current] not in dictionaries:
+    if document is not None:
+        parents = {item.findtext("child","").strip().lower():item.findtext("parent","").strip().lower()
+                   for item in document.findall(".//txdRelationships/Item")}
+        current, visited = txd, set()
+        while current and current in parents and current not in visited:
+            visited.add(current)
             current = parents[current]
             dictionaries.append(current)
-        dictionaries.append(xml(meta).findtext("residentTxd","").lower())
+        dictionaries.append(document.findtext("residentTxd","").strip().lower())
     dictionaries.append("vehshare")
-    version = 5 if parts["model.yft"][4:8]==struct.pack("<I",171) else 13
-    for texture in dict.fromkeys(filter(None,dictionaries)):
-        data = find(texture+".ytd")
-        if data and (not data.startswith(b"RSC7") or data[4:8]==struct.pack("<I",version)):
+    priority = {texture+".ytd":i for i,texture in enumerate(dict.fromkeys(filter(None,dictionaries)))}
+    version = struct.pack("<I",5 if parts["model.yft"][4:8]==struct.pack("<I",171) else 13)
+    for filename in priority:
+        data = find(filename,version)
+        if data:
+            if sum(map(len,parts.values()))+len(data) > 2*LIMIT:
+                raise ValueError("Select a smaller GTA V texture library (1 GiB maximum).")
             parts[str(len(parts))+".ytd"] = data
     # Prefer the selected DLC, then same-edition dictionaries in this package.
     # Do not silently choose between different copies of the same dictionary.
     for source in [files, *shared_files()]:
         candidates = {}
         for path, data in source.items():
-            if not path.endswith(".ytd") or data[:4]!=b"RSC7" or data[4:8]!=struct.pack("<I",version):
+            if not path.endswith(".ytd") or data[:4]!=b"RSC7" or data[4:8]!=version:
                 continue
             if source is files and "dlc.rpf/" in path and not (prefix and path.startswith(prefix)):
                 # A sibling DLC's dictionary can share the filename but have
@@ -135,7 +142,9 @@ def resources(files, key):
             if any(data is other or data == other for other in parts.values()):
                 continue
             candidates.setdefault(Path(path).name,[]).append(data)
-        for filename, matches in sorted(candidates.items()):
+        # A declared parent must win over an unrelated alphabetically earlier YTD.
+        for filename in sorted(candidates, key=lambda n:(priority.get(n,len(priority)),n)):
+            matches = candidates[filename]
             if len(matches)>1 and not all(x==matches[0] for x in matches):
                 raise ValueError("Ambiguous shared dictionary "+filename+". Select a narrower resource directory.")
             if sum(map(len,parts.values()))+len(matches[0]) > 2*LIMIT:
@@ -179,24 +188,10 @@ def variations(files, key, name):
 
 def convert(files, key, destination):
     name, parts, row, handling = resources(files,key)
-    from vehicle_runtime.portable import PORTABLE
-    if PORTABLE:
-        from portable_reader import command
-        reader_args = command()
-    else:
-        reader = Path(__file__).resolve().parents[1]/"tools/gta5/bin/Release/net8.0/Read.dll"
-        if not reader.is_file():
-            raise ValueError("Build the optional GTA V reader first. See docs/GTA-V.md.")
-        reader_args = ["dotnet", str(reader)]
+    from gta5_reader import read_vehicle
     with tempfile.TemporaryDirectory(dir=Path(destination).parent) as tmp:
         folder = Path(tmp)
-        for filename, data in parts.items():
-            (folder/filename).write_bytes(data)
-        proc = subprocess.run([*reader_args,*parts],cwd=tmp,capture_output=True,
-                              timeout=240,creationflags=FLAGS)
-        if proc.returncode:
-            raise ValueError("GTA V reader failed: "+proc.stderr.decode(errors="replace")[:600])
-        root = xml((folder/"model.yft.xml").read_bytes())
+        root = read_vehicle(parts,folder)
         info = write_glb(root,folder,destination,name,row,variations(files,key,name))
         info["sourceHandling"] = handling
         info["resources"] = {n:hashlib.sha256(data).hexdigest() for n,data in parts.items()}
@@ -213,6 +208,8 @@ def xyz(item):
 
 
 def streams(geom):
+    if hasattr(geom,"arrays"):
+        return geom.arrays()
     vb = geom.find("VertexBuffer")
     layout = {}
     width = 0
@@ -303,11 +300,102 @@ def source_surface(shader, material, paint, glass):
             material["extras"]["paintSelector"] = dict(factor.attrib)
     material["extras"]["vectors"] = params
     falloff = params.get("specularFalloffMult",{}).get("x")
-    if falloff is not None and (paint or glass):
+    if falloff is not None and "emissive" not in shader.findtext("Name","").lower():
         power = float(falloff)
         if np.isfinite(power) and power>0:
             # Approximate Blinn exponent -> microfacet alpha -> glTF roughness.
             pbr["roughnessFactor"] = (2/(power+2))**.25
+
+
+class TextureLookup:
+    """Resolve texture names without making a hash collision a texture assignment."""
+    def __init__(self, folder):
+        from native_materials import parameter_hash
+        self.files = defaultdict(set)
+        self.aliases = defaultdict(set)
+        manifest = json.loads((folder/"textures.json").read_text(encoding="utf-8"))
+        for raw, path in manifest.items():
+            name = raw.strip().lower()
+            if not name:
+                continue
+            self.files[name].add(path)
+            stem = name.removesuffix(".dds")
+            self.aliases[stem].add(name)
+            if name.isascii():
+                self.aliases[f"hash_{parameter_hash(name):08x}"].add(name)
+        # New readers record selected and shadowed dictionaries. Older readers
+        # only expose the winning name, so leave ownership unknown for them.
+        sources = folder/"textureSources.json"
+        self.sources = ({k.strip().lower():v for k,v in json.loads(sources.read_text(encoding="utf-8")).items()}
+                        if sources.is_file() else {})
+
+    def lookup(self, key):
+        if not key:
+            return {"status":"unassigned"}
+        candidates = {key} if key in self.files else self.aliases.get(key.removesuffix(".dds"),set())
+        if not candidates:
+            return {"status":"missing"}
+        if len(candidates)!=1:
+            return {"status":"ambiguous","candidates":sorted(candidates)}
+        name, = candidates
+        sources = self.sources.get(name,[])
+        result = {"status":"unused","texture":name}
+        if sources:
+            result["dictionary"] = sources[0]
+            if len(sources)>1:
+                result["shadowed"] = sources[1:]
+        if len(self.files[name])!=1 or (sources and sources.count(sources[0])>1):
+            result["status"] = "ambiguous"
+        return result
+
+
+def source_samplers(shader):
+    # Keep sampler semantics consistent between PC editions.
+    aliases = {"diffusetex":"diffusesampler","bumptex":"bumpsampler",
+               "speculartex":"specsampler","detailtex":"detailsampler"}
+    samplers = {}
+    for item in shader.findall("Parameters/Item"):
+        if item.get("type")!="Texture":
+            continue
+        key = item.get("name","").strip().lower()
+        key = aliases.get(key,key)
+        value = item.findtext("Name","").strip().lower()
+        if value and samplers.get(key) and value!=samplers[key]:
+            raise ValueError("Conflicting GTA V texture references for "+key)
+        samplers[key] = value or samplers.get(key,"")
+    return samplers
+
+
+def detail_normal_limit(extra, image_path, has_frame):
+    """Only the primary, unmasked UV0 detail sample fits the shared normal slot."""
+    from PIL import ImageStat
+    if any(extra["samplers"].get(k) for k in ("bumpsampler","bumpsampler2","bumptex2")):
+        return "Preserving the separate bump sampler"
+    if not has_frame:
+        return "Missing normal or UV0 on a primitive"
+    # A detail map uses UV0 * detailSettings.zw and specular alpha.
+    # A single glTF normalTexture cannot express independent tiling or layering.
+    settings = extra["vectors"].get("detailSettings",{})
+    try:
+        strength,u,v = (float(settings[key]) for key in "yzw")
+    except (KeyError,ValueError):
+        return "No verified detail settings"
+    if not np.isfinite(strength) or strength<=0 or (u,v)!=(1.,1.):
+        return "Disabled detail or independent texture scale"
+    if "specularTexture" not in extra:
+        return "Missing specular alpha mask"
+    bindings = extra["samplerBindings"]
+    with Image.open(image_path(bindings["specsampler"])) as image:
+        if image.convert("RGBA").getextrema()[3]!=(255,255):
+            return "Detail uses a specular alpha mask"
+    with Image.open(image_path(bindings["detailsampler"])) as image:
+        rgba = image.convert("RGBA")
+        r,g,_,alpha = rgba.getextrema()
+        if r[0]==r[1] and g[0]==g[1]:
+            return "Constant detail normal"
+        if alpha!=(255,255) or ImageStat.Stat(rgba.getchannel("B")).mean[0]<128:
+            return "Unverified RGB detail normal encoding"
+    return None
 
 
 def write_glb(root, folder, destination, name, row=None, colors=None):
@@ -331,17 +419,20 @@ def write_glb(root, folder, destination, name, row=None, colors=None):
         doc["accessors"].append(entry)
         return len(doc["accessors"])-1
 
-    textures = {k.lower():v for k,v in json.loads((folder/"textures.json").read_text()).items()}
+    textures = TextureLookup(folder)
     cache = {}
-    missing = set()
 
-    def texture(key):
-        if key not in textures:
-            if key:
-                missing.add(key)
+    def image_path(binding):
+        path, = textures.files[binding["texture"]]
+        return folder/path
+
+    def texture(binding):
+        if not binding or binding["status"]!="unused":
             return None
+        key = binding["texture"]
+        binding["status"] = "bound"
         if key not in cache:
-            with Image.open(folder/textures[key]) as image:
+            with Image.open(image_path(binding)) as image:
                 buf = io.BytesIO()
                 image.convert("RGBA").save(buf,"PNG",compress_level=1)
             cache[key] = len(doc["images"])
@@ -363,18 +454,22 @@ def write_glb(root, folder, destination, name, row=None, colors=None):
         return variants[key]
 
     d = root.find("Drawable")
-    for shader in d.find("ShaderGroup/Shaders"):
-        kind = shader.findtext("Name","").lower()
-        samplers = {p.get("name","").lower():p.findtext("Name","").lower()
-                    for p in shader.findall("Parameters/Item") if p.get("type")=="Texture"}
+    shaders = d.find("ShaderGroup/Shaders")
+    for slot,shader in enumerate(shaders):
+        kind = shader.findtext("Name","").strip().lower()
+        samplers = source_samplers(shader)
+        bindings = {key:textures.lookup(value) for key,value in samplers.items()}
         diffuse = samplers.get("diffusesampler","")
         paint = "paint" in kind
         glass = "vehglass" in kind
         pbr = dict(metallicFactor=.55 if paint else 0.,roughnessFactor=.2 if paint or glass else .65)
         material = dict(name=kind+" "+diffuse,pbrMetallicRoughness=pbr,
-                        extras=dict(sourceShader=kind,samplers=samplers))
-        tex = texture(diffuse)
-        if tex and not (paint and (diffuse==samplers.get("specsampler") or "specmap" in diffuse)):
+                        extras=dict(sourceShader=kind,sourceShaderIndex=slot,samplers=samplers,
+                                    samplerBindings=bindings))
+        diffuse_binding = bindings.get("diffusesampler")
+        mask_only = paint and (diffuse==samplers.get("specsampler") or "specmap" in diffuse)
+        tex = None if mask_only else texture(diffuse_binding)
+        if tex:
             pbr["baseColorTexture"] = tex
         if glass:
             material["alphaMode"]="BLEND"
@@ -382,11 +477,16 @@ def write_glb(root, folder, destination, name, row=None, colors=None):
             # authored transparency when the source carries an alpha channel.
             opacity = .32
             if tex:
-                with Image.open(folder/textures[diffuse]) as image:
+                with Image.open(image_path(diffuse_binding)) as image:
                     if image.convert("RGBA").getextrema()[3][0] < 255:
                         opacity = 1.
             pbr["baseColorFactor"]=[1.,1.,1.,opacity]
         source_surface(shader,material,paint,glass)
+        if not (paint or glass or "emissive" in kind):
+            specular = texture(bindings.get("specsampler"))
+            if specular:
+                # The RGB specular map is linear. It is not a glTF metallic map.
+                material["extras"]["specularTexture"] = specular
         if "lightsemissive" in kind:
             factor = shader.find("Parameters/Item[@name='matDiffuseColor']")
             tint = xyz(factor) if factor is not None else np.ones(3)
@@ -403,7 +503,7 @@ def write_glb(root, folder, destination, name, row=None, colors=None):
                     material["extensions"] = {"KHR_materials_emissive_strength":{"emissiveStrength":strength}}
             if tex:
                 material["emissiveTexture"]=tex
-        bump = texture(samplers.get("bumpsampler",""))
+        bump = texture(bindings.get("bumpsampler"))
         if bump:
             material["normalTexture"]=bump
         doc["materials"].append(material)
@@ -455,13 +555,17 @@ def write_glb(root, folder, destination, name, row=None, colors=None):
                         weights = attrs["BlendWeights"]
                         ids = attrs["BlendIndices"][np.arange(len(weights)),weights.argmax(1)].astype(int)
                         if len(palette):
+                            if ids.min() < 0 or ids.max() >= len(palette):
+                                raise ValueError("Invalid local vehicle joint index.")
                             ids = palette[ids]
                         tri = ids[faces]
                         owners = np.where(tri[:,1]==tri[:,2],tri[:,1],tri[:,0])
                     else:
                         owners = np.full(len(faces),joint if joint is not None else number(model,"BoneIndex"))
+                    if owners.min() < 0 or owners.max() >= len(bones):
+                        raise ValueError("Invalid vehicle joint reference.")
                     shader_index = number(geom,"ShaderIndex")
-                    if shader_index>=len(d.find("ShaderGroup/Shaders")):
+                    if not 0<=shader_index<len(shaders):
                         raise ValueError("Invalid YFT shader reference")
                     mat = doc["materials"][shader_index]
                     channels = lamp_channels(attrs,faces) if "emissiveFactor" in mat else np.zeros(len(faces),int)
@@ -527,13 +631,44 @@ def write_glb(root, folder, destination, name, row=None, colors=None):
     for mesh in doc["meshes"]:
         for primitive in mesh["primitives"]:
             primitive["material"] = remap[primitive["material"]]
+    no_frame = {p["material"] for mesh in doc["meshes"] for p in mesh["primitives"]
+                if not {"NORMAL","TEXCOORD_0"} <= p["attributes"].keys()}
+    for slot,material in enumerate(doc["materials"]):
+        extra = material["extras"]
+        if extra["sourceShader"] not in ("vehicle_detail","vehicle_detail2"):
+            continue
+        detail = extra["samplerBindings"].get("detailsampler")
+        ref = texture(detail)
+        if ref is None:
+            continue
+        detail["textureIndex"] = ref["index"]
+        reason = detail_normal_limit(extra,image_path,slot not in no_frame)
+        if reason:
+            # Keep the source image for editing even when it cannot be layered.
+            detail.update(status="retained",reason=reason)
+        else:
+            material["normalTexture"] = ref
+            detail.update(target="normalTexture",
+                          approximation="Primary UV0 normal only. Secondary frequency and detail blending are not reproduced.")
     for field in ("textures","images"):
         if not doc[field]:
             del doc[field]
     if any("KHR_materials_emissive_strength" in m.get("extensions",{}) for m in doc["materials"]):
         doc["extensionsUsed"] = ["KHR_materials_emissive_strength"]
-    doc["extras"] = dict(sourceModel=name,sourceLightingVersion=1,missingTextures=sorted(missing))
+    # Report active materials only, after geometry filtering and lamp splitting.
+    issues = defaultdict(set)
+    for material in doc["materials"]:
+        extra = material["extras"]
+        for key,binding in extra["samplerBindings"].items():
+            if key in ("diffusesampler","specsampler","bumpsampler","detailsampler"):
+                issues[binding["status"]].add(extra["samplers"][key])
+    doc["extras"] = dict(sourceModel=name,sourceLightingVersion=1,
+                         missingTextures=sorted(issues["missing"]),ambiguousTextures=sorted(issues["ambiguous"]))
     doc["extras"]["colorVariations"] = colors or []
+    from gta5_paint import resolve_paint
+    resolve_paint(doc)
+    doc["extras"]["resolvedPaint"] = [m["extras"]["resolvedPaint"] for m in doc["materials"]
+                                       if "resolvedPaint" in m["extras"]]
     doc["extras"]["sourceLights"] = [{field.tag:dict(field.attrib) for field in light}
                                       for light in root.findall("Lights/Item")]
     doc["extras"]["sourceLODs"] = {level:len(root.findall(".//DrawableModels"+level+"/Item"))

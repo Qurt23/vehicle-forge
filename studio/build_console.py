@@ -17,7 +17,7 @@ from project import workspace_paths, HOME, save, load, package_storage
 from activity import shareable
 from vehicle_runtime.studio_history import key_for
 
-TITLES = {"restore":"Install saved vehicle","requirements":"Build readiness", "copy":"Install existing package", "validate":"Validation", "compile":"Compile", "install":"Compile + install",
+TITLES = {"restore":"Install saved vehicle","requirements":"Build readiness", "copy":"Install existing package", "validate":"Validation", "compile":"Compile", "install":"Compile & Install",
           "remove":"Uninstall", "stage":"Startup build", "launch":"Build + launch"}
 COLORS = {"info":"#b9ccdf", "success":"#67dba2", "warning":"#ffc66b", "error":"#ff8585"}
 
@@ -102,6 +102,10 @@ class BuildConsole:
                 runners.require(self.runner_key)
                 if runners.target_conflict(self.runner_key,runners.inspect(self.runner_key,display=True)):
                     return
+        if not self.proc and action in ("compile","install"):
+            from system_page import offer_compiler
+            if not offer_compiler(self):
+                return
         self.console.setCurrentIndex(0)
         if self.proc:
             raise ValueError("A job is already running")
@@ -138,8 +142,9 @@ class BuildConsole:
         self.overall.setFormat("")
         self.say(TITLES[action] + " started  /  " + str(self.work))
         args = [] if getattr(sys, "frozen", False) else [str(Path(__file__).with_name("main.py").resolve())]
-        from vehicle_runtime.portable import PORTABLE
-        if PORTABLE:
+        if not getattr(sys, "frozen", False):
+            from launch_site import child_options
+            args.extend(child_options())
             args[:0] = ["-I", "-B", "-u", "-X", "utf8"]
         try:
             with self.output.open("ab", buffering=0) as log:
@@ -175,10 +180,13 @@ class BuildConsole:
         if issue.startswith("Library saved."):
             recovery, label = lambda:self.start_job("stage"), "Retry startup"
         elif issue.startswith("Native build prerequisites:"):
-            issue = "Check your original game files and build tools, then retry."
+            issue = "Check your original game files and compiler in System, then retry."
             recovery = self.runner_dialog
             self.ready_snapshot = None
             self.requirements.setText(issue)
+        elif self.action == "compile":
+            # Never repeat installation, removal or a launch from a generic retry.
+            recovery, label = lambda: self.build(False), "Compile again"
         self.activity.report(issue, details=self.log.toPlainText(), error=True,
                              recovery=recovery, action=label)
 

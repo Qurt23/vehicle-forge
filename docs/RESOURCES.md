@@ -4,9 +4,9 @@ Vehicle Forge and Vise Forge use local, authorized inputs. Neither repository su
 
 ## Vehicle Forge
 
-Use **Local setup → Game Data & Resources** or **Settings → Game Data & Resources**. The Vehicle Forge menu also opens the manager directly. Skip setup to work offline.
+Use **Runner setup** for game installation. You can choose **Work offline** to edit without game resources.
 
-1. Choose **Choose game data folder** and select the authorized directory for your build. In Settings use **Browse** or **Scan and prepare**. Studio identifies the supported executable by its hash. It never runs executables during discovery. An unambiguous selection triggers preparation automatically. Select the compatible runner on the next wizard page.
+1. Select the compatible runner first. When asked, choose **Select original game files…** and select the authorized directory for your build. Studio identifies the title by its hash without executing it. Review the inline permission before protected processing. A saved approval is scoped to the selection.
 2. Keep the matching packs.rpf and levels.rpf next to the executable. Studio verifies the known archive streams, reconstructs the reference fragments and vehicle information, and prepares the component catalog prefix and stock identity index. Independent handling additionally requires the corresponding data.rpf.
 3. Read the result before compiling. **Partial setup** means the stock references are available but the native startup inputs are incomplete. Offline editing still works. A partial scan leaves an existing complete selection in place. Do not treat a cache entry as proof of native registration.
 4. Only use **Advanced** to resolve ambiguity, choose files available outside the scanned folder or select separate Vise Forge mappings. **Prepare from selected files** validates each supplied original and supports the same partial preparation as the folder scan. For the same title, a rescan of the saved profile revalidates and reuses an existing Advanced selection when the scan has no match for that input. **Save and activate** changes profiles without generating missing files. Keep the editor idle and close the game before switching. Removing a profile never deletes source files or installations.
@@ -21,14 +21,7 @@ Use **Local setup → Game Data & Resources** or **Settings → Game Data & Reso
 
 Exposed files can be anywhere under the selected folder. Matching by exact size and SHA-256 works with arbitrary provider filenames. For a formatting-only export, use **ccs_core_vehicle_nonrpf.meta** or **ccs_core_vehicle_nonrpf.xml**, including inside a provider ZIP, or select it under **Advanced**. Studio caps these XML reads at 16 KiB, rejects DTDs and XML extensions and compares the complete parsed document to the pinned canonical SHA-256. Provider ZIPs must be ordinary unencrypted exports. Studio never extracts archive paths and never opens encrypted members. Limits are 64 MiB per ZIP, 4096 entries and a 32 MiB read budget for candidate entries per ZIP. Nested archives are unsupported. Verified inputs are cached in GameData/VerifiedInputs outside the checkout.
 
-**Automatic local preparation.** Choose the authorized original game directory
-in Step 2 of the Runner Setup Wizard. Studio first identifies the compatible
-title and required archive files. It checks the locally built helper's
-resource-reader capability rather than merely checking its filename. If the
-helper is missing or outdated, Studio offers any missing official development
-tools and builds the helper locally. Helper build files are stored under
-the active workspace's `ToolBuilds` directory. No separate SixNG installation
-or manual XML export is normally required.
+**Automatic local preparation.** Detection checks the selected title and required archives. Protected processing checks the verified encoder's local resource-reader capability. When necessary **Set up vehicle compiler** builds the helper under `%LOCALAPPDATA%\VehicleForge\Compiler`. Existing compatible clear startup data can be used without this operation. No runner acquisition is involved.
 
 The shared `LocalGameResources` provider reads the supported 1.0.2.1 resources
 on demand: the stock META/XML from common.rpf, the verified component catalog
@@ -154,4 +147,4 @@ The local test cache is %LOCALAPPDATA%/ViseForge/profiles. It also contains the 
 
 ## Runner compatibility
 
-LARP City and Vodka 0.7.2 are the two runner families. Private gameplay results and pending public build checks are listed in the [release notes](RELEASE.md).
+See [runner profiles](RUNNER_PROFILES.md) for the current host allowlist and separate historical evidence.

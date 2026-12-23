@@ -1,70 +1,50 @@
-# Runner updates and local evaluation
+# Runner selection and local compatibility
 
-Use an authorized checkout of [VODKA](https://github.com/skuza-oss/vodka), [LARP More Better](https://github.com/larp-more-better/larp-more-better) or [PascalVODKA](https://github.com/CheatoOfficial/pascalvodka). Check out
-the exact release tag. The upstream executable and Cargo package name can
-be identical in both families. Forge uses Git commit IDs for source and
-fingerprints plus path-bound approvals for binaries.
+[Setup](QUICK_START.md#3-configure-the-runner) · [Play and recovery](PERSISTENT_PLAY.md) · [Developer diagnostics](BUILD.md#optional-developer-diagnostics)
 
 ## Select an existing installation
 
-Existing LARP City reference profiles remain supported. Automatic creation is available for verified locally bound ABI-1 profiles, including VODKA and experimental PascalVODKA. The reference profile uses its existing separately configured host and binding.
+Use **Select runner folder…** in **Runner setup**. Select a dedicated, local, writable installation containing a compatible adapted executable. Close the game before connecting. The folder and previously saved profiles are the search boundary. **Change runner folder** selects a different one. Keep each installation separate. A missing drive, mismatched host, absent startup bridge or incomplete runtime blocks game operations. Work offline to continue editing.
 
-A fresh local setup test began with the stock VODKA 0.7.2 executable and no Forge configuration. With authorized local source checkouts and an installed toolchain, Studio prepared GameData, built both native components (45 Vise Forge and two Runtime CTests passed), built the runner, requested approval in Studio, obtained and checked its runtime dependencies, and prepared the compact modded game environment. Finish and restart restored the verified profile. Kestrel compiled and installed successfully. Gameplay was not repeated for this setup-only change.
+## If the executable is unverified
 
-Runner setup opens at **Ready** for a configured installation. Use **Change runner** to switch. Otherwise follow the numbered steps.
+Version matching is insufficient. New automatic player setup is limited to these reviewed Windows x64 executable hashes for title 1.0.2.1, startup ABI 1 and archive overlay 1.
 
-1. **Select runner** — review the detected installation or select the installed runner folder. Studio looks for reviewed 64-bit executable fingerprints and local approvals. Choose among verified installations if several are found. ABI preparation takes place in step 3.
-2. **Original game files** — select the original game directory, then Studio automatically prepares or reuses the verified META/XML and component catalog. Use **Retry** or **Select existing META/XML file** if required. Once resources are verified, click **Continue**.
-3. **Prepare runner** — click **Prepare**. Studio reuses a compatible prepared host where available. Otherwise it obtains the supported public source checkouts and prepares the authorized title profiles, checks build tools, builds the runner and Vise Forge, and stages runtime files. Explicitly approve a new local build in the Studio dialog. If development tools are missing, Studio opens a checklist with official installer links and a Recheck tools action. Install the listed tools using their normal installers; no terminal is needed for routine preparation. The progress bar is based on six completed or reused preparation tasks, not elapsed time. The current operation and completed tasks remain visible while background work runs. Missing authorized inputs or failed compiler checks include recovery instructions. Studio then prepares the compact modded game environment after confirmation. Keep its original build directory and pairing report for repairs.
-4. **Ready** — click **Finish** to save the active runner and return to Studio. When you want to test a vehicle, use **Launch Game** on the main toolbar. It runs the normal startup checks.
+| Profile | Adapted executable SHA-256 |
+|---|---|
+| vodka-0.9.0 | `1a0d45645bcffb4610007be22a5a5d79a42a5b0d586fbc87959fd375cb75668e` |
+| lmb-0.8.1 | `001607591f83436dbbb497c1831f48f20efdc9ea455e2f2ddeb1182777dfe581` |
 
-Completed setup can skip directly to the summary. Expand **Advanced options** for diagnostics, repairs, host updates and backup restoration.
+Generic stock builds lack the required early callback. Studio cannot supply an adapted executable, game files, launcher or missing graphics libraries. Choose another complete installation. A local approval is path-, host- and component-specific. Never copy it. Existing approved legacy profiles remain independent.
 
-In **Settings → Runner profiles and compatibility**, use **Rescan** or **Select runner folder**. Studio keeps the selected build target separate from the installed executable, startup ABI and game title revision. **Use detected version** explicitly adopts a verified match. A verified mismatch blocks activation. Choose the correct executable or explicitly adopt the detected version. **Save for setup only** remembers an unverified selection but cannot enable installation or launch.
+## Player files
 
-### If the executable is unverified
+For **both** hosts above, selecting the folder checks the local pairing and existing files. Confirm the exact pairing when asked. Studio reuses a complete set or verified cache, or obtains [the original VISE 0.9.7 Windows x64 bundle](https://github.com/letilav0/VISE/releases/tag/v0.9.7). The sole asset is `VISE-Runner-Bundle-0.9.7-windows-x64.zip`, 16,076,139 bytes. Its SHA-256 matches the release API and upstream checksum list.
 
-Standard VODKA and experimental PascalVODKA can both be named `vodka.exe`. Select the build target, then browse to the original approved `evaluation-pair/vodka.exe` or reviewed `verified-pair/vodka.exe`. A Cargo output or moved copy can have identical bytes but no approval at that location. **Use verified installation** explicitly switches to the suggested checked path. Review its location before continuing. If unavailable, continue to step 3 and use **Prepare**. Studio obtains the supported source checkout and requests approval of the exact local build. Version metadata and build reports alone never authorize execution. A stock runner may continue to step 3 even when it lacks the add-on startup integration. The selected runner must pass all checks before Finish, Compile + Install or Launch Game. Manual EXE selection remains under **Advanced options → Add executable**.
+`22a939caae53e8982e54e299b98d354dc501dd2632234c28a84c3f2228f204e8`
 
-Complete the game binding and click **Finish**. For unresolved cases share the selected target, version metadata, executable SHA-256, pairing status and sanitized diagnostic output. Omit private paths and game files. PascalVODKA gameplay still needs testing on compatible GTX hardware.
+The cache is `%LOCALAPPDATA%\VehicleForge\VISE\<archive SHA-256>`. These are the six upstream files relative to the selected host, with matching x64 binaries and title profiles. The proxy is the exact original VISE integration build. Never copy a Windows system DLL.
 
-On the selection page, **Set active runner** can also save an incomplete configuration. This does not grant approval or bypass launch checks. Switching profiles shows each profile’s own installed vehicles. For a new host that should retain an existing session, see **Update host** below.
+| Relative path | SHA-256 |
+|---|---|
+| `profiles/1.0.2.1.json` | `4716aff968e8541f5920d983673c901961a6a1db96353110e928ff70d6bdfa22` |
+| `profiles/natives.1.0.2.1.json` | `2ae5631f14f1c71ba3309ec6371226841128af288c10c6068c3819b2e24e15fd` |
+| `vise_core.dll` | `db3e5c593e59865d51eb7619873fc8bd6bfc9089377f1534d3e2aa052b435c0e` |
+| `xinput1_4.dll` | `bd1106b3ab66c4a902d23bd49e8696b08c7a7633d85d8511d309f87137323d6d` |
+| `plugins/vise-menu.asi` | `c51675c73b779aad2e5a64da1132e978f1524ee7d997ff38ef5c4fc7f0578aa5` |
+| `plugins/vise-vfs.asi` | `ac7cb4a1170b564b922fe9d0ec7a910eafc1db81e2d14e47ead0b3aebebc8c3d` |
 
-A clean-profile check detected VODKA 0.8.1, added 0.8.0 manually and restored the selection after restart. After cross-drive migration, **Launch Game** started 0.8.1 and the native log confirmed mounting all three geometry tiers and vehicle metadata. This check covered startup only. The gameplay evidence below comes from earlier sessions. PascalVODKA still needs validation on compatible GTX hardware.
+No other scripts or plugins are installed. Keep upstream license notices in the verified archive. The reviewed player pairing needs no replacement `vise.ini`. Local approval metadata under `LocalRunnerApprovals`, workspace bindings, generated session index, labels, provider and startup resources are separate from the archive. Keep a clean folder for each provider. Existing different, mixed, linked or unverified inputs stop activation. Setup stages missing files, checks the host again and activates the proxy last when absent. On normal error or cancellation it rolls back the files it created. After an interruption close the game and retry. Never force a different file over an existing component.
 
 ## Build or update
 
-Follow [the build prerequisites](BUILD.md) including Rust, MSVC, DXC,
-Git, Vise Forge and the prepared local profiles. Only build trusted source.
-For a first build use the full source build in BUILD.md with selector
-`auto`, `--native-inputs`, `--profiles` and `--local-evaluation`.
-For a subsequent build with an approved local evaluation set:
-
-```powershell
-python tools/build_runner.py auto --upstream C:\Forge\runner --vise C:\Forge\vise-forge --output C:\Forge\next --check-patch
-python tools/build_runner.py auto --upstream C:\Forge\runner --vise C:\Forge\vise-forge --output C:\Forge\next --reuse-pair C:\Forge\previous\evaluation-pair --local-evaluation
-```
-
-Studio's [runner dialog](WORKSPACE.md#runner-selection) offers **Prepare** in step 3.
-It prefers the selected local evaluation pair, then the active or another
-verified local evaluation pair, or prompts for the source inputs. Review the build report and type the exact host hash in
-the terminal. A different host always requires its own approval. For
-an already approved binary use **Select runner folder**. Use **Update host**
-on a bound, idle profile to switch to an approved host of the same family.
-Select the previous executable again to roll back. Never move an approved
-pair. A missing runtime can be repaired with the original build directory
-and `--repair-runtime` as described in BUILD.md.
-
-Updating the host preserves the profile's vehicles, saves and session cache.
-Upstream validates translations and driver pipeline blobs. Its pipeline
-queue includes replay and object creation, so the count is not a count of
-shader recompilations. No automatic import of unrelated launcher caches.
-Use separate profiles and isolated title copies for different families,
-GPUs or renderer configurations. Shader replacements are build resources,
-including Pascal's alternate miss variants. Keep Cargo outputs for repairs.
-Allow several GiB for each fresh build plus local title and runtime storage.
+Users maintain runners separately. Reselect any changed installation to check it. Studio does not acquire or repair runners. Previously approved seven-file developer sets may include `plugins/vehicle_runtime.asi`. A six-file player installation neither needs nor activates that module. Missing JSON snapshots or model checks are expected in player mode. A missing mandatory file or changed approved developer set still requires review.
 
 ## Compatibility matrix
+
+**Original VISE 0.9.7** — Adapted LMB 0.8.1 had separate sessions with diagnostics (330 checks, 22 snapshots) and without (spawning confirmed, entry logged for two models). The latter does not prove driving, persistence or a particular launch route. Adapted VODKA 0.9.0 has earlier graphical Play evidence with diagnostics. Its six-file gameplay remains unverified. No new-production installation test is inferred. See [session boundaries](PERSISTENT_PLAY.md).
+
+**Earlier source and fork evaluations** — This table records historical work. It does not expand the two-host player policy.
 
 All listed revisions passed the title thread layout and patch checks.
 Release indicates a locked Windows x64 build. Check indicates Cargo type
@@ -99,12 +79,7 @@ Only a live synchronous callback proves ABI execution.
 | PascalVODKA | 0.9.9 | `5cb78238` | — | — | — | Experimental |
 | PascalVODKA | 0.9.10 | `4f331770` | Release | Yes | — | Experimental |
 
-A dash means unverified. Only the original 0.7.2 reference configuration
-has prior end-to-end acceptance. All other builds remain experimental.
-For unlisted Git revisions, run the source check first. A clean patch is
-insufficient for approval. Review the loader, dependency inventory and
-startup timing before admitting a revision. The Pascal fork's release
-tags differ from the version string in its Cargo package.
+A dash means unverified. Each observation applies to its original set only. PascalVODKA release tags can differ from the executable's version string.
 
 ## Bridge contract and upstream work
 
@@ -153,30 +128,11 @@ reused. No fresh GameData preparation or conversion is implied.
 The PascalVODKA 0.9.10 executable reports 0.7.5 through --version. Its
 release build and 201 runtime shader files were checked separately. Neither
 Pascal gameplay nor a GTX hardware test is claimed. 0.7.7 and 0.8.0 driving
-remain untested. The Studio and Python regression suites passed 229 tests
-with the authorized local archive input, and Studio offline verification passed.
-
-
-See the [Quick Start Guide](QUICK_START.md) for screenshots and the complete setup workflow.
-
-
-Managed source checkouts on filesystems without ownership metadata (such as exFAT) receive process-scoped trust for the exact validated clone. Studio records its origin and location in the local application profile, validates ordinary Git metadata before using the exception, and propagates only that repository path to its Git child processes. Git global settings are not changed. Manually supplied unowned repositories remain subject to Git ownership checks. FAT32 cannot store large native build files. The new startup archive overlay is applied by the supported runner source builder alongside ABI-1. It reads original GameData directly and redirects only packs.rpf to an independent workspace file. Existing verified legacy bindings remain supported. Other filesystems, including exFAT or a read-only share, need ordinary file access and launch-time protection; actual runtime validation is configuration-specific. VODKA 0.8.1 cross-drive startup mounting and independent Windows VM setup, compilation, installation and startup staging from a read-only VirtualBox share have passed. A subsequent physical cross-drive overlay session verified Kiri ’86 spawning, driving, exit, re-entry and all 327 original models. VM gameplay and other filesystem-specific gameplay remain untested. See [Kiri evaluation](../examples/kiri86/README.md). PascalVODKA remains experimental.
-
-The official [VODKA v0.8.1 Windows ZIP](https://github.com/skuza-oss/vodka/releases/tag/v0.8.1) was checked against its published SHA-256 manifest. The stock executable fingerprint identifies version 0.8.1 with startup ABI 0; preparing and verifying an ABI-1 pairing is still required before installation or launch.
+remain untested. The historical Studio and Python regression suites passed 229 tests with authorized local archive input.
 
 ## Persistent Play and runner evidence
 
-Studio normally sets the profile-local application data root for `addons.tsv`, the provider and label paths, early fragment switches, synchronous notification and private startup archive for a single child process. Stock Play starts its own executable without that setup. A visible menu entry alone cannot register a model.
-
-For a matching VODKA installation the install confirmation offers a profile-bound Windows Play helper. It uses the launcher's existing executable setting and saves a verified copy of the old configuration under the profile's Launcher folder. A portable launcher configuration beside the selected host takes precedence. The helper uses Studio's Python environment without opening the editor. It validates the title, host, dependencies and component pairing, resolves the active package store, and stages pending additions, updates or removals using the existing transaction. It waits for the supervised process. It handles Play only. Use the original executable for maintenance commands. Changing launcher settings while installing cancels linking. No service or global environment change is required.
-
-The [VODKA 0.9.0 release](https://github.com/skuza-oss/vodka/releases/tag/v0.9.0) uses the dedicated title-main placement callback and a revised mounted-path resolver. On Windows the original portable launcher started the approved host twice. Adding the Deviant fixture between starts triggered restaging without Studio. Kiri and Urus used Phoenix. All three spawned and were entered, with driving and exit confirmed manually. Both world checks found 327 stock and three custom vehicle hashes valid. The existing cache supplied 19,054 stored shaders. A full preload still queued many pipelines. The second test used the launcher's optional Lazy Pipelines setting. This does not change the default.
-
-[LARP More Better 0.8.1](https://github.com/larp-more-better/larp-more-better/releases/tag/v0.8.1) retains its own audio build script and translates shaders internally. Its optional host spin and sync replacements overlap the stock lock checked by the VFS. The default run reported `published=0`. With those replacements disabled in the child process the same host reported `published=1` and complete early fragments. Windows subsequently recorded an application hang during pipeline preparation with prewarming disabled. The cache continued growing. No missing shader was confirmed. Default prewarming reached gameplay, but the menu could not dispatch commands. The script callback had been replaced by the original instructions. The LMB adapter now commits and rolls back only changed TLS bytes, preserving unrelated callbacks on shared pages. A second host retained the callback through startup. With the isolated copy of the existing saves, the world check passed for 327 stock models and three add-ons. The menu changed the clock and spawned and entered Urus, Kiri and the Deviant fixture. Controller driving was confirmed manually. W did not accelerate with the default keyboard layout. Retesting with Keyboard Driving enabled is pending. The tested Windows portable ZIP uses bin/version.json and does not ship a signed launcher manifest. Studio verifies the original launcher and version file by SHA-256, then stages an unchanged launcher copy with its graphics dependencies and a profile-bound Play helper in a dedicated folder. Only the verified helper parent is excluded from duplicate game detection. The game still uses the approved ABI-1 host, verified components and Forge startup snapshot. The original installation and CPU variants remain untouched. Manifest-pinned builds are excluded. No custom binary bypass is enabled.
-
-The copied launcher is for Play only. Its settings and maintenance tools are separate from the stock installation. Keep the original folder available. The launcher CLI (--play) reached the game world, with active script ticks and 330 validated registrations. Spawning, entering and driving were confirmed during this launcher session. The launcher executable SHA-256 was 1ec50381afcfe71178a49cf4d50ea440fb8c2d2cc5729ed33f763c30f5afd866.
-
-[Original VISE 0.9.7](https://github.com/letilav0/VISE/releases/tag/v0.9.7) exposes the phase-2 dispatcher, private mount, resource list, labels and add-on menu contract. The 256-row menu limit still applies. Source compatibility is insufficient for binary approval. The VODKA 0.9.0 graphical Play test also passed with a separate, explicitly approved upstream subset plus the SDK runtime. See [component details](PERSISTENT_PLAY.md). The default build still uses Vise Forge.
+Earlier launcher tests and the LMB fixed-path limitation are recorded in [Persistent Play](PERSISTENT_PLAY.md). The first LMB host lost the script callback through overlapping writes. The later adapted host retained the callback by committing changed TLS bytes only. The separate launcher profile keeps Clean Launch off and the original installation unchanged. No current source workflow applies host patches.
 
 ### Windows x64 SHA-256 evidence
 
@@ -185,6 +141,6 @@ The copied launcher is for Play only. Its settings and maintenance tools are sep
 | VODKA 0.9.0 | `815b6ab5012f08f1cb6d917ce56204da7303aa794b2c5ef74b22354ab74ecb87` | `1a0d45645bcffb4610007be22a5a5d79a42a5b0d586fbc87959fd375cb75668e` |
 | LMB 0.8.1 | `b5c223483973cadf346830588501bda7d236e008aa8fbc70b55db7ea39efda3d` | `5424c1bb1a45c7b7ea549386ab345d0e7c3a252ef1acc356b33c5a997c52a347` |
 | LMB 0.8.1 with TLS delta | Same generic release | `001607591f83436dbbb497c1831f48f20efdc9ea455e2f2ddeb1182777dfe581` |
-| LMB 0.8.1 Zen 5 | `cde07a26fa27976267251d26699509898adb6dcdcd6ea228aff314637f8909b7` | Detection only. Preparation builds the generic host. |
+| LMB 0.8.1 Zen 5 | `cde07a26fa27976267251d26699509898adb6dcdcd6ea228aff314637f8909b7` | Detection only. |
 
-Stock fingerprints identify build targets only. Each new local build requires independent approval. Graphical Play was also confirmed on the separate LMB 0.8.1 profile after reboot and a helper update. Windows reboot persistence was verified on VODKA 0.9.0 with Vise Forge as recorded in [the acceptance log](PERSISTENT_PLAY.md).
+Only the two hashes listed at the top are eligible for new player setup. Historical fork and diagnostic observations do not transfer to the six-file set.

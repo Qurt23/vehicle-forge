@@ -179,7 +179,7 @@ def diagnostics(ui, fresh=False):
     detailed.setToolTip("May contain project paths, model and material names. Review before sharing.")
     actions.addStretch()
     compile_button=button("Compile package",lambda:build())
-    install_button=button("Compile + install",lambda:build(True))
+    install_button=button("Compile && Install",lambda:build(True))
     button("Close",window.accept)
     tree.itemSelectionChanged.connect(highlight)
     tree.itemDoubleClicked.connect(lambda *_:review())

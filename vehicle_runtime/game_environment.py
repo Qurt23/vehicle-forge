@@ -52,9 +52,9 @@ def plan(home,key,*,replace=False):
     overlay=info.get("startup_archive_overlay",False)
     destination=destination_for(home,key,title.parent,overlay=overlay)
     if key==runners.REFERENCE or info["abi"]!=1 or info["pairing_status"]!="verified":
-        raise ValueError("Prepare a verified ABI-1 runner and Vise Forge components first.")
+        raise ValueError("Select a verified adapted runner and complete VISE setup first.")
     if info["dependency_status"] not in ("available","no-profile"):
-        raise ValueError("Restore the runner runtime dependencies first.")
+        raise ValueError("Select a complete installation from your runner provider.")
     if (runners.directory(key)/"multi-host.json").exists() and not replace:
         runners.require(key)
         return title,destination,0

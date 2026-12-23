@@ -2,83 +2,67 @@
 
 ![Vehicle Forge](assets/branding/banner.svg)
 
-**Developer Preview · Windows x64 · Source only**
+**Developer Preview · Windows x64 · local candidate, not yet published**
 
-Create independent GTA VI vehicle add-ons from your own 3D models. Vehicle Forge Studio lets you inspect, configure, compile and install vehicles without replacing the original game vehicles. [Vise Forge](https://github.com/zexrox/vise-forge) is the companion in-game menu used to find and spawn them.
+Turn a vehicle model into an editable project, preview it in Studio and install it as an independent add-on for a compatible, adapted runner. Try the included Kiri ’86 without connecting a game. No account, compiler or runner is needed to edit.
 
-![Vehicle Forge development progress](https://raw.githubusercontent.com/zexrox/vehicle-forge/refs/heads/progress-assets/dashboard.svg)
+[Illustrated Quick Start](docs/QUICK_START.md) · [Studio guide](docs/WORKSPACE.md) · [Runner compatibility](docs/RUNNER_PROFILES.md) · [Progress and evidence](docs/progress/report.md#category-totals) · [Changes](CHANGELOG.md)
 
-[Detailed progress report, evidence, and latest validated source revision](https://github.com/zexrox/vehicle-forge/blob/progress-assets/report.md) · [Calculation method](docs/PROGRESS.md) · [Initial reviewed snapshot](docs/progress/report.md)
+![Vehicle Forge development progress](docs/progress/dashboard.svg)
 
+[Published dashboard](https://raw.githubusercontent.com/zexrox/vehicle-forge/refs/heads/progress-assets/dashboard.svg) · [Published CI report](https://github.com/zexrox/vehicle-forge/blob/progress-assets/report.md) · The published view will differ until this candidate ships.
 
-[Quick Start](docs/QUICK_START.md) · [Build guide](docs/BUILD.md) · [Compatibility](docs/RUNNER_PROFILES.md) · [Issues](https://github.com/zexrox/vehicle-forge/issues)
-
-![Kiri ’86 in Vehicle Forge Studio](docs/screens/editor.png)
+![Current Studio showing the Kiri ’86 GLB, component tree, editable identity and build controls](docs/screens/editor.png)
 
 ## What you can do
 
-- Import, edit and preview vehicles with textures in an interactive 3D workspace.
-- Configure wheels, seats, handling, materials, components and light emitters, including manual adjustments.
-- Edit native seat and steering targets (including steering orientation), inspect recorded driver and passenger poses with fingers and native proportions, and preview locally prepared fixed-grip steering animations. Independently modeled steering wheels can use the native rotating joint across all three LODs. Native seat yaw, full runtime blending and exact hand IK remain unresolved. See the [occupant positioning research](research/OCCUPANT_POSITIONING.md) for experimental setup and limits.
-- Generate three native LODs and install independent add-ons with unique vehicle identities.
-- Set up a compatible runner, prepare required local game resources and launch the game from Studio.
-- Manage projects, installed packages and build data in a workspace on a drive of your choice.
+- Drop a GLB or glTF model into the library. Inspect geometry, materials and levels of detail (LODs), then adjust the identity, seats, lights, handling and component assignments.
+- Choose **Donor Wheels** for the native assembly or **Imported Wheels** for source components with compatible per-component fallback. Review the result in game. The editor approximates native shading.
+- Compile and manage separate packages. Phoenix and Deviant are the current reference donors. The compiler checks identities and resource conflicts before preparing the next session.
+- Use the library to find saved projects, recover autosaves and manage installed vehicles. **System** checks the editor and optional tools independently of runner setup.
 
 ## Supported imports
 
-| Format | Status |
-| --- | --- |
-| GLB / glTF | Supported reference workflow |
-| GTA V Legacy and Enhanced mods | Experimental conversion of readable YFT/YTD, ZIP, supported RAR, extracted folders and OPEN DLC RPF packages using an optional local reader |
-
-See the [GTA V import guide](docs/GTA-V.md) for CodeWalker setup, shared textures and conversion limits. Phoenix is the default donor (the native vehicle template); [Deviant](docs/DEVIANT.md) is experimental and requires a compatible two-door fit.
+| Input | Preview status |
+|---|---|
+| GLB / glTF 2.0 | Available. Keep external buffers and textures beside the model. [Import steps](docs/QUICK_START.md#6-import-and-edit-a-vehicle) |
+| GTA V Legacy and Enhanced | The included [OPEN vehicle reader](docs/GTA-V.md) converts supported PC models, texture dictionaries, variations and high-detail companions to editable GLB. Keep related files together. Encrypted archives and unsupported layouts need a compatible export. |
+| Existing Studio projects | Open the project with its relative files intact. Back it up before moving a workspace. |
 
 ## Quick Start
 
-### For vehicle creators
+1. Download the [GitHub main source ZIP](https://github.com/zexrox/vehicle-forge/archive/refs/heads/main.zip) using **Code → Download ZIP**. This link returns the previous version until the update is published.
+2. Extract the complete archive to a new local folder.
+3. Double-click **Start Vehicle Forge.cmd**. Allow about 102 MiB for eight editor libraries on Python 3.12 and 11 MiB for private Python if missing. Verified files can be reused [offline](docs/GETTING_STARTED.md#offline-recovery).
+4. Choose **Select runner folder…** and select an existing compatible adapted installation. Confirm the pairing. Approved hosts can fetch [VISE 0.9.7](https://github.com/letilav0/VISE/releases/tag/v0.9.7) automatically (15.3 MiB). Select your original game folder. Use clear resources or choose your authorized `ccs_core_vehicle_nonrpf.meta` or equivalent XML export. The Windows x64 ZIP includes the [verified texture encoder](compiler/prebuilt/NOTICES.md), so this path needs no developer tools.
+5. Drop a supported vehicle archive or model into Studio. Review the vehicle and save your project.
+6. Choose **Compile & Install** and check the destination. After installation, select **Launch Game**. Load a save and use F4 to find the vehicle in the spawner.
 
-1. Download the [source ZIP](https://github.com/zexrox/vehicle-forge/archive/refs/heads/main.zip) or clone this repository. Extract it into a dedicated folder.
-2. Install [standard 64-bit Python 3.12–3.15](https://www.python.org/downloads/windows/) and, if needed, the [Microsoft VC++ x64 Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist).
-3. Double-click **Start Vehicle Forge.pyw** in the extracted folder. Choose a PyPI download or a local folder of matching Python wheels. Both use the same pinned hashes. The [PowerShell launcher](docs/BUILD.md) remains available.
-4. Choose **Select runner folder**. Confirm new game-file access, software downloads and trusted pairings when required. For editing only, choose **Work offline**. Change storage in **Settings → Workspace** before preparing resources.
-5. Drop a GLB, glTF or supported GTA V mod onto Studio. Review the saved project, save further edits and select **Compile & Install** with the game closed. Studio verifies the package and prepares startup. Resolve any conflicts or access requests shown.
-6. Click **Launch Game**. In the loaded game, open Vise Forge with F4 (or Insert for the configured overlay), choose **Vehicle Menu → Vehicle Spawner**, then select your vehicle and **Spawn and enter**.
-
-The [illustrated Quick Start](docs/QUICK_START.md) covers each screen, workspace migration, updates and troubleshooting. Native builds require Git, Rust, C++ Build Tools, CMake and the Windows SDK; Studio identifies missing prerequisites. The integrated SixNG reader prepares resources from authorized matching GameData for title build 1.0.2.1, with AVX2 support and a verified local XML fallback. See [resource requirements](docs/RESOURCES.md).
-
-### For players
-
-You need authorized compatible game files, a locally prepared runner with the verified startup integration, and a compatible runtime to load installed add-ons. See the [runner matrix](docs/RUNNER_PROFILES.md) for verified Vise Forge and upstream VISE configurations. This preview provides source and a reference model; ready-to-install native binaries or game resources are not distributed. Use the same Studio setup and package workflow above. See [Vise Forge setup](https://github.com/zexrox/vise-forge) for the in-game companion.
+**Updating** — Close Studio and the game. Extract the newer source into a fresh folder and start it there. Keep your workspace, original files and previous folder until you have checked any linked launchers. Compatible cached tools can be reused. Automatic updates are planned for beta.
 
 ## Runner compatibility
 
-| Runner | Validation |
-| --- | --- |
-| VODKA 0.7.2 | Native startup, registration, spawning and driving validated |
-| VODKA 0.8.1 | Original launcher Play and compact game environment validated |
-| VODKA 0.9.0 | Launcher gameplay with Vise Forge and a separate upstream VISE 0.9.7 evaluation |
-| LARP More Better 0.8.1 | Graphical Play in a dedicated portable launcher profile, controller driving validated |
-| VODKA 0.7.7 and 0.8.0 | Native startup and registration verified; driving untested |
-| VODKA 0.7.3–0.7.6 | Experimental; Cargo checks only |
-| PascalVODKA and LARP City | Experimental; PascalVODKA 0.9.10 built and paired, GTX gameplay untested |
+Supply your own dedicated runner with the required startup bridge. Studio does not acquire or adapt runners. A name or version alone cannot establish compatibility.
 
-Native gameplay requires the matching title build 1.0.2.1 and a verified local startup ABI-1 integration. The wizard prepares compatible stock runners as needed; unknown executables require verification. The compact environment reads unchanged original game files directly and redirects only the mutable startup archive (approximately 4.47 GiB) into the workspace. Separate drives and supported filesystems, including a read-only VM share, can be used without hardlinks. See [full compatibility and setup evidence](docs/RUNNER_PROFILES.md).
+| Original VISE 0.9.7 | Evidence from earlier adapted profiles |
+|---|---|
+| LARP More Better 0.8.1 | Spawning confirmed without developer diagnostics. Entering reported in logs. Use the separate Forge launcher profile for linked Play. |
+| VODKA 0.9.0 | Gameplay evidence with diagnostics. The six-file player profile still needs gameplay confirmation. |
+| Other profiles | Existing approved profiles stay separate. Previous VODKA 0.8.1 sessions used a different setup. PascalVODKA remains experimental. |
 
 ### Play with Studio closed
 
-Use **Compile + Install** and confirm the launcher connection when offered. For VODKA, open the linked launcher and choose **Play**. For LARP More Better, use **LMB launcher (Forge profile)** from the installation log. Keep Studio installed. The helper verifies the runner and prepares changed packages before starting the game. A bare stock executable does not perform those steps. See [launcher setup and recovery](docs/PERSISTENT_PLAY.md).
+Keep the source folder and the prepared environment. Use the Play target shown after linking an eligible launcher. See [Persistent Play](docs/PERSISTENT_PLAY.md) for LMB's separate folder, original settings, updates and recovery. Developer diagnostics are optional and off for new player profiles.
 
 ## In Studio and in game
 
-![Kiri ’86 at the airfield in VODKA 0.8.1](docs/screens/kiri-gameplay.png)
-
-Kiri ’86 compiled and installed successfully, spawned through Vise Forge, and was driven in the isolated VODKA 0.8.1 test environment. All 327 original vehicle models and four add-ons remained valid after driving. The [example documentation](examples/kiri86/README.md) records the exact scope, including the unresolved isolated native crash that did not recur in the controlled follow-up.
-
-[Workspace tour](docs/WORKSPACE.md) · [Materials and lighting](docs/LIGHTING.md) · [Native validation](docs/RELEASE.md)
+See the [illustrated workflow](docs/QUICK_START.md) and [historical gameplay evidence](docs/PERSISTENT_PLAY.md). These captures show the local editor. No fresh gameplay acceptance is claimed for this candidate.
 
 ## Development status
 
-Vehicle Forge is an early developer SDK. Material Preview approximates native rendering. Full damage and deformation, breakable glass, arbitrary donor compatibility, complete movable components and entity retirement remain limited or experimental. Five independent handling values have verified compiler mappings. Low/high beam position sharing, dynamic brake emission and separate native DRL, fog and center stop emitters remain open under [lighting issue #14](https://github.com/zexrox/vehicle-forge/issues/14). GTA V shared texture dictionaries and collision stability also need further work. See the [roadmap](ROADMAP.md) and [technical documentation](docs/ARCHITECTURE.md).
+[How progress is calculated](docs/PROGRESS.md) · [Roadmap](ROADMAP.md) · [Build guide for developers](docs/BUILD.md)
+
+Work remains on deformation, breakable glass, handling coverage, collision, universal donors, animated components and [lighting](https://github.com/zexrox/vehicle-forge/issues/14). Preview colours, reflections and wheel motion still need verification on additional assets. The source ZIP is the only planned preview distribution.
 
 ## Contributions
 

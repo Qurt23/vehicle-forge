@@ -17,7 +17,8 @@ class RunnerArchitecture(unittest.TestCase):
             revision, host, version = RUNNER_PROFILES[key]
             self.assertEqual(host, binary)
             self.assertIn(key, versions())
-            self.assertIn("Gameplay validated (prepared host, controller)" if binary == "larp" else "Gameplay validated", description(key))
+            self.assertIn("Spawning confirmed on the adapted player profile" if binary == "larp"
+                          else "Gameplay tested with diagnostics", description(key))
             self.assertTrue(adapter(key))
             spec = requirements(key, revision)
             self.assertEqual(len(spec["shaderFiles"]), count)
@@ -38,7 +39,7 @@ class RunnerArchitecture(unittest.TestCase):
             root = Path(work)
             helper = root/"tools/vehicle-texture-dictionary.exe"
             helper.parent.mkdir()
-            output = root/"workspace/ToolBuilds/cargo/release"/helper.name
+            output = root/"cargo"/setup_sources.TARGET/"release"/helper.name
             output.parent.mkdir(parents=True)
             output.write_bytes(b"fixture")
             cargo = str(root/"new-tools/cargo.exe")
@@ -46,7 +47,7 @@ class RunnerArchitecture(unittest.TestCase):
                 self.assertEqual(path, str(root/"new-tools"))
                 return cargo if name == "cargo" else None
             with patch.object(setup_sources,"encoder_path",return_value=helper), \
-                    patch.object(setup_sources,"encoder_ready",return_value=False), \
+                    patch.object(setup_sources,"encoder_ready",side_effect=[False,True]), patch.object(setup_sources,"cache",return_value=root), patch.object(setup_sources,"select_rust"), \
                     patch.object(setup_sources,"build_environment",return_value={"PATH":str(root/"new-tools")}), \
                     patch.object(setup_sources.shutil,"which",side_effect=resolve), \
                     patch("vehicle_runtime.helper_status.capabilities",return_value={"protectedReader":True}), \
@@ -59,34 +60,27 @@ class RunnerArchitecture(unittest.TestCase):
         import sys
         root=Path(__file__).resolve().parents[1]
         script=("import sys; sys.path.insert(0,sys.argv[1]); "
-                "from tools.setup_sources import verified_profiles; "
-                "from tools.build_runner import source_state; "
+                "from tools.setup_sources import build_id; "
+                "assert len(build_id()) == 64; "
                 "assert 'project' not in sys.modules")
         with tempfile.TemporaryDirectory() as work:
             subprocess.run([sys.executable,"-I","-c",script,str(root)],cwd=work,check=True)
-            result=subprocess.run([sys.executable,"-I",str(root/"tools/build_runner.py"),"--help"],
-                                  cwd=work,capture_output=True,text=True,check=True)
-            self.assertIn("--check-patch",result.stdout)
+            self.assertFalse((root/"tools/build_runner.py").exists())
 
     def test_source_zip_provenance_without_git(self):
-        from tools.build_runner import source_state
-        root=Path(__file__).resolve().parents[1]
-        expected=("CMakeLists.txt","runtime.cpp","registry.cpp","probe.cpp",
-                  "vehicle_lifecycle.hpp","vehicle_lifecycle_test.cpp",
-                  "tools/build_runner.py","tools/build_preflight.py",
-                  "tools/runner_architecture.py","tools/runner_dependencies.py",
-                  "tools/setup_sources.py","tools/managed_git.py","vehicle_runtime/filesystem.py")
+        from tools import setup_sources
+        import shutil
         with tempfile.TemporaryDirectory() as work:
-            folder=Path(work)
-            for name in expected:
-                target=folder/name
-                target.parent.mkdir(parents=True,exist_ok=True)
-                target.write_bytes((root/name).read_bytes())
-            state=source_state(folder,source_snapshot=True)
-            self.assertIsNone(state["commit"])
-            self.assertEqual(set(state["nativeInputSha256"]),set(expected))
-            (folder/"runtime.cpp").write_text("changed")
-            self.assertNotEqual(source_state(folder,source_snapshot=True),state)
+            folder=Path(work)/"encoder"
+            original=setup_sources.build_id()
+            shutil.copytree(setup_sources.SOURCE,folder,ignore=shutil.ignore_patterns("target"))
+            with patch.object(setup_sources,"SOURCE",folder):
+                self.assertEqual(original,setup_sources.build_id())
+                for p in (folder/"Cargo.lock",folder/"Cargo.toml",next((folder/"src").rglob("*.rs"))):
+                    old=p.read_bytes()
+                    p.write_bytes(old+b"\n")
+                    self.assertNotEqual(original,setup_sources.build_id())
+                    p.write_bytes(old)
 
     def test_helper_capabilities_distinguish_old_reader_and_unsupported_cpu(self):
         from vehicle_runtime.helper_status import capabilities
@@ -151,18 +145,20 @@ class RunnerArchitecture(unittest.TestCase):
             revision=subprocess.check_output(["git","-C",str(origin),"rev-parse","HEAD"],text=True,env=env).strip()
             parent=root/"sources"
             parent.mkdir()
+            target=parent/"fixture"
+            subprocess.run(["git","clone","--local",str(origin),str(target)],check=True,capture_output=True,env=env)
             env["GIT_TEST_ASSUME_DIFFERENT_OWNER"]="1"
             env=managed_git.append_safe_directory(env,origin)
             with patch.dict(os.environ,LOCALAPPDATA=str(root/"appdata")), \
                     patch.object(managed_git,"ownership_required",return_value=True), \
                     patch.object(setup_sources,"build_environment",return_value=env):
-                target=setup_sources.checkout(parent,"fixture",origin.as_uri(),revision)
+                managed_git.new_clone_environment(target,origin,env,record=True)
                 denied=subprocess.run(["git","-C",str(target),"rev-parse","HEAD"],env=env,capture_output=True,text=True)
                 self.assertNotEqual(denied.returncode,0)
                 self.assertIn("dubious ownership",denied.stderr)
                 scoped=managed_git.managed_environment((target,),env)
                 self.assertEqual(subprocess.check_output(["git","-C",str(target),"rev-parse","HEAD"],env=scoped,text=True).strip(),revision)
-                self.assertEqual(setup_sources.checkout(parent,"fixture",origin.as_uri(),revision),target)
+                self.assertEqual(managed_git.validate_clone(target,origin,env),target)
                 self.assertNotIn("*",scoped.values())
                 self.assertIn("safe.directory",scoped.values())
                 self.assertIn(target.as_posix(),scoped.values())
@@ -170,85 +166,11 @@ class RunnerArchitecture(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError,"hooks"):
                     managed_git.managed_environment((target,),env)
 
-    def test_cached_source_checkout_must_match_requested_revision(self):
-        from tools.setup_sources import checkout
-        with tempfile.TemporaryDirectory() as work:
-            folder=Path(work)/"vodka-072"
-            folder.mkdir()
-            with patch("tools.setup_sources.git",return_value="wrong"):
-                with self.assertRaisesRegex(ValueError,"does not match"):
-                    checkout(Path(work),"vodka-072","unused","expected")
-            with patch("tools.setup_sources.git",return_value="expected"):
-                self.assertEqual(checkout(Path(work),"vodka-072","unused","expected"),folder)
-
-    def test_bad_local_runner_source_can_be_reselected_independently(self):
-        from tools import setup_sources as sources
-        profile = "vodka-0.8.1"
-        with (tempfile.TemporaryDirectory() as work,
-              patch.object(sources, "require_build_volume"),
-              patch.object(sources.shutil, "which", return_value="git"),
-              patch.object(sources, "inspect_source", side_effect=[
-                  ValueError("Choose a canonical local checkout path."), ("other", "old", False)]),
-              patch.object(sources, "checkout") as download):
-            for hint in ("complete checkout", "selected runner version"):
-                with self.assertRaisesRegex(sources.SourceUnavailable, hint) as caught:
-                    sources.prepare_sources(work, profile, runner=work)
-                self.assertEqual(caught.exception.name, profile)
-            download.assert_not_called()
-
-    def test_public_download_fails_without_a_hidden_signin(self):
-        from tools import setup_sources as sources
-        import subprocess
-        with tempfile.TemporaryDirectory() as work, patch.object(
-                sources.subprocess, "check_output",
-                side_effect=subprocess.CalledProcessError(128, "git", output="terminal prompts disabled")) as call:
-            with self.assertRaisesRegex(sources.SourceUnavailable,"authorized local source") as issue:
-                sources.checkout(Path(work),"runner","https://github.com/example/runner.git")
-            self.assertEqual(issue.exception.name,"runner")
-            env = call.call_args.kwargs["env"]
-            self.assertEqual((env["GIT_TERMINAL_PROMPT"],env["GCM_INTERACTIVE"]), ("0","never"))
-            self.assertEqual(list(Path(work).iterdir()), [])
-
-    def test_native_profiles_use_pinned_blobs_without_shell_and_do_not_overwrite(self):
-        import hashlib
-        from tools import setup_sources as sources
-        revision = "a"*40
-        expected = {"profiles/info.json":hashlib.sha256(b"first\r\nsecond\r\n").hexdigest()}
-        with tempfile.TemporaryDirectory() as work, patch.object(sources,"COMPONENTS",expected):
-            parent = Path(work).resolve()
-            inputs, vise = parent/"inputs", parent/"fork"
-            inputs.mkdir()
-            (vise/"profiles").mkdir(parents=True)
-            (vise/"profiles/schema.json").write_text("{}")
-            with patch.object(sources,"build_environment",return_value={"PATH":""}), \
-                    patch.object(sources,"managed_environment",return_value={"PATH":""}), \
-                    patch.object(sources.subprocess,"check_output",return_value=b"first\nsecond\r\n") as git:
-                target = sources.prepare_profiles(parent,inputs,vise,revision)
-                self.assertEqual(git.call_args.args[0][-1],revision+":profiles/info.json")
-                self.assertEqual(git.call_args.kwargs["env"]["GIT_NO_LAZY_FETCH"],"1")
-                self.assertTrue(sources.verified_profiles(target))
-                self.assertEqual(sources.prepare_profiles(parent,inputs,vise,revision),target)
-                other = target/"info.json"
-                other.write_bytes(b"keep")
-                with self.assertRaisesRegex(ValueError,"Conflicting"):
-                    sources.prepare_profiles(parent,inputs,vise,revision)
-                git.return_value=b"unreviewed"
-                with self.assertRaisesRegex(ValueError,"Unverified"):
-                    sources.prepare_profiles(parent,inputs,vise,revision)
-                self.assertEqual(other.read_bytes(),b"keep")
-
-    def test_prepared_title_profiles_are_fingerprint_checked(self):
-        import hashlib
-        from tools.setup_sources import verified_profiles
-        with tempfile.TemporaryDirectory() as work:
-            folder=Path(work)
-            data=b"fixture"
-            (folder/"profile.json").write_bytes(data)
-            expected={"profiles/profile.json":hashlib.sha256(data).hexdigest()}
-            with patch("tools.setup_sources.COMPONENTS",expected):
-                self.assertTrue(verified_profiles(folder))
-                (folder/"profile.json").write_bytes(b"modified")
-                self.assertFalse(verified_profiles(folder))
+    def test_no_runner_acquisition_or_patch_application(self):
+        from tools import setup_sources, runner_architecture
+        for api in ("checkout","prepare_sources","prepare_profiles","git"):
+            self.assertFalse(hasattr(setup_sources,api))
+        self.assertFalse(hasattr(runner_architecture,"apply_adapter"))
 
     def test_inventory_and_family(self):
         for name, (revision, binary, _) in RUNNER_PROFILES.items():

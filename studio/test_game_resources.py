@@ -686,7 +686,7 @@ class Profiles(unittest.TestCase):
             timer.stop()
             app.processEvents()
             self.assertIsNone(editor.task)
-            build_helper.assert_called_once()
+            build_helper.assert_not_called()
             prepare.assert_called_once()
             self.assertEqual(prepare.call_args.args,tuple(map(str,(self.title,self.cat,self.xml))))
             self.assertEqual(res.read()["active"],"Default")

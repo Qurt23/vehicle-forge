@@ -54,6 +54,13 @@ def build(source,archive,model,info=None,catalog=None,*,fit=None,donor="phoenix"
             raise ValueError("paint classification mismatch")
         accents=[i for i,r in enumerate(rows) if r["role"]=="accent" and any(r["emission"])]
         slots={**dict.fromkeys(slots,36),**relative_parts(rows)}
+    imported=json.loads((source/"import.json").read_bytes()) if (source/"import.json").is_file() else {}
+    assembly=imported.get("importedWheelAssembly")
+    if "importedWheelAssembly" in imported:
+        from wheel_assembly import validate_components
+        validate_components(assembly)
+        if not catalog or imported.get("configuration",{}).get("wheel_source","imported")!="imported":
+            raise ValueError("Unsupported imported wheel assembly")
     files={}
     for suffix in ("","_hi","_mid"):
         stem=model+suffix
@@ -68,11 +75,11 @@ def build(source,archive,model,info=None,catalog=None,*,fit=None,donor="phoenix"
         if fit or paint:
             fit=fit or {}
             from vehicle_fit import fit_brakes,exclude_sections
-            if "brake_scale" in fit:
+            if "brake_scale" in fit and not assembly:
                 section=fit_brakes(section,fit["brake_scale"])
             if "exclude_box" in fit:
                 section=exclude_sections(section,fit["exclude_box"],fit["expected_sections"])
-            if fit.get("orient_right_wheels",False):
+            if fit.get("orient_right_wheels",False) and not assembly:
                 from vehicle_fit import orient_right_wheels
                 section=orient_right_wheels(section)
             if fit.get("seat_group_offsets") or fit.get("steering_target") is not None:
@@ -109,13 +116,18 @@ def build(source,archive,model,info=None,catalog=None,*,fit=None,donor="phoenix"
         files[model+"_handlinginfo.zmt"]=clone(archive,model,donor)
     years={model:fit["model_year"]} if fit and "model_year" in fit else {}
     localized={model:fit["native_labels"]} if fit and "native_labels" in fit else {}
-    table=extend(stock,model,donor=donor,localized=localized,years=years,handling={model} if independent else set(),layouts={model:layout},filters={model:exclude},classes={model:choice},vehicle_info=key,own_body=catalog is not None,early_info=early_info,paint_rgb=rgb)
+    table=extend(stock,model,donor=donor,imported_wheels={model:assembly} if assembly else {},localized=localized,years=years,handling={model} if independent else set(),layouts={model:layout},filters={model:exclude},classes={model:choice},vehicle_info=key,own_body=catalog is not None,early_info=early_info,paint_rgb=rgb)
     manifest=dict(version=1,build="1.0.2.1",modelId=model,modelHash=f"{identity(model):016x}",
                   donor=donor,infoKey=f"{hash32(key or donor+'/vehicleinfostr'):08x}",
                   files={k:hashlib.sha256(v).hexdigest() for k,v in files.items()},
                   startupBody=hashlib.sha256(table).hexdigest())
-    if (source/"import.json").is_file():
-        imported=json.loads((source/"import.json").read_bytes())
+    if assembly:
+        manifest["importedWheelAssembly"]=assembly
+    if imported:
+        if imported.get("occupantFit",{}).get("primitives"):
+            manifest["steeringBound"]=True
+        if "meshletJointRevision" in imported:
+            manifest["meshletJointRevision"]=imported["meshletJointRevision"]
         if imported.get("reference","Phoenix").lower()!=donor:
             raise ValueError("Import and startup donor disagree")
         if imported.get("configuration",{}).get("retain_donor_windows"):

@@ -1,4 +1,4 @@
-# Experimental GTA V vehicle import
+# Import GTA V Vehicle
 
 Use only trusted mods you have permission to convert. The generated GLB contains
 model and texture data. Keep it, the project and any packages private unless
@@ -7,29 +7,27 @@ service are used to read OPEN mod DLCs.
 
 ## Local reader setup
 
-Start with the normal [Windows source setup](BUILD.md). Install the .NET 8 SDK
-and runtime. Use Windows tar with RAR support, or unpack the mod yourself.
-Build the optional helper from the Vehicle Forge repository root with a separate
-local checkout of [CodeWalker by dexyfex](https://github.com/dexyfex/CodeWalker).
+Drop a ZIP, OPEN RPF or extracted folder on Studio. For a RAR that Windows cannot open, extract it first. Select a model when the archive contains several. Keep the matching base, high-detail model, dictionaries and metadata together. **System → GTA V Import** should report **Built in**. If it fails, re-extract the full source and check the editor libraries. No reader installation, .NET SDK or CodeWalker dependency is needed.
 
-```powershell
-git clone https://github.com/dexyfex/CodeWalker.git ../CodeWalker
-git -C ../CodeWalker checkout --detach 485d56bec00262ed7fa472261cce7bbc6202b96e
-dotnet build tools/gta5/Read.csproj -c Release "-p:CodeWalkerRoot=$(Resolve-Path ../CodeWalker)"
-```
+## Conversion scope
 
-This builds the local reader against CodeWalker.Core and its SharpDX dependencies.
-Keep upstream notices and observe their terms. No upstream code or compiled
-dependencies are included here. Do not redistribute the helper build output.
-The existing GLB path needs no .NET or CodeWalker installation.
+The Python reader in `studio/gta5_reader.py` and `studio/gta5_records.py` reads supported PC RSC7 fragment versions 162 and 171 with same-edition dictionaries 13 and 5. Layout references include the [OpenRage record definitions](https://github.com/ragetools/openrage/tree/5f5c0d5dd4e38c6938434a289377b9694ededafc/crates/io/or-io/src/gta5) and [MIT notice](../compiler/OpenRage-LICENSE.txt). The reader checks page sizes and references and keeps texture filenames independent of embedded names. The converter reads the highest usable detail tier of each drawable and records available tiers. The native compiler produces its own LODs.
 
-The pinned [upstream notice](https://github.com/dexyfex/CodeWalker/blob/485d56bec00262ed7fa472261cce7bbc6202b96e/Notice.txt)
-credits dexyfex and third-party authors. Its individual MIT and GPL notices
-do not establish a blanket redistribution license for CodeWalker.Core.
-Keep that checkout separate. This repository contains only the helper source.
-Use the upstream project reference with SharpDX and SharpDX.Mathematics 4.2.0
-restored by NuGet. No prebuilt DLL, game key or mod asset is needed from a
-Vehicle Forge maintainer.
+The source path supports triangle lists, selected PC vertex layouts, 16-bit indices and common BC and raw texture formats. Unsupported geometry or damaged resources can stop conversion. Unknown shader parameters retain identifiers where available. Missing or unsupported textures cannot be reconstructed. Provide authorized shared dictionaries and inspect the material report. Encrypted content is outside this workflow.
+
+The shared pipeline carries variation and paint-channel metadata through to native appearance, resolves eligible dictionary inputs, separates tyre and rim roles, and handles wheel, disc and caliper replacement per component. **Donor Wheels** keeps the original assembly. **Imported Wheels** retains compatible native equivalents for unavailable components. Validate each wheel mode, axle, steering, lighting and LOD on the actual target. Source materials and Studio shading are approximations of the native result.
+### Input and output contract
+
+For an authorized fixture, keep the base YFT, its matching `_hi` companion, YTD dictionaries, vehicle metadata, variations and handling records together. An add-on may own these records. A replacement may rely on external stock data. Record missing parents and shared textures before comparing appearance.
+
+| Source record | Editable result | Native boundary |
+|---|---|---|
+| Fragment geometry, surface and transform | GLB primitives, UVs and material slots under transformed nodes | Geometry compiler packs supported draw data against the chosen template |
+| Bones, wheel markers and moving panels | Local hierarchy, pivots, owner and component hints | Supported bindings map onto compatible native joints. Unknown motion is unverified. |
+| High-detail resource and lower-detail meshes | Companions stay with the base model. Inspect available geometry in Studio. | Check all three generated native tiers. A GTA V LOD does not imply a matching target distance or triangle budget. |
+| Embedded and external textures, shader parameters and colour variation | Source texture references, material metadata, channel selection and unresolved dependency diagnostics | Supported native finishes, owned texture dictionaries and mip levels. Missing maps cannot be recovered from colour indices. |
+
+Keep all extracted files private. Earlier VODKA 0.9.0 comparisons showed distinct orange and brown body paint on converted models. The user reported improved material response. This does not establish parity for dark rims, every lamp, brake motion or all LODs.
 
 ## Lighting compatibility
 
@@ -47,13 +45,7 @@ for current native validation and remaining dynamic-light limitations.
 
 The selected DLC's model dictionary, declared TXD parents and resident
 dictionary take precedence over additional dictionaries. Embedded fragment
-textures are read first. For external shared resources, set this environment
-variable in the PowerShell session that starts Studio.
-
-```powershell
-$env:VEHICLE_FORGE_GTAV_TEXTURES = 'D:\ModInputs\Shared;D:\ModInputs\Common.rpf'
-.\tools\Start-Studio.ps1
-```
+textures are read first. Earlier authorized builds supported additional resources through the `VEHICLE_FORGE_GTAV_TEXTURES` environment variable.
 
 Use dedicated authorized folders, YTD files or readable mod packages.
 Do not point at an entire game installation. Discovery observes the same
@@ -75,7 +67,7 @@ are absent from the package. Check these dependencies and give the project
 a new identifier. Neither input mode installs a replacement over a stock model.
 
 
-1. Choose **File > Import GTA V Vehicle (Experimental)** or drop a RAR, ZIP, OPEN dlc.rpf or extracted mod folder onto Studio. **Auto Import Vehicle** also accepts supported archives.
+1. Choose **File > Import GTA V Vehicle** or drop a RAR, ZIP, OPEN dlc.rpf or extracted mod folder onto Studio. **Import vehicle** also accepts supported archives.
 2. Studio opens a unique match directly. A matching high-detail fragment belongs to its base vehicle.
    Identical replacement fragments with matching dictionaries can be grouped with the add-on.
    Matching DLC editions prefer the more complete set and then Enhanced. Different handling or
@@ -90,9 +82,29 @@ a new identifier. Neither input mode installs a replacement over a stock model.
    Review the Build log for missing textures. Inspect wheel anchors, materials,
    lights, seats and model identity before compiling. Save any adjustments.
 4. In **Wheels & Suspension > Wheel Source**, choose **Use imported wheels** for four
-   separate wheel roots or **Use donor wheels** for the native wheel assemblies. The latter
-   hides imported wheels. Enable source guides to see hub positions and estimated dimensions.
-   Final donor rims are supplied in-game. Compatibility recovery requires donor wheels.
+   separate wheel roots or **Use donor wheels** for the complete native assembly.
+   Donor mode excludes the source wheels and associated hub and brake meshes.
+   Compatibility recovery requires donor wheels. Enable source guides to see hub
+   positions and estimated dimensions. Final donor parts appear in the game.
+
+   Imported mode fits each assembly uniformly about its wheel anchor. The shared
+   compiler checks joint names and the geometry of unnamed rings before simplifying
+   any LOD. Tyres, rims and discs use the rolling joint. Calipers use the separate
+   joint under the same suspension parent. Each package lists its replacements in
+   `importedWheelAssembly`. Both single and combined startup profiles omit those
+   components from the add-on's fixed and weighted selections. Stock profiles and
+   older packages retain their original selection.
+
+   The current donor selects each component type across all four corners. A missing
+   caliper therefore keeps the native calipers on all four wheels and excludes any
+   partial imported set. Other complete component types remain eligible. A fused
+   rim and tyre must be usable together. Ambiguous meshes can still be misclassified.
+   Inspect both axles and use donor wheels if the source lacks a complete rolling set.
+   Wheel simplification works around each hub and checks triangle and UV winding.
+   The shared compiler checks that the mesh shader reads joint indices at the
+   same width as the vertex data, including 16-bit indices in lower LODs.
+   Recompile and reinstall existing packages to regenerate their meshlet headers.
+   Check the right front rim, wheel rotation, steering and overlap on both sides.
    Reimport older conversions to recover missing source geometry.
 5. Use the standard native prerequisites and Compile + Install. Choose distinct
    identifiers if installing both editions of one model. Stock ID checks still apply.
@@ -101,8 +113,11 @@ a new identifier. Neither input mode installs a replacement over a stock model.
 
 Compare both wheel modes on the same vehicle. Check for extra rims on both sides, front and
 rear axle fit, tyre contact, steering at both locks, reverse rotation and suspension over a bump.
-Move the camera back through the LOD transitions. Check paint, glass and lights in daylight
-and at night. A passing build verifies rigid wheel bindings, not runtime attachment choices.
+Roll slowly and check that disc markings rotate with the rim while the caliper stays
+aligned with the steering knuckle. Check for overlapping brakes through the spokes.
+Move the camera back through the LOD transitions. Check dark surfaces for changing
+reflections, then compare paint, glass and lights during the day and at night.
+The compiled bindings and startup selections require separate gameplay confirmation.
 
 ## Conversion limits
 
@@ -115,14 +130,26 @@ and at night. A passing build verifies rigid wheel bindings, not runtime attachm
   with matching front and rear scales and matching physics disc dimensions. Separate
   front and rear meshes keep their own geometry. The experimental Deviant profile still
   requires native wheels.
-- Diffuse and bump images use the top mip. UV sets 0 and 1 are retained.
+- Diffuse, specular and bump images use the top mip. UV sets 0 and 1 are retained.
+  Opaque GTA V surfaces use the source's linear specular texture, intensity mask
+  and compatible normal map on the high and medium detail shaders. The compiler
+  prefers authored Fresnel and can approximate it from reflection power. The base
+  template has only diffuse inputs. Reimport older conversions to recover maps that
+  were never embedded. Recompiling can reuse an unambiguous texture already embedded
+  in that same model or use the available source scalars.
   Paint, glass and lamp shaders are approximated with glTF materials and the
   existing SDK classifiers. Missing shared textures, tint channels, decals and
   complex shaders can change appearance. Check lighting manually.
   Ordered palette indices, shader controls, source vertex masks and collision bounds are
-  retained as source metadata. A palette index does not specify a display colour without
-  its matching palette. General dynamic paint, clear coat and per-channel masks still
-  lack a verified native mapping. Specular falloff is converted to approximate roughness.
+  retained as source metadata. Recompile existing Forge imports to use the first authored
+  colour variation. Supported matDiffuseColor selectors resolve through the
+  [stock palette](https://github.com/DurtyFree/gta-v-data-dumps/blob/903e799d411904c0149af5d4d31ab07b5996a0a9/vehicleColors.json).
+  The corresponding linear factors tint the native diffuse texture once. The package
+  records the index and sRGB value in materials[].sourcePaint. Explicit factors and
+  emissive materials keep their existing appearance inputs. Missing selectors, chrome
+  and unknown indices retain their previous fallback. Custom palettes, random paint
+  selection at spawn, distinct pearl effects, clear coat and paint masks are unverified.
+  Specular falloff is converted to approximate roughness.
 - The texture helper now handles the seventh 4 KiB tail level in portrait BC3 and BC5
   textures. It checks the last compressed block after packing alongside the earlier
   levels. Rebuild the encoder when updating an older development checkout.

@@ -26,33 +26,12 @@ def adapter(key):
     return {"vodka-0.9.0": "vodka-090", "lmb-0.8.1": "lmb"}.get(key)
 
 
-def apply_adapter(root, key, *, check=False):
-    """Reuse the reviewed bridge, varying only upstream integration points."""
+def check_adapter(root, key):
+    """Read-only maintenance check. Never apply or acquire a runner patch."""
     variant = adapter(key)
-    options = ["--check"] if check else []
     if not variant:
-        git(root, "apply", *options, str(PATCH))
-        git(root, "apply", *options, str(OVERLAY_PATCH))
-        return
-    git(root, "apply", *options, str(PATCH.with_name(variant + ".patch")))
-    excludes = ["--exclude=apps/larp/src/run.rs"]
-    if variant == "lmb":
-        excludes.append("--exclude=crates/larp-hle/build.rs")
-    git(root, "apply", *options, *excludes, str(PATCH))
-    overlay = ["--exclude=crates/larp-hle/src/modules/files.rs"] if variant == "vodka-090" else []
-    git(root, "apply", *options, *overlay, str(OVERLAY_PATCH))
-    if check:
-        return
-    hle = Path(root) / "crates/larp-hle"
-    if variant == "lmb":
-        section = PATCH.read_text().split("@@ -0,0 +1,12 @@")[1].split("diff --git")[0]
-        body = "\n".join(line[1:] for line in section.splitlines() if line.startswith("+"))
-        with (hle / "forge_probe.rs").open("x", encoding="utf-8") as out:
-            out.write(body.replace("fn main()", "fn build_forge_probe()") + "\n")
-    else:
-        modules = hle / "src/modules/mod.rs"
-        modules.write_text(modules.read_text().replace("placement::title_thread();",
-                                                       "placement::title_main_thread();"))
+        raise ValueError("No matching bridge reference")
+    git(root, "apply", "--check", str(PATCH.with_name(variant + ".patch")))
 
 
 def inspect_source(root):
@@ -76,7 +55,7 @@ def inspect_source(root):
             expected = "spawn_main(dlls, larp_hle::modules::placement::title_main_thread)"
         if run.count("spawn_main(") != 1 or expected not in run:
             raise ValueError("Unsupported runner startup sequence")
-        apply_adapter(root, key, check=True)
+        check_adapter(root, key)
         return key, revision, False
     original = "spawn_main(dlls, larp_hle::modules::placement::title_thread)"
     patched = "spawn_main(dlls, larp_hle::modules::title_begin)"

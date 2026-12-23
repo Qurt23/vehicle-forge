@@ -18,6 +18,73 @@ class StudioWorkflows(unittest.TestCase):
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
 
+    def test_worker_keeps_file_diagnostics_out_of_the_status(self):
+        import io
+        from contextlib import redirect_stdout
+        from build_worker import report_failure
+        from build_console import BuildConsole
+        for error, clue in ((PermissionError(13, "Denied", "private.glb"), "permissions"),
+                            (FileNotFoundError(2, "Missing", "private.glb"), "reconnect")):
+            stream = io.StringIO()
+            with redirect_stdout(stream):
+                report_failure(error)
+            ui = Mock(action="compile")
+            ui.log.toPlainText.return_value = stream.getvalue()
+            for line in stream.getvalue().splitlines():
+                BuildConsole.output_line(ui, line)
+            BuildConsole.report_build_error(ui, ui.last_error)
+            message = ui.activity.report.call_args
+            self.assertIn(clue, message.args[0])
+            self.assertNotIn("private.glb", message.args[0])
+            self.assertIn("private.glb", message.kwargs["details"])
+            self.assertEqual(message.kwargs["action"], "Compile again")
+            message.kwargs["recovery"]()
+            ui.build.assert_called_once_with(False)
+
+    def test_file_retry_does_not_repeat_a_library_operation(self):
+        from build_console import BuildConsole
+        for action in ("install", "copy", "remove", "restore", "launch"):
+            ui = Mock(action=action)
+            BuildConsole.report_build_error(ui, "File access blocked.")
+            retry = ui.activity.report.call_args.kwargs["recovery"]
+            self.assertEqual(retry, ui.runner_dialog if action == "launch" else None)
+        ui = Mock(action="install")
+        BuildConsole.report_build_error(ui, "Library saved. Game startup needs attention.")
+        ui.activity.report.call_args.kwargs["recovery"]()
+        ui.start_job.assert_called_once_with("stage")
+
+    def test_removal_keeps_identity_separate_from_display_name(self):
+        from workspace import installed_item, confirm_removal
+        from PySide6.QtWidgets import QMessageBox
+        from types import SimpleNamespace
+        identity = dict(name="Red <GT> Coupe", manufacturer="Forge", version="1.0.0")
+        a, b = [installed_item(dict(identity=identity, modelId=key), "Installed")
+                for key in ("first_model", "other_model")]
+        self.assertEqual(a.text(), b.text())
+        self.assertIn("Forge Red <GT> Coupe", a.text())
+        shown = []
+        def answer(role):
+            dialog = self.app.activeModalWidget()
+            shown.append((dialog.text(), dialog.informativeText(), dialog.textFormat(),
+                          dialog.standardButton(dialog.defaultButton())))
+            next(button for button in dialog.buttons() if dialog.buttonRole(button) == role).click()
+        for role, expected in ((QMessageBox.RejectRole, False), (QMessageBox.DestructiveRole, True)):
+            QTimer.singleShot(0, lambda selected=role: answer(selected))
+            self.assertEqual(confirm_removal(None, b), expected)
+        for text, info, fmt, default in shown:
+            self.assertIn("Forge Red <GT> Coupe", text)
+            self.assertIn("other_model", info)
+            self.assertEqual((fmt, default), (Qt.PlainText, QMessageBox.Cancel))
+        b.setText("renamed row")
+        ui = SimpleNamespace(installed=Mock(), proc=None, start_job=Mock(), package_library=lambda: Path("store"))
+        ui.installed.currentItem.return_value = b
+        self.assertEqual(main.Studio.package_root(ui), Path("store/other_model"))
+        with patch("main.confirm_removal", side_effect=[False, True]):
+            main.Studio.uninstall(ui)
+            ui.start_job.assert_not_called()
+            main.Studio.uninstall(ui)
+            ui.start_job.assert_called_once_with("remove", "other_model")
+
     def test_import_routes(self):
         ui = Mock()
         with patch("gta5_import.import_vehicle") as gta, patch("import_dialog.open_source") as glb, \

@@ -1,10 +1,10 @@
 # First change in Vehicle Forge
 
-Choose this repository for editor logic, import, native linking or runtime state. Choose Vise Forge for the in-game menu, optional host adapter and VFS. Start with [the pinned Windows environment](BUILD.md). Launch the environment interpreter with studio/main.py. Open Kiri ’86 and run Validate project. The [tour](WORKSPACE.md) identifies the expected offline result.
+Studio, source conversion, native linking and package state live here. Start with the [Windows build guide](BUILD.md). Open Kiri ’86 and validate the project. The [Studio guide](WORKSPACE.md) describes the expected result. The player setup uses original VISE 0.9.7. Vise Forge and optional diagnostics have separate development and approval workflows.
 
 ## Small test-driven change
 
-Add a synthetic log line to studio/test_release.py. Assert that an event containing a made-up private path produces a known category and that the path never appears in the JSON. Add a fixed category in studio/support_report.py if needed. Run python tools/regression.py. Reopen the preview to verify the change, then rebuild using tools/Build.ps1. Do not add a user-provided string to a report.
+Add a synthetic private-path log case to `studio/test_release.py`. Assert that the export contains only a known category. Use `studio/support_report.py` if a category is missing. In the prepared environment, run `python tools/regression.py`. Reopen Studio to verify the change. Never include a user-provided raw string in the support report.
 
 ## Follow one import
 

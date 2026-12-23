@@ -168,11 +168,8 @@ try {
     Write-Host "Selected Studio interpreter: $envPython"
 
     if ($BuildEncoder) {
-        & $envPython tools/build_preflight.py encoder
-        if ($LASTEXITCODE) { throw 'Native encoder prerequisites failed. Run without -BuildEncoder to use the offline editor.' }
-        & cargo build --locked --release --manifest-path compiler/texture_dictionary/Cargo.toml --target-dir build/cargo --bin vehicle-texture-dictionary
-        if ($LASTEXITCODE) { throw 'Could not compile the encoder. Check Rust, MSVC and docs/BUILD.md.' }
-        Copy-Item -LiteralPath build/cargo/release/vehicle-texture-dictionary.exe -Destination tools
+        & $envPython -B -c "from tools.setup_sources import prepare_encoder; print(prepare_encoder(progress=print))"
+        if ($LASTEXITCODE) { throw 'Compiler setup failed. Use System in Studio for guided setup.' }
     }
     $studioArgs = @('-s','studio/main.py')
     if ($VerifyOffline) { $studioArgs += '--verify-offline' }

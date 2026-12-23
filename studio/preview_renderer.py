@@ -216,6 +216,8 @@ class Preview:
         refs = []
         for i,slot in enumerate(SLOTS):
             ref = (pbr if i in (0,2) else mat).get(slot)
+            if i==2 and mat.get("_gtaSurface",{}).get("map"):
+                ref = mat["_gtaSurface"]["map"]
             if ref:
                 try:
                     stream[:,10+i*2:12+i*2] = coords(doc,data,attrs,ref,len(stream))
@@ -369,8 +371,11 @@ class Preview:
                     metal,rough = PRESETS.get(role,(metal,rough))
                     if role in ("paint","metallic_paint","clearcoat"):
                         coat = 1.
+                source = mat.get("_gtaSurface",{})
+                g.glUniform1i(self.loc("specularMap"),bool(source.get("map")))
+                g.glUniform3f(self.loc("intensityMask"),*source.get("mask",(1.,0.,0.)))
                 g.glUniform4f(self.loc("surface"),metal,rough,row.get("specular",1.),coat)
-                g.glUniform1f(self.loc("normalScale"),mat.get("normalTexture",{}).get("scale",1.))
+                g.glUniform1f(self.loc("normalScale"),source.get("bumpiness",mat.get("normalTexture",{}).get("scale",1.)))
                 glow = row.get("emission",(0.,0.,0.))
                 if not view.emissive or ("explicit role override" in row.get("notes",()) and role!="light"):
                     glow = (0.,0.,0.)

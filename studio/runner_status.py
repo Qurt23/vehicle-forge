@@ -16,7 +16,7 @@ def format_status(info):
     lines = [f"Detected runner · {runner} · Version {version}"]
     actions = []
     if not recognized:
-        actions.append("Select a supported runner executable or build a reviewed ABI-1 pair (docs/BUILD.md).")
+        actions.append("Select the folder containing an existing supported runner.")
     title = {
         "unconfigured": "Not configured",
         "unavailable": "Could not read the configured profile or title",
@@ -34,7 +34,7 @@ def format_status(info):
         startup = "Unknown · host fingerprint is unrecognized"
     elif not abi:
         startup = "ABI 0 · synchronous startup unavailable"
-        actions.append("Use the documented ABI-1 runner build and pairing workflow (docs/BUILD.md).")
+        actions.append("Select an existing adapted runner with startup support.")
     else:
         startup = f"ABI {abi} · synchronous startup supported"
     lines.append("Startup ABI capability · " + startup)
@@ -46,10 +46,13 @@ def format_status(info):
         "not-authorized": "Not authorized for this host",
     }[pairing]
     lines.append("Component pairing · " + pairing_text)
+    if info.get("provider"):
+        lines.append("Integration · " + info["provider"])
+    if info.get("player_eligible"):
+        lines.append("Developer diagnostics · Off. No registry snapshots are expected.")
     if pairing == "mismatch":
         lines.append("  " + ", ".join(info["missing"]))
-        actions.append("Use Install / repair Vise Forge with the complete matching approved component set. "
-                       "For a new local build, follow the pairing approval workflow in docs/BUILD.md.")
+        actions.append("Check VISE in Runner setup. For conflicting files, select a separate installation.")
 
     dependencies = info["dependency_status"]
     dependency_text = {
@@ -64,7 +67,7 @@ def format_status(info):
         if abi:
             actions.append(info["runtime_recovery"])
         else:
-            actions.append("Build an approved ABI-1 pair first; the runner build provisions its required runtime files.")
+            actions.append("Select a complete adapted installation.")
     elif dependencies == "unavailable":
         actions.append(info["runtime_recovery"])
     if info["error"]:
@@ -95,5 +98,5 @@ def unavailable_status(reason):
         "Runtime dependency availability · Not checked",
         "Native add-on readiness · Blocked",
         "Reason · " + reason,
-        "Recovery · Add a compatible executable or choose an existing runner profile. Offline editing remains available.",
+        "Recovery · Select a compatible runner folder or choose an existing runner profile. Offline editing remains available.",
     ])

@@ -3,7 +3,7 @@
 ## Setup
 
 1. Finish Runner Setup with your original game folder and a verified runner. Close the game and its launcher.
-2. Choose **Compile + Install**. Review the destination profile and the launcher option. Keep the installation log for the Play paths.
+2. Choose **Compile & Install**. Review the destination profile and the launcher option. Keep the installation log for the Play paths.
 3. Close Studio. Open the linked VODKA launcher, or the **LMB launcher (Forge profile)** printed in the log. Choose **Play**. For LMB leave Clean Launch off. For a direct start use the generated **VehicleForgePlay.exe**. Keep Studio and its Python environment installed.
 4. Load a save, open F4 and select the installed add-on. After installing, updating or removing a package, start a new session. Startup preparation can take a minute. Do not start a second copy.
 
@@ -13,7 +13,7 @@ LMB 0.8.1 selects a fixed CPU-specific filename under bin. It has no supported e
 
 ## Live Play settings
 
-The linked launcher supplies its current environment, console choice, stream and card budgets, and intro choice at each Play. The dedicated LMB launcher also supplies its own lmb.toml and progress file. Unknown host switches are rejected. Studio and standalone starts have no live launcher command and use their prepared arguments and supported settings from disk. Repeat Compile + Install with launchers closed to refresh older helpers.
+The linked launcher supplies its current environment, console choice, stream and card budgets, and intro choice at each Play. The dedicated LMB launcher also supplies its own lmb.toml and progress file. Unknown host switches are rejected. Studio and standalone starts have no live launcher command and use their prepared arguments and supported settings from disk. Repeat Compile & Install with launchers closed to refresh older helpers.
 
 Forge still owns the verified executable, game binding, startup, plug-in policy and isolated working directory. Save and cache locations follow the verified storage binding, not arbitrary environment overrides. LMB disables TTAS spin replacement, sync recompilation and title job tracing to preserve the verified startup callback. Keep Clean Launch off. Launcher maintenance commands are not proxied. The final live argument handoff was regression tested with the Windows helper separately from the earlier gameplay runs.
 
@@ -29,6 +29,8 @@ The installed package catalog alone does not mount resources. External launches 
 
 ## Windows native acceptance on title 1.0.2.1
 
+Historical observations apply to those exact components. Current source bootstrap and six-file activation were not exercised in these runs.
+
 | Entry point | Runtime | Observed result |
 | --- | --- | --- |
 | VODKA 0.8.1 original graphical Play | Vise Forge | Fresh three-package installation, 330 registrations, mixed donor gameplay |
@@ -43,7 +45,15 @@ The tester confirmed spawning, entering, driving and exiting. Logs corroborated 
 
 ## Runtime scope and local issue notes
 
-The independently verified Windows VISE 0.9.7 release supplied its proxy, core, menu, VFS and two profiles. Its 6,829 native hash/address pairs matched the existing map and the five existing hook definitions were unchanged. Vehicle Forge supplied vehicle_runtime.asi. Exact upstream cohort checks and explicit local host pairing remain mandatory. No Vise Forge component was substituted into the upstream menu or VFS. Vise Forge remains the default. Neither the full optional upstream plugin set nor other VISE releases have been validated by this test.
+For new eligible player profiles the provider is [original VISE 0.9.7](RUNNER_PROFILES.md#player-files). The proxy, core, menu, VFS and two profiles match the reviewed release. Its 6,829 native hash/address pairs matched the earlier map and five hook definitions were unchanged. Developer registration checks and JSON snapshots require a separate explicitly approved plugin. A player profile has no such logs.
+
+| Adapted host with original VISE | Historical evidence | Limits |
+|---|---|---|
+| LMB 0.8.1 with developer plugin | Reported 330 model checks and 22 registry snapshots | A different run from the six-file test |
+| LMB 0.8.1 without developer plugin | Only menu and VFS loaded as plugins. Tester confirmed spawning. Logs report spawn and entry for Urus Enhanced and Kiri ’86. | Launch method, driving, exit, reboot and a fresh install are unverified |
+| VODKA 0.9.0 with developer plugin | Prior approved graphical Play session with an updated Kiri and a Deviant fixture | Six-file gameplay unverified |
+
+Existing Vise Forge setups keep their separate approvals. The fork's recent VFS, handle and light changes cannot be assumed present in upstream binaries. Neither provider is interchangeable at file level.
 
 - [#7](https://github.com/zexrox/vehicle-forge/issues/7) tracks runner identity, title build and startup capabilities. A version match alone does not authorize launch.
 - [#19](https://github.com/zexrox/vehicle-forge/issues/19) tracks runtime staging. VODKA required its replacement shaders and Agility libraries. LMB translates shaders internally. Its launcher also checked local graphics dependencies.

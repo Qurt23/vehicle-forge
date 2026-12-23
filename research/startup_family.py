@@ -46,8 +46,8 @@ def disable_native_plate(stock, definition):
 
 
 
-def native_plate_parts(stock, table):
-    """Resolve shared plate variants from the pinned native component groups."""
+def component_choices(stock, table):
+    """Collect all native alternatives, including groups unused by this donor."""
     groups = {}
     for tag, size, pointer in table:
         if tag != 0x3aace08d:
@@ -64,11 +64,63 @@ def native_plate_parts(stock, table):
                 raise ValueError("Invalid native component choices")
             keys = {u("I", stock, offset + i * 8) for i in range(count)}
             groups.setdefault(u("I", stock, row), set()).update(keys)
+    return groups
+
+
+def native_plate_parts(stock, table):
+    """Resolve shared plate variants from the pinned native component groups."""
+    groups = component_choices(stock, table)
     null = hash32("null")
     plates = groups.get(PLATE_GROUP, set()) - {null}
     if not plates or any(plates & keys for group, keys in groups.items() if group != PLATE_GROUP):
         raise ValueError("Missing or ambiguous native plate component choices")
     return plates
+
+
+# 1.0.2.1 has two sources of wheel selections. Weighted groups identify
+# their type. Fixed appearance arrays can also reference parts absent from
+# every group, so resolve the stock component families for those arrays too.
+WHEEL_GROUPS = {hash32(family + suffix):family for family in
+                ("rims","tyres","brakediscs","calipers") for suffix in ("","_rear","_front")}
+
+
+# Fixed rear caliper option in the 1.0.2.1 installed-choice vectors. It
+# occupies the rear slot in 918 presets but is absent from the weighted
+# calipers_rear group. Do not infer identity from array order at runtime.
+FIXED_REAR_CALIPER = 0x84D34F89
+
+
+def wheel_choices(groups):
+    families = {key:set() for key in WHEEL_GROUPS.values()}
+    for group, family in WHEEL_GROUPS.items():
+        families[family].update(groups.get(group, ()))
+    for family, patterns, limit in (
+        ("rims", ("uni_steel","uni_70_sports","uni_80_sports","uni_90_sports",
+                  "highend","street","lowrider","muscle","offroad","truck"),45),
+        ("tyres", ("car","muscle","drag","lowrider","offroad","race","truck"),2),
+        ("brakediscs", ("std","sport","drum","race"),3),
+        ("calipers", ("2pot","4pot","6pot"),3),
+    ):
+        families[family].update(hash32(f"{family[:-1]}_{pattern}_{i:03d}{suffix}")
+                                for pattern in patterns for i in range(1,limit+1)
+                                for suffix in ("","_rear","_front"))
+    families["calipers"].update((hash32("caliper_drum_rear"), FIXED_REAR_CALIPER))
+    for values in families.values():
+        values.discard(hash32("null"))
+    known = set().union(*families.values())
+    if any(known & values for group,values in groups.items() if group not in WHEEL_GROUPS):
+        raise ValueError("Ambiguous native wheel component choices")
+    return families
+
+
+def replaced_wheel_parts(installed, families, components):
+    """Only suppress components with complete geometry in the imported body."""
+    if not components:
+        return set()
+    selected = set(installed)
+    if any(not selected.intersection(families[key]) for key in ("rims","tyres")):
+        raise ValueError("Unrecognized native wheel selection. Choose Donor Wheels for this profile.")
+    return selected & set().union(*(families[key] for key in components))
 
 
 # Optional drawable references in the pinned profile's body assembly.
@@ -193,7 +245,7 @@ def linked_id(stock, name, key, ids, reserved):
     raise ValueError(f"{name}: no available link for donor record {key:08x}")
 
 
-def extend(stock, name, donor="phoenix", *, vehicle_info=None, own_body=False, early_info=None, paint_rgb=None, _packages=None, classes=None, filters=None, layouts=None, handling=None, years=None, localized=None, _legacy_handling=False, _legacy_plate=False, _legacy_plate_attachments=False):
+def extend(stock, name, donor="phoenix", *, vehicle_info=None, own_body=False, early_info=None, paint_rgb=None, imported_wheels=None, _packages=None, classes=None, filters=None, layouts=None, handling=None, years=None, localized=None, _legacy_handling=False, _legacy_plate=False, _legacy_plate_attachments=False):
     if hashlib.sha256(stock).hexdigest()!=BASE_SHA or not name.isidentifier() or not name.isascii() or name.lower()!=name:
         raise ValueError("unexpected control or model identifier")
     if own_body != (early_info is not None):
@@ -215,6 +267,8 @@ def extend(stock, name, donor="phoenix", *, vehicle_info=None, own_body=False, e
         return [bytearray(block[j:j+stride]) for j in range(0,len(block),stride)]
     plate_parts = native_plate_parts(stock, t) if own_body and not (_legacy_plate or _legacy_plate_attachments) else set()
     additions={}
+    imported_wheels = imported_wheels or {}
+    wheel_parts = wheel_choices(component_choices(stock, t)) if imported_wheels else {}
     refs=[]
     linked_keys=set()
     extra=[]
@@ -343,8 +397,10 @@ def extend(stock, name, donor="phoenix", *, vehicle_info=None, own_body=False, e
                 return sum(counts.get(k,0) for k in keys if k!=parent_part),len(keys)
             if not candidates:raise ValueError("no compatible appearance profile")
             profile=min(candidates,key=score)
+            components = imported_wheels.get(name,())
+            replaced = replaced_wheel_parts(installed(profile),wheel_parts,components)
             keys=[ids[parent_part] if k==parent_part else k for k in installed(profile)
-                  if k not in roofs and k not in options and k not in plate_parts]
+                  if k not in roofs and k not in options and k not in plate_parts and k not in replaced]
             packed=struct.pack(f"<{len(keys)}I",*keys)
             struct.pack_into("<IIQ",profile,32,len(keys),len(keys),add(54,packed))
             if paint_rgb is not None:
@@ -379,7 +435,8 @@ def extend(stock, name, donor="phoenix", *, vehicle_info=None, own_body=False, e
                     plate_group = bool(plate_parts) and u("I",groups,j)==PLATE_GROUP
                     if plate_group and not visuals <= plate_parts:
                         raise ValueError("Unexpected native plate component choice")
-                    if front or plate_group or (visuals and (visuals<=roofs or (null in choices and visuals<=options))):
+                    wheel_group = WHEEL_GROUPS.get(u("I",groups,j)) in components
+                    if front or plate_group or wheel_group or (visuals and (visuals<=roofs or (null in choices and visuals<=options))):
                         struct.pack_into("<IIQ",groups,j+8,1,1,(null_offset<<20)|79)
                         changed=True
                         continue

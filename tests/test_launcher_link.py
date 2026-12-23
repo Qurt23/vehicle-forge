@@ -53,7 +53,8 @@ class LauncherLink(unittest.TestCase):
         studio = self.root / "studio"
         studio.mkdir()
         (studio / "project.py").touch()
-        shutil.copyfile(link.ROOT / "studio/launcher_play.py", studio / "launcher_play.py")
+        for name in ("launcher_play.py","launch_site.py"):
+            shutil.copyfile(link.ROOT/"studio"/name, studio/name)
         runtime = studio / "vehicle_runtime"
         runtime.mkdir()
         (runtime / "__init__.py").touch()

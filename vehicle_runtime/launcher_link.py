@@ -83,12 +83,18 @@ def candidate(key):
     return None
 
 
+def entry_source():
+    return {"sourceRoot": str(ROOT), "python": str(sys.executable),
+            "studioSite": getattr(sys, "_forge_site", "")}
+
+
 def build_entry(key, destination):
     # No shell, no arbitrary command line forwarding. The helper waits for the
     # actual runner so the launcher's Play state tracks the child lifetime.
     compiler = Path(os.environ["SystemRoot"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
     script = ROOT / "studio/launcher_play.py"
-    args = subprocess.list2cmdline(["-I", str(script), key])
+    from launch_site import child_options
+    args = subprocess.list2cmdline(["-I", "-B", str(script), *child_options(), key])
     source = """
 using System;
 using System.Diagnostics;
@@ -134,14 +140,15 @@ class VehicleForgePlay {
         exe.rename(destination)
 
 
-ENTRY_VERSION = 3
+ENTRY_VERSION = 4
 
 
 def _upgrade_entry(key, target):
     import shutil
     record = target.with_suffix(".json")
     data = load(record)
-    if data.get("version", 1) >= ENTRY_VERSION:
+    if data.get("version", 1) >= ENTRY_VERSION and all(
+            data.get(k) == v for k,v in entry_source().items()):
         return
     linked = target.parent / "LMB/bin/larp.exe"
     paths = [target, record]
@@ -156,7 +163,7 @@ def _upgrade_entry(key, target):
         pending = work / target.name
         build_entry(key, pending)
         pending.with_suffix(".json").write_text(json.dumps(dict(
-            data, sha256=digest(pending), version=ENTRY_VERSION)), encoding="utf8")
+            data, sha256=digest(pending), version=ENTRY_VERSION, **entry_source())), encoding="utf8")
         if linked in paths:
             shutil.copyfile(pending, work / linked.name)
         for path in paths:
@@ -187,7 +194,7 @@ def standalone(key, host=None):
             pending = Path(work) / target.name
             build_entry(key, pending)
             with pending.with_suffix(".json").open("x", encoding="utf8") as out:
-                json.dump(dict(key=key, original=host, sha256=digest(pending), version=ENTRY_VERSION), out)
+                json.dump(dict(key=key, original=host, sha256=digest(pending), version=ENTRY_VERSION, **entry_source()), out)
             pending.with_suffix(".json").rename(target.with_suffix(".json"))
             pending.rename(target)
     ordinary_path(target)

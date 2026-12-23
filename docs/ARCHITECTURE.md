@@ -1,5 +1,11 @@
 # Data flow
 
+### Source preview
+
+`Start Vehicle Forge.cmd` and `tools/bootstrap.py` verify the interpreter and locked wheels independently of Qt's runner setup. Editor, external Play and compilation workers need the same private import path. `studio/launch_site.py` forwards that path when supplied. `tools/setup_sources.py` caches a verified encoder by source and target. `tools/reader_policy.py` disables the optional GTA V reader until acquisition and use are cleared.
+
+A selected local folder is the boundary for new runner discovery. `vehicle_runtime/player.py` checks the adapted executable, existing runtime dependencies and the [pinned VISE inventory](RUNNER_PROFILES.md#player-files). The exact six-file approval is distinct from legacy and developer approvals. Profile validation, installer, startup and playback check this identity without counting developer logs. No runner source fetch or build is part of the application.
+
 ### Workspace resolution
 
 `compiler/workspace_paths.py` resolves the active root from `%LOCALAPPDATA%/VehicleForge/workspace-v1.json`. The default retains legacy project and package mappings. A custom root must contain its matching install generation and project folder. Studio and worker processes share the selector. Qt cache, preferences, runner bindings, installation security backups and local pairing approvals remain independent of movable workspace data. With a custom workspace, the generated session catalog and add-on index live under `RunnerSessions/<profile>/VehicleForge`; the runner receives the corresponding local application-data root.
@@ -8,7 +14,7 @@
 
 ### Vehicle pipeline
 
-GLB/glTF or experimental GTA V conversion → editable project → validation → material and geometry compiler → native compatibility preflight → profile-local installation → startup assembly.
+GLB/glTF or a previously converted GTA V project → editable project → validation → material and geometry compiler → native compatibility preflight → profile-local installation → startup assembly.
 
 The editor launches a background worker with a job-specific output directory. Commands use a Windows job object and integrated logging. The source exchange format is a ZIP with vehicle.json and relative files under assets/. The importer checks member paths, type, count, duplicate names and total size. It accepts a maximum of 4096 members, 1 GiB uncompressed and 4 MiB of project JSON.
 

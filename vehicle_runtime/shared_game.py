@@ -103,9 +103,10 @@ def launch_shared(config,source,command,**kwargs):
         args=[str(source),str(view),command,str(status),overlay]
         bootstrap=("import sys,json;from pathlib import Path;"
                    "sys.path[:0]=[sys.argv[1],sys.argv[1]+'/studio',sys.argv[1]+'/compiler'];"
+                   "sys.path[:0]=sys.argv[3:];"
                    "from vehicle_runtime.shared_game import supervise;"
                    "s,v,c,p,o=json.loads(sys.argv[2]);supervise(Path(s),Path(v),c,Path(p),o)")
-        guard=subprocess.Popen([sys.executable,"-c",bootstrap,str(root),json.dumps(args)],
+        guard=subprocess.Popen([sys.executable,"-I","-B","-c",bootstrap,str(root),json.dumps(args), *([sys._forge_site] if hasattr(sys, "_forge_site") else [])],
                                **kwargs)
         try:
             for _ in range(200):

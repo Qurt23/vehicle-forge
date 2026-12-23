@@ -19,8 +19,8 @@ def description(key):
         return "LARP City · Experimental"
     family = "LARP More Better" if key.startswith("lmb-") else "PascalVODKA" if key.startswith("pascal") else "VODKA"
     version = RUNNER_PROFILES[key][2]
-    evidence = {"lmb-0.8.1": "Gameplay validated (prepared host, controller)",
-                "vodka-0.9.0": "Gameplay validated",
+    evidence = {"lmb-0.8.1": "Spawning confirmed on the adapted player profile",
+                "vodka-0.9.0": "Gameplay tested with diagnostics",
                 "vodka-072": "Gameplay validated", "vodka-0.8.1": "Gameplay validated",
                 "vodka-0.7.7": "Registration validated", "vodka-0.8.0": "Registration validated"}
     return f"{family} {version} · {evidence.get(key, 'Experimental')}"
@@ -73,14 +73,12 @@ def folder_candidates(folder):
             try:
                 library.ordinary_path(path)
                 fingerprint=runners.digest(path)
-                if fingerprint in runners.HOSTS or runners.approval(path,fingerprint):
+                from .player import HOSTS as PLAYERS
+                if fingerprint in runners.HOSTS or fingerprint in PLAYERS or runners.approval(path,fingerprint):
                     found.append(path)
                 else:
-                    staged=runners.staged_match(path,fingerprint,None)
-                    if staged and staged.is_relative_to(folder):
-                        found.append(staged)
-                    elif (name.casefold() in ("vodka.exe","larp.exe","larp-znver5.exe","pascalvodka.exe")
-                          or version_hint(path,fingerprint).startswith("Unverified build report")):
+                    if (name.casefold() in ("vodka.exe","larp.exe","larp-znver5.exe","pascalvodka.exe")
+                          ):
                         hints.append(path)
             except (OSError,ValueError,KeyError):
                 continue

@@ -1,321 +1,306 @@
-"""Local acquisition of documented source prerequisites for the setup wizard."""
+"""Verify and cache the included image encoder. Developer builds remain opt-in."""
 from pathlib import Path
+import hashlib
+import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
+import urllib.request
 
-from vehicle_runtime.local_pairing import RUNNER_PROFILES
-from vehicle_runtime.compatibility import COMPONENTS
-from vehicle_runtime.runner_dependencies import digest
-from .runner_architecture import inspect_source
-from .managed_git import managed_environment, new_clone_environment, explain_git_error
-from vehicle_runtime.filesystem import require_build_volume
+from tools import encoder_release as release
+
+ROOT = Path(__file__).resolve().parents[1]
+SOURCE = ROOT / "compiler/texture_dictionary"
+NAME = release.NAME
+TARGET = release.TARGET
+RUST = tomllib.loads((SOURCE/"Cargo.toml").read_text())["package"]["rust-version"]
+CHANNEL = RUST + ".0-" + TARGET
+HIDDEN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+# Only reuse explicitly selected, previously verified local builds. A receipt
+# supplied alongside an unknown executable cannot establish its provenance.
+LOCAL_BUILDS = {
+    release.SOURCE_ID: release.SHA256,
+    release.PREVIOUS:
+        "b03a301e0c5b6d43c3575b6153234177a2294a7a9f3cade355ccadafef23e5c8",
+}
+TOOLS = {
+    "rustup-init.exe": (
+        "https://static.rust-lang.org/rustup/archive/1.29.4/x86_64-pc-windows-msvc/rustup-init.exe",
+        "0dc87b5146cae6cc2f7dd73ba0c44d5937cdbb50b3937d6a5bb3b9a8f303876b"),
+    "vs_BuildTools.exe": (
+        "https://download.visualstudio.microsoft.com/download/pr/818333a1-5ddd-4c7f-90ab-8c5c9d9fe944/"
+        "83fd908a87523ed6430a7ab69473ff075ee55f04b69d7c6ee0cee1b9a30aa2f0/vs_BuildTools.exe",
+        "83fd908a87523ed6430a7ab69473ff075ee55f04b69d7c6ee0cee1b9a30aa2f0"),
+}
 
 
-class SourceUnavailable(ValueError):
-    """Request a replacement for the individual source which failed."""
-
-    def __init__(self, name, reason, *, local=False):
-        self.name = name
-        action = "Could not use the selected folder for" if local else "Could not download"
-        super().__init__(f"{action} {name}. {reason}")
+def cache():
+    folder = Path(os.environ["LOCALAPPDATA"]) / "VehicleForge" / "Compiler"
+    if not folder.is_absolute() or folder.resolve() != folder:
+        raise ValueError("A local compiler folder without links is required.")
+    return folder
 
 
-def git(*args,env=None):
-    env=build_environment() if env is None else env
+def digest(path):
+    with path.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def build_id():
+    inputs = {p.relative_to(SOURCE).as_posix():digest(p)
+              for p in (SOURCE/"Cargo.lock", SOURCE/"Cargo.toml", *sorted((SOURCE/"src").rglob("*")))
+              if p.is_file()}
+    return release.source_id(inputs)
+
+
+def _cached(p):
+    from vehicle_runtime.helper_status import capabilities
     try:
-        return subprocess.check_output([shutil.which("git",path=env["PATH"]) or "git","--no-replace-objects",*map(str,args)],
-                                       text=True,encoding="utf-8",stderr=subprocess.STDOUT,env=env,
-                                       creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0)).strip()
-    except subprocess.CalledProcessError as exc:
-        raise ValueError(explain_git_error(exc.output or "")+"\n"+
-                         (exc.output or "").strip()[-1000:]) from exc
-
-
-def checkout(parent,name,url,revision=None):
-    target=parent/name
-    if target.exists():
-        env=managed_environment((target,),build_environment())
-        if revision and git("-C",target,"rev-parse","HEAD",env=env)!=revision:
-            raise ValueError(f"{name} source folder does not match the selected release. Choose a matching local checkout.")
-        git("-C",target,"rev-parse","HEAD",env=env)
-        return target
-    with tempfile.TemporaryDirectory(prefix=".source-",dir=parent) as temp:
-        stage=Path(temp)/"checkout"
-        env=build_environment()
-        if url.startswith("https://github.com/"):
-            # A standard public download must not open a credential manager
-            # or block a hidden terminal. Local authorized checkouts stay available.
-            env=dict(env, GCM_INTERACTIVE="never", GIT_TERMINAL_PROMPT="0")
-        try:
-            git("clone","--no-checkout","--",url,stage,env=env)
-        except ValueError as exc:
-            raise SourceUnavailable(name, str(exc)) from exc
-        scoped=new_clone_environment(stage,url,env)
-        git("-C",stage,"checkout","--detach",revision or "HEAD",env=scoped)
-        if revision and git("-C",stage,"rev-parse","HEAD",env=scoped)!=revision:
-            raise ValueError("Downloaded source did not match the supported release")
-        stage.rename(target)
-        new_clone_environment(target,url,env,record=True)
-    return target
-
-
-def verified_profiles(path):
-    if not path:
+        receipt = p.with_suffix(".json")
+        if any(f.resolve() != f or not f.is_file() or f.stat().st_nlink != 1 for f in (p, receipt)):
+            return False
+        record = json.loads(receipt.read_text())
+        actual = digest(p)
+        if p.parent.name == release.PREVIOUS and actual != LOCAL_BUILDS.get(release.PREVIOUS):
+            return False
+        if record.get("origin") == "included":
+            if p.parent.name != release.SOURCE_ID or actual != release.SHA256:
+                return False
+            record.pop("origin")
+        if record != dict(source=p.parent.name, sha256=actual, target=TARGET):
+            return False
+        info = capabilities(p)
+        if actual == release.SHA256:
+            return bool(info and info.get("textureOnly"))
+        return info is not None
+    except (OSError, ValueError, AttributeError):
         return False
-    return all((Path(path)/Path(name).name).is_file()
-               and digest(Path(path)/Path(name).name)==checksum
-               for name,checksum in COMPONENTS.items() if name.startswith("profiles/"))
 
-
-def prepare_profiles(parent, inputs, vise, revision):
-    """Read the fixed VISE profiles as data without requiring a script policy change."""
-    import hashlib
-    import re
-    from .managed_git import ordinary
-
-    if not isinstance(revision, str) or not re.fullmatch(r"[a-f0-9]{40}", revision):
-        raise ValueError("Invalid VISE revision. Choose the supported Vise Forge source.")
-    root = ordinary(parent)
-    if any((folder/".git").exists() for folder in (root, *root.parents)):
-        raise ValueError("Choose a workspace outside a source checkout for the private profiles.")
-    local = root/"ViseForge"
-    local.mkdir(exist_ok=True)
-    target = ordinary(local)/"profiles"
-    target.mkdir(exist_ok=True)
-    ordinary(target)
-    if (local/".git").exists() or (target/".git").exists():
-        raise ValueError("Choose a private profile directory outside a source checkout.")
-
-    env = dict(managed_environment((inputs,vise),build_environment()), GIT_NO_LAZY_FETCH="1")
-    executable = shutil.which("git",path=env["PATH"]) or "git"
-    files = {}
-    for key, expected in COMPONENTS.items():
-        if not key.startswith("profiles/"):
-            continue
-        name = Path(key).name
-        try:
-            blob = subprocess.check_output(
-                [executable,"--no-replace-objects","cat-file","blob",revision+":"+key],
-                cwd=inputs, env=env, stderr=subprocess.PIPE, timeout=30,
-                creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
-        except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
-            raise ValueError("Missing VISE profiles. Choose the matching authorized VISE checkout.") from exc
-        # Match Vise Forge's import_profiles.py, including canonical Windows line endings.
-        data = blob.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
-        if hashlib.sha256(data).hexdigest() != expected:
-            raise ValueError("Unverified VISE input: "+name)
-        files[name] = data
-    files["schema.json"] = ordinary(vise/"profiles/schema.json").read_bytes()
-    # Check every conflict before creating anything. Existing files are never replaced.
-    missing = []
-    for name, data in files.items():
-        path = target/name
-        if not path.exists():
-            missing.append(path)
-        elif ordinary(path).read_bytes() != data:
-            raise ValueError("Conflicting local profile: "+name+". Select a matching profile or a new workspace.")
-    for path in missing:
-        with path.open("xb") as stream:
-            stream.write(files[path.name])
-    if not verified_profiles(target):
-        raise ValueError("The prepared VISE profiles changed. Check the workspace and try again.")
-    return target
-
-
-def prepare_sources(parent,target,runner=None,vise=None,inputs=None,profiles=None,*,needs_inputs=True,progress=lambda message:None):
-    parent=Path(parent).absolute()
-    require_build_volume(parent)
-    parent.mkdir(parents=True,exist_ok=True)
-    if target=="larp-city":
-        raise ValueError("LARP City still requires the existing reference runner configuration.")
-    if not shutil.which("git",path=build_environment()["PATH"]):
-        raise ValueError("Install Git for Windows, restart Studio and click Prepare again.")
-    progress("Checking or downloading runner source files...")
-    if runner is None:
-        url=("https://github.com/larp-more-better/larp-more-better.git" if target.startswith("lmb-")
-             else "https://github.com/CheatoOfficial/pascalvodka.git" if target.startswith("pascal")
-             else "https://github.com/skuza-oss/vodka.git")
-        runner=checkout(parent,target,url,RUNNER_PROFILES[target][0])
-    runner=Path(runner)
-    try:
-        detected,revision,_=inspect_source(runner)
-    except (OSError,ValueError) as exc:
-        raise SourceUnavailable(target, "Copy the complete checkout to a local folder "
-                                "and choose it again. Keep the hidden .git folder.", local=True) from exc
-    if detected!=target or revision!=RUNNER_PROFILES[target][0]:
-        raise SourceUnavailable(target, "Choose source files for the selected runner version.", local=True)
-    progress("Checking or downloading Vise Forge source files...")
-    if vise is None:
-        vise=checkout(parent,"vise-forge","https://github.com/zexrox/vise-forge.git")
-    vise=Path(vise)
-    if not (vise/"adapters/startup/dispatcher.hpp").is_file():
-        raise SourceUnavailable("vise-forge", "Choose the complete Vise Forge source folder.", local=True)
-    if needs_inputs:
-        progress("Preparing verified VISE native inputs...")
-        import json
-        manifest=json.loads((vise/"tools/native-headers.json").read_text(encoding="utf-8"))
-        if inputs is None:
-            inputs=checkout(parent,"vise-authorized","https://github.com/letilav0/VISE.git",manifest["revision"])
-        inputs=Path(inputs)
-        if not verified_profiles(profiles):
-            profiles = prepare_profiles(parent, inputs, vise, manifest["revision"])
-    progress("Checking the required Rust toolchain...")
-    ensure_rust_target(runner)
-    return runner,vise,inputs,profiles
-
-def build_environment():
-    """Find already installed build tools using their normal Windows locations."""
-    env=dict(os.environ,PYTHONUNBUFFERED="1",PYTHONIOENCODING="utf-8")
-    folders=[Path(env.get("CARGO_HOME",str(Path.home()/".cargo")))/"bin"]
-    local_programs=Path(env.get("LOCALAPPDATA",str(Path.home()/"AppData/Local")))/"Programs"
-    folders.extend((local_programs/"Git/cmd",local_programs/"CMake/bin"))
-    program_files=Path(os.environ.get("ProgramFiles",r"C:\Program Files"))
-    folders.extend((program_files/"Git/cmd",program_files/"CMake/bin"))
-    installer=Path(os.environ.get("ProgramFiles(x86)",r"C:\Program Files (x86)"))/"Microsoft Visual Studio/Installer/vswhere.exe"
-    if installer.is_file():
-        try:
-            root=subprocess.check_output([str(installer),"-latest","-products","*","-requires","Microsoft.VisualStudio.Component.VC.Tools.x86.x64","-property","installationPath"],
-                                         text=True,encoding="utf-8",creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0)).strip()
-            if root:
-                folders.append(Path(root)/"Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin")
-        except (OSError,subprocess.CalledProcessError):
-            pass
-    updated_paths=[]
-    if os.name=="nt":
-        import winreg
-        for hive,key in ((winreg.HKEY_CURRENT_USER,"Environment"),
-                         (winreg.HKEY_LOCAL_MACHINE,r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment")):
-            try:
-                with winreg.OpenKey(hive,key) as entry:
-                    updated_paths.append(os.path.expandvars(winreg.QueryValueEx(entry,"Path")[0]))
-            except OSError:
-                pass
-    env["PATH"]=os.pathsep.join([str(path) for path in folders if path.is_dir()]+[env.get("PATH",""),*updated_paths])
-    return env
-
-def ensure_rust_target(source):
-    """Reuse the pinned toolchain, installing only missing official Rust inputs."""
-    import tomllib
-    env=build_environment()
-    rustup=shutil.which("rustup",path=env["PATH"])
-    if not rustup:
-        # The existing preflight also supports an independently installed Rust compiler.
-        return
-    config=Path(source)/"rust-toolchain.toml"
-    if not config.is_file():
-        return
-    toolchain=tomllib.loads(config.read_text(encoding="utf-8"))["toolchain"]
-    channel=toolchain["channel"]
-    target="x86_64-pc-windows-msvc"
-    options=dict(env=env,creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
-    installed=subprocess.check_output([rustup,"toolchain","list"],text=True,**options)
-    if not any(line.split()[0]==channel or line.split()[0].startswith(channel+"-")
-               for line in installed.splitlines() if line.strip()):
-        command=[rustup,"toolchain","install",channel,"--profile","minimal","--target",target]
-        for component in toolchain.get("components",[]):
-            command.extend(("--component",component))
-        subprocess.run(command,check=True,**options)
-        return
-    targets=subprocess.check_output([rustup,"target","list","--installed","--toolchain",channel],
-                                    text=True,**options)
-    if target not in targets.split():
-        subprocess.run([rustup,"target","add","--toolchain",channel,target],check=True,**options)
-
-def missing_build_tools(*,needs_inputs=True,encoder_only=False):
-    """Identify missing installations before downloading or compiling sources.
-
-    The native build preflight still checks versions and actual compiler operation.
-    """
-    env=build_environment()
-    def available(name):
-        return bool(shutil.which(name,path=env["PATH"]))
-    missing=[]
-    if not available("git"):
-        missing.append(("Git for Windows","Install Git using its default options.","https://git-scm.com/download/win"))
-    if not (available("rustup") or (available("cargo") and available("rustc"))):
-        missing.append(("Rust","Install Rust using rustup. Studio prepares the required toolchain.","https://rustup.rs/"))
-    if not encoder_only and needs_inputs and not (available("cmake") and available("ctest")):
-        missing.append(("CMake","Install CMake including its CTest tool.","https://cmake.org/download/"))
-    kits=Path(os.environ.get("ProgramFiles(x86)",r"C:\Program Files (x86)"))/"Windows Kits/10"
-    installer=Path(os.environ.get("ProgramFiles(x86)",r"C:\Program Files (x86)"))/"Microsoft Visual Studio/Installer/vswhere.exe"
-    msvc=available("cl")
-    if installer.is_file() and not msvc:
-        try:
-            msvc=bool(subprocess.check_output([str(installer),"-latest","-products","*","-requires",
-                "Microsoft.VisualStudio.Component.VC.Tools.x86.x64","-property","installationPath"],
-                text=True,creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0)).strip())
-        except (OSError,subprocess.CalledProcessError):
-            pass
-    if not msvc or not any(kits.glob("Include/*/um/Windows.h")):
-        missing.append(("Visual Studio C++ Build Tools and Windows SDK","In the installer select Desktop development with C++ including the Windows SDK.","https://visualstudio.microsoft.com/downloads/"))
-    if not encoder_only and not (available("dxc") or Path(env.get("DXC","!")).is_file() or any(kits.glob("bin/*/x64/dxc.exe"))):
-        missing.append(("DirectX Shader Compiler","Install DXC using the Windows SDK or official release. Use the SDK installer for automatic discovery.","https://github.com/microsoft/DirectXShaderCompiler/releases"))
-    return missing
 
 def encoder_path():
-    return Path(__file__).resolve().parents[1]/"tools/vehicle-texture-dictionary.exe"
+    root = cache()
+    key = build_id()
+    if key == release.SOURCE_ID:
+        previous = root / release.PREVIOUS / (NAME + ".exe")
+        if _cached(previous):
+            return previous
+    return root / key / (NAME + ".exe")
 
 
 def encoder_ready():
-    from vehicle_runtime.helper_status import capabilities
-    return capabilities(encoder_path()) is not None
+    try:
+        return _cached(encoder_path())
+    except (OSError, ValueError):
+        return False
 
 
-def prepare_encoder(*,workspace=None):
-    """Build the existing local resource reader and encoder when absent or outdated."""
-    from vehicle_runtime.helper_status import capabilities
-    import re
-    import tomllib
-    root=Path(__file__).resolve().parents[1]
-    helper=encoder_path()
+def image_only():
+    """Identify the included image helper without launching a process from the UI."""
+    try:
+        p = encoder_path()
+        return p.is_file() and p.stat().st_size == release.SIZE and digest(p) == release.SHA256
+    except (OSError, ValueError):
+        return False
+
+
+def prepare_included():
+    """Never download a compiler, run it from the checkout or start a tool installer."""
     if encoder_ready():
-        return helper
-    from vehicle_runtime.portable import PORTABLE
-    if PORTABLE:
-        raise ValueError("Restore the complete Vehicle Forge ZIP. The bundled encoder is missing or damaged.")
-    env=build_environment()
-    options=dict(cwd=root,env=env,creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
-    def run(command):
+        return encoder_path()
+    src = ROOT / release.PACKAGE
+    if not src.is_file() or build_id() != release.SOURCE_ID:
+        return None  # Local source edit or developer-only checkout.
+    if (src.resolve() != src or src.stat().st_nlink != 1 or src.stat().st_size != release.SIZE
+            or digest(src) != release.SHA256):
+        raise ValueError("The included encoder failed verification. Re-extract the original source ZIP.")
+    return reuse_encoder(src, included=True)
+
+
+def reuse_encoder(path, *, included=False):
+    """Import a known build by content, without running anything in its source directory."""
+    from vehicle_runtime.helper_status import capabilities
+    source = Path(path)
+    dest = encoder_path()
+    expected = LOCAL_BUILDS.get(dest.parent.name)
+    if not expected or not source.is_file() or source.stat().st_size > 64*1024**2:
+        raise ValueError("No matching verified build. Choose Set up vehicle compiler instead.")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if dest.parent.resolve() != dest.parent:
+        raise ValueError("Choose a local compiler folder without links.")
+    with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
+        stage = Path(tmp)/dest.name
+        shutil.copyfile(source, stage)
+        if digest(stage) != expected or encoder_path() != dest:
+            raise ValueError("This compiler does not match the source. Select another file or build locally.")
+        info = capabilities(stage)
+        if info is None or (included and not info.get("textureOnly")):
+            raise ValueError("This compiler does not match the source. Select another file or build locally.")
+        if encoder_ready():
+            return dest
+        receipt = stage.with_suffix(".json")
+        record = dict(source=dest.parent.name, sha256=expected, target=TARGET)
+        if included:
+            record["origin"] = "included"
+        receipt.write_text(json.dumps(record))
+        stage.replace(dest)
+        receipt.replace(dest.with_suffix(".json"))
+    if not encoder_ready():
+        raise ValueError("Could not verify the saved compiler. Try setup again.")
+    return dest
+
+
+def build_environment():
+    env = dict(os.environ, RUSTUP_AUTO_INSTALL="0", CARGO_NET_GIT_FETCH_WITH_CLI="false",
+               PYTHONIOENCODING="utf-8", PYTHONUNBUFFERED="1")
+    for key in ("RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER",
+                "CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS", "CARGO_BUILD_TARGET", "RUSTC"):
+        env.pop(key, None)
+    cargo = Path(env.get("CARGO_HOME", Path.home()/".cargo")) / "bin"
+    if cargo.is_dir():
+        env["PATH"] = str(cargo) + os.pathsep + env.get("PATH", "")
+    return env
+
+
+def run(cmd, env, timeout=3600):
+    p = subprocess.run(cmd, env=env, cwd=cache(), capture_output=True, timeout=timeout,
+                       creationflags=HIDDEN, text=True, errors="replace")
+    if p.returncode:
+        raise ValueError(f"{Path(cmd[0]).name} could not finish. Check the setup details and retry.\n"
+                         + (p.stdout + p.stderr)[-3500:])
+    return p.stdout
+
+
+def installer(name, progress):
+    url, pin = TOOLS[name]
+    folder = cache()/"installers"
+    folder.mkdir(exist_ok=True, parents=True)
+    file = folder/name
+    if file.resolve() != file or file.is_symlink() or file.is_junction():
+        raise ValueError("Unexpected link in the installer cache.")
+    if not file.is_file() or digest(file) != pin:
+        progress("Downloading " + name + " from " + url.split("/")[2] + "…")
+        with tempfile.TemporaryDirectory(dir=folder) as temp:
+            path = Path(temp)/name
+            with urllib.request.urlopen(url, timeout=60) as r, path.open("xb") as out:
+                if not r.url.startswith("https://"):
+                    raise ValueError("Secure download unavailable.")
+                while chunk := r.read(262144):
+                    if out.tell()+len(chunk)>64*1024**2:
+                        raise ValueError("Unexpected installer size.")
+                    out.write(chunk)
+            if digest(path) != pin:
+                raise ValueError("The installer did not match the reviewed version. No installation started.")
+            path.replace(file)
+    if digest(file) != pin:
+        raise ValueError("Installer verification failed.")
+    return file
+
+
+def setup_msvc(env, progress):
+    exe = installer("vs_BuildTools.exe", progress)
+    progress("Review the Microsoft Build Tools installer and Windows permission prompt.")
+    # Only the verified Microsoft installer may elevate. Leave license acceptance to its UI.
+    ps = Path(os.environ["SystemRoot"])/"System32/WindowsPowerShell/v1.0/powershell.exe"
+    code = r"""
+$env:PSModulePath=$PSHOME+'\Modules'; $ErrorActionPreference='Stop'
+$exe=$env:VF_INSTALLER
+$signature=Get-AuthenticodeSignature -LiteralPath $exe
+if ($signature.Status -ne 'Valid' -or
+    $signature.SignerCertificate.GetNameInfo('SimpleName',$false) -ne 'Microsoft Corporation' -or
+    (Get-FileHash -LiteralPath $exe).Hash -ne $env:VF_DIGEST) {throw 'Microsoft signature or hash check failed'}
+$argsList=@('--wait','--norestart','--add','Microsoft.VisualStudio.Component.VC.Tools.x86.x64',
+            '--add','Microsoft.VisualStudio.Component.Windows11SDK.22621')
+$result=Start-Process -FilePath $exe -ArgumentList $argsList -Verb RunAs -Wait -PassThru
+if ($result.ExitCode -in 3010,1641) {throw 'Windows restart required. Save work and restart when ready.'}
+if ($result.ExitCode -ne 0) {throw 'Build Tools installation cancelled or failed.'}
+"""
+    run([str(ps), "-NoProfile", "-NonInteractive", "-Command", code],
+        dict(env, VF_INSTALLER=str(exe), VF_DIGEST=TOOLS[exe.name][1]), timeout=14400)
+
+
+def rust_ready(env):
+    for tool in ("rustc", "cargo"):
+        path = shutil.which(tool, path=env["PATH"])
+        if not path:
+            return False
         try:
-            result=subprocess.run(command,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,**options)
-        except FileNotFoundError as exc:
-            raise ValueError(f"Cannot start {Path(command[0]).name}. Check the installed development tools and select Retry.") from exc
-        if result.returncode:
-            raise ValueError("Native helper preparation failed. Check the build requirements and retry.\n"+
-                             result.stdout.decode("utf-8",errors="replace")[-3500:])
-    # rustup may exist without a default or may have an older compiler.
-    # Select the manifest's minimum toolchain for this child only if needed.
-    manifest=root/"compiler/texture_dictionary/Cargo.toml"
-    minimum=tomllib.loads(manifest.read_text(encoding="utf-8"))["package"]["rust-version"]
-    rustup=shutil.which("rustup",path=env["PATH"])
+            version = run([path, "--version"], env, 15)
+        except (ValueError, OSError, subprocess.SubprocessError):
+            return False
+        match = re.match(tool+r" (\d+)\.(\d+)\.", version)
+        if not match or tuple(map(int,match.groups())) < tuple(map(int,RUST.split("."))):
+            return False
+    return True
+
+
+def select_rust(env, install, progress):
+    if rust_ready(env):
+        return
+    env["RUSTUP_TOOLCHAIN"] = CHANNEL
+    if rust_ready(env) or not install:
+        return
+    progress("Preparing Rust and Cargo for Windows x64…")
+    rustup = shutil.which("rustup", path=env["PATH"])
     if rustup:
-        rustc=shutil.which("rustc",path=env["PATH"])
-        probe=subprocess.run([rustc,"--version"],capture_output=True,**options) if rustc else None
-        match=re.search(rb"rustc (\d+)\.(\d+)\.(\d+)",probe.stdout) if probe and not probe.returncode else None
-        required=tuple(map(int,minimum.split(".")))
-        if not match or tuple(map(int,match.groups()))[:len(required)]<required:
-            channel=minimum+".0" if len(required)==2 else minimum
-            run([rustup,"toolchain","install",channel,"--profile","minimal"])
-            env["RUSTUP_TOOLCHAIN"]=channel
-    python=Path(sys.executable).with_name("python.exe")
-    run([str(python),str(root/"tools/build_preflight.py"),"encoder"])
-    target=(Path(workspace)/"ToolBuilds"/"cargo" if workspace is not None else root/"build/cargo")
-    if workspace is not None and (not target.resolve().is_relative_to(Path(workspace).resolve())
-            or any(p.is_symlink() or p.is_junction() for p in (target,target.parent))):
-        raise ValueError("Choose an ordinary workspace folder for the local native helper build.")
-    cargo=shutil.which("cargo",path=env["PATH"])
-    if not cargo:
-        raise ValueError("Cargo is unavailable. Install Rust using rustup and select Retry.")
-    run([cargo,"build","--locked","--release","--manifest-path",
-         str(manifest),"--target-dir",str(target),"--bin","vehicle-texture-dictionary"])
-    with tempfile.TemporaryDirectory(prefix=".helper-",dir=helper.parent) as temp:
-        stage=Path(temp)/helper.name
-        shutil.copy2(target/"release"/helper.name,stage)
-        if capabilities(stage) is None:
-            raise ValueError("The newly built helper could not start or did not report its resource-reader capability. Check the installed Microsoft C++ x64 runtime and retry.")
-        # Publish only a runnable current helper. A failed build never replaces the old tool.
-        os.replace(stage,helper)
+        run([rustup, "toolchain", "install", CHANNEL, "--profile", "minimal", "--no-self-update"], env)
+    else:
+        exe = installer("rustup-init.exe", progress)
+        run([str(exe), "-y", "--no-modify-path", "--profile", "minimal", "--default-toolchain", CHANNEL], env)
+        env["PATH"] = build_environment()["PATH"]
+    if not rust_ready(env):
+        raise ValueError("Rust or Cargo is unavailable. Reopen Studio and retry.")
+
+
+def prepare_encoder(*, workspace=None, install=False, progress=lambda message: None):
+    from vehicle_runtime.helper_status import capabilities
+    if encoder_ready():
+        return encoder_path()
+    env = build_environment()
+    helper = encoder_path()
+    helper.parent.mkdir(parents=True, exist_ok=True)
+    if helper.parent.resolve() != helper.parent:
+        raise ValueError("Choose an ordinary compiler folder without links.")
+    select_rust(env, install, progress)
+    if install and (rustup := shutil.which("rustup", path=env["PATH"])):
+        if TARGET not in run([rustup, "target", "list", "--installed"], env).split():
+            run([rustup, "target", "add", TARGET], env)
+    progress("Checking Rust, the x64 linker and Windows SDK…")
+    probe = [sys.executable, "-I", "-B", str(ROOT/"tools/build_preflight.py"), "encoder"]
+    try:
+        run(probe, env)
+    except ValueError as exc:
+        if not install or "BLOCKED | Rust target / MSVC linker / Windows SDK" not in str(exc):
+            raise
+        setup_msvc(env, progress)
+        run(probe, env)
+    target = cache()/"cargo"
+    if target.resolve() != target:
+        raise ValueError("The compiler build folder contains a link.")
+    progress("Building the vehicle compiler. This can take several minutes…")
+    args = [shutil.which("cargo", path=env["PATH"]), "build", "--release", "--locked", "--target", TARGET,
+            "--manifest-path", str(SOURCE/"Cargo.toml"), "--target-dir", str(target), "--bin", NAME]
+    try:
+        run([*args, "--offline"], env)
+    except ValueError as exc:
+        if not any(term in str(exc).lower() for term in ("offline", "cached", "failed to download")):
+            raise
+        progress("Getting missing locked build inputs from crates.io and OpenRage…")
+        if env.get("CARGO_NET_OFFLINE") == "true":
+            raise
+        run(args, env)
+    with tempfile.TemporaryDirectory(dir=helper.parent) as temp:
+        stage = Path(temp)/helper.name
+        shutil.copyfile(target/TARGET/"release"/helper.name, stage)
+        if capabilities(stage) is None or helper != encoder_path():
+            raise ValueError("The new compiler could not be verified. Your projects are safe.")
+        receipt = stage.with_suffix(".json")
+        receipt.write_text(json.dumps(dict(source=helper.parent.name, sha256=digest(stage), target=TARGET)))
+        stage.replace(helper)
+        receipt.replace(helper.with_suffix(".json"))
+    if not encoder_ready():
+        raise ValueError("The compiler changed during verification. Retry setup.")
     return helper

@@ -3,7 +3,7 @@ import tempfile
 from pathlib import Path
 import unittest
 from support_report import summarize
-from tools.check_bundle import verify
+from tools.check_bundle import check_source
 
 
 class ReleaseChecks(unittest.TestCase):
@@ -26,20 +26,12 @@ class ReleaseChecks(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     list(project.assets(root/"test.glb"))
 
-    def test_bundle_rejects_ambient_libraries(self):
+    def test_source_bundle_rejects_ambient_libraries(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
-            work = root / "build/VehicleForge"
-            work.mkdir(parents=True)
-            out = root / "dist/VehicleForge/_internal"
-            out.mkdir(parents=True)
-            dll = root / "outside.dll"
-            dll.write_bytes(b"fixture")
-            (out / dll.name).write_bytes(dll.read_bytes())
-            (work / "COLLECT-00.toc").write_text(repr(([(dll.name, str(dll), "BINARY")],)))
-            with self.assertRaisesRegex(ValueError, "origin"):
-                verify(root, [work])
-            verify(root, [root])
-            (out / "extra.dll").touch()
-            with self.assertRaisesRegex(ValueError, "Untracked"):
-                verify(root, [root])
+            for name,data in (("app.asi",b""),("pkg.whl",b""),("readme.txt",b"MZpayload"),
+                              ("archive.dat",b"PK\x03\x04"),("large.glb",b"version https://git-lfs.github.com/spec/v1")):
+                path = root/name
+                path.write_bytes(data)
+                with self.assertRaises(ValueError):
+                    check_source(path)

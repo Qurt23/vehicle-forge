@@ -73,7 +73,7 @@ class RunnerProfiles(unittest.TestCase):
         self.assertIn("Unknown executable", text)
         self.assertIn("Startup ABI capability · Unknown", text)
         self.assertIn("Native add-on readiness · Blocked", text)
-        self.assertIn("reviewed ABI-1 pair", text)
+        self.assertIn("Select the folder containing an existing supported runner", text)
         with self.assertRaisesRegex(ValueError, "startup adapter"):
             runners.require(self.key)
         fingerprint = project.digest(self.exe)
@@ -88,7 +88,7 @@ class RunnerProfiles(unittest.TestCase):
             self.assertEqual(stock["dependency_status"], "available")
             text = format_status(stock)
             self.assertIn("ABI 0", text)
-            self.assertIn("documented ABI-1 runner build", text)
+            self.assertIn("Select an existing adapted runner with startup support", text)
             self.assertIn("Native add-on readiness · Blocked", text)
             with self.assertRaisesRegex(ValueError, "startup adapter"):
                 runners.require(self.key)
@@ -133,7 +133,7 @@ class RunnerProfiles(unittest.TestCase):
             self.assertEqual(status["dependency_status"], "missing")
             text = format_status(status)
             for message in ("Unsupported fingerprint", "ABI 1", "Missing or incompatible components",
-                            "vise_core.dll", "--repair-runtime", "Native add-on readiness · Blocked"):
+                            "vise_core.dll", "Select a complete installation", "Native add-on readiness · Blocked"):
                 self.assertIn(message, text)
             with self.assertRaisesRegex(ValueError, "Unknown game"):
                 runners.require(self.key)
@@ -145,7 +145,7 @@ class RunnerProfiles(unittest.TestCase):
                 status = runners.inspect(self.key, display=True)
                 self.assertEqual(status["pairing_status"], "verified")
                 self.assertEqual(status["dependency_status"], "missing")
-                self.assertIn("--repair-runtime", format_status(status))
+                self.assertIn("Select a complete installation", format_status(status))
                 with self.assertRaisesRegex(ValueError, "runtime dependencies"):
                     runners.require(self.key)
                 shader.parent.mkdir()

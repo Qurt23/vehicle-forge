@@ -2,7 +2,7 @@
 MASK_STRIDE = 36 * 4
 
 
-def section_masks(joints, count, flags, *, include_root=False):
+def section_masks(joints, count, flags, *, include_root=False, root_joints=()):
     # Native 04e9d650 uses +0x90*i for these flags. Other variants may
     # require a leading word or a different palette representation.
     if flags & 0x30 != 0x30 or not 0 < count <= MASK_STRIDE*8:
@@ -14,13 +14,13 @@ def section_masks(joints, count, flags, *, include_root=False):
         result[i*MASK_STRIDE+joint//8] = 1 << (joint%8)
         # Retained donor drawables include chassis even in sections whose
         # vertex stream references only moving joints. Keep the vertex IDs.
-        if include_root:
+        if include_root or joint in root_joints:
             result[i*MASK_STRIDE] |= 1
     return bytes(result)
 
 
-def validate_section_masks(data,joints,count,flags, *, include_root=False):
+def validate_section_masks(data,joints,count,flags, *, include_root=False, root_joints=()):
     if len(data)!=len(joints)*MASK_STRIDE:
         raise ValueError("Incomplete per-section transform masks")
-    if data!=section_masks(joints,count,flags,include_root=include_root):
+    if data!=section_masks(joints,count,flags,include_root=include_root,root_joints=root_joints):
         raise ValueError("Rigid geometry and per-section joint masks disagree. Recompile the vehicle.")

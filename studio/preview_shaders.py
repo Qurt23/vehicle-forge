@@ -25,7 +25,8 @@ uniform sampler2D albedoMap, normalMap, packedMap, glowMap;
 uniform vec4 tint, maps, surface;
 uniform vec3 emission;
 uniform float normalScale, cutoff, opacity, daylight;
-uniform bool selected, perspective, unlit;
+uniform bool selected, perspective, unlit, specularMap;
+uniform vec3 intensityMask;
 uniform int mode;
 
 vec3 srgb(vec3 x){
@@ -69,7 +70,7 @@ void main(){
     if(!gl_FrontFacing) n=-n;
     vec3 eye=perspective?normalize(vec3(0.,0.,6.)-P):vec3(0.,0.,1.);
     vec4 base=tint*colour;
-    float metal=surface.x, rough=surface.y;
+    float metal=surface.x, rough=surface.y, intensity=surface.z;
     vec3 glow=emission;
     if(mode==1){
         base=vec4(.42,.44,.47,1.);
@@ -78,8 +79,13 @@ void main(){
         if(maps.x>.5) base*=texture2D(albedoMap,uv0);
         if(maps.z>.5){
             vec4 packedValues=texture2D(packedMap,uv2);
-            metal*=packedValues.b;
-            rough*=packedValues.g;
+            if(specularMap){
+                // Source specular masks are linear, separate from glTF metal/rough.
+                intensity*=max(0.,dot(packedValues.rgb,intensityMask));
+            }else{
+                metal*=packedValues.b;
+                rough*=packedValues.g;
+            }
         }
         if(maps.w>.5) glow*=texture2D(glowMap,uv3).rgb;
         if(cutoff>=0. && base.a<cutoff) discard;
@@ -88,7 +94,7 @@ void main(){
     rough=clamp(rough,.045,1.);
     vec3 r=reflect(-eye,n);
     float edge=pow(1.-max(0.,dot(n,eye)),5.);
-    vec3 f0=mix(vec3(.04*(mode==1?1.:surface.z)),base.rgb,metal);
+    vec3 f0=mix(vec3(.04*(mode==1?1.:intensity)),base.rgb,metal);
     vec3 f=mix(f0,max(f0,vec3(1.-rough)),edge);
     float diff=.32+.23*n.y+.59*max(dot(n,normalize(vec3(.46,.79,.52))),0.);
     vec3 lit=base.rgb*diff*(1.-metal)*(1.-f)+studio(r,rough)*f;

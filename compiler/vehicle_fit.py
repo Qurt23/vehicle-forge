@@ -1,9 +1,18 @@
 """Opt-in fitting for stored compiler-generated vehicle drawables."""
 import struct
 
+NATIVE_BRAKE_SCALE = 0.4
+
 def fit_brakes(section, factor):
     """Uniformly resize rigid brake mounts without moving their pivots."""
     if not 0 < factor <= 1:raise ValueError("invalid brake scale")
+    scales={part+"_"+corner:factor for part in ("brakedisc","caliper","brakedisc_guard")
+            for corner in ("lf","rf","lr","rr")}
+    return fit_leaf_scales(section, scales, optional={k for k in scales if k.startswith("brakedisc_guard_")})
+
+
+def fit_leaf_scales(section, scales, *, optional=()):
+    """Scale separate socket attachments, compensating the rigid mesh inverse bind."""
     buf=bytearray(section)
     def ptr(field):
         pos=struct.unpack_from("<Q",buf,field)[0]-0x50000000
@@ -18,10 +27,11 @@ def fit_brakes(section, factor):
         a=bones+i*80
         p=ptr(a+48)
         name=bytes(buf[p:p+40]).split(b"\0")[0].decode("ascii")
-        kind,_,corner=name.rpartition("_")
-        if kind not in ("brakedisc","caliper","brakedisc_guard") or corner not in ("lf","rf","lr","rr"):continue
+        if name not in scales:continue
+        factor=scales[name]
+        if not 0 < factor <= 1:raise ValueError(f"invalid scale for {name}")
         if i in parents or name in found or struct.unpack_from("<3f",buf,a+32)!=(1.,1.,1.):
-            raise ValueError("expected an unscaled brake leaf")
+            raise ValueError(f"expected unscaled leaf {name}")
         found.add(name)
         struct.pack_into("<3f",buf,a+32,*([factor]*3))
         # Local basis scales about the joint. The inverse also scales translation.
@@ -30,8 +40,8 @@ def fit_brakes(section, factor):
                 at=start+i*64+j*16
                 v=struct.unpack_from("<3f",buf,at)
                 struct.pack_into("<3f",buf,at,*(x*m for x in v))
-    if not all(f"{part}_{wheel}" in found for part in ("caliper","brakedisc") for wheel in ("lf","rf","lr","rr")):
-        raise ValueError("incomplete brake mounts")
+    if scales.keys()-found-set(optional):
+        raise ValueError("incomplete leaf mounts")
     return bytes(buf)
 
 def exclude_sections(section, box, expected):

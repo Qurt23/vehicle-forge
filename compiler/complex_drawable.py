@@ -10,8 +10,11 @@ from vertex_attributes import normal_word, tangent_word, encode_uv
 from vehicle_lighting import partition
 from vehicle_glass import bind_windows, read_windows, write_windows
 
+DRAWABLE_TIERS = (("_hi", 0), ("_mid", .025), ("", .08))
 
-def scene_nodes(doc, config):
+
+def scene_nodes(doc, config, *, with_owner=False):
+    from wheel_assembly import assembly_node
     nodes=doc["nodes"]
     wheelmap={}
     for corner,spec in config["wheels"].items():
@@ -21,7 +24,7 @@ def scene_nodes(doc, config):
     anchors={}
     instances=[]
     active=set()
-    def visit(i,parent,corner=None):
+    def visit(i,parent,corner=None,owner=None):
         if i in active:
             raise ValueError("Cycle in scene graph")
         active.add(i)
@@ -33,10 +36,15 @@ def scene_nodes(doc, config):
                 raise ValueError("Merged wheel meshes require native wheels")
             for key,center in roots:
                 anchors[key]=point(matrix,center)
-                if key not in config.get("anchor_only",[]):corner=key
+                if key not in config.get("anchor_only",[]):
+                    corner,owner=assembly_node(n.get("name"),key) or (key,"wheel")
+        else:
+            brake=assembly_node(n.get("name"),corner)
+            if brake and brake[0] in config["wheels"]:
+                corner,owner=brake
         if "mesh" in n and n.get("name") not in wheel_meshes and i not in config.get("ground_planes",[]):
-            instances.append((i,matrix,corner))
-        for child in n.get("children",[]):visit(child,matrix,corner)
+            instances.append((i,matrix,corner,owner) if with_owner else (i,matrix,corner))
+        for child in n.get("children",[]):visit(child,matrix,corner,owner)
         active.remove(i)
     orientation=affine({"rotation":config["orientation"]})
     for i in doc["scenes"][doc.get("scene",0)]["nodes"]:visit(i,orientation)
@@ -62,10 +70,12 @@ def scene_instances(doc, config, reference, *, placement_only=False, with_nodes=
     placement=affine({"translation":translation,"scale":scale})
     if placement_only:return placement
     def place(matrix, corner):
-        if corner and config.get("wheel_source")=="imported":
+        if corner and config.get("wheel_source", "imported")=="imported":
             # Keep each rotating assembly concentric with its own native hub.
-            offset=[target[corner][j]-anchors[corner][j]*scale[j] for j in range(3)]
-            return compose(affine({"translation":offset,"scale":scale}),matrix)
+            # A wheelbase correction must not turn a circular rim into an ellipse.
+            radial=(scale[1],)*3
+            offset=[target[corner][j]-anchors[corner][j]*radial[j] for j in range(3)]
+            return compose(affine({"translation":offset,"scale":radial}),matrix)
         return compose(placement,matrix)
     return [(i if with_nodes else doc["nodes"][i]["mesh"],place(m,corner),corner)
             + ((i,) if with_node else ())
@@ -91,9 +101,15 @@ def compatible_samplers(material, row):
     if light and row["shader"]!="5a693bbe":
         result.pop("emissiveTexture")
     primary=base or metal or result.get("emissiveTexture")
+    spec=material.get("_gtaSurface",{}).get("map")
+    if spec and primary and uv(spec)!=uv(primary):
+        result["_gtaSurface"]=dict(material["_gtaSurface"])
+        del result["_gtaSurface"]["map"]
+        notes.append("Independent specular UVs: using source scalar factors")
+    else:
+        primary=primary or spec
     normal=material.get("normalTexture")
     if normal and primary and uv(normal)!=uv(primary):
-        # The verified native shader writer has no normal sampler binding.
         result.pop("normalTexture")
         notes.append("Unbound normal sampler excluded from primary UV selection")
     return result,notes
@@ -104,7 +120,8 @@ def material_uv(material, streams):
     pbr = material.get("pbrMetallicRoughness", {})
     transforms = set()
     for ref in (pbr.get("baseColorTexture"), pbr.get("metallicRoughnessTexture"),
-                material.get("emissiveTexture"), material.get("normalTexture")):
+                material.get("emissiveTexture"), material.get("normalTexture"),
+                material.get("_gtaSurface",{}).get("map")):
         if not ref:
             continue
         ext = ref.get("extensions", {})
@@ -127,17 +144,21 @@ def material_uv(material, streams):
                                      for u, v in streams[key]])
 
 
-def parts(doc,data,config,reference,grid,lamps=None,led_slots=None,*,panel_sections=None):
+def parts(doc,data,config,reference,grid,lamps=None,led_slots=None,*,panel_sections=None,assembly=None,trace=False,steering=None):
     from panels import assignments, JOINTS
     bones={b["name"]:b["index"] for b in reference["drawable"]["skeleton"]}
     wheel_source = config.get("wheel_source", "imported")
     if wheel_source not in ("native", "imported"):
         raise ValueError(f"unknown wheel_source {wheel_source!r}")
     instances=scene_instances(doc,config,reference,with_nodes=True)
+    if wheel_source == "imported" and assembly is None:
+        from wheel_assembly import plan
+        assembly=plan(doc,data,config)
+    mounts={m["bone"]:m["centre"] for m in reference["wheel_mounts"]} if wheel_source == "imported" else {}
     selected=assignments(doc,config,instances)
-    from seat_group import steering_instance
-    steering=steering_instance(doc,config) if config.get("apply_seat_anchors") else None
-    steering_node=steering[0] if steering is not None and "steeringwheel" in bones else None
+    if steering is None:
+        from seat_group import steering_primitives
+        steering=steering_primitives(doc,data,config) if "steeringwheel" in bones else set()
     collapsed={}
     surviving=set()
     section=0
@@ -151,8 +172,16 @@ def parts(doc,data,config,reference,grid,lamps=None,led_slots=None,*,panel_secti
         mesh=doc["meshes"][doc["nodes"][node]["mesh"]]
         indices=mesh.get("_source_primitives",range(len(mesh["primitives"])))
         for index,prim in zip(indices,mesh["primitives"],strict=True):
-            role=selected.get((node,index))
+            if corner and (node,index) not in assembly.bindings:
+                continue
+            is_steering=(node,index) in steering
+            role=None if corner else selected.get((node,index))
+            if is_steering and (corner or role):
+                raise ValueError("Steering wheel and moving panel or road wheel share a source primitive")
             positions,normals,_,uv,ix=primitive_streams(doc,data,prim)
+            if "COLOR_0" in prim.get("attributes",{}):
+                from glb_geometry import vertex_colours
+                uv["COLOR_0"]=vertex_colours(doc,data,prim["attributes"]["COLOR_0"],len(positions))
             if "material" in prim:
                 uv=material_uv(doc["materials"][prim["material"]],uv)
             pts=[]
@@ -168,12 +197,18 @@ def parts(doc,data,config,reference,grid,lamps=None,led_slots=None,*,panel_secti
             lamp = None if corner or not lamps else lamps.get((node,index))
             leds = None if corner or not led_slots else led_slots.get((node,index))
             source_ix=ix
-            if grid and not lamp and not leds and node!=steering_node:
+            if grid and corner:
+                from wheel_lod import simplify
+                # Reduce progressively. A coarser pass that rejects a fold must
+                # never restore more triangles than the preceding level.
+                for step in [size for _,size in DRAWABLE_TIERS if 0 < size < grid] + [grid]:
+                    ix=simplify(pts,ns,uv.get("TEXCOORD_0"),ix,mounts["wheel_"+corner],step)
+            elif grid and not lamp and not leds and not is_steering:
                 representatives={}
                 remap=[representatives.setdefault(tuple(round(a/grid) for a in p),i) for i,p in enumerate(pts)]
                 ix=[v for j in range(0,len(ix),3) for face in [tuple(remap[k] for k in ix[j:j+3])]
                     if len(set(face))==3 for v in face]
-            binding = "wheel_"+corner if corner else "steeringwheel" if node==steering_node and not role else "chassis"
+            binding = "steeringwheel" if is_steering else "chassis"
             if role:
                 binding=JOINTS[role]
                 if binding not in bones:
@@ -185,9 +220,9 @@ def parts(doc,data,config,reference,grid,lamps=None,led_slots=None,*,panel_secti
                     collapsed[role]=index
                     ix=source_ix
             if corner:
-                component = config["wheels"][corner].get("material_bones", {}).get(str(prim["material"]))
-                if component is not None:
-                    binding = component + "_" + corner
+                binding=assembly.bindings[node,index]+"_"+corner
+                if binding not in bones:
+                    raise ValueError(f"Missing assembly joint {binding}")
             groups = partition(ix,lamp,binding)
             for joint, slot, faces in ((joint, slot, faces) for joint, triangles in groups.items()
                                        for slot, faces in partition(triangles,leds,prim["material"]).items()):
@@ -200,8 +235,12 @@ def parts(doc,data,config,reference,grid,lamps=None,led_slots=None,*,panel_secti
                         if panel_sections is not None:
                             panel_sections.setdefault(role,[]).append(section)
                     section+=1
-                    yield ([pts[i] for i in used],[ns[i] for i in used],
-                           {k:[v[i] for i in used] for k,v in uv.items()},
+                    streams={k:[v[i] for i in used] for k,v in uv.items()}
+                    if trace:
+                        # Keep identity through glass splitting and deferred emission.
+                        # This transient stream never enters the vertex buffer.
+                        streams["_origin"]=[(node,index,prim["material"])]*len(used)
+                    yield ([pts[i] for i in used],[ns[i] for i in used],streams,
                            [local[k] for k in batch],bones[joint],slot)
     for role,index in collapsed.items():
         if role not in surviving:
@@ -213,6 +252,8 @@ class DrawableWriter:
         self.f=f;self.slot_base=slot_base
         self.deformation=None
         self.joint_deformation={}
+        self.surface_slots=set()
+        self.rim_sections=set()
         self.digests=set()
         self.level=f.ptr(f.draw+80)
         self.model=f.ptr(f.ptr(self.level))
@@ -239,7 +280,7 @@ class DrawableWriter:
         struct.pack_into("<Q",f.v,desc+24,PHYSICAL+append(f.p,data,16))
         return desc
 
-    def geometry(self,pts,ns,uv,ix,bone):
+    def geometry(self,pts,ns,uv,ix,bone,family=None):
         f=self.f;count=len(pts)
         vertices=bytearray(self.header);quant,packed=encode_positions(pts);vertices[96:128]=quant
         normal=bytearray();tangent=bytearray()
@@ -250,6 +291,18 @@ class DrawableWriter:
             tangent.extend(struct.pack("<I",tangent_word(frame)))
         joint_width=max(self.channels[8][1],2 if bone>255 else 1)
         payload={0:packed,2:normal,11:tangent,8:bone.to_bytes(joint_width,"little")*count}
+        if "_finish" in uv:
+            from native_finishes import finish_streams
+            payload.update(finish_streams(self.channels,uv["_finish"],count))
+            # Both texture layers receive the source sampler transform.
+            if "TEXCOORD_0" in uv and 4 in self.channels:
+                uv["TEXCOORD_1"]=uv["TEXCOORD_0"]
+        if family == 0x412da645:
+            # The body template stores part indices and masks in COLOR0.
+            # Stock standard opaque sections use UNORM colour here instead.
+            if self.channels.get(1,())[:3] != (24,4,0x26):
+                raise ValueError("Incompatible opaque vertex colour stream")
+            payload[1] = b"".join(uv["COLOR_0"]) if "COLOR_0" in uv else b"\xff"*(4*count)
         if bone in self.joint_deformation:
             from donor_deformation import transfer
             payload[17]=transfer(self.joint_deformation,bone,pts)
@@ -286,7 +339,7 @@ class DrawableWriter:
         key=struct.unpack_from("<Q",f.v,decl+312)[0]
         struct.pack_into("<Q",f.v,decl+312,(count<<10)|((key&1023)+4*(joint_width-self.channels[8][1]+4*len(promoted_uv))))
         vb=self.buffer(self.vb,vertices);f.link(vb+64,decl)
-        indices=encode_meshlets(pts,ix);ib=self.buffer(self.ib,indices)
+        indices=encode_meshlets(pts,ix,joint_width=joint_width);ib=self.buffer(self.ib,indices)
         holder=f.clone(self.holder,16);f.link(holder,ib)
         groups,faces,entries=struct.unpack_from("<III",indices)
         struct.pack_into("<HHI",f.v,holder+8,groups&65535,faces,entries<<8|f.v[holder+12])
@@ -300,7 +353,17 @@ class DrawableWriter:
 
     def encode_section(self,item):
         pts,ns,uv,ix,bone,slot=item
-        g,b=self.geometry(pts,ns,uv,ix,bone)
+        f=self.f
+        shader=f.ptr(f.ptr(f.group+16)+8*(self.slot_base+slot))
+        family=struct.unpack_from("<I",f.v,shader)[0]
+        origin=uv.pop("_origin",None)
+        if slot in getattr(self,"surface_slots",()):
+            if not origin or family not in (0x4aa38282,0x476ac73a):
+                raise ValueError("Missing vehicle surface primitive or shader")
+            uv["_finish"]="rim" if origin[0][:2] in self.rim_sections else "gloss"
+        g,b=self.geometry(pts,ns,uv,ix,bone,family)
+        if origin:
+            self.section_sources[g]=(*origin[0],slot,bone,len(pts),len(ix)//3)
         return VIRTUAL+g,self.slot_base+slot,b,bone
 
     def level_data(self,sections, *, include_root=False):
@@ -314,7 +377,7 @@ class DrawableWriter:
         if palette_count != self.skeleton_count or palette_count % 256 != f.v[model+48]:
             raise ValueError("unsupported reference skeleton palette")
         masks=b"".join(j if isinstance(j,bytes) else
-                       section_masks([j],palette_count,f.v[model+49],include_root=include_root)
+                       section_masks([j],palette_count,f.v[model+49],include_root=include_root or j in self.wheel_samples)
                        for j in section_bones)
         f.link(model+40,append(f.v,masks))
         f.link(model+8,append(f.v,struct.pack("<"+"Q"*count,*geometry)))
@@ -328,10 +391,18 @@ class DrawableWriter:
         level=append(f.v,struct.pack("<QHHI",VIRTUAL+table,1,1,0))
         return level,lo,hi,bounds
 
-    def replace(self,doc,data,config,reference,grid,lamps=None,led_slots=None):
+    def replace(self,doc,data,config,reference,grid,lamps=None,led_slots=None,*,assembly=None,steering=None):
         f=self.f
         skeleton=reference["drawable"]["skeleton"]
+        from native_finishes import rim_primitives
+        self.rim_sections=rim_primitives(assembly)
+        if steering is None:
+            from seat_group import steering_primitives
+            steering=steering_primitives(doc,data,config)
+        self.section_sources={}
+        self.retained_sections={}
         self.skeleton_count=len(skeleton)
+        self.wheel_samples={}
         self.panel_sections={}
         self.hinges={}
         donor=config.get("donor","phoenix")
@@ -343,30 +414,35 @@ class DrawableWriter:
             joints=mapping(skeleton,read_groups(f,skeleton),donor)
         bones={b["name"]:b["index"] for b in reference["drawable"]["skeleton"]}
         windows=read_windows(f.v)
-        if preserve or config.get("panels"):
+        if config.get("wheel_source", "imported" if config.get("wheels") else None) == "imported":
+            from donor_deformation import wheel_bindings
+            self.wheel_samples = wheel_bindings(donor, skeleton)
+        if preserve or config.get("panels") or self.wheel_samples:
             from donor_deformation import bindings
             if self.channels.get(17,())[:3]!=(33,8,0x42):
                 raise ValueError("Unexpected donor deformation channel")
         if preserve:
             from donor_sections import retain
             extra=retain(f,donor,windows,skeleton)
+            self.retained_sections={g-VIRTUAL:slot for rows in extra.values() for g,slot,_,_ in rows}
         self.window_slots={}
         bounds_by_level=[]
         for lod in range(4):
             at=f.draw+80+8*lod
             if struct.unpack_from("<Q",f.v,at)[0]:
                 # Each present native LOD owns its model list and buffer descriptors.
-                from seat_group import steering_instance
-                steering=steering_instance(doc,config) if config.get("apply_seat_anchors") else None
                 # bind_windows may split glass onto its own joints. Only replace
                 # the chassis and selected panel records on this path.
                 self.joint_deformation = {}
                 if config.get("panels") and not preserve:
                     self.joint_deformation = bindings(f, lod, donor, skeleton, panel_roles=config["panels"])
-                if steering is not None and "steeringwheel" in bones and 17 in self.channels:
+                self.joint_deformation.update(self.wheel_samples)
+                if steering and ("steeringwheel" not in bones or 17 not in self.channels):
+                    raise ValueError("Donor LOD lacks native steering wheel support")
+                if steering:
                     from donor_deformation import steering_binding
                     self.joint_deformation.update(steering_binding(f,lod,donor,skeleton))
-                items=parts(doc,data,config,reference,grid,lamps,led_slots)
+                items=parts(doc,data,config,reference,grid,lamps,led_slots,assembly=assembly,trace=True,steering=steering)
                 if preserve:
                     self.deformation=bindings(f,lod,donor,skeleton)
                     encoded=[self.encode_section(item) for item in items]

@@ -21,7 +21,7 @@ RUNNER_PROFILES.update({
 
 
 # Exact Windows runner-bundle release. This is profile eligibility only:
-# the host, all components and the separate SDK runtime still require local approval.
+# Exact six-file player and seven-file diagnostic policies are independent.
 UPSTREAM_097 = {
     "profiles/1.0.2.1.json": "4716aff968e8541f5920d983673c901961a6a1db96353110e928ff70d6bdfa22",
     "profiles/natives.1.0.2.1.json": "2ae5631f14f1c71ba3309ec6371226841128af288c10c6068c3819b2e24e15fd",
@@ -55,12 +55,19 @@ def approval(executable, fingerprint):
             return None
         data = json.loads(path.read_text(encoding="utf-8"))
         revision, binary, _ = RUNNER_PROFILES[data["runner"]]
+        from .player import SCOPE, HOSTS as PLAYERS
+        player = data["scope"] == SCOPE
+        if player and (PLAYERS.get(fingerprint) != data["runner"] or data["componentSha256"] != UPSTREAM_097
+                       or data.get("startupArchiveOverlay") != 1):
+            return None
         if (data["schema"], data["titleBuild"], data["startupAbi"], data["upstreamRevision"],
             data["hostSha256"], executable.name.casefold(), data["scope"]) != (
-            1, BUILD, 1, revision, fingerprint, binary + ".exe", "local-native-evaluation"
+            1, BUILD, 1, revision, fingerprint, binary + ".exe", SCOPE if player else "local-native-evaluation"
         ):
             return None
         pair = data["componentSha256"]
+        if player:
+            return data
         if set(pair) != set(COMPONENTS) or not all(re.fullmatch("[a-f0-9]{64}", s) for s in pair.values()):
             return None
         if not reviewed_profiles(pair):

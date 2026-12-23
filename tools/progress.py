@@ -153,6 +153,18 @@ def measure(category, results=None):
                 percent=(100 * done + len(rows) // 2) // len(rows))
 
 
+def overall(categories):
+    """Count each criterion exactly once, including currently unfinished work."""
+    done = total = native = eligible = 0
+    for m in categories:
+        done += m["done"]
+        total += m["total"]
+        native += m["native"]
+        eligible += m["eligible"]
+    return dict(done=done, total=total, native=native, eligible=eligible,
+                percent=(100 * done + total // 2) // total)
+
+
 def revision_label(revision):
     return revision[:12]
 
@@ -187,7 +199,10 @@ def svg(registry, revision, results=None, ci="not recorded", last_validated=None
     def text(x, y, value, size=14, color="#e5edf3", weight=400, anchor="start"):
         lines.append(f'<text x="{x}" y="{y}" fill="{color}" font-size="{size}" font-weight="{weight}" text-anchor="{anchor}">{html.escape(str(value))}</text>')
     text(24, 31, "Development progress", 23, "#f1f7fa", 650)
-    text(976, 31, f"Source {revision_label(revision)}", 13, "#a9c1cd", anchor="end")
+    totals = overall(measures.values())
+    text(355, 31, f"{totals['done']} of {totals['total']} criteria met ({totals['percent']}%)", 17, "#76e0d1", 600)
+    prefix = "Local preview on base" if results is None or set(results) == {"local"} else "Source"
+    text(976, 31, f"{prefix} {revision_label(revision)}", 13, "#a9c1cd", anchor="end")
     text(976, 75, f"Last green CI {revision_label(last_validated) if last_validated else 'unknown'}", 13, "#a9c1cd", anchor="end")
     text(24, 54, "Implementation = fulfilled criteria  |  Native = gameplay-validated / native-required", 14, "#b8cbd7")
     text(24, 75, ci_label(results, ci), 13, "#a9c1cd")
@@ -218,34 +233,49 @@ def md_escape(value):
 
 
 def report(registry, revision, results=None, ci="not recorded", last_validated=None):
-    lines = ["# Development progress", "", f"Source revision: [{revision}]({REPOSITORY}/commit/{revision})",
-             f"Registry evidence audited at [{registry['audited_revision']}]({REPOSITORY}/commit/{registry['audited_revision']})",
-             f"Latest validated source revision: [{last_validated}]({REPOSITORY}/commit/{last_validated})" if last_validated else "Latest validated source revision: unavailable",
-             "", ci_label(results, ci), "", "View the [dashboard](dashboard.svg) and [methodology](" + REPOSITORY + "/blob/main/docs/PROGRESS.md).",
-             "", "Native evidence records the documented test scope; it is not replayed by CI. Implementation percentages count fulfilled acceptance criteria with equal weight within each category. Unrelated CI success does not change recorded states.",
-             "", "| Category | Implemented | Native |", "| --- | ---: | ---: |"]
-    if results is not None and set(results) == {"local"}:
-        lines[6:6] = ["Local preview generated from the working tree at the source base revision.", ""]
+    local = results is None or set(results) == {"local"}
+    base = "../.." if local else f"{REPOSITORY}/blob/{revision}"
+    label = "Unpublished working tree based on" if local else "Source revision"
+    totals = overall(measure(c, results) for c in registry["categories"])
+    lines = ["# Development progress", "",
+             f"**{totals['done']} of {totals['total']} criteria met ({totals['percent']}%)** · "
+             f"Native observations cover {totals['native']} of {totals['eligible']} applicable criteria.", "",
+             f"[Illustrated Quick Start]({base}/docs/QUICK_START.md) · [Compatibility]({base}/docs/RUNNER_PROFILES.md) · "
+             f"[Roadmap]({base}/ROADMAP.md) · [Credits]({base}/CREDITS.md)", "",
+             ("The local source preview awaits approval. After publication use " if local else "Use ") +
+             f"[GitHub Code → Download ZIP]({REPOSITORY}/archive/refs/heads/main.zip). "
+             "Upgrades use fresh extraction. The built-in reader supports selected OPEN GTA V vehicle layouts. "
+             "Existing converted projects and GLB/glTF remain available.", "",
+             f"{label} [{revision}]({REPOSITORY}/commit/{revision}).",
+             f"Registry base [{registry['audited_revision']}]({REPOSITORY}/commit/{registry['audited_revision']}).",
+             f"Last green CI [{last_validated}]({REPOSITORY}/commit/{last_validated})." if last_validated else "Last green CI unavailable.",
+             "", ci_label(results, ci), "", f"[Dashboard](dashboard.svg) · [Methodology]({base}/docs/PROGRESS.md)", "",
+             "Every criterion has equal weight. Historical native observations apply to the documented vehicle, provider and build. "
+             "The percentages measure implementation coverage. They do not predict release readiness.", "",
+             "## Category totals", ""]
     for category in registry["categories"]:
         m = measure(category, results)
         native = f"{m['native']}/{m['eligible']}" if m["eligible"] else "n/a"
-        lines.append(f"| {category['title']} | {m['percent']}% ({m['done']}/{m['total']}) | {native} |")
+        lines.append(f"- **{category['title']}** · {m['percent']}% ({m['done']}/{m['total']}) · Native {native}")
     for category in registry["categories"]:
-        lines += ["", f"## {category['title']}", "", "| Acceptance criterion | Recorded state | Current assessment | Evidence and scope |", "| --- | --- | --- | --- |"]
+        lines += ["", f"## {category['title']}"]
         for criterion, state, assessment in measure(category, results)["rows"]:
             e = criterion["evidence"]
-            links = [f"[{name}]({REPOSITORY}/blob/{revision}/{name})" for name in e["files"]]
-            links += [f"[`{ref.split('::')[1]}`]({REPOSITORY}/blob/{revision}/{ref.split('::')[0]})" for ref in e["tests"]]
+            links = [f"[{name}]({base}/{name})" for name in e["files"]]
+            links += [f"[`{ref.split('::')[1]}`]({base}/{ref.split('::')[0]})" for ref in e["tests"]]
             for ref in e["issues"]:
                 repo, number, comment = ISSUE.fullmatch(ref).groups()
                 fragment = f"#issuecomment-{comment}" if comment else ""
                 links.append(f"[{ref}](https://github.com/zexrox/{repo or 'vehicle-forge'}/issues/{number}{fragment})")
             scope = md_escape(e["summary"])
             if e.get("native_scope"):
-                scope += " **Native scope:** " + md_escape(e["native_scope"])
+                scope += " **Native scope** — " + md_escape(e["native_scope"])
             scope += " · " + " · ".join(links)
             native = "" if criterion["native_required"] else " (offline)"
-            lines.append(f"| {md_escape(criterion['title'])}{native} | {STATES[criterion['state']]} | {STATES[state]} — {assessment} | {scope} |")
+            recorded = STATES[criterion["state"]]
+            lines += ["", f"### {md_escape(criterion['title'])}{native}", "",
+                      f"**{STATES[state]}** · {assessment}. Recorded state was {recorded.lower()}.",
+                      "", scope]
     return "\n".join(lines) + "\n"
 
 

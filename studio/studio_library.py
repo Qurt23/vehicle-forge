@@ -52,6 +52,59 @@ def heading(label, role="head"):
     return w
 
 
+class DropArea(QWidget):
+    """Paint the prompt on the receiver so the icon and text accept identical drops."""
+    def __init__(self, ui):
+        super().__init__()
+        self.ui, self.hover = ui, False
+        self.setAcceptDrops(True)
+        self.setAccessibleName("Drop vehicle here")
+        self.setToolTip("Drop one vehicle folder, archive, GLB or glTF file.")
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+        self.setMinimumHeight(36)
+
+    def paintEvent(self, event):
+        from PySide6.QtGui import QPainter, QPen, QColor
+        from PySide6.QtCore import QRectF, QPointF
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        c = QColor("#70dec9" if self.hover else "#93abb8")
+        w, h = min(self.width()-6, max(140,self.fontMetrics().horizontalAdvance("Drop vehicle here")+12)), min(180,self.height()-4)
+        x, y = self.width()/2, self.height()/2
+        border = QRectF(x-w/2,y-h/2,w,h)
+        p.setPen(QPen(c,1.5,Qt.DashLine))
+        if self.hover:
+            p.setBrush(QColor(48,170,155,35))
+        p.drawRoundedRect(border,12,12)
+        p.setPen(QPen(c,2.4,Qt.SolidLine,Qt.RoundCap,Qt.RoundJoin))
+        size = min(23.,(h-34)/3.)
+        if size>7:
+            top = y-size-10
+            p.drawLine(QPointF(x,top), QPointF(x,top+size*1.35))
+            for direction in (-1,1):
+                p.drawLine(QPointF(x,top+size*1.35),QPointF(x+direction*size*.53,top+size*.81))
+            p.drawPolyline([QPointF(x+dx*size,top+dy*size) for dx,dy in
+                            [(-.9,1.39),(-.9,1.85),(.9,1.85),(.9,1.39)]])
+        p.drawText(border.adjusted(0,size*2+12 if size>7 else 0,0,0),Qt.AlignCenter,"Drop vehicle here")
+        p.end()
+
+    def dragEnterEvent(self, event):
+        event.ignore()
+        self.ui.dragEnterEvent(event)
+        self.hover = event.isAccepted()
+        self.update()
+
+    def dragLeaveEvent(self, event):
+        self.hover = False
+        self.update()
+        event.accept()
+
+    def dropEvent(self, event):
+        self.hover = False
+        self.update()
+        self.ui.dropEvent(event)
+
+
 class StudioLibrary(QWidget):
     def __init__(self, ui):
         super().__init__()
@@ -97,23 +150,32 @@ class StudioLibrary(QWidget):
             return b
         from import_dialog import auto_import
         link("Import vehicle", lambda: auto_import(ui), 0xe8b5, True)
-        actions.addWidget(text("Drop a GTA V archive, folder, GLB or glTF anywhere here."))
         self.resume = link("Resume editing", lambda: ui.stack.setCurrentIndex(0), 0xe72a)
         link("Open project…", ui.open_file, 0xe8e5)
         link("New project…", ui.wizard, 0xe710)
         actions.addSpacing(L)
         actions.addWidget(heading("LIBRARY", "eyebrow"))
-        link("All vehicles", lambda: (self.query.clear(), self.filter.setCurrentIndex(0)), 0xe80f)
+        link("All vehicles", lambda: (self.show_library(), self.query.clear(), self.filter.setCurrentIndex(0)), 0xe80f)
         link("Installed vehicles", self.show_installed, 0xe7b8)
         link("Recover autosave…", ui.recover, 0xe777)
-        actions.addStretch()
+        self.drop_target = DropArea(ui)
+        actions.addWidget(self.drop_target, 1)
+        self.system_button = link("System", self.show_system, 0xe7ef)
+        self.system_button.setCheckable(True)
+        self.system_button.setStyleSheet("QPushButton:checked {background:#19423f;color:#70dec9}")
         link("Runner setup", ui.runner_dialog, 0xe713)
         link("Quick start", ui.guide, 0xe82d)
         rail_scroll.setFixedWidth(max(rail.minimumWidth(), actions.minimumSize().width())+14)
         area = QVBoxLayout()
         area.setContentsMargins(20, 18, 20, 16)
         area.setSpacing(12)
-        body.addLayout(area, 1)
+        from PySide6.QtWidgets import QStackedWidget
+        self.pages = QStackedWidget()
+        self.system = None
+        library_page = QWidget()
+        library_page.setLayout(area)
+        self.pages.addWidget(library_page)
+        body.addWidget(self.pages, 1)
         self.title = heading("Vehicle library")
         area.addWidget(self.title)
         self.example_path = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1]))/"examples/kiri86/kiri86.vehicle"
@@ -194,7 +256,22 @@ class StudioLibrary(QWidget):
         for control in (self.list, self.query, self.filter, self.order, self.folder, self.reinstall, self.remove, self.compile, self.open):
             control.setVisible(not available)
 
+    def show_system(self):
+        if self.system is None:
+            from system_page import SystemPage
+            self.system = SystemPage(self)
+            self.pages.addWidget(self.system)
+        else:
+            self.system.refresh()
+        self.system_button.setChecked(True)
+        self.pages.setCurrentWidget(self.system)
+
+    def show_library(self):
+        self.pages.setCurrentIndex(0)
+        self.system_button.setChecked(False)
+
     def show_installed(self):
+        self.show_library()
         self.query.clear()
         self.filter.setCurrentIndex(2)
         self.filter.setFocus()
@@ -364,7 +441,7 @@ class StudioLibrary(QWidget):
             return
         model = self.list.currentItem().data(0, Qt.UserRole)[1]
         for i in range(self.ui.installed.count()):
-            if self.ui.installed.item(i).text().split()[0] == model:
+            if self.ui.installed.item(i).data(Qt.UserRole) == model:
                 self.ui.installed.setCurrentRow(i)
                 self.ui.uninstall()
                 return

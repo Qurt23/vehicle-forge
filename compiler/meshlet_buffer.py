@@ -30,8 +30,14 @@ def triangle_word(group,a,b,c):
     return group<<21 | c<<14 | b<<7 | a
 
 
-def encode_meshlets(positions, indices):
+def encode_meshlets(positions, indices, *, joint_width=1):
     """Emit the OpenRage original-geometry layout with padded 16-byte boundaries."""
+    # The mesh shader addresses slot 8 from the index header, independently
+    # of the vertex declaration. Bits 0..16 count meshlets. Bit 17 supplies
+    # the byte-address shift (0 for u8, 1 for u16) for our rigid layout.
+    if joint_width not in (1, 2):
+        raise ValueError("unsupported meshlet joint width")
+    header = 0x80000000 | ((joint_width - 1) << 17)
     groups = []
     remap, triangles = {}, []
     if not len(indices) or len(indices) % 3:
@@ -48,7 +54,7 @@ def encode_meshlets(positions, indices):
     entries = sum(len(r) for r,_ in groups)
     if entries > 65535 or len(groups) > 2048:
         raise ValueError("meshlet layout exceeds index field capacity")
-    output = bytearray(struct.pack("<III",0x80000000 | len(groups),len(indices)//3,entries))
+    output = bytearray(struct.pack("<III",header | len(groups),len(indices)//3,entries))
     words, vertex_ids = bytearray(),bytearray()
     for group,(remap,triangles) in enumerate(groups):
         if len(words)//4 > 65535:

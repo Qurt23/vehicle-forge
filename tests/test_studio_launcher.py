@@ -13,25 +13,64 @@ class StudioDiscovery(unittest.TestCase):
 
 
 class GraphicalStarter(unittest.TestCase):
-    def setUp(self):
-        scope = runpy.run_path(str(Path(__file__).resolve().parents[1]/"Start Vehicle Forge.pyw"))
-        self.install = scope["install_components"]
+    def test_shortcut_uses_the_same_command_file(self):
+        launcher = Path(__file__).resolve().parents[1]/"Start Vehicle Forge.pyw"
+        with patch("os.startfile") as start:
+            scope = runpy.run_path(str(launcher))
+            start.assert_not_called()
+            scope["main"]()
+            start.assert_called_once_with(launcher.with_suffix(".cmd"))
 
     def test_explicit_local_folder_never_falls_back_to_download(self):
-        folder = Path("Üser [files]")
-        with patch("subprocess.run", return_value=subprocess.CompletedProcess([], 0)) as run:
-            self.install("python", "lock", lambda _:None, folder)
-            args = run.call_args.args[0]
-            self.assertIn("--no-index", args)
-            self.assertNotIn("--index-url", args)
-            self.assertIn(folder.resolve().as_uri(), args)
-            self.assertIn("--require-hashes", args)
-            self.assertIn("--only-binary=:all:", args)
-            self.assertEqual(args[-2:], ("-r", "lock"))
+        import hashlib
+        import tempfile
+        from tools import bootstrap
+        with tempfile.TemporaryDirectory() as tmp, patch.object(bootstrap, "urlopen") as network:
+            cache = Path(tmp).resolve()/"Üser [files]"
+            (cache/"wheels").mkdir(parents=True)
+            data = b"fixture"
+            pin = hashlib.sha256(data).hexdigest()
+            with patch.object(bootstrap, "CACHE", cache):
+                name = cache/"wheels"/"demo-1.0-py3-none-any.whl"
+                for wrong in (name, name.with_suffix(".zip")):
+                    wrong.write_bytes(b"wrong" if wrong == name else data)
+                with self.assertRaisesRegex(ValueError, "offline"):
+                    bootstrap.wheel("demo", "1.0", pin, offline=True)
+                name.write_bytes(data)
+                self.assertEqual(bootstrap.wheel("demo", "1.0", pin, offline=True), name)
+                self.assertEqual(bootstrap.wheel("demo", "1.0", pin), name)
+                network.assert_not_called()
+
+    def test_windows_probe_publishes_receipt_without_moving_loaded_dlls(self):
+        import tempfile
+        from tools import bootstrap
+        with tempfile.TemporaryDirectory() as tmp, patch.object(bootstrap,"CACHE",Path(tmp).resolve()), \
+                patch.object(bootstrap,"pins",return_value=[]), patch.object(Path,"rename",side_effect=PermissionError):
+            seen = []
+            def probe(directory):
+                if not directory:
+                    return False
+                seen.append((directory,(directory/".verified").exists()))
+                return True
+            with patch.object(bootstrap,"probe",side_effect=probe):
+                site = bootstrap.prepare(offline=True)
+                self.assertEqual(bootstrap.prepare(offline=True),site)
+            self.assertEqual(seen,[(site,False),(site,True)])
+            (site/"extra.dll").write_bytes(b"bad")
+            with patch.object(bootstrap,"probe",return_value=False):
+                with self.assertRaisesRegex(ValueError,"load its libraries"):
+                    bootstrap.prepare(offline=True)
+            self.assertEqual(list(Path(tmp).glob("studio-*")),[site])
 
     def test_unresponsive_download_offers_recovery_and_enforces_pins(self):
-        with patch("subprocess.run", side_effect=subprocess.TimeoutExpired("pip", 420)) as run:
+        import tempfile
+        from tools import bootstrap
+        with tempfile.TemporaryDirectory() as tmp, patch.object(bootstrap, "CACHE", Path(tmp).resolve()), \
+                patch.object(bootstrap, "healthy", return_value=False), \
+                patch.object(bootstrap, "urlopen", side_effect=TimeoutError) as network:
             with self.assertRaisesRegex(ValueError, "offline"):
-                self.install("python", "lock", lambda _:None)
-            self.assertIn("--require-hashes", run.call_args.args[0])
-            self.assertGreater(run.call_args.kwargs["timeout"], 0)
+                bootstrap.prepare()
+            self.assertGreater(network.call_args.kwargs["timeout"], 0)
+            for name, version, checksum in bootstrap.pins():
+                self.assertRegex(checksum, r"^[0-9a-f]{64}$")
+            self.assertFalse(list(Path(tmp).glob("studio-*")))

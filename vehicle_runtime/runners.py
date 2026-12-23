@@ -53,7 +53,15 @@ def component_pair(fingerprint, files, executable=None):
         return [name for name,checksum in expected.items() if actual.get(name)!=checksum]
 
     pair = min(approved, key=lambda expected: len(differences(expected)))
-    return pair, differences(pair)
+    missing = differences(pair)
+    if local and local.get("scope") == "upstream-097-player":
+        from .player import conflicts, exact
+        for name, value in pair.items():
+            if name not in missing and not exact(files[name], value):
+                missing.append(name)
+        if conflicts(executable.parent):
+            missing.append("Unexpected plugin in player folder")
+    return pair, missing
 
 def directory(key):
     if key == REFERENCE:
@@ -116,12 +124,12 @@ def target_error(target, info):
     if not verified:
         return (f"{target} selected. No verified runner identity at this path. "
                 "Select the original approved executable in evaluation-pair or verified-pair, "
-                "or use Prepare source for this target and approve the exact ABI-1 pair.")
+                "or select a verified, adapted installation.")
     if target != verified:
         return (f"Selected {target}, but this executable is {verified}. "
                 "Choose a matching installation or explicitly use the detected version.")
     if not info.get("abi"):
-        return f"{target} needs the ABI-1 integration. Choose a prepared build or use Prepare source."
+        return f"{target} needs the ABI-1 integration. Select a compatible adapted installation."
     if info.get("pairing_status") != "verified":
         return f"{target} identified. Restore its approved component set in Runner setup before continuing."
     return ""
@@ -148,6 +156,11 @@ def label(key):
     folder=exe.parent
     location=folder.name or folder.anchor
     if location in ("verified-pair","evaluation-pair"):
+        if (folder.parent.parent.parent.name == "RuntimePacks"
+                and folder.parent.parent.name in RUNNER_PROFILES
+                and re.fullmatch("[a-f0-9]{24}", folder.parent.name)):
+            from .runner_selection import description
+            return description(folder.parent.parent.name).partition(" ·")[0] + " · Precompiled"
         # Studio's generated build folders end in a nanosecond timestamp.
         source=re.sub(r"-[0-9]{18,20}$","",folder.parent.name)
         location="Studio build" + (f" ({source})" if source else "")
@@ -166,12 +179,15 @@ def retire(key):
 def add(path):
     path=Path(path).resolve(strict=True)
     if path.is_dir():
+        from .player import HOSTS as PLAYERS
         candidates = []
         for f in path.glob("*.exe"):
+            if f.is_symlink() or not f.is_file():
+                continue
             fingerprint = digest(f)
-            if fingerprint in HOSTS or approval(f, fingerprint):
+            if fingerprint in HOSTS or fingerprint in PLAYERS or approval(f, fingerprint):
                 candidates.append(f)
-        if len(candidates)!=1:raise ValueError("Choose one recognized runner directory or select the executable directly")
+        if len(candidates)!=1:raise ValueError("Select a folder containing one compatible runner.")
         path=candidates[0]
     if path.suffix.lower()!=".exe" or not path.is_file():
         raise ValueError("Select the runner executable")
@@ -193,44 +209,7 @@ def add(path):
     return key
 
 def detect(*, auto_select=True):
-    candidates=[Path.home()/"Downloads/VODKA/vodka.exe", HOME/"Vodka072/bin/vodka.exe"]
-    if os.getenv("APPDATA"):
-        try:
-            cfg=load(Path(os.environ["APPDATA"])/"app.skuza.vodka/launcher-config.json")
-            from .launcher_link import original
-            configured=original(Path(cfg["paths"]["larpExe"]))
-            if configured.is_absolute() and not str(configured).startswith(chr(92)*2):
-                candidates.append(configured)
-        except (OSError,ValueError,TypeError,KeyError):
-            pass
-    import workspace_paths
-    roots = [HOME/"RunnerBuilds", HOME.parent/"Vodka", HOME.parent/"PascalVodka"]
-    try:
-        extra = workspace_paths.root(HOME)/"RunnerBuilds"
-        if extra not in roots:
-            roots.append(extra)
-    except (OSError,ValueError):
-        pass  # Existing profiles must remain selectable with an offline workspace.
-    for folder in roots:
-        try:
-            for pattern in ("*/evaluation-pair/vodka.exe", "*/verified-pair/vodka.exe",
-                            "*/evaluation-pair/larp.exe", "*/verified-pair/larp.exe",
-                            "*/bin/larp.exe", "bin/larp.exe", "*/vodka.exe", "vodka.exe"):
-                candidates.extend(folder.glob(pattern))
-        except OSError:
-            continue
-    for path in dict.fromkeys(candidates):
-        try:
-            if not path.is_file() or path.suffix.lower()!=".exe":
-                continue
-            resolved = path.resolve()
-            if str(resolved).startswith(chr(92)*2):
-                continue
-            key=hashlib.sha256(str(resolved).casefold().encode()).hexdigest()[:24]
-            if not (directory(key)/"inactive.json").exists():
-                add(resolved)
-        except (OSError, ValueError, KeyError):
-            continue
+    # Never search unrelated folders. Only revisit saved registrations.
     if auto_select and not (HOME/"active-runner.json").exists():
         from .runner_selection import preferred
         rows = {}
@@ -258,10 +237,19 @@ def inspect(key, *, display=False):
             family = "PascalVODKA" if local["runner"].startswith("pascal") else "VODKA"
             name = family + " (local evaluation)"
         abi = 1
-    recognized=fingerprint in HOSTS or local is not None
+    from .player import HOSTS as PLAYERS
+    eligible = PLAYERS.get(fingerprint)
+    recognized=fingerprint in HOSTS or local is not None or bool(eligible)
+    if eligible and not local:
+        name = eligible + " · VISE setup required"
     # Resolve once from trusted evidence, independently of display names and file version metadata.
-    profile_id = spec.profile_id if spec else local["runner"] if local else None
+    profile_id = spec.profile_id if spec else local["runner"] if local else eligible
     pair,missing=component_pair(fingerprint,{name:path.parent/name for name in COMPONENTS},path)
+    if eligible and not local:
+        # Only for display until the user approves the precise host and set.
+        from .player import UPSTREAM_097
+        pair = UPSTREAM_097
+        missing = [n for n,sha in pair.items() if not (path.parent/n).is_file() or digest(path.parent/n)!=sha]
     config=root/"multi-host.json"
     game="unconfigured"
     error=""
@@ -352,7 +340,7 @@ def inspect(key, *, display=False):
                     raise
                 dependency_status = "unavailable"
                 runtime_recovery = ("Could not check runtime dependencies: " + str(exc) +
-                                    ". Check the runner build and restore its runtime profile (docs/BUILD.md).")
+                                    ". Select a complete local installation.")
             if runtime_recovery and not error:
                 error = runtime_recovery
         elif recognized:
@@ -362,11 +350,15 @@ def inspect(key, *, display=False):
         profile_id=profile_id, startup_archive_overlay=bool(local and local.get("startupArchiveOverlay")==1),
         recognized=recognized,pairing_status=pairing_status,
         dependency_status=dependency_status,runtime_missing=runtime_missing,runtime_recovery=runtime_recovery,
-        sha256=fingerprint,version=spec.version if spec else RUNNER_PROFILES[local["runner"]][2] if local else "unknown",
+        sha256=fingerprint,version=spec.version if spec else RUNNER_PROFILES[profile_id][2] if profile_id else "unknown",
         capabilities=list(spec.capabilities) if spec else ["profile", "package-v1", "startup-v1"] if local else [],
         packages=list(spec.packages) if spec else [1] if local else [],
         limitations=spec.limitations if spec else "Local native evaluation only" if local else "Unreviewed executable",
-        runtime="missing or incompatible" if "plugins/vehicle_runtime.asi" in missing else pair.get("plugins/vehicle_runtime.asi","")[:12],
+        player_eligible=bool(eligible and (not local or local["scope"]=="upstream-097-player")),
+        provider="Original VISE 0.9.7" if eligible and (not local or local.get("scope")=="upstream-097-player") else
+            "Approved diagnostic profile" if local else "Existing installation",
+        runtime="Optional diagnostics off" if eligible and (not local or local.get("scope")=="upstream-097-player") else
+            "missing or incompatible" if "plugins/vehicle_runtime.asi" in missing else pair.get("plugins/vehicle_runtime.asi","")[:12],
         vise="missing or incompatible" if any("vise" in f or "xinput" in f for f in missing) else pair.get("vise_core.dll","")[:12])
 
 def diagnostics(key):

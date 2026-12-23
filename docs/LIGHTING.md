@@ -3,7 +3,7 @@
 ## Updating an existing installation
 
 1. Update Vehicle Forge and restart Studio. This editor and compiler update does not require replacing an already compatible Vise Forge lighting pair.
-2. If your menu predates paired hazards and per-vehicle corona suppression, follow the [Vise Forge lighting instructions](https://github.com/zexrox/vise-forge/blob/vise-forge/docs/LIGHTING.md) and [runner build guide](BUILD.md). Review new fingerprints through local evaluation. Runtime repair does not approve changed components.
+2. Features such as per-vehicle corona suppression depend on the exact provider. Keep existing approvals separate. Review [compatibility](RUNNER_PROFILES.md) and the [fork lighting notes](https://github.com/zexrox/vise-forge/blob/vise-forge/docs/LIGHTING.md) for historical differences. Never mix provider files.
 3. Reopen the existing project, review automatic placements and overrides, then save. Close the runner, recompile, install, regenerate startup and restart. Original source files are still required.
 
 ## Native results and limits

@@ -1,5 +1,9 @@
 import sys,struct
 from pathlib import Path
+if __name__ == "__main__":
+    sys.path.insert(0,str(Path(__file__).resolve().parent))
+    from launch_site import configure_site
+    configure_site()
 _verify_offline = __name__ == "__main__" and sys.argv[1:] == ["--verify-offline"]
 if _verify_offline:
     import os, tempfile
@@ -45,7 +49,7 @@ from PySide6.QtGui import QColor,QSurfaceFormat,QFont,QShortcut,QKeySequence
 
 from first_launch import setup,first_run
 from design import disclosure
-from workspace import Workspace, THEME as STYLE
+from workspace import Workspace, THEME as STYLE, installed_item, confirm_removal
 
 def panel(vertical=True):
     w=QWidget()
@@ -221,9 +225,10 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
                 self.occupant.addItem("Template layout",None)
                 self.occupant.addItem("Supercar layout · experimental","super_low")
                 body.addWidget(self.occupant)
-                self.apply_seats=QCheckBox("Compile native occupant anchors")
+                self.apply_seats=QCheckBox("Fit native seats")
+                self.apply_seats.setToolTip("Use edited anchors when available and fit the remaining seats automatically.")
                 body.addWidget(self.apply_seats)
-                body.addWidget(label("XYZ adjusts native seat and steering targets. Seat yaw is preview-only because the native animation determines occupant heading."))
+                body.addWidget(label("Steering animation is independent of seat fitting. XYZ overrides detected targets. Seat yaw is preview-only because the native animation determines occupant heading."))
                 body=disclosure(body,"Seat and steering coordinates")
                 body.addWidget(label("Seat position · X, Y, Z, yaw (°)"))
                 self.seat_fields={}
@@ -392,7 +397,7 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
             "\n"+model+" · "+self.package_states[model] for model in sorted(removed)))
         for row in self.packages:
             model=row["modelId"]
-            self.installed.addItem(model+"   /   "+row["identity"]["version"]+"\n"+self.package_states[model])
+            self.installed.addItem(installed_item(row, self.package_states[model]))
         if self.stack.currentIndex()==1:self.landing.reload()
     def launch_game(self):
         if self.proc:
@@ -413,8 +418,8 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         if self.proc:raise ValueError("Build already running")
         item=self.installed.currentItem()
         if not item:return
-        model=item.text().split()[0]
-        if QMessageBox.question(self,"Remove local package",model+" — uninstall from Vehicle Forge?")==QMessageBox.Yes:
+        model = item.data(Qt.UserRole)
+        if model and confirm_removal(self, item):
             self.start_job("remove", model)
     def choose(self,title,mask):
         return QFileDialog.getOpenFileName(self,title,str(project_directory()),mask)[0]
@@ -526,7 +531,7 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
             box.setChecked(key not in p["fit"].get("omit_visuals",[]))
         self.edits.clear()
         self.redos.clear()
-        self.apply_seats.setChecked(cfg.get("apply_seat_anchors",False))
+        self.apply_seats.setChecked(cfg.get("apply_seat_anchors",True))
         self.occupant.setCurrentIndex(1 if p["fit"].get("occupant_layout")=="super_low" else 0)
         self.load_seats()
         self.private_info.setChecked(p["fit"].get("private_handling_info",False))
@@ -576,13 +581,20 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         omit=[k for k,v in self.attachments.items() if not v.isChecked()]
         if omit:self.p["fit"]["omit_visuals"]=omit
         else:self.p["fit"].pop("omit_visuals",None)
-        if self.apply_seats.isChecked():cfg["apply_seat_anchors"]=True
-        else:cfg.pop("apply_seat_anchors",None)
+        # Do not promote never-enabled legacy guides to manual overrides
+        # merely because Studio now checks automatic fitting by default.
+        if not cfg.get("apply_seat_anchors", False):
+            for entry in cfg.get("seat_preview",{}).values():
+                if entry.get("confidence")=="Source seat joint":
+                    entry["confidence"]="Automatic source joint"
+        cfg["apply_seat_anchors"]=self.apply_seats.isChecked()
         cfg.pop("apply_seat_yaw",None)
         for side,field in self.seat_fields.items():
             if field.text().strip():
                 x,y,z,yaw=coords(field,4)
                 seat=cfg.setdefault("seat_preview",{}).setdefault(side,{})
+                if seat.get("position") != [x,y,z]:
+                    seat["confidence"]="Manual"
                 seat.update(position=[x,y,z],yaw=yaw)
             else:cfg.get("seat_preview",{}).pop(side,None)
         if self.steering_field.text().strip():cfg["steering_target"]=coords(self.steering_field,3)
@@ -711,7 +723,7 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         self.preview()
     def reset_seats(self):
         if not self.p:return
-        self.apply_seats.setChecked(False)
+        self.apply_seats.setChecked(True)
         self.p["config"].pop("seat_preview",None)
         self.p["config"].pop("steering_target",None)
         self.p["config"].pop("steering_normal",None)
@@ -965,6 +977,10 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         except ValueError:pass
         return QMessageBox.question(self,"Unsaved project","Discard unsaved changes?",QMessageBox.Yes|QMessageBox.No,QMessageBox.No)==QMessageBox.Yes
     def closeEvent(self,event):
+        if self.landing.system and self.landing.system.job:
+            event.ignore()
+            self.activity.report("Wait for System to finish before closing Studio.")
+            return
         self.prefs.setValue("split",self.split.saveState())
         self.prefs.setValue("vertical",self.vertical.saveState())
         self.prefs.setValue("hierarchy",self.project_split.saveState())

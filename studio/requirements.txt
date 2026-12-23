@@ -1,15 +1,1 @@
-pyinstaller==6.22.3
-numpy==2.5.5
-pillow==13.0.0
-PyOpenGL==4.0.0
-PySide6-Essentials==6.12.1
-mmh3==5.3.2
-zstandard==0.26.0
-zopfli==0.4.3
-altgraph==0.17.5
-packaging==26.4
-pefile==2024.8.26
-pyinstaller-hooks-contrib==2026.11
-pywin32-ctypes==0.2.3
-setuptools==84.2.1
-shiboken6==6.12.1
+-r windows-runtime-py312.lock

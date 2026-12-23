@@ -1,6 +1,6 @@
 # Development progress methodology
 
-The [feature registry](progress.json) is a reviewed inventory of acceptance criteria. One criterion is one unit of progress within its category. The implementation percentage is 100 × fulfilled criteria ÷ all listed criteria, rounded to the nearest whole percent (half up). Criteria are deliberately scoped to observable behavior and may be refined as research establishes new requirements. A percentage is **implementation coverage of that category's listed criteria**, rather than a prediction of release readiness, effort or elapsed time. Categories have different scopes, so no overall percentage is shown.
+The [feature registry](progress.json) is a reviewed inventory of acceptance criteria. One criterion is one unit of progress within its category. The implementation percentage is 100 × fulfilled criteria ÷ all listed criteria, rounded to the nearest whole percent (half up). Criteria are deliberately scoped to observable behavior and may be refined as research establishes new requirements. A percentage is **implementation coverage of that category's listed criteria**, rather than a prediction of release readiness, effort or elapsed time. The overall figure is calculated from the sum of fulfilled criteria divided by the sum of all criteria. Each criterion has equal weight. Counts are more precise than an average of rounded category percentages. A local preview identifies its public base revision. It uses relative evidence links until CI has the final public commit.
 
 | Recorded state | Counts as fulfilled? | Evidence |
 | --- | --- | --- |
@@ -12,7 +12,7 @@ The [feature registry](progress.json) is a reviewed inventory of acceptance crit
 
 Native coverage is shown separately as the number of criteria recorded as native gameplay validated divided by the number marked `native_required`. Offline UI, structural resource checks and serialization are not native validation. Native evidence is historical and scoped to the documented model, runner, title, source revision and scenario. It does not imply support for all models, all versions or every native state. A closed issue, an existing function or a green CI run alone does not establish a fulfilled criterion.
 
-## Updating the registry
+The generated [category list](progress/report.md#category-totals) and criteria are readable as wrapping text on small screens. The SVG is a compact overview.\n\n## Updating the registry
 
 - Select an existing category or create one with a unique lowercase ID, descriptive title, group and nonempty list of criteria.
 - Give each criterion a stable ID, an observable acceptance statement, a recorded state and a Boolean `native_required`. Set it to false for exclusively offline/structural criteria.
@@ -35,7 +35,7 @@ If regression tests fail, use `--ci failed` instead. For documentation-only gene
 
 ## Automatic publication
 
-The existing Windows checks run the same regression suite with per-test JSON outcomes on every supported Python version and the final Windows checks job. A separate main-push-only job downloads those outcomes, validates the registry and issue/PR reference existence, and publishes two generated files to the dedicated `progress-assets` branch. It also runs when a validation job fails so that the dashboard can show that failure. Only this publishing job has repository-content write permission. It never writes to main and uses a normal fast-forward push, with a stale-source check and serialized asset updates. The generated branch is excluded as a push trigger. The README automatically uses the branch image and report after the first successful publication; the initial snapshot is accessible in the meantime. No contributor PR code runs in the write-enabled job before review and merge.
+The existing Windows checks run the same regression suite with per-test JSON outcomes on every supported Python version and the final Windows checks job. A separate main-push-only job downloads those outcomes, validates the registry and issue/PR reference existence, and publishes two generated files to the dedicated `progress-assets` branch. It also runs when a validation job fails so that the dashboard can show that failure. Only this publishing job has repository-content write permission. It never writes to main and uses a normal fast-forward push, with a stale-source check and serialized asset updates. The generated branch is excluded as a push trigger. The README links the live branch assets separately from the checked-in snapshot. Refresh the snapshot alongside reviewed registry changes. No contributor PR code runs in the write-enabled job before review and merge.
 
 The CI counters are cumulative test executions across the four Python-version jobs and the final Windows checks job. For example, 394 passed per run yields 1,970 passed executions across five runs, not 1,970 distinct regression tests.
 

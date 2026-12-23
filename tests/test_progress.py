@@ -130,6 +130,18 @@ class ProgressTests(unittest.TestCase):
         self.assertEqual(outcomes, {"test_pass": "passed", "test_failure": "failed",
                                     "test_skip": "skipped", "test_subtest": "failed"})
 
+    def test_weighted_totals_and_link_targets(self):
+        small = dict(done=1, total=1, native=0, eligible=0)
+        large = dict(done=0, total=7, native=0, eligible=5)
+        self.assertEqual(progress.overall([small, large]),
+                         dict(done=1, total=8, native=0, eligible=5, percent=13))
+        draft = progress.report(self.registry, self.revision)
+        self.assertIn("(../../docs/QUICK_START.md)", draft)
+        self.assertIn("Unpublished working tree", draft)
+        online = progress.report(self.registry, self.revision, {"checks": {"tests": {}}}, "incomplete")
+        self.assertIn(f"/blob/{self.revision}/docs/QUICK_START.md", online)
+        self.assertNotIn("Unpublished working tree", online)
+
     def test_readme_placement(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertLess(readme.index("![Vehicle Forge development progress]"), readme.index("docs/screens/editor.png"))

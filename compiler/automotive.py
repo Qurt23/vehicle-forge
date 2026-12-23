@@ -67,13 +67,30 @@ def classify(m, meshes=(), override=None):
         notes.append("emission omitted for "+role)
     if alpha == "MASK" or m.get("doubleSided"):
         notes.append("cutout/culling uses native template")
+    surface = m.get("_gtaSurface")
+    if surface is not None:
+        if surface.get("missingSpecular"):
+            notes.append("Missing source specular texture "+surface["missingSpecular"])
+        if surface.get("map"):
+            textures["specularTexture"] = surface["map"].get("texCoord",0)
+        if "intensity" in surface:
+            spec = surface["intensity"]
     for key in textures:
+        if key=="normalTexture":
+            if textures[key]!=0:
+                notes.append(f"Normal map requests TEXCOORD_{textures[key]}. Native detail tiers share one transformed UV set.")
+            continue
+        if surface is not None and key=="specularTexture":
+            continue
         if key not in ("baseColorTexture","metallicRoughnessTexture","emissiveTexture"):
             notes.append(key+" not bound by reference material profile")
     for key in ext:
         if key != "KHR_materials_emissive_strength":
             notes.append(key+" has no exact native scalar mapping")
+    paint = m.get("extras", {})
+    resolved = paint.get("resolvedPaint") if isinstance(paint, dict) else None
     return dict(name=names[0], meshes=list(meshes), role=role, linear=rgb, metallic=metallic,
+                **({"sourcePaint": resolved} if resolved else {}),
                 roughness=rough, specular=spec, coat=coat, emission=emission, textures=textures,
                 shader={"glass":"fa9cc069","light":"5a693bbe"}.get(role,"412da645"), notes=notes)
 
@@ -96,7 +113,7 @@ def graphite_profile(rows):
     """Select only measured paint matches. Other colours retain the imported diffuse."""
     from native_materials import srgb
     slots=[i for i,r in enumerate(rows) if r["role"] in ("paint","metallic_paint","clearcoat")
-           and not r["textures"] and max(abs(srgb(c)-38) for c in r["linear"][:3])<=3]
+           and not r.get("sourcePaint") and not r["textures"] and max(abs(srgb(c)-38) for c in r["linear"][:3])<=3]
     if not slots:
         return None
     return dict(profile="graphite_1_0_2_1",material_count=len(rows),

@@ -36,6 +36,8 @@ def change(key, *, restore=False, component_source=None):
     with locked():
         exe=runners.executable(key).resolve(strict=True)
         fingerprint=digest(exe)
+        if (runners.approval(exe, fingerprint) or {}).get("scope") == "upstream-097-player":
+            raise ValueError("This player profile only accepts the reviewed upstream VISE files.")
         if fingerprint not in runners.HOSTS and not runners.approval(exe, fingerprint):
             raise ValueError("Unknown executable")
         try:

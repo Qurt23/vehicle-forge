@@ -114,12 +114,8 @@ class RunnerSetupTests(unittest.TestCase):
                 if d.worker is None:break
                 QTest.qWait(20)
         self.assertEqual(d.key,key)
-        self.assertEqual(d.next.text(),"Continue")
-        d.next.click()
-        self.assertEqual(d.page,setup.DATA)
-        d.next.click()
-        self.assertEqual(d.page,setup.PREPARE)
-        self.assertEqual(d.next.text(),"Prepare")
+        self.assertEqual(d.next.text(),"Choose another folder")
+        self.assertEqual(d.page,setup.SELECT)
         self.assertFalse(d.finish.isEnabled())
 
     def test_readable_source_without_hardlinks_keeps_resource_work_separate(self):
@@ -140,102 +136,16 @@ class RunnerSetupTests(unittest.TestCase):
             d.render()
             self.assertTrue(d.next.isEnabled())
 
-    def test_missing_tools_dialog_recheck_and_progress(self):
-        from PySide6.QtWidgets import QDialog, QPushButton
-        from PySide6.QtCore import QTimer
-        import time
-        from tools import setup_sources
-        stock=self.install("0.8.0",abi=0,pairing_status="not-authorized")
-        self.host.runner_key=stock
+    def test_missing_runner_never_offers_download_or_build(self):
+        key=self.install(abi=0,pairing_status="not-authorized")
         d=self.dialog()
-        d.advance()
-        d.advance()
-        self.assertEqual(d.page,setup.PREPARE)
-        self.assertEqual(d.progress.value(),0)
-        def recheck(dialog):
-            self.assertEqual(dialog.windowTitle(),"Install required development tools")
-            controls={b.text():b for b in dialog.findChildren(QPushButton)}
-            self.assertIn("Open Git download",controls)
-            controls["Recheck tools"].click()
-            return dialog.result()
-        with patch.object(setup_sources,"missing_build_tools",side_effect=[[("Git","Install Git","https://git-scm.com/download/win")],[]]), \
-                patch.object(QDialog,"exec",recheck):
-            self.assertTrue(d.check_build_tools())
-        d.complete("sources","tools")
-        d.show_operation("Building the runner")
-        self.assertEqual(d.progress.value(),2)
-        self.assertIn("2 of 6",d.completed.text())
-        self.assertEqual(d.operation.text(),"Building the runner")
-        self.assertIn("Source files",d.completed.text())
-        # The GUI event loop remains active while filesystem preparation runs.
-        ticks=[]
-        d.set_busy("Checking files")
-        d.worker=setup.Work(d,lambda:time.sleep(.12))
-        timer=QTimer(d)
-        timer.timeout.connect(lambda:ticks.append(True))
-        timer.start(10)
-        d.worker.start()
-        QTest.qWait(180)
-        timer.stop()
-        d.worker.wait()
-        d.worker.deleteLater()
-        d.worker=None
-        d.set_busy("")
-        self.assertGreater(len(ticks),0)
-
-    def test_stock_preparation_chains_to_game_binding(self):
-        from vehicle_runtime import game_environment
-        stock=self.install("0.8.0",abi=0,pairing_status="not-authorized")
-        (runners.directory(stock)/"multi-host.json").unlink()
-        self.rows[stock]["error"]="No verified startup adapter"
-        self.host.runner_key=stock
-        d=self.dialog()
-        d.advance()
-        self.assertEqual(d.page,setup.DATA)
-        d.advance()
-        self.assertEqual(d.page,setup.PREPARE)
-        def built():
-            self.rows[stock].update(abi=1,pairing_status="verified",
-                                    error="No isolated native game profile")
-            d.select(stock)
-        def bind(*args,**kwargs):
-            save(runners.directory(stock)/"multi-host.json",dict(arguments=["run","game.exe"]))
-            self.rows[stock]["error"]=""
-        with patch.object(d,"prepare_source",side_effect=built) as build, \
-                patch.object(game_environment,"plan",return_value=(self.root/"game.exe",self.root/"copy",0)), \
-                patch.object(game_environment,"prepare",side_effect=bind) as prep, \
-                patch.object(QMessageBox,"question",return_value=QMessageBox.Yes):
-            d.next.click()
-            for _ in range(100):
-                if d.page==setup.READY:break
-                QTest.qWait(20)
-            build.assert_called_once()
-            prep.assert_called_once()
-            self.assertEqual(d.page,setup.READY)
-            self.assertTrue(d.finish.isEnabled())
-
-    def test_advanced_page_keeps_footer_on_screen_and_retries_only_missing_source(self):
-        from PySide6.QtCore import Qt
-        key = self.install(abi=0,pairing_status="not-authorized")
-        d = self.dialog()
-        d.setAttribute(Qt.WA_DontShowOnScreen)
         d.select(key)
-        d.goto(setup.PREPARE)
-        d.show()
-        area = d.screen().availableGeometry()
-        d.move(area.left(), area.bottom()-85)
-        d.toggle()
-        self.app.processEvents()
-        self.assertLessEqual(d.frameGeometry().bottom(),area.bottom())
-        d.vise_source=self.root/"existing"
-        with patch.object(d,"run_preparation") as retry, patch.object(
-                setup.QFileDialog,"getExistingDirectory",side_effect=["",str(self.root)]):
-            d.retry_local_source("vodka-0.8.1")
-            retry.assert_not_called()
-            d.retry_local_source("vodka-0.8.1")
-            retry.assert_called_once()
-            self.assertEqual(d.source_folder,self.root)
-            self.assertEqual(d.vise_source, self.root/"existing")
+        d.begin_setup()
+        self.assertIsNone(d.worker)
+        self.assertFalse(d.ready)
+        self.assertEqual(d.next.text(),"Choose another folder")
+        self.assertFalse(set(d.maintenance) & {"source","build","repair","update"})
+        self.assertFalse(hasattr(d,"version"))
 
     def test_fresh_rescan_switch_and_recheck(self):
         d = self.dialog()
@@ -248,18 +158,15 @@ class RunnerSetupTests(unittest.TestCase):
             for _ in range(100):
                 if d.worker is None:break
                 QTest.qWait(20)
-            detect.assert_called_once_with(auto_select=False)
+            detect.assert_not_called()
         self.assertEqual(d.key, latest)
         d.combo.setCurrentIndex(d.combo.findData(old))
-        d.advance()
-        self.assertEqual(d.page,setup.DATA)
-        d.advance()
-        self.assertEqual(d.page,setup.PREPARE)
-        d.advance()
-        self.assertEqual((d.key, d.page), (old, setup.READY))
+        self.assertTrue(d.ready)
+        self.assertEqual((d.key, d.page), (old, setup.SELECT))
         with patch.object(runners, "require", side_effect=ValueError("changed")), \
                 patch.object(QMessageBox, "warning") as warn:
-            d.finish.click()
+            d.advance()
+            self.assertEqual((d.key,d.page), (old,setup.READY))
             warn.assert_called_once()
             self.assertEqual(d.result(), 0)
 
@@ -292,12 +199,7 @@ class RunnerSetupTests(unittest.TestCase):
         self.rows[key]["error"]="No isolated native game profile"
         self.host.runner_key=key
         d=self.dialog()
-        d.advance()
-        self.assertEqual(d.page,setup.DATA)
-        self.assertEqual(d.next.text(),"Continue")
-        d.advance()
-        self.assertEqual(d.page,setup.PREPARE)
-        self.assertEqual(d.next.text(),"Prepare")
+        self.assertEqual(d.task,"bind")
         def bind(*args, **kwargs):
             save(runners.directory(key)/"multi-host.json",dict(arguments=["run","game.exe"]))
             self.rows[key]["error"]=""
@@ -323,24 +225,15 @@ class RunnerSetupTests(unittest.TestCase):
         self.assertIn("Reconnect", d.warning.text())
         self.assertFalse(d.finish.isEnabled())
 
-    def test_failed_runtime_preparation_can_retry(self):
-        self.host.runner_key = self.install(dependency_status="missing")
-        save(self.root/"0.8.1"/"pairing-report.json", dict(mismatches=["fixture"]))
-        d = self.dialog()
-        d.advance()
-        d.advance()
-        self.assertEqual(d.page, setup.PREPARE)
-        with patch("tools.build_runner.repair_runtime", side_effect=ValueError("missing source")), \
-                patch.object(QMessageBox, "question", return_value=QMessageBox.Yes), \
-                patch.object(QMessageBox, "warning") as warn:
-            d.advance()
-            for _ in range(100):
-                if d.worker is None:
-                    break
-                QTest.qWait(20)
-            self.assertIn("missing source", str(warn.call_args))
-            self.assertTrue(d.next.isEnabled())
-            self.assertFalse(d.finish.isEnabled())
+    def test_incomplete_runtime_cannot_be_repaired_by_studio(self):
+        key=self.install(dependency_status="missing")
+        d=self.dialog()
+        d.select(key)
+        d.begin_setup()
+        self.assertEqual(d.page,setup.SELECT)
+        self.assertIsNone(d.worker)
+        self.assertEqual(d.next.text(),"Choose another folder")
+        self.assertFalse(d.finish.isEnabled())
 
     def test_reuse_requires_destination_match(self):
         target = self.rows[self.install(pairing_status="missing")]
@@ -362,26 +255,21 @@ class RunnerSetupTests(unittest.TestCase):
         require.assert_called_once_with(key)
         self.assertEqual(d.result(),2)
 
-    def test_fresh_studio_restores_missing_reader_without_reauthorizing_a_scan(self):
-        key = self.install()
+    def test_prepared_resources_without_encoder_or_diagnostics_do_not_start_build(self):
+        key = self.install(runtime="Optional diagnostics off", player_eligible=True)
         d = self.dialog()
         d.select(key)
         d.goto(setup.SELECT)
-        d.folder = str(self.root)
-        d.data_error = "Missing reader"
-        with patch.object(setup.game_resources,"has_index",return_value=True), \
-                patch("tools.setup_sources.encoder_path",return_value=self.root/"missing.exe"), \
-                patch.object(setup,"check_build_tools",return_value=True), \
+        with patch("tools.setup_sources.encoder_path",return_value=self.root/"missing.exe"), \
                 patch("tools.setup_sources.prepare_encoder") as build, \
-                patch("resource_dialog.authorize_scan") as scan, patch.object(d,"resume_setup") as resume:
-            setup.resources.return_value = (str(self.root),"")
+                patch("resource_dialog.authorize_scan") as scan, patch.object(d,"prepare_player") as activation, \
+                patch.object(runners,"require"):
             d.begin_setup()
-            d.worker.wait()
-            self.app.processEvents()
-            build.assert_called_once()
+            build.assert_not_called()
             scan.assert_not_called()
-            resume.assert_called_once()
-            self.assertFalse(d.data_error)
+            activation.assert_not_called()
+            self.assertTrue(d.ready)
+            self.assertEqual(d.page,setup.READY)
 
     def test_automatic_setup_pauses_for_missing_game_and_unknown_profile(self):
         key = self.install()
@@ -400,6 +288,34 @@ class RunnerSetupTests(unittest.TestCase):
         d.begin_setup()
         self.assertEqual(d.page,setup.SELECT)
         self.assertEqual(d.result(),0)
+
+    def test_manual_game_location_replaces_stale_warnings_until_scanned(self):
+        key = self.install()
+        d = self.dialog()
+        d.select(key)
+        d.goto(setup.DATA)
+        d.folder = ""
+        d.data_error = "Select your original game folder to prepare resources."
+        d.authorization.setEnabled(False)
+        with patch("resource_dialog.set_authorization_scope", return_value=False), \
+                patch("resource_dialog.authorize_scan") as scan:
+            d.prepare_original(self.root)
+            d.render()
+            self.assertEqual(d.requested_folder, str(self.root.resolve()))
+            self.assertEqual(d.warning.text(), "")
+            self.assertIn("META/XML", d.resource_status.text())
+            self.assertEqual(d.next.text(), "Use clear files only")
+            self.assertIsNone(d.worker)
+            scan.assert_not_called()
+            d.resource_failure("Missing game files", "Details for the previous folder")
+            self.assertIn("Missing game files", d.warning.text())
+            d.prepare_original(self.root / "other")
+            self.assertTrue(d.resource_details.isHidden())
+            self.assertEqual(d.warning.text(), "")
+            self.assertNotIn("previous folder", d.resource_notes)
+            with patch.object(d, "prepare_original") as prepare:
+                d.advance()
+                prepare.assert_called_once_with(d.requested_folder)
 
     def test_launcher_reference_requires_same_executable(self):
         key = self.install()

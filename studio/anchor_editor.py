@@ -37,7 +37,7 @@ def install(ui,layout):
         old=read()
         cfg=ui.p["config"]
         if k in ui.seat_fields:
-            cfg["seat_preview"][k].update(position=value[:3].tolist(),yaw=float(value[3]))
+            cfg["seat_preview"][k].update(position=value[:3].tolist(),yaw=float(value[3]),confidence="Manual")
             ui.seat_fields[k].setText(", ".join(map(str,value)))
         elif k=="steering":
             cfg["steering_target"]=value[:3].tolist()

@@ -101,49 +101,6 @@ def rust_checks(report, source, minimum, toolchain=()):
         report.check("Rust target / MSVC linker / Windows SDK", link, recovery)
 
 
-def dxc_check():
-    named = os.environ.get("DXC")
-    if named:
-        compiler = executable(named)
-    else:
-        kits = Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "Windows Kits/10/bin"
-        candidates = sorted(kits.glob("*/x64/dxc.exe"))
-        compiler = str(candidates[-1]) if candidates else executable("dxc")
-    with tempfile.TemporaryDirectory() as tmp:
-        folder = Path(tmp)
-        shader = folder / "probe.hlsl"
-        shader.write_text("[numthreads(1,1,1)] void main() {}\n")
-        capture([compiler, "-nologo", "-T", "cs_6_6", "-E", "main", "-HV", "2021",
-                 str(shader), "-Fo", str(folder / "probe.dxil")])
-    return "Shader Model 6.6 / HLSL 2021 compile succeeded"
-
-
-def cmake_checks(report, vise):
-    minimum = max((re.search(r"cmake_minimum_required\(VERSION\s+([0-9.]+)",
-                             (root / "CMakeLists.txt").read_text())[1]
-                   for root in (ROOT, vise)), key=parsed_version)
-    recovery = f"Install CMake {minimum} or newer with CTest on PATH and Visual Studio C++ Build Tools with Windows SDK."
-    cmake_ok = report.check("CMake", lambda: tool_version("cmake", minimum=minimum), recovery)
-    report.check("CTest", lambda: tool_version("ctest", minimum=minimum), recovery)
-    if cmake_ok:
-        def cpp():
-            with tempfile.TemporaryDirectory() as tmp:
-                folder = Path(tmp)
-                (folder / "CMakeLists.txt").write_text(
-                    f"cmake_minimum_required(VERSION {minimum})\nproject(probe LANGUAGES CXX)\n"
-                    "set(CMAKE_CXX_STANDARD 20)\nset(CMAKE_CXX_STANDARD_REQUIRED ON)\n"
-                    "add_executable(probe probe.cpp)\n")
-                (folder / "probe.cpp").write_text(
-                    "#include <windows.h>\n#include <span>\n"
-                    "#ifndef _MSC_VER\n#error MSVC required\n#endif\n"
-                    "static_assert(sizeof(void*) == 8);\n"
-                    "int main() { std::span<int> s; return int(GetCurrentProcessId() + s.size()); }\n")
-                capture([executable("cmake"), "-S", str(folder), "-B", str(folder / "build"), "-A", "x64"], timeout=60)
-                capture([executable("cmake"), "--build", str(folder / "build"), "--config", "Release"], timeout=60)
-            return "MSVC x64 C++20 / Windows SDK compile/link succeeded"
-        report.check("C++ toolchain", cpp, recovery)
-
-
 def check_digest(path, expected):
     if not path.is_file():
         raise ValueError(f"Missing {path.name}")
@@ -194,28 +151,10 @@ def python_version():
 def encoder_preflight():
     report = Report()
     report.check("Python", python_version, "Install official CPython 3.12 for Windows x64; use the documented .venv.")
-    report.check("Git", lambda: tool_version("git"), "Install Git for Windows and add it to PATH.")
     manifest = ROOT / "compiler/texture_dictionary/Cargo.toml"
     # The pinned OpenRage workspace declares Rust 1.95.
     minimum = tomllib.loads(manifest.read_text())["package"]["rust-version"]
     rust_checks(report, ROOT, minimum)
-    report.require()
-
-
-def runner_preflight(upstream, vise, components, inputs, profiles, expected, toolchain, *, candidate=False):
-    report = Report()
-    report.check("Python", python_version, "Install official CPython 3.12 for Windows x64; use the documented .venv.")
-    report.check("Git", lambda: tool_version("git"), "Install Git for Windows and add it to PATH.")
-    manifest = tomllib.loads((upstream / "Cargo.toml").read_text())
-    minimum = (manifest.get("workspace", {}).get("package", {}).get("rust-version")
-               or manifest.get("package", {}).get("rust-version"))
-    rust_checks(report, upstream, minimum, toolchain)
-    if (upstream / "shaders/replace").is_dir():
-        report.check("DirectX Shader Compiler (DXC)", dxc_check,
-                     "Install DXC from the Windows SDK or official DirectXShaderCompiler release; set DXC to dxc.exe if needed.")
-    if inputs:
-        cmake_checks(report, vise)
-    component_inputs(report, vise, components, inputs, profiles, expected, candidate=candidate)
     report.require()
 
 

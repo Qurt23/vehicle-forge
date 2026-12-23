@@ -100,6 +100,20 @@ def review_install(work, key, source, model, owner=None):
     prepare_installed(key)
 
 
+def report_failure(exc):
+    """Keep local diagnostics, but send an actionable status over the worker pipe."""
+    detail = str(exc) or type(exc).__name__
+    if isinstance(exc, PermissionError) or getattr(exc, "winerror", None) in (32, 33):
+        hint = "File access blocked. Close apps using the file or check permissions, then retry."
+    elif isinstance(exc, FileNotFoundError):
+        hint = "A required file is missing. Restore the file or reconnect its drive, then retry."
+    else:
+        hint = detail
+    if hint != detail:
+        print("File details:", detail)
+    print("Error:", hint)
+
+
 def run(work):
     stream = io.TextIOWrapper(open(work/"build.log", "ab", buffering=0),
                               encoding="utf8", write_through=True)
@@ -181,7 +195,7 @@ def run(work):
     except Exception as exc:
         with (work/"developer.log").open("w",encoding="utf8") as diagnostic:
             traceback.print_exc(file=diagnostic)
-        print("Error:",str(exc) or type(exc).__name__)
+        report_failure(exc)
         if job.get("action")=="launch":
             print("Check Runner profiles, Original game files & resources and the startup status. Close any running game before retrying.")
         print("Developer diagnostics:",work/"developer.log")

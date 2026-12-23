@@ -13,6 +13,8 @@ def capabilities(path):
     except (OSError,subprocess.TimeoutExpired):
         return None
     words=result.stdout.decode("ascii",errors="replace").strip().split()
+    if not result.returncode and words == ["vehicle-forge-helper-v1", "texture-encoder-v1"]:
+        return {"protectedReader": False, "textureOnly": True}
     if result.returncode or words[:2]!=["vehicle-forge-helper-v1","stock-reader-v1"]:
         return None
     if len(words)!=3 or words[2] not in ("avx2=0","avx2=1"):

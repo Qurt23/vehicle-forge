@@ -101,16 +101,25 @@ class NativePrerequisites(unittest.TestCase):
             self.assertIn("1 pinned headers verified", self.output(report))
 
     def test_native_build_checks_inputs_before_geometry(self):
-        with patch.object(project, "environment", side_effect=ValueError("Missing encoder")), \
+        with patch("tools.setup_sources.encoder_ready", return_value=False), \
+                patch.object(project, "environment") as env, \
                 patch.object(project, "validate_with_output") as geometry:
-            with self.assertRaisesRegex(ValueError, "Start-Studio.ps1 -BuildEncoder"):
+            with self.assertRaisesRegex(ValueError, "System.*Set up vehicle compiler"):
+                project.compile_project({})
+            env.assert_not_called()
+            geometry.assert_not_called()
+        with patch("tools.setup_sources.encoder_ready", return_value=True), \
+                patch.object(project, "environment", side_effect=ValueError("Missing original data")), \
+                patch.object(project, "validate_with_output") as geometry:
+            with self.assertRaisesRegex(ValueError, "Missing original data.*Runner setup"):
                 project.compile_project({})
             geometry.assert_not_called()
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
             (folder/"vehicle-info.bin").write_bytes(b"fixture")
             paths = {"archive": str(folder/"packs.rpf"), "tools": str(folder)}
-            with patch.object(project, "environment", return_value=paths), \
+            with patch("tools.setup_sources.encoder_ready", return_value=True), \
+                    patch.object(project, "environment", return_value=paths), \
                     patch("reference_data.reference", return_value=(folder/"phoenix.zft", {})) as reference, \
                     patch("reference_data.stock_index", return_value=[]) as stock:
                 self.assertEqual(project.native_build_inputs(), paths)

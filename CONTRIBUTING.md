@@ -10,7 +10,9 @@ Documentation, translations, synthetic fixtures, usability reports and testing a
 
 ## Set up and test
 
-Install standard CPython 3.12–3.15 x64 for Studio, Git, Rust, CMake and the Visual Studio C++ Build Tools as needed for your change. Start with the [Windows build guide](docs/BUILD.md) and [developer exercise](docs/DEVELOPER.md). The source launcher and Kiri ’86 example and the synthetic geometry regression fixtures cover offline editing and import work. Native work also needs [authorized local resources](docs/RESOURCES.md). Run `python tools/regression.py` from the prepared environment, plus any focused tests for the code you changed.
+Use [the build guide](docs/BUILD.md) and [developer exercise](docs/DEVELOPER.md). A prepared standard CPython 3.12–3.15 x64 environment is sufficient for Studio changes. Run `python tools/regression.py` there and add focused tests. Follow the separate encoder or native diagnostic requirements only for relevant changes. Native checks need [authorized local resources](docs/RESOURCES.md).
+
+Keep the source export, history and CI free of dependency payloads, local approvals, game data and binaries. Preserve credits and pinned inputs. Do not add a runner downloader, automatic host patch, Studio updater or implicit diagnostic dependency. Distinguish provider, executable, title build, component set, observed actions and outstanding work. Coordinate overlapping work with the assigned contributor. Update [the progress registry](docs/PROGRESS.md) using precise evidence.
 
 Use original synthetic fixtures for portable checks. For compatibility reports, include the exact versions, runner fingerprint or pairing status where relevant, Startup ABI, title build, repro steps and sanitized logs. Separate offline checks from native results. Report sensitive defects through [private disclosure](SECURITY.md).
 
