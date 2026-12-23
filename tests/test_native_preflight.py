@@ -15,6 +15,56 @@ class NativePreflight(unittest.TestCase):
         self.inv=np.tile(np.eye(4)[:,:3],(3,1,1))
         self.inv[1:,3,1]=[-.6,-.8]
 
+    def mechanical_fixture(self):
+        names = []
+        poses = []
+        def add(name, parent, x=0, y=0, scale=1):
+            names.append((name,parent,0))
+            pose = np.eye(4)
+            pose[:3,:3] *= scale
+            pose[3,:2] = x,y
+            poses.append(pose)
+            return len(names)-1
+        root = add("chassis",65535)
+        for key in ("steeringwheel","seat_dside_f","seat_pside_f"):
+            add(key,root)
+        for side, x in (("l",-1),("r",1)):
+            for end, y in (("f",2),("r",-2)):
+                c = side + end
+                steer = add("wheel_turn_"+c, root) if end=="f" else root
+                carrier = add("support_"+c, steer, x,y)
+                hub = add("hub_"+c, carrier, x,y)
+                add("brakedisc_"+c, hub, x,y,.4)
+                add("caliper_"+c, carrier, x,y,.4)
+                add("wheel_"+c, carrier, 1.1*x,y)
+                if side == "r":
+                    poses[-1][[0,2],:] *= -1
+        return names,np.array(poses),{row[0]:i for i,row in enumerate(names)}
+
+    def test_spindle_and_steering_links(self):
+        layout, world, ids = self.mechanical_fixture()
+        native.check_axle_links(layout,world)
+        for key, parent, expected in (("caliper_rr","hub_rr","caliper"),
+                                      ("brakedisc_lf","support_lf","rotating hub"),
+                                      ("support_rf","wheel_turn_lf","steering chain")):
+            with self.subTest(key=key):
+                altered = list(layout)
+                altered[ids[key]] = key,ids[parent],0
+                with self.assertRaisesRegex(ValueError,expected):
+                    native.check_axle_links(altered,world)
+        with self.assertRaisesRegex(ValueError,"Ambiguous"):
+            native.check_axle_links(layout+[layout[-1]],world)
+
+    def test_valid_bind_cannot_mask_an_invalid_axle(self):
+        layout, world, ids = self.mechanical_fixture()
+        for key, row, xyz, expected in (("wheel_lf",3,(2,2,0),"track"),
+                                        ("brakedisc_lr",3,(-1,-2,.2),"Off-axis"),
+                                        ("caliper_rf",0,(0,1,0),"direction")):
+            changed = world.copy()
+            changed[ids[key],row,:3]=xyz
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError,expected):
+                native.check_axle_links(layout,changed)
+
     def test_wheel_sections_per_drawable(self):
         names=["chassis","wheel_lf","wheel_rf","wheel_lr","wheel_rr"]
         native.check_wheel_sections(names,"imported")

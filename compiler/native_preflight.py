@@ -62,6 +62,47 @@ WHEELS={"wheel_"+corner for corner in ("lf","rf","lr","rr")}
 ASSEMBLY=WHEELS | {"caliper_"+corner for corner in ("lf","rf","lr","rr")}
 
 
+def check_axle_links(layout, world):
+    """Check the four-wheel suspension contract after validating the parent graph."""
+    from wheel_assembly import CORNERS
+    by_name = {}
+    needed = REQUIRED | {"hub_"+corner for corner in CORNERS}
+    for i, (name, _, _) in enumerate(layout):
+        if name in needed:
+            check(name not in by_name, "Ambiguous mechanical joint "+name)
+            by_name[name] = i
+    missing = needed - by_name.keys()
+    check(not missing, "Missing mechanical joints "+", ".join(sorted(missing)))
+    wheels = {}
+    for corner in sorted(CORNERS):
+        wheel, hub, disc, caliper = (by_name[role+"_"+corner]
+                                     for role in ("wheel","hub","brakedisc","caliper"))
+        carrier = layout[wheel][1]
+        check(carrier == layout[hub][1] == layout[caliper][1] and layout[disc][1] == hub,
+              f"Wrong rotating hub or stationary caliper parent at {corner}")
+        if corner.endswith("f"):
+            turn = by_name["wheel_turn_"+corner]
+            ancestor = carrier
+            while ancestor != turn and ancestor != 65535:
+                ancestor = layout[ancestor][1]
+            check(ancestor == turn, "Wheel assembly outside its steering chain at "+corner)
+        centres = world[[wheel,hub,disc,caliper],3,:3]
+        wheels[corner] = centres[0]
+        axes = world[[wheel,hub,disc,caliper],0,:3]
+        lengths = np.linalg.norm(axes,axis=1)
+        check(np.all(lengths > 0), "Degenerate axle basis at "+corner)
+        # Native right sockets may face outward and brake leaves may be scaled.
+        # Neither changes the spindle line. Use the existing bind readback precision.
+        directions = axes/lengths[:,None]
+        check(np.allclose(np.abs(directions @ directions[0]), 1, atol=1e-5, rtol=0),
+              "Inconsistent axle direction at "+corner)
+        radial = np.cross(centres[1:]-centres[0],directions[0])
+        check(np.linalg.norm(radial,axis=1).max() < .001, "Off-axis brake or hub pivot at "+corner)
+    check(all(wheels["l"+end][0] < wheels["r"+end][0] for end in "fr")
+          and all(wheels[side+"f"][1] > wheels[side+"r"][1] for side in "lr"),
+          "Reversed or collapsed wheel track or wheelbase")
+
+
 def check_wheel_owner(bone, width, fmt, values):
     check(fmt == {1:62, 2:57}[width] and bone < 1 << (width*8),
           f"Invalid rigid format for wheel joint {bone}")
@@ -105,7 +146,7 @@ def check_wheel_sections(names, source, components=None):
         raise ValueError("Invalid wheel source")
 
 
-def inspect_fragment(raw, *, panel_sections=None, donor="phoenix", retained_tier=None, lamp_levels=None, wheel_source=None, meshlet_revision=None, components=None, steering_expected=False, collision_levels=None):
+def inspect_fragment(raw, *, panel_sections=None, donor="phoenix", retained_tier=None, lamp_levels=None, wheel_source=None, meshlet_revision=None, components=None, steering_expected=False, package_levels=None):
     from panels import JOINTS, alignment, mapping, read_groups, section_owners
     from position_buffer import position_bounds
     from reference_fragment import FragmentView
@@ -143,13 +184,15 @@ def inspect_fragment(raw, *, panel_sections=None, donor="phoenix", retained_tier
     missing=REQUIRED-{row[0] for row in layout}
     check(not missing,"Missing mechanical or occupant joints "+", ".join(sorted(missing)))
     world=verify_pose([row[1] for row in layout],*pose)
+    if wheel_source is not None or package_levels is not None:
+        check_axle_links(layout,world)
     if panel_sections is not None:
         skeleton=[dict(index=i,name=name,parent=parent if i else None,pivot=world[i,3,:3])
                   for i,(name,parent,_) in enumerate(layout)]
         links=mapping(skeleton,read_groups(FragmentView(v,p),skeleton),donor)
-    if collision_levels is not None:
+    if package_levels is not None:
         from collision_fit import read_envelope
-        collision_levels.append(read_envelope(FragmentView(v,p)))
+        package_levels.append(read_envelope(FragmentView(v,p)))
     visual=set(JOINTS.values())
     windows=read_windows(v)
     check(not windows or word(draw+80,"Q"),"Missing first drawable level for breakable glass")
@@ -327,12 +370,12 @@ def check_package(path,model,*,wheel_source=None):
               "Inconsistent panel roles across tiers")
     reference=None
     lamp_levels=[]
-    collision_levels=[] if "donor" in manifest else None
+    package_levels=[] if "donor" in manifest else None
     for name in names:
         try:
             layout,pose=inspect_fragment((path/name).read_bytes(),panel_sections=panels.get(name),lamp_levels=lamp_levels,wheel_source=wheel_source,
                 donor=manifest.get("donor","phoenix"),meshlet_revision=revision,components=components,
-                steering_expected=manifest.get("steeringBound",False), collision_levels=collision_levels,
+                steering_expected=manifest.get("steeringBound",False), package_levels=package_levels,
                 retained_tier=name[len(model):-4] if manifest.get("retainDonorWindows") else None)
             check(all(level==lamp_levels[0] for level in lamp_levels),
                   "Inconsistent lamp joints across native LODs")
@@ -343,6 +386,6 @@ def check_package(path,model,*,wheel_source=None):
                       "Inconsistent skeleton or bind transforms across LODs")
         except (ValueError,struct.error,IndexError) as exc:
             raise ValueError(f"{name} — {exc}. Rebuild all three LODs from the same native profile.") from exc
-    if collision_levels is not None:
+    if package_levels is not None:
         from collision_fit import compare_levels
-        return dict(zip(names, compare_levels(collision_levels)))
+        return dict(zip(names, compare_levels(package_levels)))

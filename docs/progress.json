@@ -886,11 +886,15 @@
           "state": "in_development",
           "native_required": true,
           "evidence": {
-            "summary": "Full wheel motion acceptance remains open.",
+            "summary": "Native preflight checks track direction, front steering ancestry, spindle alignment and brake ownership in each packaged tier. Both steering locks and visible motion across LODs remain unverified.",
             "files": [
-              "ROADMAP.md"
+              "docs/ARCHITECTURE.md",
+              "compiler/native_preflight.py"
             ],
-            "tests": [],
+            "tests": [
+              "tests/test_native_preflight.py::test_spindle_and_steering_links",
+              "tests/test_native_preflight.py::test_valid_bind_cannot_mask_an_invalid_axle"
+            ],
             "issues": [
               "#15"
             ]

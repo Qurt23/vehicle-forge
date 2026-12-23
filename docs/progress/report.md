@@ -336,9 +336,9 @@ Maintainer visually checked all four rims on BMW, Audi, Honda and Kestrel using 
 
 ### Verify road wheels forward/reverse and both steering locks across LODs
 
-**In development** · Documented evidence. Recorded state was in development.
+**In development** · Recorded evidence (no current test results). Recorded state was in development.
 
-Full wheel motion acceptance remains open. · [ROADMAP.md](../../ROADMAP.md) · [#15](https://github.com/zexrox/vehicle-forge/issues/15)
+Native preflight checks track direction, front steering ancestry, spindle alignment and brake ownership in each packaged tier. Both steering locks and visible motion across LODs remain unverified. · [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md) · [compiler/native_preflight.py](../../compiler/native_preflight.py) · [`test_spindle_and_steering_links`](../../tests/test_native_preflight.py) · [`test_valid_bind_cannot_mask_an_invalid_axle`](../../tests/test_native_preflight.py) · [#15](https://github.com/zexrox/vehicle-forge/issues/15)
 
 ### Verify suspension compression/rebound and travel
 

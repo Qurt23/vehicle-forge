@@ -2,6 +2,7 @@
 
 ## Unreleased · Source Developer Preview
 
+- Check native wheel, brake and steering links at every compiled detail level. Detect reversed axles, off-axis pivots and calipers assigned to a rotating hub.
 - Estimate collision overhang in the import report and compare inherited collision bounds with the compiled drawable at each detail level. Reject missing child links and inconsistent physics envelopes. Exact contacts still need gameplay checks.
 - Compare prepared donor axle proportions and required joints in the import report while retaining the current selection. The comparison cannot qualify a new donor.
 - Restore an intact local package left by an interrupted update through the existing version picker. Show the first blocking conflict directly and require review before recovery.
