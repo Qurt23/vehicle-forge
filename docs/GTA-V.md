@@ -16,6 +16,8 @@ The Python reader in `studio/gta5_reader.py` and `studio/gta5_records.py` reads 
 The source path supports triangle lists, selected PC vertex layouts, 16-bit indices and common BC and raw texture formats. Unsupported geometry or damaged resources can stop conversion. Unknown shader parameters retain identifiers where available. Missing or unsupported textures cannot be reconstructed. Provide authorized shared dictionaries and inspect the material report. Encrypted content is outside this workflow.
 
 The shared pipeline carries variation and paint-channel metadata through to native appearance, resolves eligible dictionary inputs, separates tyre and rim roles, and handles wheel, disc and caliper replacement per component. **Donor Wheels** keeps the original assembly. **Imported Wheels** retains compatible native equivalents for unavailable components. Validate each wheel mode, axle, steering, lighting and LOD on the actual target. Source materials and Studio shading are approximations of the native result.
+The shared material review reports competing name hints and metallic surfaces labeled as nonmetal. It keeps intentional dark factors and explicit role overrides. A texture transform can select a different UV set. The compiler and report use that effective channel. A conflicting metallic/roughness map falls back to the source factors, with a diagnostic. Check the original maps before changing the role.
+
 ### Input and output contract
 
 For an authorized fixture, keep the base YFT, its matching `_hi` companion, YTD dictionaries, vehicle metadata, variations and handling records together. An add-on may own these records. A replacement may rely on external stock data. Record missing parents and shared textures before comparing appearance.

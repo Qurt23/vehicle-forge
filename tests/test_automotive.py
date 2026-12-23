@@ -24,6 +24,56 @@ class Conversion(unittest.TestCase):
         with self.assertRaises(ValueError):
             plan({"materials":[m,m]},{"stripe":"accent"})
 
+    def test_conflicting_material_names_and_independent_maps(self):
+        from copy import deepcopy
+        from complex_drawable import compatible_samplers, material_uv
+        def surface(name, metal, rough, **extra):
+            return dict(name=name, pbrMetallicRoughness=dict(
+                metallicFactor=metal, roughnessFactor=rough), **extra)
+        materials = [
+            surface("paint chrome", 0, .35),
+            surface("tyre glass", 0, .7, alphaMode="BLEND"),
+            surface("rubber chrome", 1, .06),
+            surface("rubber paint", 0, .55),
+            surface("plastic", 0, .75),
+            surface("plastic trim", 0, .25),
+            surface("dark insert", 0, .6, emissiveFactor=[.2, .5, .2]),
+        ]
+        shift = {"KHR_texture_transform": {"texCoord": 1, "offset": [.25, 0]}}
+        surface0 = materials[0]
+        surface0["normalTexture"] = dict(index=2, texCoord=0, extensions=shift)
+        surface0["pbrMetallicRoughness"].update(
+            baseColorTexture=dict(index=0, texCoord=1, extensions=shift),
+            metallicRoughnessTexture=dict(index=1, texCoord=0))
+        doc = dict(materials=materials, meshes=[dict(name="panel", primitives=[
+            dict(material=i) for i in range(len(materials))])])
+        original = deepcopy(doc)
+        rows = plan(doc)
+        self.assertEqual([r["role"] for r in rows],
+                         ["paint", "glass", "chrome", "rubber", "matte", "gloss", "light"])
+        for row in rows[:4]:
+            self.assertIn("Conflicting material hints", " ".join(row["notes"]))
+        self.assertIn("without a lamp hint", " ".join(rows[-1]["notes"]))
+        self.assertEqual(rows[0]["textures"], dict(baseColorTexture=1, normalTexture=1,
+                                                  metallicRoughnessTexture=0))
+        selected, notes = compatible_samplers(surface0, rows[0])
+        self.assertIn("scalar factors", " ".join(notes))
+        self.assertEqual(selected["normalTexture"]["index"], 2)
+        self.assertNotIn("metallicRoughnessTexture", selected["pbrMetallicRoughness"])
+        self.assertEqual(material_uv(selected, {"TEXCOORD_1":[(.5, .75)]})["TEXCOORD_0"],
+                         [(.75, .75)])
+        override = plan(doc, {"paint chrome": "gloss"})
+        self.assertEqual(override[0]["role"], "gloss")
+        self.assertNotIn("Conflicting", " ".join(override[0]["notes"]))
+        self.assertEqual(override[0]["textures"], rows[0]["textures"])
+        self.assertEqual(rows, plan(doc))
+        self.assertEqual(doc, original)
+
+    def test_invalid_texture_coordinate_never_aliases_another_channel(self):
+        for invalid in (-1, True, 1.5, "1"):
+            with self.assertRaisesRegex(ValueError, "coordinate index"):
+                classify({"normalTexture": {"index": 0, "texCoord": invalid}})
+
     def test_texture_excludes_constant_profile(self):
         p={"baseColorFactor":[0,0,0,1],"metallicFactor":0,"roughnessFactor":.11}
         m={"pbrMetallicRoughness":p}

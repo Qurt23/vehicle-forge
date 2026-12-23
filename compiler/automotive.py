@@ -12,6 +12,16 @@ def unit(x):
     return x
 
 
+def sampler_uv(ref):
+    """Use the glTF extension override in classification, comparison and baking."""
+    transform = ref.get("extensions", {}).get("KHR_texture_transform", {})
+    channel = transform.get("texCoord", ref.get("texCoord", 0))
+    if type(channel) is not int or channel < 0:
+        raise ValueError("Invalid texture coordinate index")
+    return (channel, tuple(transform.get("offset", (0, 0))),
+            tuple(transform.get("scale", (1, 1))), transform.get("rotation", 0))
+
+
 def classify(m, meshes=(), override=None):
     p = m.get("pbrMetallicRoughness", {})
     ext = m.get("extensions", {})
@@ -31,7 +41,7 @@ def classify(m, meshes=(), override=None):
         raise ValueError("expected emissive RGB")
     names = [m.get("name", ""), *meshes]
     words = set(re.findall("[a-z]+", " ".join(names).lower()))
-    textures = {k:v.get("texCoord", 0) for src in (m,p,*ext.values()) if isinstance(src,dict)
+    textures = {k:sampler_uv(v)[0] for src in (m,p,*ext.values()) if isinstance(src,dict)
                 for k,v in src.items() if k.endswith("Texture") and isinstance(v,dict)}
     notes = []
     alpha = m.get("alphaMode","OPAQUE")
@@ -58,6 +68,14 @@ def classify(m, meshes=(), override=None):
         role = "accent"
     else:
         role = "gloss" if rough < .4 else "matte"
+    if override is None:
+        hints = set(re.findall("[a-z]+", names[0].lower()))
+        groups = ({"glass", "window", "windscreen"}, {"chrome", "metal"},
+                  {"tire", "tyre", "rubber"}, {"paint", "carpaint"}, {"plastic"})
+        if sum(bool(hints & group) for group in groups) > 1:
+            notes.append(f"Conflicting material hints. Check the inferred {role} role")
+        elif hints & {"plastic", "rubber", "tire", "tyre"} and role in {"metal", "chrome"}:
+            notes.append("Metallic response conflicts with a nonmetal material hint")
     if override is not None:
         if override not in ROLES or (override=="light" and not any(emission)):
             raise ValueError("invalid automotive override")
@@ -72,7 +90,7 @@ def classify(m, meshes=(), override=None):
         if surface.get("missingSpecular"):
             notes.append("Missing source specular texture "+surface["missingSpecular"])
         if surface.get("map"):
-            textures["specularTexture"] = surface["map"].get("texCoord",0)
+            textures["specularTexture"] = sampler_uv(surface["map"])[0]
         if "intensity" in surface:
             spec = surface["intensity"]
     for key in textures:

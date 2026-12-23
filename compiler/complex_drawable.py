@@ -2,6 +2,7 @@
 import math
 import struct
 from glb_geometry import primitive_streams
+from automotive import sampler_uv
 from meshlet_buffer import encode_meshlets
 from position_buffer import encode_positions
 from reference_fragment import append, VIRTUAL, PHYSICAL
@@ -85,16 +86,12 @@ def scene_instances(doc, config, reference, *, placement_only=False, with_nodes=
 def compatible_samplers(material, row):
     """Keep the color UV contract; never sample a conflicting map at wrong coordinates."""
     pbr=material.get("pbrMetallicRoughness",{})
-    def uv(ref):
-        t=ref.get("extensions",{}).get("KHR_texture_transform",{})
-        return (t.get("texCoord",ref.get("texCoord",0)),tuple(t.get("offset",(0,0))),
-                tuple(t.get("scale",(1,1))),t.get("rotation",0))
     base=pbr.get("baseColorTexture")
     metal=pbr.get("metallicRoughnessTexture")
     light=material.get("emissiveTexture")
     result=dict(material)
     notes=[]
-    if base and metal and uv(base)!=uv(metal):
+    if base and metal and sampler_uv(base)!=sampler_uv(metal):
         result["pbrMetallicRoughness"]=dict(pbr)
         del result["pbrMetallicRoughness"]["metallicRoughnessTexture"]
         notes.append("Independent metallic/roughness UVs: using source scalar factors")
@@ -102,14 +99,14 @@ def compatible_samplers(material, row):
         result.pop("emissiveTexture")
     primary=base or metal or result.get("emissiveTexture")
     spec=material.get("_gtaSurface",{}).get("map")
-    if spec and primary and uv(spec)!=uv(primary):
+    if spec and primary and sampler_uv(spec)!=sampler_uv(primary):
         result["_gtaSurface"]=dict(material["_gtaSurface"])
         del result["_gtaSurface"]["map"]
         notes.append("Independent specular UVs: using source scalar factors")
     else:
         primary=primary or spec
     normal=material.get("normalTexture")
-    if normal and primary and uv(normal)!=uv(primary):
+    if normal and primary and sampler_uv(normal)!=sampler_uv(primary):
         result.pop("normalTexture")
         notes.append("Unbound normal sampler excluded from primary UV selection")
     return result,notes
@@ -127,10 +124,7 @@ def material_uv(material, streams):
         ext = ref.get("extensions", {})
         if set(ext) - {"KHR_texture_transform"}:
             raise ValueError("Unsupported texture coordinate extension")
-        t = ext.get("KHR_texture_transform", {})
-        transforms.add((t.get("texCoord", ref.get("texCoord", 0)),
-                        tuple(t.get("offset", (0, 0))), tuple(t.get("scale", (1, 1))),
-                        t.get("rotation", 0)))
+        transforms.add(sampler_uv(ref))
     if not transforms:
         return streams
     if len(transforms) != 1:
