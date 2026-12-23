@@ -47,7 +47,10 @@ def models(files, *, manual=False):
     metadata = {k: v for k,v in files.items() if Path(k).name in
                 ("vehicles.meta", "carvariations.meta", "handling.meta")}
     for key, blob in sorted(files.items()):
-        if key.endswith(".yft") and not (key.endswith("_hi.yft") and key[:-7]+".yft" in files):
+        if key.endswith(".yft"):
+            if key.endswith("_hi.yft") and files.get(key[:-7]+".yft",b"")[:8]==blob[:8]:
+                # A companion is implicit only for the same readable edition.
+                continue
             if len(blob)<8:
                 continue
             version, = struct.unpack_from("<I", blob, 4)

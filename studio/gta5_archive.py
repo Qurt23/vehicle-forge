@@ -43,6 +43,8 @@ def rar(path, name=None):
 
 
 def rpf(data):
+    if len(data)<16:
+        raise ValueError("Incomplete RPF header. Select the complete mod archive.")
     magic, count, size, mode = struct.unpack_from("<4sII4s", data)
     if magic != b"7FPR" or mode not in (b"OPEN", bytes(4)):
         raise ValueError("Expected a readable OPEN GTA V RPF7 mod archive")
@@ -58,7 +60,11 @@ def rpf(data):
         seen.add(i)
         at = 16 + i * 16
         offset, flags, a, b = struct.unpack_from("<4I", data, at)
-        name = safe(names[offset & 65535:].split(b"\0", 1)[0].decode("utf8"))
+        name_at = offset & 65535
+        end_name = names.find(b"\0", name_at)
+        if end_name < 0:
+            raise ValueError("Invalid RPF member name. Check the directory table.")
+        name = safe(names[name_at:end_name].decode("utf8"))
         path = prefix + name
         if flags == 0x7fffff00:
             for j in range(a, a+b):
@@ -69,10 +75,12 @@ def rpf(data):
         length = int.from_bytes(data[at+2:at+5], "little")
         pos = ((flags >> 8) & 0x7fffff) * 512
         resource = flags >> 31
+        if resource and pos+16 > len(data):
+            raise ValueError(f"Incomplete resource header: {path}")
         if resource and length == 0xffffff:
             length = int.from_bytes(bytes(data[pos+x] for x in (7,14,5,2)), "little")
         end = pos + (length or a)
-        if end > len(data) or pos < start + size or end-pos > LIMIT:
+        if end > len(data) or pos < start + size or end-pos > LIMIT or (resource and end-pos < 16):
             raise ValueError(f"Invalid RPF member: {path}")
         payload = data[pos:end]
         if resource:
@@ -102,15 +110,23 @@ def discover(source):
         suffix = Path(name).suffix.lower()
         prefix = name + "/"
         if suffix == ".rpf":
-            for entry, payload in rpf(data):
-                add(prefix+entry, payload, depth+1)
+            try:
+                for entry, payload in rpf(data):
+                    add(prefix+entry, payload, depth+1)
+            except (ValueError,zlib.error) as exc:
+                raise ValueError(f"Check {name}. {exc}") from exc
         elif suffix == ".zip":
-            with zipfile.ZipFile(io.BytesIO(data)) as archive:
-                for item in archive.infolist():
-                    if Path(item.filename).suffix.lower() in KINDS:
-                        if item.file_size > LIMIT:
-                            raise ValueError("ZIP entry too large")
-                        add(prefix+safe(item.filename), archive.read(item), depth+1)
+            try:
+                with zipfile.ZipFile(io.BytesIO(data)) as archive:
+                    for item in archive.infolist():
+                        if Path(item.filename).suffix.lower() in KINDS:
+                            if item.file_size > min(remaining,LIMIT):
+                                raise ValueError(f"ZIP entry too large: {item.filename}")
+                            if item.flag_bits & 1:
+                                raise ValueError(f"Supply a readable local export for {item.filename}.")
+                            add(prefix+safe(item.filename), archive.read(item), depth+1)
+            except (zipfile.BadZipFile,EOFError,NotImplementedError,zlib.error) as exc:
+                raise ValueError(f"Cannot read {name}. Check the ZIP or select its extracted folder.") from exc
         elif suffix == ".rar":
             from project import HOME, workspace_paths
             jobs = workspace_paths.root(HOME)/"Jobs"

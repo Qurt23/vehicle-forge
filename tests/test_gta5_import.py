@@ -13,6 +13,33 @@ from glb_geometry import read_geometry_source
 
 
 class ModImportTests(unittest.TestCase):
+    def test_incomplete_or_other_edition_base_does_not_hide_readable_high(self):
+        high=struct.pack("<4sI",b"RSC7",171)+b"geometry"
+        for base in (b"partial",struct.pack("<4sI",b"RSC7",162)+b"alternate"):
+            files={"item.yft":base,"item_hi.yft":high}
+            for manual in (False,True):
+                self.assertIn(("item_hi.yft","Enhanced"),list(models(files,manual=manual)))
+            self.assertEqual(resources(files,"item_hi.yft")[1]["model.yft"],high)
+        files["item.yft"]=high
+        self.assertEqual(list(models(files,manual=True)),[("item.yft","Enhanced")])
+
+    def test_incomplete_containers_name_the_input_and_do_not_return_partial_results(self):
+        with tempfile.TemporaryDirectory() as t:
+            path=Path(t)/"mod.zip"
+            path.write_bytes(b"partial")
+            with self.assertRaisesRegex(ValueError,"mod.zip"):
+                discover(path)
+            names=b"\0sample.yft\0"
+            header=struct.pack("<4sII4s",b"7FPR",2,len(names),b"OPEN")
+            root=struct.pack("<4I",0,0x7fffff00,1,1)
+            for raw in (b"7FPR",header+root+struct.pack("<4I",1+(8<<16),0x80000100,0,0)+names+bytes(512),
+                        header+root+struct.pack("<4I",1+(0xffff<<16),0x800001ff,0,0)+names):
+                with zipfile.ZipFile(path,"w") as archive:
+                    archive.writestr("first.yft",b"partial")
+                    archive.writestr("bad.rpf",raw)
+                with self.assertRaisesRegex(ValueError,"bad.rpf"):
+                    discover(path)
+
     def test_nested_dlc_and_editions(self):
         names = b"\0sample.yft\0"
         entries = struct.pack("<4I",0,0x7fffff00,1,1)
