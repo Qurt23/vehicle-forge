@@ -91,6 +91,15 @@ def dependency_notices(info):
         yield ("Conflicting paint variations for this vehicle. Choose a single package before reimporting.")
 
 
+def publish_import(staging, p):
+    """Expose the editable model and its relative source together on the same volume."""
+    from uuid import uuid4
+    project.save(staging/"import.vehicle",p)
+    folder=staging.parent/("gta5-"+uuid4().hex)
+    staging.rename(folder)
+    return folder/"import.vehicle"
+
+
 def import_vehicle(ui, path=None):
     manual = False
     if path is None:
@@ -130,10 +139,7 @@ def import_vehicle(ui, path=None):
                 return p,info
 
             p,info = run_job(ui, "2 / 2   Converting geometry, textures and anchors…", build)
-            folder = Path(tempfile.mkdtemp(prefix="gta5-",dir=base))
-            target = folder/"import.vehicle"
-            (Path(staging)/"vehicle.glb").rename(folder/"vehicle.glb")
-            project.save(target,p)
+            target = publish_import(Path(staging),p)
         if ui.open(target,confirmed=True) is True:
             # Opening initializes controls such as automatic seat anchors. Only
             # this newly created project can adopt those defaults without review.

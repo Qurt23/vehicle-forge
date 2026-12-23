@@ -10,7 +10,12 @@ def read_document(path, *, review=False):
     if path.suffix.lower() == ".vadd":
         path = unpack(path)
     imported = path.suffix.lower() in (".glb", ".gltf")
-    p = new(path) if imported else load(path)
+    if imported:
+        path=path.absolute()
+        doc,data=read_geometry_source(path)
+        p=new(path,document=doc)
+    else:
+        p=load(path)
     src = Path(p["source"])
     if not src.is_absolute():
         src = (path.parent / src).resolve(strict=True)
@@ -24,7 +29,8 @@ def read_document(path, *, review=False):
             source_profile = True
             p.update(match)
     migrate(p)
-    doc, data = read_geometry_source(src)
+    if not imported:
+        doc, data = read_geometry_source(src)
     cfg = p["config"]
     if imported and not cfg["wheels"]:
         from fit_scene import auto_fit

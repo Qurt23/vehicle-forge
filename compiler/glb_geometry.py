@@ -102,6 +102,29 @@ def validate_links(doc):
     for scene in doc.get("scenes",[]):
         for root in scene.get("nodes",[]):require("nodes",root,"Scene")
     if "scene" in doc:require("scenes",doc["scene"],"Default scene")
+    # Resolve links before any preview, material or component code indexes a list.
+    for i, texture in enumerate(doc.get("textures", [])):
+        if "source" in texture:
+            require("images", texture["source"], f"Texture {i}")
+        if "sampler" in texture:
+            require("samplers", texture["sampler"], f"Texture {i}")
+    for i, material in enumerate(doc.get("materials", [])):
+        for group in (material, material.get("pbrMetallicRoughness", {})):
+            for name, ref in group.items():
+                if name.endswith("Texture") and isinstance(ref, dict):
+                    require("textures", ref.get("index"), f"Material {i} {name}")
+    for i,image in enumerate(doc.get("images", [])):
+        if "bufferView" in image:
+            require("bufferViews",image["bufferView"],f"Image {i}")
+    if doc.get("scenes"):
+        pending=list(doc["scenes"][doc.get("scene",0)].get("nodes",[]))
+        seen=set()
+        while pending:
+            node=pending.pop()
+            if node in seen:
+                raise ValueError(f"Node {node} appears twice or forms a cycle. Use separate nodes for mesh instances.")
+            seen.add(node)
+            pending.extend(doc["nodes"][node].get("children",[]))
     for i,mesh in enumerate(doc.get("meshes",[])):
         for p in mesh["primitives"]:
             if p.get("mode",4) in (0,1,2,3):continue
@@ -109,6 +132,39 @@ def validate_links(doc):
             for key,idx in p["attributes"].items():require("accessors",idx,f"Mesh {i} {key}")
             if "indices" in p:require("accessors",p["indices"],f"Mesh {i}")
             if "material" in p:require("materials",p["material"],f"Mesh {i}")
+            count = doc["accessors"][p["attributes"]["POSITION"]].get("count")
+            for key,idx in p["attributes"].items():
+                if doc["accessors"][idx].get("count") != count:
+                    raise ValueError(f"Mesh {i} {key} count differs from POSITION. Re-export matching vertex streams.")
+            streams = dict(p["attributes"])
+            if "indices" in p:
+                streams["indices"] = p["indices"]
+            for key,idx in streams.items():
+                accessor = doc["accessors"][idx]
+                if "bufferView" in accessor:
+                    require("bufferViews",accessor["bufferView"],f"Mesh {i} {key}")
+
+
+def validate_surfaces(doc):
+    """Report unbound geometry and missing image channels before a native build."""
+    for mesh_index, mesh in enumerate(doc.get("meshes", [])):
+        for j, prim in enumerate(mesh["primitives"]):
+            label = f"Mesh {mesh_index}, surface {j}"
+            if "material" not in prim:
+                raise ValueError(f"{label} needs a material. Assign one before compiling.")
+            material = doc["materials"][prim["material"]]
+            for group in (material, material.get("pbrMetallicRoughness", {})):
+                for name, ref in group.items():
+                    if not name.endswith("Texture") or not isinstance(ref, dict):
+                        continue
+                    texture = doc["textures"][ref["index"]]
+                    if "source" not in texture:
+                        raise ValueError(f"{label} {name} has no standard image. Supply a PNG or JPEG fallback.")
+                    if name == "baseColorTexture":
+                        from automotive import sampler_uv
+                        key = f"TEXCOORD_{sampler_uv(ref)[0]}"
+                        if key not in prim["attributes"]:
+                            raise ValueError(f"{label} {name} needs {key}. Re-export the UV set.")
 
 
 def safe_asset(root, relative):
@@ -194,6 +250,9 @@ def rows(doc, data, index, shape, types, *, normalized=False):
             or stride % struct.calcsize(fmt) or (start + offset) % struct.calcsize(fmt)
             or offset + (count-1)*stride + element.size > size or start+size > len(data)):
         raise ValueError("accessor exceeds buffer view or is misaligned")
+    if stride == element.size:
+        begin = start + offset
+        return list(element.iter_unpack(memoryview(data)[begin:begin + count*stride]))
     return [element.unpack_from(data, start + offset + i*stride) for i in range(count)]
 
 

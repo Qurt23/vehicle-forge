@@ -33,14 +33,18 @@ def main(*,vehicle=None):
     dest=args.destination.resolve()
     if dest.exists():
         raise FileExistsError(dest)
-    manifest={"source":source.name,"sourceSHA256":hashlib.sha256(source.read_bytes()).hexdigest(),
+    with source.open("rb") as stream:
+        source_digest=hashlib.file_digest(stream,"sha256").hexdigest()
+    manifest={"source":source.name,"sourceSHA256":source_digest,
               "reference":donor.title(),"physics":"retained reference","tiers":{}}
     manifest["configuration"]=config
     with TemporaryDirectory(dir=dest.parent) as temp:
         out=Path(temp)/"vehicle"
         out.mkdir()
         from material_sources import store_materials
-        manifest["sourceAppearance"]=store_materials(source,out)
+        from glb_geometry import read_geometry_source
+        doc,binary=read_geometry_source(source)
+        manifest["sourceAppearance"]=store_materials(source,out,geometry=(doc,binary))
         materials=manifest["sourceAppearance"].get("materials",[])
         complex_materials=args.base_color_tools and (args.model_id or len(materials)>1 or any(
             "baseColorTexture" not in m.get("pbrMetallicRoughness",{}) for m in materials))
@@ -56,8 +60,6 @@ def main(*,vehicle=None):
             manifest["meshletJointRevision"]=1
             from complex_drawable import DRAWABLE_TIERS, DrawableWriter
             from native_materials import MaterialCompiler
-            from glb_geometry import read_geometry_source
-            doc,binary=read_geometry_source(source)
             from reference_data import reference as load_reference
             import occupant_pipeline
             cockpit=occupant_pipeline.prepare(doc,binary,config,load_reference(donor+".zft")[1],vehicle)

@@ -27,15 +27,22 @@ def project_directory():
 def load(p):
     return json.loads(Path(p).read_text(encoding="utf-8-sig"))
 def save(p,obj):
-    tmp=p.with_suffix(p.suffix+".tmp")
-    tmp.write_text(json.dumps(obj,indent=2),encoding="utf8")
-    tmp.replace(p)
+    payload=json.dumps(obj,indent=2)
+    handle=tempfile.NamedTemporaryFile(dir=p.parent,prefix=".save-",delete=False,mode="w",encoding="utf8")
+    tmp=Path(handle.name)
+    try:
+        with handle:
+            handle.write(payload)
+        tmp.replace(p)
+    finally:
+        tmp.unlink(missing_ok=True)
 def digest(p):
-    return hashlib.sha256(p.read_bytes()).hexdigest()
+    with p.open("rb") as stream:
+        return hashlib.file_digest(stream,"sha256").hexdigest()
 def model_hash(name):
     return "%016x"%mmh3.hash64(name.encode(),signed=False)[0]
-def assets(src):
-    doc,_=read_geometry_source(src)
+def assets(src, *, document=None):
+    doc=document if document is not None else read_geometry_source(src)[0]
     yield src
     for item in doc.get("images",[])+doc.get("buffers",[]):
         uri=item.get("uri","")
@@ -138,14 +145,14 @@ def display_name(identity):
     return make+" "+name
 
 
-def new(src):
+def new(src, *, document=None):
     name=re.sub("[^a-z0-9_]+","_",src.stem.lower())
     p=dict(schema=1,source=str(src),name=src.stem,manufacturer="",model=name,
                 category="Sports",author="",license="",version="1.0.0",description="",
                 template="phoenix",config=dict(orientation=[0,0,0,1],wheels={},wheel_source="native",
                 material_overrides={}),fit={})
 
-    doc,_=read_geometry_source(src)
+    doc=document if document is not None else read_geometry_source(src)[0]
     values,p["identityOrigins"]=identity.detect(doc,src)
     p.update(values)
     identity.migrate(p)
@@ -247,9 +254,9 @@ def validate(p, *, source_only=False):
         q=load(m)
         if q["modelHash"]==h and q["modelId"]!=model:raise ValueError("Installed model hash collision")
     src=Path(p["source"]).resolve()
-    for path in assets(src):
-        if not path.is_file():raise ValueError("Missing "+str(path))
     doc,blob=read_geometry_source(src)
+    for path in assets(src,document=doc):
+        if not path.is_file():raise ValueError("Missing "+str(path))
     if doc.get("_skipped_guides") and build_events.on_stage:
         print("Warning: skipped point/line primitives without vehicle surfaces:",doc["_skipped_guides"])
     cfg=p["config"]
@@ -258,6 +265,8 @@ def validate(p, *, source_only=False):
         resolve(doc,blob,cfg)
     rows=plan(doc,cfg["material_overrides"])
     if not rows:raise ValueError("Assign materials to the source before building")
+    from glb_geometry import validate_surfaces
+    validate_surfaces(doc)
     nodes=[n.get("name") for n in doc["nodes"]]
     if set(cfg.get("wheels",{}))!={"lf","rf","lr","rr"} or not all(
             w.get("node") for w in cfg["wheels"].values()):

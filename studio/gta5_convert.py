@@ -724,7 +724,8 @@ def make_project(glb, info):
     import project
     from fit_scene import auto_fit
     from import_rules import apply_verified
-    p = project.new(glb)
+    doc, data = project.read_geometry_source(glb)
+    p = project.new(glb,document=doc)
     model = info["sourceModel"]
     meta = info.get("vehicle", {})
     p.update(model=model, name=meta.get("gameName") or model,
@@ -738,7 +739,6 @@ def make_project(glb, info):
     if category in VEHICLE_CLASSES:
         p["fit"]["vehicle_class"]=category
         p["category"]=category.title()
-    doc, data = project.read_geometry_source(glb)
     cfg = p["config"]
     cfg.update(auto_fit(doc,data,cfg) or {})
     apply_verified(p,doc,data)

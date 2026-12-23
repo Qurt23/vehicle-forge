@@ -10,8 +10,8 @@ MAX_TEXTURE_BYTES = 272 << 20
 MAX_TEXTURE_PIXELS = 8192 * 8192
 
 
-def store_materials(source, output):
-    doc,data=read_geometry_source(source)
+def store_materials(source, output, *, geometry=None):
+    doc,data=read_geometry_source(source) if geometry is None else geometry
     if not doc.get("materials"):return {}
     images=[]
     for image in doc.get("images",[]):
@@ -20,7 +20,8 @@ def store_materials(source, output):
         dest=output/"images"/(digest+"."+ext);dest.parent.mkdir(exist_ok=True)
         dest.write_bytes(payload)
         images.append({"path":dest.relative_to(output).as_posix(),"sha256":digest})
-    return {"materials":doc["materials"],"textures":doc.get("textures",[]),
+    from copy import deepcopy
+    return {"materials":deepcopy(doc["materials"]),"textures":doc.get("textures",[]),
             "samplers":doc.get("samplers",[]),"images":images,
             "primitives":[{"mesh":i,"materialIndices":[p.get("material") for p in mesh["primitives"]]}
                           for i,mesh in enumerate(doc["meshes"])]}
