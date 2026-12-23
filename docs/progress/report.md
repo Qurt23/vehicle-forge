@@ -88,9 +88,9 @@ Complete native transition verification remains open. · [docs/RELEASE.md](../..
 
 ### Adaptive geometry reduction and native streaming budgets
 
-**In development** · Documented evidence. Recorded state was in development.
+**In development** · Recorded evidence (no current test results). Recorded state was in development.
 
-Simplification exists; broad capacity and optimization remain unresolved. · [ROADMAP.md](../../ROADMAP.md) · [#25](https://github.com/zexrox/vehicle-forge/issues/25)
+Progressive, topology-aware reduction preserves separate sheets and small sections at greater vertex cost. GPU costs, memory and native transitions remain unmeasured. · [ROADMAP.md](../../ROADMAP.md) · [compiler/complex_drawable.py](../../compiler/complex_drawable.py) · [compiler/wheel_lod.py](../../compiler/wheel_lod.py) · [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md) · [`test_lod_keeps_separate_panel_faces_and_tiny_fixed_trim`](../../tests/test_panels.py) · [`test_lod_does_not_flatten_a_nonzero_uv_triangle`](../../tests/test_wheel_shader.py) · [#25](https://github.com/zexrox/vehicle-forge/issues/25) · [#33](https://github.com/zexrox/vehicle-forge/issues/33)
 
 ## Materials, textures and shaders
 
@@ -104,7 +104,7 @@ Synthetic UV, native material and channel tests. · [docs/GTA-V.md](../../docs/G
 
 **Automated test validated** · Recorded evidence (no current test results). Recorded state was automated test validated.
 
-Paint, glass and related rules tested; broader ambiguous fixtures remain needed. · [ROADMAP.md](../../ROADMAP.md) · [`test_materials`](../../tests/test_import_rules.py) · [`test_strong_physical_signals`](../../tests/test_automotive.py) · [#11](https://github.com/zexrox/vehicle-forge/issues/11)
+Classification tests cover conflicting hints, explicit choices, material maps and transformed UV selection. Native appearance through detail and lighting changes requires separate comparisons. · [ROADMAP.md](../../ROADMAP.md) · [docs/GTA-V.md](../../docs/GTA-V.md) · [compiler/automotive.py](../../compiler/automotive.py) · [`test_materials`](../../tests/test_import_rules.py) · [`test_strong_physical_signals`](../../tests/test_automotive.py) · [`test_conflicting_material_names_and_independent_maps`](../../tests/test_automotive.py) · [`test_invalid_texture_coordinate_never_aliases_another_channel`](../../tests/test_automotive.py) · [#11](https://github.com/zexrox/vehicle-forge/issues/11)
 
 ### Native rendering of compiled textured reference vehicle
 
@@ -494,7 +494,7 @@ No demonstrated custom audio pipeline. · [ROADMAP.md](../../ROADMAP.md)
 
 **Automated test validated** · Recorded evidence (no current test results). Recorded state was automated test validated.
 
-Nested archives, distinct candidates and high-detail companions have synthetic coverage. The built-in reader handles supported OPEN files. · [docs/GTA-V.md](../../docs/GTA-V.md) · [`test_nested_dlc_and_editions`](../../tests/test_gta5_import.py) · [#12](https://github.com/zexrox/vehicle-forge/issues/12)
+The built-in reader handles supported OPEN inputs. Tests cover nested archives, distinct metadata, high-detail companions, stream/data pairs and replacement isolation. · [docs/GTA-V.md](../../docs/GTA-V.md) · [studio/gta5_convert.py](../../studio/gta5_convert.py) · [`test_nested_dlc_and_editions`](../../tests/test_gta5_import.py) · [`test_equal_fragments_do_not_hide_distinct_package_metadata`](../../tests/test_gta5_import.py) · [`test_stream_sidecar_is_scoped_and_loose_replacement_cannot_borrow_a_dlc`](../../tests/test_gta5_import.py) · [#12](https://github.com/zexrox/vehicle-forge/issues/12)
 
 ### Convert supported geometry, textures and associated resources (offline)
 
@@ -510,9 +510,9 @@ Previously converted vehicles were driven on older builds. Gameplay with the new
 
 ### Resolve broad external shared texture dependencies
 
-**In development** · Documented evidence. Recorded state was in development.
+**In development** · Recorded evidence (no current test results). Recorded state was in development.
 
-Unavailable external dictionaries remain a limitation. · [docs/GTA-V.md](../../docs/GTA-V.md) · [#12](https://github.com/zexrox/vehicle-forge/issues/12)
+Projects record missing same-edition dictionaries, handling and ambiguous paint records. External resources and unsupported layouts can still limit conversion. · [docs/GTA-V.md](../../docs/GTA-V.md) · [studio/gta5_import.py](../../studio/gta5_import.py) · [studio/gta5_convert.py](../../studio/gta5_convert.py) · [`test_dependency_evidence_uses_only_declared_same_edition_inputs`](../../tests/test_gta5_import.py) · [`test_duplicate_variations_are_safe_but_conflicts_need_review`](../../tests/test_gta5_import.py) · [#12](https://github.com/zexrox/vehicle-forge/issues/12)
 
 ### Full native component, damage and collision conversion
 
@@ -594,9 +594,9 @@ Contributor and local scoped native trials; combined acceptance still open. · [
 
 ### More vehicle classes and donor profiles
 
-**In development** · Documented evidence. Recorded state was in development.
+**In development** · Recorded evidence (no current test results). Recorded state was in development.
 
-PR #29 proposes Schafter3 and Itali RSX; contributor four-donor offline staging checks passed. Handling override persistence and native four-donor gameplay validation remain required before merging. Specialized classes remain goals. · [ROADMAP.md](../../ROADMAP.md) · [#29](https://github.com/zexrox/vehicle-forge/issues/29) · [#29#issuecomment-7919047234](https://github.com/zexrox/vehicle-forge/issues/29#issuecomment-7919047234)
+PR #29 proposes Schafter3 and Itali RSX; contributor four-donor offline staging checks passed. Handling override persistence and native four-donor gameplay validation remain required before merging. Specialized classes remain goals. Import review compares prepared references by axle proportions and joint availability. Whole-catalog discovery and functional recommendations remain open. · [ROADMAP.md](../../ROADMAP.md) · [studio/import_rules.py](../../studio/import_rules.py) · [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md) · [`test_donor_comparison`](../../tests/test_import_rules.py) · [#29](https://github.com/zexrox/vehicle-forge/issues/29) · [#29#issuecomment-7919047234](https://github.com/zexrox/vehicle-forge/issues/29#issuecomment-7919047234) · [#36](https://github.com/zexrox/vehicle-forge/issues/36)
 
 ## Runner compatibility
 
@@ -694,9 +694,9 @@ Studio editor/library and lighting regression. · [docs/WORKSPACE.md](../../docs
 
 ### Advanced interior/collision editor and richer import formats (offline)
 
-**In development** · Documented evidence. Recorded state was in development.
+**In development** · Recorded evidence (no current test results). Recorded state was in development.
 
-Roadmap goals include OBJ and visual collision tooling. · [ROADMAP.md](../../ROADMAP.md) · [#10](https://github.com/zexrox/vehicle-forge/issues/10)
+Indexed OBJ triangles with per-corner normals and UVs use the editable GLB path. Unsupported material directives and invalid faces stop import. The broader editor and other formats remain open. · [ROADMAP.md](../../ROADMAP.md) · [studio/obj_geometry.py](../../studio/obj_geometry.py) · [studio/scene_output.py](../../studio/scene_output.py) · [docs/QUICK_START.md](../../docs/QUICK_START.md) · [`test_obj_import_preserves_seams_indices_and_editable_glb`](../../studio/test_desktop_ux.py) · [`test_invalid_obj_does_not_create_project_or_follow_material_paths`](../../studio/test_desktop_ux.py) · [#10](https://github.com/zexrox/vehicle-forge/issues/10)
 
 ### Library sidebar drop and editable single-model import (offline)
 
@@ -750,15 +750,15 @@ Overlay copies only mutable archive, protected shared sources and VM setup. · [
 
 ### Large add-on libraries and resource allocation recovery (offline)
 
-**In development** · Documented evidence. Recorded state was in development.
+**In development** · Recorded evidence (no current test results). Recorded state was in development.
 
-Startup allocation remains bounded; #25 reported 18 successful and 67 failing offline add-ons on an earlier build. Current staging cleans temporary work and validates the whole set before resource copying. Capacity forecasting remains open; Vise Forge has a separate 256-row menu cap. · [ROADMAP.md](../../ROADMAP.md) · [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md) · [#25](https://github.com/zexrox/vehicle-forge/issues/25)
+Configured profiles now measure the combined startup metadata before installation. Fixed pools and the compressed archive limit still apply. The limit depends on the package set. On-demand registration remains open. · [ROADMAP.md](../../ROADMAP.md) · [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md) · [vehicle_runtime/startup.py](../../vehicle_runtime/startup.py) · [vehicle_runtime/package_preflight.py](../../vehicle_runtime/package_preflight.py) · [docs/WORKSPACE.md](../../docs/WORKSPACE.md) · [`test_capacity_is_measured_for_replacement_without_copying_meshes`](../../tests/test_package_preflight.py) · [#25](https://github.com/zexrox/vehicle-forge/issues/25)
 
 ### Player-only add-on install and rollback without SDK (offline)
 
-**In development** · Documented evidence. Recorded state was in development.
+**In development** · Recorded evidence (no current test results). Recorded state was in development.
 
-Player-only workflow remains open. · [ROADMAP.md](../../ROADMAP.md) · [#18](https://github.com/zexrox/vehicle-forge/issues/18)
+Studio offers reviewed recovery of an intact previous package after interruption, even without an existing history folder. A separate install-only workflow without the SDK remains unverified. · [ROADMAP.md](../../ROADMAP.md) · [docs/WORKSPACE.md](../../docs/WORKSPACE.md) · [vehicle_runtime/studio_history.py](../../vehicle_runtime/studio_history.py) · [vehicle_runtime/library.py](../../vehicle_runtime/library.py) · [`test_restore_after_replacement_preserves_current_even_when_index_write_fails`](../../tests/test_package_preflight.py) · [`test_restore_interrupted_between_renames_requires_its_own_review`](../../tests/test_package_preflight.py) · [`test_interrupted_restore_rejects_foreign_files_and_changes_since_review`](../../tests/test_package_preflight.py) · [`test_restore_menu_keeps_interrupted_selection_and_requires_review`](../../studio/test_desktop_ux.py) · [#18](https://github.com/zexrox/vehicle-forge/issues/18)
 
 ### Verify the source ZIP and pinned image encoder (offline)
 
