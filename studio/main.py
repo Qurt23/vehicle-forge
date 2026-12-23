@@ -851,8 +851,6 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         self.view.reset()
     def preview(self,*_):
         self.sync()
-        self.view.part_keys=[]
-        self.view.source_bounds=[]
         cfg=self.p["config"]
         donor=cfg.get("wheel_source","native")=="native"
         source=self.lod.currentIndex()==0
@@ -863,8 +861,20 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
                                 "Imported rims and tyres with available source brakes.")
         preview_config=dict(cfg,wheel_source="imported") if proxy else cfg
         try:
-            parts,dims=scene(self.doc,self.data,preview_config,self.lod.currentIndex(),
-                             keys=self.view.part_keys,frame=self.view.source_bounds)
+            tier=self.lod.currentIndex()
+            keys,bounds=[],[]
+            def prepare():
+                return scene(self.doc,self.data,preview_config,tier,keys=keys,frame=bounds)
+            if tier and not self.proc and not getattr(self,"reading",False):
+                from activity import read_task, CancelledError
+                try:
+                    parts,dims=read_task(self,"Preparing fitted geometry…",prepare)
+                except CancelledError:
+                    self.lod.setCurrentIndex(0)
+                    return self.preview()
+            else:
+                parts,dims=prepare()
+            self.view.part_keys,self.view.source_bounds=keys,bounds
         except (OSError,ValueError) as exc:
             if source:
                 raise

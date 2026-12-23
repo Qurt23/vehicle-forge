@@ -8,7 +8,7 @@ from preview_renderer import Preview
 from PySide6.QtCore import QFileSystemWatcher, QTimer
 from pathlib import Path
 from vehicle_scene import IDENTITY,affine,compose
-from complex_drawable import scene_instances
+from complex_drawable import DRAWABLE_TIERS, reduce_indices, scene_instances
 from project import LOCAL,load
 
 OCCUPANT_COLOR=(1,.66,.17)
@@ -28,12 +28,27 @@ class Parts(list):
         self.source=[]
 
 
+def primary_uv(doc,blob,attrs,primitive,count):
+    from preview_renderer import coords
+    material=doc["materials"][primitive["material"]] if "material" in primitive else {}
+    pbr=material.get("pbrMetallicRoughness",{})
+    ref=(pbr.get("baseColorTexture") or pbr.get("metallicRoughnessTexture") or
+         material.get("emissiveTexture") or material.get("_gtaSurface",{}).get("map") or
+         material.get("normalTexture"))
+    if ref or "TEXCOORD_0" in attrs:
+        return coords(doc,blob,attrs,ref or {},count)
+
+
 def scene(doc,blob,cfg,tier, *, frame=None, keys=None):
     items=[]
     if tier:
         from donor_profiles import require
         ref=reference_data.reference(require(cfg.get("donor","phoenix"))+".zft")[1]
-        items=scene_instances(doc,cfg,ref)
+        items=scene_instances(doc,cfg,ref,with_node=True)
+        mounts={m["bone"]:m["centre"] for m in ref["wheel_mounts"]}
+        if cfg.get("wheel_source","imported")=="imported":
+            from wheel_assembly import plan
+            selected=plan(doc,blob,cfg).bindings
     else:
         native=cfg.get("wheel_source")=="native"
         roots={w["node"] for k,w in cfg.get("wheels",{}).items() if k not in cfg.get("anchor_only",())}
@@ -46,10 +61,13 @@ def scene(doc,blob,cfg,tier, *, frame=None, keys=None):
             for j in node.get("children",[]):visit(j,m,seen|{i})
         for i in doc["scenes"][doc.get("scene",0)]["nodes"]:visit(i,IDENTITY,set())
     parts=Parts()
-    for idx,transform,wheel,*node_id in items:
-        if wheel and cfg["wheel_source"]=="native":continue
+    for idx,transform,wheel,node_id in items:
+        if wheel and cfg.get("wheel_source")=="native":continue
         matrix=np.array(transform)
-        for j,primitive in enumerate(doc["meshes"][idx]["primitives"]):
+        mesh=doc["meshes"][idx]
+        indices=mesh.get("_source_primitives",range(len(mesh["primitives"])))
+        for j,primitive in enumerate(mesh["primitives"]):
+            if wheel and (node_id,indices[j]) not in selected:continue
             attrs=primitive["attributes"]
             if primitive.get("mode",4)!=4:raise ValueError("Preview requires triangle primitives")
             pts=array(doc,blob,attrs["POSITION"])
@@ -67,11 +85,16 @@ def scene(doc,blob,cfg,tier, *, frame=None, keys=None):
                 a,b,c=v[faces].transpose(1,0,2)
                 for col in faces.T:np.add.at(n,col,np.cross(b-a,c-a))
             if tier>=2:
-                grid=(.025,.08)[tier-2]
-                _,first,remap=np.unique(np.rint(v/grid),axis=0,return_index=True,return_inverse=True)
-                faces=first[remap.ravel()[ix]].reshape(-1,3)
-                ix=faces[np.all(faces!=np.roll(faces,1,axis=1),axis=1)].astype("u4").ravel()
-            if ix.size and keys is not None:keys.append((node_id[0],j) if node_id else None)
+                # The compiler reduces in native XYZ, relative to each separate hub.
+                # Preserve disconnected trim and UV islands, even within a single cell.
+                grid=DRAWABLE_TIERS[tier-1][1]
+                pivot=mounts["wheel_"+wheel] if wheel else None
+                uv=primary_uv(doc,blob,attrs,primitive,len(v))
+                xyz=v[:,[0,2,1]]*(1,-1,1)
+                normals=n[:,[0,2,1]]*(1,-1,1)
+                ix,_=reduce_indices(xyz,normals,uv,ix,pivot,grid)
+                ix=np.asarray(ix,dtype="u4")
+            if ix.size and keys is not None:keys.append((node_id,j))
             if ix.size:
                 parts.source.append((attrs,matrix[:3,:3]))
                 parts.append((idx,primitive.get("material",-1),v.astype("f"),n.astype("f"),ix))

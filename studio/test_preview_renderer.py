@@ -50,6 +50,40 @@ class PreviewTests(unittest.TestCase):
             self.assertEqual(a[:2],b[:2])
             np.testing.assert_array_equal(a[-1].reshape(-1,3)[:,[0,2,1]],b[-1].reshape(-1,3))
 
+    def test_fitted_tiers_keep_disconnected_trim_and_node_keys(self):
+        from vehicle_scene import IDENTITY
+        # Both separate faces share grid cells but have no edge between them.
+        points=np.array([[0,0,0],[1,0,0],[0,1,0],
+                         [0,0,.001],[1,0,.001],[0,1,.001]],dtype="<f4")
+        doc=dict(meshes=[dict(primitives=[dict(attributes={"POSITION":0})])],
+                 accessors=[dict(count=6,bufferView=0,type="VEC3",componentType=5126)],
+                 bufferViews=[dict(buffer=0,byteLength=points.nbytes)])
+        with patch("viewport.reference_data.reference",return_value=(None,dict(wheel_mounts=[]))), \
+             patch("viewport.scene_instances",return_value=[(0,IDENTITY,None,4)]) as instances:
+            for tier in (1,2,3):
+                keys=[]
+                parts,_=scene(doc,points.tobytes(),{"wheel_source":"native"},tier,keys=keys)
+                self.assertEqual(keys,[(4,0)])
+                np.testing.assert_array_equal(parts[0][-1],np.arange(6))
+                self.assertTrue(instances.call_args.kwargs["with_node"])
+
+    def test_fitted_wheel_uses_original_selector_after_guide_filter(self):
+        from vehicle_scene import IDENTITY
+        from wheel_assembly import WheelPlan
+        points=np.array([[0,0,0],[.001,0,0],[0,.001,0]],dtype="<f4")
+        prim=dict(attributes={"POSITION":0})
+        doc=dict(meshes=[dict(primitives=[prim,prim],_source_primitives=[1,3])],
+                 accessors=[dict(count=3,bufferView=0,type="VEC3",componentType=5126)],
+                 bufferViews=[dict(buffer=0,byteLength=points.nbytes)])
+        ref=dict(wheel_mounts=[dict(bone="wheel_rr",centre=[0,0,0])])
+        with patch("viewport.reference_data.reference",return_value=(None,ref)), \
+             patch("viewport.scene_instances",return_value=[(0,IDENTITY,"rr",5)]), \
+             patch("wheel_assembly.plan",return_value=WheelPlan(("rims",),{(5,3):"wheel"})):
+            keys=[]
+            parts,_=scene(doc,points.tobytes(),{"wheel_source":"imported"},3,keys=keys)
+            self.assertEqual(keys,[(5,1)])  # compact editor index, original wheel ID 3
+            np.testing.assert_array_equal(parts[0][-1],[0,1,2])
+
     def test_invalidate_only_affected_texture_variants(self):
         renderer = Preview.__new__(Preview)
         renderer.textures = {"linear":1,"srgb":2,"other":3}

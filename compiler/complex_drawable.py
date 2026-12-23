@@ -138,6 +138,18 @@ def material_uv(material, streams):
                                      for u, v in streams[key]])
 
 
+def reduce_indices(pts, normals, uv, indices, pivot, grid, *, keep_small=True):
+    """Use the same progressive edge collapses for fitted views and native tiers."""
+    from wheel_lod import simplify
+    previous = indices
+    for step in [size for _, size in DRAWABLE_TIERS if 0 < size < grid] + [grid]:
+        previous = indices
+        indices = simplify(pts, normals, uv, indices, pivot, step, keep_small=keep_small)
+        if not len(indices):
+            break
+    return indices, previous
+
+
 def parts(doc,data,config,reference,grid,lamps=None,led_slots=None,*,panel_sections=None,assembly=None,trace=False,steering=None):
     from panels import assignments, JOINTS
     bones={b["name"]:b["index"] for b in reference["drawable"]["skeleton"]}
@@ -192,15 +204,8 @@ def parts(doc,data,config,reference,grid,lamps=None,led_slots=None,*,panel_secti
             leds = None if corner or not led_slots else led_slots.get((node,index))
             previous_ix = ix
             if grid and (corner or not (lamp or leds or is_steering)):
-                from wheel_lod import simplify
-                # Reduce progressively. A coarser pass that rejects a fold must
-                # never restore more triangles than the preceding level.
                 pivot = mounts["wheel_"+corner] if corner else None
-                for step in [size for _,size in DRAWABLE_TIERS if 0 < size < grid] + [grid]:
-                    previous_ix = ix
-                    ix = simplify(pts, ns, uv.get("TEXCOORD_0"), ix, pivot, step, keep_small=not role)
-                    if not ix:
-                        break
+                ix,previous_ix=reduce_indices(pts,ns,uv.get("TEXCOORD_0"),ix,pivot,grid,keep_small=not role)
             binding = "steeringwheel" if is_steering else "chassis"
             if role:
                 binding=JOINTS[role]
