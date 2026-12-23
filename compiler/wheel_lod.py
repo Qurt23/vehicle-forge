@@ -1,20 +1,26 @@
-"""Reduce rigid wheel primitives in hub space without welding opposite faces."""
+"""Topology-aware rigid mesh reduction, in hub space for wheels and object space for panels."""
 import numpy as np
 
 
-def simplify(points, normals, uv, indices, pivot, grid):
+def simplify(points, normals, uv, indices, pivot, grid, *, keep_small=True):
     # Work per source primitive. Only an edge in the original topology can
     # join two vertices, so a nearby spoke, split UV or brake is not a target.
     faces = np.asarray(indices, dtype=np.intp).reshape(-1, 3)
     if not len(faces):
         return indices
-    xyz = np.asarray(points, dtype=float) - pivot
+    xyz = np.asarray(points, dtype=float)
+    wheel = pivot is not None
+    if wheel:
+        xyz = xyz - pivot
     ns = np.asarray(normals, dtype=float)
     cells = np.rint(xyz / grid)
-    axis = np.argmax(abs(ns), axis=1)
-    side = np.sign(ns[np.arange(len(ns)), axis]) * (axis + 1)
     a, b = faces.ravel(), faces[:, [1, 2, 0]].ravel()
-    shared = (cells[a] == cells[b]).all(axis=1) & (side[a] == side[b])
+    shared = (cells[a] == cells[b]).all(axis=1)
+    if wheel:
+        # Keep the separate faces of spokes and rims in hub space.
+        axis = np.argmax(abs(ns), axis=1)
+        side = np.sign(ns[np.arange(len(ns)), axis]) * (axis + 1)
+        shared &= side[a] == side[b]
     a, b = a[shared], b[shared]
     original = np.arange(len(points))
     remap = original.copy()
@@ -28,6 +34,20 @@ def simplify(points, normals, uv, indices, pivot, grid):
         remap = remap[remap]
     while not np.array_equal(remap, remap[remap]):
         remap = remap[remap]
+
+    if not wheel:
+        # For a body surface, use the actual corner nearest each cluster's
+        # centre. Averaging attributes here would smear texture boundaries.
+        total = np.zeros_like(xyz)
+        np.add.at(total, remap, xyz)
+        center = total[remap] / np.bincount(remap)[remap, None]
+        distance = ((xyz-center)**2).sum(axis=1)
+        nearest = np.full(len(points), np.inf)
+        np.minimum.at(nearest, remap, distance)
+        candidates = distance == nearest[remap]
+        chosen = np.full(len(points), len(points), dtype=np.intp)
+        np.minimum.at(chosen, remap[candidates], original[candidates])
+        remap = chosen[remap]
 
     def face_vectors(tris):
         x, y, z = xyz[tris].transpose(1, 0, 2)
@@ -48,15 +68,20 @@ def simplify(points, normals, uv, indices, pivot, grid):
         a, b, c = mapped.T
         keep = (a != b) & (b != c) & (a != c)
         if not keep.any():
-            return indices
+            return indices if keep_small else []
         moved = keep & (mapped != faces).any(axis=1)
         before, after = faces[moved], mapped[moved]
         new = face_vectors(after)
         bad = (new * face_vectors(before)).sum(axis=1) <= 0
         bad |= (new * ns[after].sum(axis=1)).sum(axis=1) < 0
         if uv is not None:
-            bad |= signed_uv(before) * signed_uv(after) < 0
+            previous = signed_uv(before)
+            # A zero area loses the tangent basis just as a flip changes it.
+            bad |= (previous != 0) & (previous * signed_uv(after) <= 0)
         if not bad.any():
             return mapped[keep].ravel().tolist()
-        split = np.isin(remap, after[bad])
+        # A dense body cluster may contain thousands of source vertices.
+        # Restore just the offending corners, consistently in every face
+        # using them. Each iteration fixes at least one moved vertex.
+        split = np.isin(remap, after[bad]) if wheel else before[bad]
         remap[split] = original[split]

@@ -70,6 +70,13 @@ class WheelShader(unittest.TestCase):
         for pivot in [(.747,1.368,.062),(-.747,1.368,.062)]:
             self.assertEqual(simplify(pts+pivot,[(1,0,0)]*8,None,tris,pivot,.08),tris)
 
+    def test_lod_does_not_flatten_a_nonzero_uv_triangle(self):
+        pts = [(0,.015625,0),(0,.03125,0),(0,0,1),(0,0,-1)]
+        uv = [(.5,0),(1,0),(.5,1),(.5,-1)]
+        indices = [0,1,2,1,2,3]
+        for pivot in ((0,0,0), None):
+            self.assertEqual(simplify(pts,[(1,0,0)]*4,uv,indices,pivot,.08),indices)
+
     def test_collapse_never_reverses_spoke_or_uv_winding(self):
         # Dropping vertex 1 would put the third corner across the opposite edge.
         pts = [(0,-.02,0),(0,.02,0),(0,0,1),(0,0,-1)]

@@ -85,6 +85,28 @@ class PanelTests(unittest.TestCase):
         self.cfg["panels"]["hood"][0]["primitive"] = 1
         self.assertEqual(self.compile_parts()[1]["hood"],[1])
 
+    def test_lod_keeps_separate_panel_faces_and_tiny_fixed_trim(self):
+        original = drawable.primitive_streams
+        hood = self.doc["meshes"][1]["primitives"][0]
+        trim = self.doc["meshes"][0]["primitives"][0]
+        outer = [(0,0,0), (1,0,0), (0,1,0)]
+        inner = [(x,y,.001) for x,y,z in outer]
+        def layers(doc, data, prim):
+            if prim is hood:
+                return (outer + inner, [(0,0,1)]*3 + [(0,0,-1)]*3, None,
+                        {"TEXCOORD_0": [(0,0),(1,0),(0,1), (1,1),(0,1),(1,0)]}, [0,1,2,3,5,4])
+            if prim is trim:
+                return ([(0,0,0),(.001,0,0),(0,.001,0)], [(0,0,1)]*3, None, {}, [0,1,2])
+            return original(doc,data,prim)
+        with patch.object(drawable, "primitive_streams", side_effect=layers):
+            source, owners = self.compile_parts()
+            self.assertEqual(len(source[0][0]), 3)
+            self.assertEqual(len(source[1][0]), 6)
+            for grid in (.025, .08):
+                items, sections = self.compile_parts(grid)
+                self.assertEqual(sections, owners)
+                self.assertEqual(items[:2], source[:2])
+
     def test_multiple_sections_keep_their_owner(self):
         original = drawable.primitive_streams
         hood = self.doc["meshes"][1]["primitives"][0]

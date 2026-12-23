@@ -190,18 +190,17 @@ def parts(doc,data,config,reference,grid,lamps=None,led_slots=None,*,panel_secti
             if det<0:ix[1::3],ix[2::3]=ix[2::3],ix[1::3]
             lamp = None if corner or not lamps else lamps.get((node,index))
             leds = None if corner or not led_slots else led_slots.get((node,index))
-            source_ix=ix
-            if grid and corner:
+            previous_ix = ix
+            if grid and (corner or not (lamp or leds or is_steering)):
                 from wheel_lod import simplify
                 # Reduce progressively. A coarser pass that rejects a fold must
                 # never restore more triangles than the preceding level.
+                pivot = mounts["wheel_"+corner] if corner else None
                 for step in [size for _,size in DRAWABLE_TIERS if 0 < size < grid] + [grid]:
-                    ix=simplify(pts,ns,uv.get("TEXCOORD_0"),ix,mounts["wheel_"+corner],step)
-            elif grid and not lamp and not leds and not is_steering:
-                representatives={}
-                remap=[representatives.setdefault(tuple(round(a/grid) for a in p),i) for i,p in enumerate(pts)]
-                ix=[v for j in range(0,len(ix),3) for face in [tuple(remap[k] for k in ix[j:j+3])]
-                    if len(set(face))==3 for v in face]
+                    previous_ix = ix
+                    ix = simplify(pts, ns, uv.get("TEXCOORD_0"), ix, pivot, step, keep_small=not role)
+                    if not ix:
+                        break
             binding = "steeringwheel" if is_steering else "chassis"
             if role:
                 binding=JOINTS[role]
@@ -212,7 +211,7 @@ def parts(doc,data,config,reference,grid,lamps=None,led_slots=None,*,panel_secti
                     # Keep small trim such as a handle attached to its panel.
                     # A whole panel lost to simplification is still a fit error.
                     collapsed[role]=index
-                    ix=source_ix
+                    ix=previous_ix
             if corner:
                 binding=assembly.bindings[node,index]+"_"+corner
                 if binding not in bones:

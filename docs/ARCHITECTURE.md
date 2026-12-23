@@ -48,3 +48,9 @@ A project can contain untrusted names, URIs and material data. Only explicitly a
 Use an isolated host with no active game session when changing a package. Resolve profile and adapter versions before startup. A synchronous callback supplies ordering only within its documented window. It does not prove that native readers have stopped. An acquired provider may outlive lookup, and a stream may outlive its opener. Stop new operations and await native completion before releasing the owning module. If these conditions cannot be established, leave startup unavailable.
 
 The session index is read once by the menu. Registration depends separately on successful native resource processing. Test missing packages, rejected hosts and restart after removal. Capture model validity, distinct entity handles and measured motion separately. An additional spawn does not prove the old handle was destroyed.
+
+### Detail tiers
+
+The shared drawable compiler reduces each primitive through successive grids. Wheels use their own hub space and preserve separate spoke faces. Rigid body surfaces use the original vertex closest to each connected cluster's mean position. Only existing edges can connect corners. Separate islands, split UVs, per-corner attributes and opposite sheets therefore keep their own representatives. A collapsed face may be removed, but a surviving face may not acquire a flipped winding or a collapsed or reversed UV basis. A tiny section falls back to the last surviving tier. Losing an entire moving panel remains a fit error. The high tier, lamp partitions and cabin steering geometry bypass reduction.
+
+Offline comparisons must include primitive coverage, triangle count and vertex count. Preserving seams and small parts can increase memory and draw costs. Compare transition distances, silhouettes, motion, shading, frame times and memory in native gameplay before accepting this change for #33.
