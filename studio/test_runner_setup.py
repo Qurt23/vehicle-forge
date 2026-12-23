@@ -252,6 +252,28 @@ class RunnerSetupTests(unittest.TestCase):
         self.assertIn("Reconnect", d.warning.text())
         self.assertFalse(d.finish.isEnabled())
 
+    def test_local_runtime_failure_precedes_player_consent_and_download(self):
+        for version, state, abi in (("0.9.0", "missing", 0), ("0.8.1", "unavailable", 1)):
+            key = self.install(version, abi=abi, player_eligible=True, pairing_status="not-authorized",
+                               error="No verified synchronous startup adapter for this executable",
+                               dependency_status=state, runtime_missing=["shader-replace/a"],
+                               runtime_recovery="Verify local shader-replace/a")
+            d = setup.RunnerSetup(self.host, self.root, automatic=True)
+            self.addCleanup(d.deleteLater)
+            d.select(key)
+            d.goto(setup.SELECT)
+            with patch.object(d, "prepare_player") as prepare, patch.object(d, "browse_folder") as browse:
+                d.begin_setup()
+                self.assertIn("local runner files", d.warning.text())
+                self.assertIn("shader-replace/a", d.details.text())
+                self.assertNotIn("No verified synchronous", d.details.text())
+                self.assertNotIn("Choose Check and prepare", d.details.text())
+                self.assertEqual(d.next.text(), "Choose another folder")
+                self.assertFalse(d.finish.isEnabled())
+                d.next.click()
+                browse.assert_called_once()
+                prepare.assert_not_called()
+
     def test_incomplete_runtime_cannot_be_repaired_by_studio(self):
         key=self.install(dependency_status="missing")
         d=self.dialog()

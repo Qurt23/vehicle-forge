@@ -1733,19 +1733,24 @@
           "state": "automated_test_validated",
           "native_required": false,
           "evidence": {
-            "summary": "Focused host tests cover missing inputs, optional diagnostics, offline reuse, consent and rollback. Clean activation on a real host remains separate.",
+            "summary": "Verified all six original files after automatic setup on clean Windows with an adapted VODKA 0.9.0 host. Local dependency failures block activation before consent. Separate tests cover optional diagnostics, offline reuse and rollback.",
             "files": [
               "vehicle_runtime/player.py",
-              "docs/RUNNER_PROFILES.md"
+              "docs/RUNNER_PROFILES.md",
+              "studio/runner_status.py",
+              "studio/runner_setup.py"
             ],
             "tests": [
               "tests/test_player.py::test_player_no_compiler_no_diagnostics_and_offline_reuse",
               "tests/test_player.py::test_rollback_consent_and_no_overwrite",
-              "tests/test_player.py::test_diagnostics_need_distinct_approval"
+              "tests/test_player.py::test_diagnostics_need_distinct_approval",
+              "studio/test_runner_setup.py::test_pending_player_is_distinct_from_stock_and_does_not_skip_consent",
+              "studio/test_runner_setup.py::test_local_runtime_failure_precedes_player_consent_and_download"
             ],
             "issues": [
               "#7",
-              "#19"
+              "#19",
+              "#38"
             ]
           }
         },
@@ -1770,7 +1775,7 @@
           "state": "in_development",
           "native_required": true,
           "evidence": {
-            "summary": "Prior upstream gameplay used the optional diagnostic module. No transfer of fork or seven-file results.",
+            "summary": "A six-file host session published the native mount and reached the menu. In-world spawning, driving and exit still require confirmation on this exact pairing.",
             "files": [
               "docs/PERSISTENT_PLAY.md"
             ],

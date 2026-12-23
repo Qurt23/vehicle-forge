@@ -23,6 +23,7 @@ Choose **Work offline** to open the library. You can open Kiri ’86, import GLB
 A runner version and a successful vehicle compilation do not establish add-on support. Open **Runner setup** and check the selected executable.
 
 - **ABI 0** means the selected executable has no verified startup adapter. Choose a separate, already adapted runner. Adding VISE files or a diagnostic plugin to a stock folder cannot provide the adapter. Offline editing still works.
+- **Check local runner files** means the selected installation could not be verified. Expand the details to identify missing or changed files. Select a complete adapted installation before setting up VISE. Downloading VISE cannot repair the runner.
 - **Activation pending** means Studio recognized an eligible adapted host. Choose **Check and prepare** to review the pairing and verify six original VISE 0.9.7 files. The optional diagnostic plugin is unnecessary.
 - If an older build reports HTTP 403 while preparing a runner, retrying that download cannot convert a stock executable. This preview supplies no runner. For a failed VISE download on an eligible host, follow the recovery instructions below.
 

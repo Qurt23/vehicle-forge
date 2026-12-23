@@ -5,6 +5,7 @@
 - Import indexed, triangulated OBJ geometry with explicit normals and UVs through the existing GLB project workflow. Unsupported material directives stop the import before a project is created.
 - Use the effective glTF texture coordinate override in material review and UV baking. Report conflicting material hints without replacing explicit role choices.
 - Check native startup metadata allocation for the proposed library before installing into a configured runner. Show the remaining space per area and keep the previous installation intact if the combined set cannot fit.
+- Check local runner dependencies before prompting for VISE. If the installation is incomplete, show the affected files and offer folder selection directly.
 - Distinguish an unsupported stock executable from a recognized adapted runner awaiting VISE setup. Runner setup now offers the appropriate next step immediately.
 - Start Studio from an extracted Windows source ZIP with **Start Vehicle Forge.cmd**. Check installed Python and locked editor dependencies, verify missing downloads, reuse per-user caches and repair from **System**. Manual updates use a fresh folder.
 - Connect only existing adapted runner installations. Remove runner acquisition, automatic host builds, runner dependency installation and binary packaging. Separate profile pairing, original resource consent and encoder setup. Replace the repeated permission dialog with scoped inline authorization.

@@ -6,7 +6,7 @@
 
 The local source preview awaits approval. After publication use [GitHub Code → Download ZIP](https://github.com/zexrox/vehicle-forge/archive/refs/heads/main.zip). Upgrades use fresh extraction. The built-in reader supports selected OPEN GTA V vehicle layouts. Existing converted projects and GLB/glTF remain available.
 
-Unpublished working tree based on [632f260442aeea8dff9ca67a52847d99d0841f36](https://github.com/zexrox/vehicle-forge/commit/632f260442aeea8dff9ca67a52847d99d0841f36).
+Unpublished working tree based on [b84428cc2209bac8e04a7cdc67f35c7799472573](https://github.com/zexrox/vehicle-forge/commit/b84428cc2209bac8e04a7cdc67f35c7799472573).
 Registry base [b84428cc2209bac8e04a7cdc67f35c7799472573](https://github.com/zexrox/vehicle-forge/commit/b84428cc2209bac8e04a7cdc67f35c7799472573).
 Last green CI unavailable.
 
@@ -646,7 +646,7 @@ Current verified title 1.0.2.1 only. · [docs/RUNNER_PROFILES.md](../../docs/RUN
 
 **Automated test validated** · Recorded evidence (no current test results). Recorded state was automated test validated.
 
-Focused host tests cover missing inputs, optional diagnostics, offline reuse, consent and rollback. Clean activation on a real host remains separate. · [vehicle_runtime/player.py](../../vehicle_runtime/player.py) · [docs/RUNNER_PROFILES.md](../../docs/RUNNER_PROFILES.md) · [`test_player_no_compiler_no_diagnostics_and_offline_reuse`](../../tests/test_player.py) · [`test_rollback_consent_and_no_overwrite`](../../tests/test_player.py) · [`test_diagnostics_need_distinct_approval`](../../tests/test_player.py) · [#7](https://github.com/zexrox/vehicle-forge/issues/7) · [#19](https://github.com/zexrox/vehicle-forge/issues/19)
+Verified all six original files after automatic setup on clean Windows with an adapted VODKA 0.9.0 host. Local dependency failures block activation before consent. Separate tests cover optional diagnostics, offline reuse and rollback. · [vehicle_runtime/player.py](../../vehicle_runtime/player.py) · [docs/RUNNER_PROFILES.md](../../docs/RUNNER_PROFILES.md) · [studio/runner_status.py](../../studio/runner_status.py) · [studio/runner_setup.py](../../studio/runner_setup.py) · [`test_player_no_compiler_no_diagnostics_and_offline_reuse`](../../tests/test_player.py) · [`test_rollback_consent_and_no_overwrite`](../../tests/test_player.py) · [`test_diagnostics_need_distinct_approval`](../../tests/test_player.py) · [`test_pending_player_is_distinct_from_stock_and_does_not_skip_consent`](../../studio/test_runner_setup.py) · [`test_local_runtime_failure_precedes_player_consent_and_download`](../../studio/test_runner_setup.py) · [#7](https://github.com/zexrox/vehicle-forge/issues/7) · [#19](https://github.com/zexrox/vehicle-forge/issues/19) · [#38](https://github.com/zexrox/vehicle-forge/issues/38)
 
 ### Spawn with original VISE 0.9.7 on adapted LMB without diagnostics
 
@@ -658,7 +658,7 @@ Entering reported in logs. The 330 model checks and 22 snapshots belong to a sep
 
 **In development** · Documented evidence. Recorded state was in development.
 
-Prior upstream gameplay used the optional diagnostic module. No transfer of fork or seven-file results. · [docs/PERSISTENT_PLAY.md](../../docs/PERSISTENT_PLAY.md)
+A six-file host session published the native mount and reached the menu. In-world spawning, driving and exit still require confirmation on this exact pairing. · [docs/PERSISTENT_PLAY.md](../../docs/PERSISTENT_PLAY.md)
 
 ## Studio functionality and usability
 
