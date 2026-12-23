@@ -44,7 +44,7 @@ def apply_verified(p, doc, blob):
 def dimensions(scene, mounts=None):
     wheels=scene["wheels"]
     out={"source_extent":(np.array(scene["bounds"][1])-scene["bounds"][0]).tolist()}
-    if len(wheels)!=4:return out
+    if set(wheels) != {"lf","rf","lr","rr"}:return out
     def spans(points):
         return [sum(points[k][2] for k in ("lr","rr"))/2-sum(points[k][2] for k in ("lf","rf"))/2,
                 points["rf"][0]-points["lf"][0],points["rr"][0]-points["lr"][0]]
@@ -52,13 +52,21 @@ def dimensions(scene, mounts=None):
     out["axles"]=raw
     if mounts is None:return out
     target=spans(mounts)
-    if min(raw)<=0 or min(target)<=0:return out
+    if not np.isfinite(raw+target).all() or min(raw)<=0 or min(target)<=0:return out
     scales=np.array(target)/raw
+    if not np.isfinite(scales).all():return out
     factor=float(np.median(scales))
     out.update(axles=raw, target=target, estimated_scale=factor,
                score=round(100*min(scales)/max(scales)),scale_spread=float(max(scales)/min(scales)),
                estimated_dimensions=(factor*np.array(out["source_extent"])).tolist())
     return out
+
+
+def hub_positions(ref):
+    mounts = ref["wheel_mounts"]
+    if len(mounts) != 4 or {m["bone"] for m in mounts} != {"wheel_lf","wheel_rf","wheel_lr","wheel_rr"}:
+        raise ValueError("Four distinct native wheel mounts required.")
+    return {m["bone"][6:]:(x,z,-y) for m in mounts for x,y,z in [m["centre"]]}
 
 
 class Analysis:
@@ -103,7 +111,8 @@ def fit(a):
             a.issue("Warning",k,"Tire bottom differs from source floor by over 15% of radius","Check ground contact and suspension travel.","Medium",("anchor",k),5)
     from donor_profiles import require
     ref=reference_data.reference(require(a.p["template"])+".zft")[1]
-    mounts={m["bone"][6:]:(x,z,-y) for m in ref["wheel_mounts"] for x,y,z in [m["centre"]]}
+    a.selected_reference = ref
+    mounts=hub_positions(ref)
     d=dimensions(a.scene,mounts)
     a.data["fit"]=d
     if "score" not in d:
@@ -119,6 +128,75 @@ def fit(a):
     for k,w in a.scene["wheels"].items():
         if "anchor" in w and np.linalg.norm(np.array(w["anchor"])-w["center"])>.15*w["radius"]:
             a.issue("Warning",k,"Anchor offset exceeds 15% of tire radius","Inspect wheel pivot","Medium",("anchor",k),5)
+
+
+def profile_geometry(a, donor):
+    """Compare prepared references only. The normal donor gate still owns eligibility."""
+    from donor_profiles import TIERS, pinned_reference
+    from occupant_fit import PAIRS
+    from panels import JOINTS
+    hierarchy = mounts = None
+    for tier in TIERS:
+        selected = not tier and donor == a.p["template"]
+        ref = getattr(a, "selected_reference", None) if selected else None
+        if ref is None:
+            _, ref = reference_data.reference(donor+tier+".zft")
+        pinned_reference(donor, tier, ref)
+        joints = [(b["name"],b["parent"]) for b in ref["drawable"]["skeleton"]]
+        hubs = hub_positions(ref)
+        if hierarchy is not None and (joints != hierarchy or hubs != mounts):
+            raise ValueError("Joint hierarchy or wheel mounts differ between detail levels.")
+        hierarchy, mounts = joints, hubs
+    bones = {name for name, _ in hierarchy}
+    if len(bones) != len(hierarchy):
+        raise ValueError("Ambiguous joint names in the prepared profile.")
+    cfg = a.p["config"]
+    required = {"chassis", *("wheel_"+key for key in mounts)}
+    required.update(JOINTS[role] for role in cfg.get("panels",{}))
+    if cfg.get("apply_seat_anchors",True):
+        for side in cfg.get("seat_preview",{}):
+            required.update(PAIRS[side])
+    if "steering_target" in cfg:
+        required.add("steeringwheel")
+    if required - bones:
+        raise ValueError("Missing selected joints: "+", ".join(sorted(required-bones)))
+    d = dimensions(a.scene, mounts)
+    if "score" not in d:
+        raise ValueError("Check front/rear and left/right wheel anchors.")
+    return dict(axles=d["target"], score=d["score"], scaleSpread=d["scale_spread"],
+                jointCount=len(bones), steering="steeringwheel" in bones,
+                frontSeats=sorted(side for side,names in PAIRS.items() if set(names) <= bones),
+                panels=sorted(role for role,joint in JOINTS.items() if joint in bones))
+
+
+@rule("fit.profiles","Fit","Compare prepared, pinned tiers and selected joints","Retain the selected donor",
+      "Prepared donor references","Four measured wheel centres","Verify each candidate independently in game")
+def donor_comparison(a):
+    from donor_profiles import PINS
+    profile = a.data.get("profile")
+    if profile is None or "axles" not in a.data.get("fit",{}):
+        return
+    matches, skipped = [], []
+    for name in sorted(PINS):
+        try:
+            matches.append(dict(donor=name, **profile_geometry(a,name)))
+        except (ValueError, KeyError, TypeError, IndexError, OSError) as exc:
+            skipped.append(dict(donor=name, reason=str(exc) or "Incomplete local reference."))
+    matches.sort(key=lambda row:(row["scaleSpread"],row["donor"]))
+    profile.update(geometryComparison=matches, unavailable=skipped)
+    profile["alternatives"] = [r["donor"] for r in matches if r["donor"] != a.p["template"]]
+    if len(matches) > 1:
+        scores = ", ".join(f"{r['donor']} {r['score']}/100" for r in matches)
+        tied = matches[0]["score"] == matches[1]["score"]
+        a.issue("Info","Axle proportions",scores,
+                ("No clear geometric preference. " if tied else "") +
+                "Only axle spacing and selected joint availability were compared. "
+                "Check panel fit and handling before changing the donor. Current selection retained.",
+                "Medium",page=5)
+    for row in skipped:
+        if row["donor"] != a.p["template"] or "score" in a.data["fit"]:
+            a.issue("Info",row["donor"]+" · comparison unavailable",row["reason"],
+                    "Prepare the profile to compare its geometry. The selected donor is unchanged.",page=5)
 
 
 @rule("scene.parts","Components","Token and transformed geometry search","Preview seats, preserve manual placements",

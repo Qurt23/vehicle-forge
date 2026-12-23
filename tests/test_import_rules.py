@@ -84,6 +84,55 @@ class ImportRules(unittest.TestCase):
         ref.assert_called_once_with("deviant.zft")
         self.assertTrue(any(r["component"].startswith("Deviant") for r in a.rows))
 
+    def test_donor_comparison(self):
+        from copy import deepcopy
+        from import_rules import donor_comparison
+        from donor_profiles import TIERS
+        a = sample()
+        a.key = "fit.profiles"
+        a.p["template"] = "selected"
+        a.p["config"]["panels"] = {"hood":[{"node":"moving"}]}
+        before = deepcopy(a.p)
+        positions = {"lf":(-1,-2),"rf":(1,-2),"lr":(-1,2),"rr":(1,2)}
+        a.scene["wheels"] = {k:dict(center=[x,0,z]) for k,(x,z) in positions.items()}
+        a.data = dict(fit=dimensions(a.scene),profile={})
+        donors = ("selected","equal","better","incomplete","moved","bad_pin","missing_panel")
+        pins = {n:tuple(n+t for t in TIERS) for n in donors}
+        def reference(filename):
+            name, tier = next((n,t) for n in donors for t in TIERS if n+t+".zft"==filename)
+            if name=="incomplete" and tier=="_mid":
+                raise ValueError("Missing local reference")
+            names = ["chassis", *("wheel_"+k for k in positions)]
+            if name!="missing_panel":
+                names.append("bonnet_mesh")
+            if tier=="_mid" and name=="moved":
+                names.reverse()
+            length = 1.25 if name=="selected" else 1
+            return None, dict(source_sha256="changed" if name=="bad_pin" else name+tier,
+                wheel_mounts=[dict(bone="wheel_"+k,centre=[x,-z*length,0]) for k,(x,z) in positions.items()],
+                drawable=dict(skeleton=[dict(name=n,parent=0 if i else None) for i,n in enumerate(names)]))
+        with patch("donor_profiles.PINS",pins), patch("reference_data.reference",side_effect=reference):
+            donor_comparison(a)
+            profile = a.data["profile"]
+            self.assertEqual(a.p,before)
+            self.assertEqual(profile["alternatives"],["better","equal"])
+            self.assertEqual([(r["score"],r["donor"]) for r in profile["geometryComparison"]],
+                             [(100,"better"),(100,"equal"),(80,"selected")])
+            self.assertEqual([r["donor"] for r in profile["unavailable"]],
+                             ["bad_pin","incomplete","missing_panel","moved"])
+            self.assertTrue(any("No clear" in r["action"] for r in a.rows))
+            self.assertTrue(all(r["severity"]=="Info" for r in a.rows))
+            a.p["config"]["seat_preview"] = {"left":{}}
+            donor_comparison(a)
+            self.assertFalse(profile["alternatives"])
+            self.assertTrue(any("seat_dside_f" in r["reason"] for r in profile["unavailable"]))
+            a.p["config"]["apply_seat_anchors"] = False
+            donor_comparison(a)
+            self.assertEqual(profile["alternatives"],["better","equal"])
+            a.scene["wheels"]["lf"]["center"][0] = float("nan")
+            donor_comparison(a)
+            self.assertEqual(a.data["profile"]["geometryComparison"],[])
+
     def test_fit(self):
         a=sample()
         mounts={k:[x,0,z] for k,x,z in (("lf",-1,-2),("rf",1,-2),("lr",-1,2),("rr",1,2))}

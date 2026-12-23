@@ -2,6 +2,7 @@
 
 ## Unreleased · Source Developer Preview
 
+- Compare prepared donor axle proportions and required joints in the import report while retaining the current selection. The comparison cannot qualify a new donor.
 - Restore an intact local package left by an interrupted update through the existing version picker. Show the first blocking conflict directly and require review before recovery.
 - Keep GTA V variants with different metadata selectable, resolve stream and data folders together and identify missing dictionary and handling references in the editable project.
 - Reduce connected body surfaces progressively. Preserve separate sheets and small sections, and reject collapses that flatten or reverse a textured triangle. Lower tiers may cost more geometry. Native performance and transitions need comparison.

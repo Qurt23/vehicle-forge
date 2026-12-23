@@ -36,7 +36,7 @@ The **local source candidate** has a Windows launcher, editor repair, library dr
 
 - Verify native damage, deformation and repair after donor data transfer [#24](https://github.com/zexrox/vehicle-forge/issues/24). Transferred records alone do not prove crash behavior. Add independent engine audio, instruments, breakable windows and detachable components.
 - Expand handling and physics beyond the verified fields. Improve automatic component mapping, visual skeleton, material, component and collision editing, interior configuration, and LOD generation and optimization.
-- Extend the existing donor architecture with [discovery and compatibility assessment](https://github.com/zexrox/vehicle-forge/issues/36). Keep [PR #29](https://github.com/zexrox/vehicle-forge/pull/29) separate from this future scope.
+- The import report compares axle proportions and selected joint availability across prepared profiles with verified reference tiers. Extend the existing donor architecture with [discovery and compatibility assessment](https://github.com/zexrox/vehicle-forge/issues/36). Keep [PR #29](https://github.com/zexrox/vehicle-forge/pull/29) separate from this future scope.
 - Expand vehicle classes and templates to motorcycles, trucks, buses and specialized vehicles. Explore safe editing and replacement of existing vehicles.
 - Improve multiple-add-on management, standardize the versioned package and session-index formats, stabilize SDK and runtime interfaces, and shorten the in-game iteration loop. [Session-index contract](https://github.com/zexrox/vise-forge/issues/7)
 
