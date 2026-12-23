@@ -2,6 +2,7 @@
 
 ## Unreleased · Source Developer Preview
 
+- Estimate collision overhang in the import report and compare inherited collision bounds with the compiled drawable at each detail level. Reject missing child links and inconsistent physics envelopes. Exact contacts still need gameplay checks.
 - Compare prepared donor axle proportions and required joints in the import report while retaining the current selection. The comparison cannot qualify a new donor.
 - Restore an intact local package left by an interrupted update through the existing version picker. Show the first blocking conflict directly and require review before recovery.
 - Keep GTA V variants with different metadata selectable, resolve stream and data folders together and identify missing dictionary and handling references in the editable project.

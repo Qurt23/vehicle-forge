@@ -37,6 +37,12 @@ Installation changes require restaging with the runner stopped and starting a ne
 The startup linker is bounded by the fixed resource allocation, pool and directory extents, and compressed archive entry size. [Issue #25](https://github.com/zexrox/vehicle-forge/issues/25) reported successful offline assembly of 18 add-ons and allocation failure with 67 in an earlier build. Those observations do not establish a universal vehicle limit. Configured libraries measure the proposed set with the startup allocator before copying the incoming package. Updates replace one entry in that measurement. Removal remains available. Staging validates the compressed archive separately and has conditional rollback for provider, archive and profile replacement. An intact previous local package can be restored through Studio. Complete recovery after power loss across all staging resources remains open. Vise Forge's session reader also has a separate [256 accepted-entry limit](https://github.com/zexrox/vise-forge/blob/vise-forge/docs/SESSION_INDEX.md). Increasing menu capacity alone does not increase native startup capacity.
 
 
+## Intact collision fit
+
+The import report uses the compiler's placement and the selected, pinned base reference. It compares oriented source bounds with the donor's inherited collision box. Estimated offsets include source wheels and may differ after wheel substitution or reduction. The original drawable supplies a comparison for each face. A positive offset in metres means the collision box extends farther than the visible box.
+
+For a packaged single-set vehicle, native preflight follows the archetype to its composite. Each child must refer to the same shape in both tables. Projecting each child box through its stored transform must reproduce the aggregate. All three tiers must agree on child count and aggregate extent. Studio reports the largest gap for each compiled drawable. These axis-aligned boxes describe reach at rest. They cannot establish exact contact points, clearance against a curb, deformed shapes or passenger access. For [#16](https://github.com/zexrox/vehicle-forge/issues/16), compare at low speed with the unmodified donor on level ground and the same curb and obstacle. Record front and rear false contacts, body penetration, wheel contact and door clearance during entry and exit. Repeat with a second body shape.
+
 ## Trust boundaries
 
 ![Ownership across components](../assets/branding/architecture.svg)

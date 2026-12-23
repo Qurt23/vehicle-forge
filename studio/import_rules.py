@@ -110,7 +110,7 @@ def fit(a):
         if abs(gap)>.15:
             a.issue("Warning",k,"Tire bottom differs from source floor by over 15% of radius","Check ground contact and suspension travel.","Medium",("anchor",k),5)
     from donor_profiles import require
-    ref=reference_data.reference(require(a.p["template"])+".zft")[1]
+    a.selected_path, ref=reference_data.reference(require(a.p["template"])+".zft")
     a.selected_reference = ref
     mounts=hub_positions(ref)
     d=dimensions(a.scene,mounts)
@@ -128,6 +128,38 @@ def fit(a):
     for k,w in a.scene["wheels"].items():
         if "anchor" in w and np.linalg.norm(np.array(w["anchor"])-w["center"])>.15*w["radius"]:
             a.issue("Warning",k,"Anchor offset exceeds 15% of tire radius","Inspect wheel pivot","Medium",("anchor",k),5)
+
+
+@rule("fit.clearance","Fit","Compare fitted geometry with the inherited collision envelope",
+      "Report gaps without changing the donor","Prepared intact composite","Four assigned anchors",
+      "Check obstacles, ground, curbs and entry in game")
+def clearance(a):
+    from collision_fit import describe, offsets, read_envelope
+    from complex_drawable import scene_instances
+    from donor_profiles import pinned_reference
+    from reference_fragment import ReferenceFragment
+    from vehicle_scene import point
+    if not getattr(a, "selected_path", None):
+        return
+    pinned_reference(a.p["template"], "", a.selected_reference)
+    count, collision, original = read_envelope(ReferenceFragment(a.selected_path))
+    row = a.data["clearance"] = dict(children=count, inherited=collision.tolist(),
+                                     stockOffsets=offsets(collision, original))
+    cfg = a.p["config"]
+    if set(cfg.get("wheels",{})) != {"lf","rf","lr","rr"}:
+        return
+    matrix = scene_instances(a.doc, cfg, a.selected_reference, placement_only=True)
+    corners = np.array([(x,-z,y) for x,y,z in (point(matrix, p) for p in a.scene["bounds"])])
+    # The placement returned above is a positive, axis-aligned scale and translation.
+    fitted = np.array([corners.min(axis=0), corners.max(axis=0)])
+    if not np.isfinite(fitted).all():
+        raise ValueError("Check fitted body bounds and wheel anchors.")
+    delta = row["estimatedOffsets"] = offsets(collision, fitted)
+    excess = [face for face in delta if abs(delta[face]) > abs(row["stockOffsets"][face])+1e-5]
+    a.issue("Info","Inherited collision · estimated",describe(delta) +
+            (" Larger gaps than the stock vehicle at " + ", ".join(excess) + "." if excess else ""),
+            "Check curb, obstacle and entry clearance in game. Source bounds include wheel geometry. "
+            "These boxes do not predict exact contact.","Medium",page=5)
 
 
 def profile_geometry(a, donor):

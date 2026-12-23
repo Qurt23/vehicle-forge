@@ -402,7 +402,12 @@ def compile_project(p):
     finish(p,raw,tmp/"native")
     build_events.stage("Native Compatibility Preflight")
     from native_preflight import check_package
-    check_package(tmp/"native",model,wheel_source=p["config"].get("wheel_source"))
+    envelope=check_package(tmp/"native",model,wheel_source=p["config"].get("wheel_source"))
+    if envelope:
+        from collision_fit import describe
+        print("Inherited collision · static drawable bounds only. Verify contacts in game.")
+        for tier, offsets in envelope.items():
+            print(tier, describe(offsets))
     from occupant_pose import record_build
     record_build(p,tmp)
     print("Structural checks passed — primary skeleton, bind transforms, rigid geometry and three LODs.")

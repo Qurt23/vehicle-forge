@@ -16,7 +16,7 @@ The **local source candidate** has a Windows launcher, editor repair, library dr
 | [Lamps and emissive states](https://github.com/zexrox/vehicle-forge/issues/14) | Headlights, high beams, tail lamps, brake lamps, indicators, hazards and reverse lights synchronize illumination and emissive materials with the native vehicle state. |
 | [Steering, wheel animation and suspension](https://github.com/zexrox/vehicle-forge/issues/15) | The steering wheel and road wheels move correctly, and the suspension compresses and rebounds over a repeatable obstacle. |
 | [Material and texture recognition](https://github.com/zexrox/vehicle-forge/issues/11) | Classification and manual overrides remain stable. Paint, glass transparency, reflections and texture bindings render correctly through lighting and LOD changes. |
-| [Collision fit](https://github.com/zexrox/vehicle-forge/issues/16) | Check contact, ground clearance and entry clearance. Report incompatible geometry before installation. |
+| [Collision fit](https://github.com/zexrox/vehicle-forge/issues/16) | Import estimates and native package checks compare static envelopes. Verify contact, ground clearance and entry clearance in game. |
 | [Additional donor support](https://github.com/zexrox/vehicle-forge/issues/17) | Verify one additional non-Phoenix passenger-car donor while its original vehicle and the Phoenix-based path remain usable. |
 | [Spawn, entry and retirement](https://github.com/zexrox/vise-forge/issues/5) | Spawn and drive the add-on, exit, confirm the tracked entity disappears after removal and spawn it again. Occupied and unrelated vehicles remain protected. |
 

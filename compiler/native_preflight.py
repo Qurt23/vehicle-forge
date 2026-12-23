@@ -105,7 +105,7 @@ def check_wheel_sections(names, source, components=None):
         raise ValueError("Invalid wheel source")
 
 
-def inspect_fragment(raw, *, panel_sections=None, donor="phoenix", retained_tier=None, lamp_levels=None, wheel_source=None, meshlet_revision=None, components=None, steering_expected=False):
+def inspect_fragment(raw, *, panel_sections=None, donor="phoenix", retained_tier=None, lamp_levels=None, wheel_source=None, meshlet_revision=None, components=None, steering_expected=False, collision_levels=None):
     from panels import JOINTS, alignment, mapping, read_groups, section_owners
     from position_buffer import position_bounds
     from reference_fragment import FragmentView
@@ -147,6 +147,9 @@ def inspect_fragment(raw, *, panel_sections=None, donor="phoenix", retained_tier
         skeleton=[dict(index=i,name=name,parent=parent if i else None,pivot=world[i,3,:3])
                   for i,(name,parent,_) in enumerate(layout)]
         links=mapping(skeleton,read_groups(FragmentView(v,p),skeleton),donor)
+    if collision_levels is not None:
+        from collision_fit import read_envelope
+        collision_levels.append(read_envelope(FragmentView(v,p)))
     visual=set(JOINTS.values())
     windows=read_windows(v)
     check(not windows or word(draw+80,"Q"),"Missing first drawable level for breakable glass")
@@ -324,11 +327,12 @@ def check_package(path,model,*,wheel_source=None):
               "Inconsistent panel roles across tiers")
     reference=None
     lamp_levels=[]
+    collision_levels=[] if "donor" in manifest else None
     for name in names:
         try:
             layout,pose=inspect_fragment((path/name).read_bytes(),panel_sections=panels.get(name),lamp_levels=lamp_levels,wheel_source=wheel_source,
                 donor=manifest.get("donor","phoenix"),meshlet_revision=revision,components=components,
-                steering_expected=manifest.get("steeringBound",False),
+                steering_expected=manifest.get("steeringBound",False), collision_levels=collision_levels,
                 retained_tier=name[len(model):-4] if manifest.get("retainDonorWindows") else None)
             check(all(level==lamp_levels[0] for level in lamp_levels),
                   "Inconsistent lamp joints across native LODs")
@@ -339,3 +343,6 @@ def check_package(path,model,*,wheel_source=None):
                       "Inconsistent skeleton or bind transforms across LODs")
         except (ValueError,struct.error,IndexError) as exc:
             raise ValueError(f"{name} — {exc}. Rebuild all three LODs from the same native profile.") from exc
+    if collision_levels is not None:
+        from collision_fit import compare_levels
+        return dict(zip(names, compare_levels(collision_levels)))

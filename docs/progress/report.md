@@ -400,9 +400,9 @@ PR #22 removed stale references; original Lancer reporter confirmed repeated col
 
 ### Generate vehicle-specific collision shapes and validate clearance
 
-**In development** · Documented evidence. Recorded state was in development.
+**In development** · Recorded evidence (no current test results). Recorded state was in development.
 
-Inherited donor bounds; general collision fit remains open. · [ROADMAP.md](../../ROADMAP.md) · [#16](https://github.com/zexrox/vehicle-forge/issues/16)
+Read back intact composite children and the three inherited envelopes. Fitted source offsets are estimates. No custom collision shape or gameplay contact validation. · [compiler/collision_fit.py](../../compiler/collision_fit.py) · [compiler/native_preflight.py](../../compiler/native_preflight.py) · [studio/import_rules.py](../../studio/import_rules.py) · [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md) · [`test_projected_box_and_signed_axes`](../../tests/test_collision_fit.py) · [`test_missing_children_or_corrupt_transform`](../../tests/test_collision_fit.py) · [`test_lod_disagreement_rejects_physics_changes_only`](../../tests/test_collision_fit.py) · [`test_clearance`](../../tests/test_collision_fit.py) · [`test_prepared_composites`](../../tests/test_collision_fit.py) · [#16](https://github.com/zexrox/vehicle-forge/issues/16)
 
 ### Repeated contact comparisons across sources/donors
 

@@ -1065,11 +1065,20 @@
           "state": "in_development",
           "native_required": true,
           "evidence": {
-            "summary": "Inherited donor bounds; general collision fit remains open.",
+            "summary": "Read back intact composite children and the three inherited envelopes. Fitted source offsets are estimates. No custom collision shape or gameplay contact validation.",
             "files": [
-              "ROADMAP.md"
+              "compiler/collision_fit.py",
+              "compiler/native_preflight.py",
+              "studio/import_rules.py",
+              "docs/ARCHITECTURE.md"
             ],
-            "tests": [],
+            "tests": [
+              "tests/test_collision_fit.py::test_projected_box_and_signed_axes",
+              "tests/test_collision_fit.py::test_missing_children_or_corrupt_transform",
+              "tests/test_collision_fit.py::test_lod_disagreement_rejects_physics_changes_only",
+              "tests/test_collision_fit.py::test_clearance",
+              "tests/test_collision_fit.py::test_prepared_composites"
+            ],
             "issues": [
               "#16"
             ]
