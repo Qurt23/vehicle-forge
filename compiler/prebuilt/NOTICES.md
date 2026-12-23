@@ -7,7 +7,7 @@ Vehicle Forge code is distributed under [GPL-3.0-only](../../LICENSE), without w
 ## Reproduce the reviewed build
 
 The [complete Rust source](../texture_dictionary/src/bin/vehicle-texture-encoder.rs), [shared implementation](../texture_dictionary/src/encoding.rs), [manifest](../texture_dictionary/Cargo.toml), [lockfile](../texture_dictionary/Cargo.lock) and [build script](../../tools/build_texture_encoder.py) travel together.
-The source revision below identifies the uncommitted inputs by content, including every file under src, the manifest and lockfile, using [the versioned fingerprint](../../tools/encoder_release.py). Keep source line endings at LF.
+The source revision below identifies the build inputs by content, including every file under src, the manifest and lockfile, using [the versioned fingerprint](../../tools/encoder_release.py). Keep source line endings at LF.
 
 - Target `x86_64-pc-windows-msvc`, Rust 1.100.0 (0ef1bc386059596dada8fb65b50425aab2ea637a), Cargo 1.100.0 (3acc79c0c).
 - Source revision `322847238032ac3d30b43efeeb95f792c3e79398ce99a6e424d8d3be02635945`
@@ -23,12 +23,12 @@ python tools/build_texture_encoder.py "$env:TEMP/forge-encoder-build"
 
 The release recipe uses Rust's [static CRT option](https://doc.rust-lang.org/reference/linkage.html#static-and-dynamic-c-runtimes) to avoid a dependency on a separately installed Visual C++ runtime for this executable. Use `dumpbin /dependents` to check for unexpected DLLs. Before distributing, review the [Microsoft toolchain redistribution terms](https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files?view=msvc-170) for the applicable edition.
 
-Compare the printed size and hash with the reviewed values. Two clean builds on the same toolchain matched. A different linker, toolchain or source can change the bytes. Review changes independently before updating any pin. The build script cannot change the approved binary or its pins.
+Compare the printed size and hash with the reviewed values. Three clean builds on the same toolchain matched. A different linker, toolchain or source can change the bytes. Review changes independently before updating any pin. The build script cannot change the approved binary or its pins.
 
 ## Dependency sources
 
 [License and copyright texts](LICENSES.txt) include the Rust MIT notice and the dependency set resolved for Windows, including build tools. See also [the corresponding Rust library and its notices](https://github.com/rust-lang/rust/tree/0ef1bc386059596dada8fb65b50425aab2ea637a/library) and [the library copyright index](https://doc.rust-lang.org/1.100.0/COPYRIGHT-library.html).
-Use `cargo vendor --locked --versioned-dirs --manifest-path compiler/texture_dictionary/Cargo.toml` to obtain local copies. Archive checksums and the OpenRage revision are pinned in Cargo.lock. Source access must be maintained while distributing the binary.
+Use `cargo vendor --locked --versioned-dirs --manifest-path compiler/texture_dictionary/Cargo.toml` to obtain local copies. Archive checksums and the OpenRage revision are pinned in Cargo.lock. Source access must be maintained while distributing the binary. The Windows target resolves 59 registry packages and two Git packages. The lockfile also covers other targets. Check the target graph using `cargo metadata --locked --format-version 1 --filter-platform x86_64-pc-windows-msvc --manifest-path compiler/texture_dictionary/Cargo.toml`. Before changing the encoder or documentation, review the actual dependency sources, their notices and third-party runtime terms. The archive checker verifies the reviewed notice files and cannot determine redistribution rights.
 
 - [adler2 2.0.1](https://static.crates.io/crates/adler2/adler2-2.0.1.crate)
 - [anyhow 1.0.104](https://static.crates.io/crates/anyhow/anyhow-1.0.104.crate)

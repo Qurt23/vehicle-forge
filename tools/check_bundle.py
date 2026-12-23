@@ -14,8 +14,13 @@ import zipfile
 BANNED = set((".exe .dll .asi .zip .rar .whl .nupkg .msi .pdb .lib .pyc .pfx .pem .rpf .zft .zmt .pso "
               ".yft .ytd .ybn .vadd .so .7z .tar .gz .log .vhd .vhdx .obj .bin .cache .dxil .class "
               ".pyd .cab .msix .dylib .key .deb .appx .gltf .meta .bak").split())
+# Reviewed with the pinned encoder. A placeholder file must not satisfy this gate.
+ENCODER_NOTICES = {
+    "compiler/prebuilt/NOTICES.md": "de26ddff10fa99c759d0eb03d2df35efbaac3c971d2603bb72f2241710aad70c",
+    "compiler/prebuilt/LICENSES.txt": "2412432e6bae731560c80e935df1b78ea907febae3fe5854ec6026fe406fe3b3",
+}
 REQUIRED = {encoder.PACKAGE,"tools/encoder_release.py","tools/build_texture_encoder.py",
-            "compiler/prebuilt/NOTICES.md","compiler/prebuilt/LICENSES.txt",
+            *ENCODER_NOTICES,
             "compiler/texture_dictionary/src/bin/vehicle-texture-encoder.rs","studio/gta5_reader.py","studio/gta5_records.py","studio/reader_setup.py",
             "Start Vehicle Forge.cmd","tools/bootstrap.py","tools/setup_sources.py","studio/main.py",
             "LICENSE","THIRD_PARTY_NOTICES.md","tools/check_studio_env.py","studio/launch_site.py",
@@ -37,6 +42,7 @@ def check_source(path, header=None):
 
 def verify(archive):
     seen=set()
+    notices_left=set(ENCODER_NOTICES)
     sources={}
     with zipfile.ZipFile(archive) as z:
         for i in z.infolist():
@@ -60,6 +66,11 @@ def verify(archive):
                 raise ValueError(f"Duplicate path {p}")
             seen.add(key)
             relative = "/".join(p.parts[1:])
+            if relative in ENCODER_NOTICES:
+                notices_left.remove(relative)
+                if (i.file_size > 1024**2 or hashlib.sha256(z.read(i).replace(b"\r\n", b"\n")).hexdigest()
+                        != ENCODER_NOTICES[relative]):
+                    raise ValueError(f"Unreviewed encoder notice {relative}")
             if relative == encoder.PACKAGE:
                 if (i.filename != "vehicle-forge-main/" + encoder.PACKAGE or
                         i.file_size != encoder.SIZE or
@@ -77,7 +88,7 @@ def verify(archive):
                     sources[item] = hashlib.sha256(z.read(i)).hexdigest()
         if encoder.source_id(sources) != encoder.SOURCE_ID:
             raise ValueError("Vehicle encoder does not match the archived Rust sources")
-        if not {n.casefold() for n in REQUIRED} <= seen or z.testzip():
+        if notices_left or not {n.casefold() for n in REQUIRED} <= seen or z.testzip():
             raise ValueError("Incomplete source archive")
     return len(seen)
 

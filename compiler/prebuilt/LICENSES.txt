@@ -1,5 +1,9 @@
 Rust standard library 1.100.0
 -----------------------------
+Copyright The Rust Project Developers and the respective contributors.
+Authors: https://thanks.rust-lang.org/
+Library notices: https://doc.rust-lang.org/1.100.0/COPYRIGHT-library.html
+
 MIT License
 
 Copyright (c) <year> <copyright holders>

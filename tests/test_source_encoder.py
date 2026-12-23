@@ -74,6 +74,9 @@ class IncludedEncoderTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, message):
                 check_bundle.verify(archive)
         binary = (setup.ROOT / pin.PACKAGE).read_bytes()
+        for path in check_bundle.ENCODER_NOTICES:
+            check(path, b"placeholder", "Unreviewed encoder notice")
+            check(path, (setup.ROOT/path).read_bytes(), "Rust sources")
         check("unreviewed.exe", binary, "Unexpected binary")
         check(pin.PACKAGE, binary[:-1] + bytes([binary[-1] ^ 1]), "Unverified")
         check(pin.PACKAGE, binary, "Rust sources")
