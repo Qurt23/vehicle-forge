@@ -179,14 +179,20 @@ def variations(files, key, name):
 
 def convert(files, key, destination):
     name, parts, row, handling = resources(files,key)
-    reader = Path(__file__).resolve().parents[1]/"tools/gta5/bin/Release/net8.0/Read.dll"
-    if not reader.is_file():
-        raise ValueError("Build the optional GTA V reader first. See docs/GTA-V.md.")
+    from vehicle_runtime.portable import PORTABLE
+    if PORTABLE:
+        from portable_reader import command
+        reader_args = command()
+    else:
+        reader = Path(__file__).resolve().parents[1]/"tools/gta5/bin/Release/net8.0/Read.dll"
+        if not reader.is_file():
+            raise ValueError("Build the optional GTA V reader first. See docs/GTA-V.md.")
+        reader_args = ["dotnet", str(reader)]
     with tempfile.TemporaryDirectory(dir=Path(destination).parent) as tmp:
         folder = Path(tmp)
         for filename, data in parts.items():
             (folder/filename).write_bytes(data)
-        proc = subprocess.run(["dotnet",str(reader),*parts],cwd=tmp,capture_output=True,
+        proc = subprocess.run([*reader_args,*parts],cwd=tmp,capture_output=True,
                               timeout=240,creationflags=FLAGS)
         if proc.returncode:
             raise ValueError("GTA V reader failed: "+proc.stderr.decode(errors="replace")[:600])

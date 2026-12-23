@@ -273,6 +273,9 @@ def prepare_encoder(*,workspace=None):
     helper=encoder_path()
     if encoder_ready():
         return helper
+    from vehicle_runtime.portable import PORTABLE
+    if PORTABLE:
+        raise ValueError("Restore the complete Vehicle Forge ZIP. The bundled encoder is missing or damaged.")
     env=build_environment()
     options=dict(cwd=root,env=env,creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
     def run(command):

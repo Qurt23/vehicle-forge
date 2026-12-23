@@ -38,6 +38,10 @@ def build_reader(git, dotnet):
 
 
 def ensure_reader(ui):
+    from vehicle_runtime.portable import PORTABLE
+    if PORTABLE:
+        from portable_reader import ensure
+        return ensure(ui)
     dotnet = shutil.which("dotnet")
     git = shutil.which("git")
     if dotnet and READER.is_file():

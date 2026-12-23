@@ -18,6 +18,7 @@ from project import load
 from resource_dialog import Work
 from runner_status import format_status
 from vehicle_runtime import library, runners
+from vehicle_runtime.portable import PORTABLE
 from vehicle_runtime.local_pairing import approval, RUNNER_PROFILES
 from vehicle_runtime.runner_selection import (versions, description, preferred, version_hint,
     folder_candidates, preferred_in_folder, executable_architecture)
@@ -26,8 +27,8 @@ from workspace import button, text
 SELECT, DATA, PREPARE, READY = range(4)
 TITLES = ("Select runner", "Original game files", "Prepare runner", "Ready")
 PREPARATION_TASKS = {
-    "sources": "Source files and Rust inputs",
-    "tools": "Development tool validation",
+    "sources": "Runtime inventory" if PORTABLE else "Source files and Rust inputs",
+    "tools": "File verification" if PORTABLE else "Development tool validation",
     "components": "Vise Forge components",
     "host": "Runner startup support",
     "pair": "Integration and runtime verification",
@@ -135,6 +136,10 @@ def task_for(info, bound):
 
 
 def check_build_tools(parent,*,needs_inputs=True,encoder_only=False):
+    if PORTABLE:
+        QMessageBox.warning(parent, "Incomplete installation",
+            "The supplied native helper is missing or cannot start. Extract the complete ZIP again into a new folder.")
+        return False
     from tools.setup_sources import missing_build_tools
     while True:
         missing=missing_build_tools(needs_inputs=needs_inputs,encoder_only=encoder_only)
@@ -463,7 +468,7 @@ class RunnerSetup(QDialog):
             if worker.error:
                 raise ValueError(worker.error)
             found,hints=worker.result
-            self.source_folder=Path(folder) if (Path(folder)/"Cargo.toml").is_file() else None
+            self.source_folder=Path(folder) if not PORTABLE and (Path(folder)/"Cargo.toml").is_file() else None
             self.sources_ready=False
             keys=[runners.add(path) for path in (found or hints)]
             if keys:
@@ -730,7 +735,7 @@ class RunnerSetup(QDialog):
                   READY:("open","edit","update","check","repair","restore")}
         for action,control in self.maintenance.items():
             control.setVisible(action in relevant[self.page])
-        self.source_options.setVisible(self.page==PREPARE and self.task=="source")
+        self.source_options.setVisible(not PORTABLE and self.page==PREPARE and self.task=="source")
         self.manual_binding.setVisible(self.page==PREPARE and self.task=="bind")
         self.switch_shared.setVisible(self.page==READY and bool(binding and known))
         self.resource_controls.setVisible(self.page==DATA)
@@ -764,7 +769,7 @@ class RunnerSetup(QDialog):
                 elif self.ready:
                     title = "Continue"
             else:
-                hint = "Select an installed runner or a trusted source checkout."
+                hint = "Select an installed runner." if PORTABLE else "Select an installed runner or a trusted source checkout."
                 title = "Continue" if self.source_folder else "Select runner folder…"
                 if self.source_folder:
                     values=[("Source checkout",str(self.source_folder))]
@@ -803,6 +808,9 @@ class RunnerSetup(QDialog):
                        "runtime":"Studio will restore missing runner files.",
                        "bind":"Studio will prepare the modded game environment using your original game files.",
                        "check":(row["error"] or row["runtime_recovery"]) if row else ""}.get(self.task,"")
+            if PORTABLE and self.task == "source":
+                warning = "Use a matching precompiled runtime pack or select an already prepared installation."
+                title = "Use runtime pack…"
             if self.environment_error:
                 warning = self.environment_error
                 self.next.setEnabled(False)
@@ -1064,7 +1072,8 @@ class RunnerSetup(QDialog):
             else:
                 auth=authorize_scan(self,require_helper=True)
             if auth is None:
-                self.resource_failure("Required reader tools are unavailable. Install them and retry, or select an existing META/XML file.","Tool preparation cancelled.")
+                self.resource_failure("Restore the complete ZIP or select an existing META/XML file." if PORTABLE else
+                                      "Required reader tools are unavailable. Install them and retry, or select an existing META/XML file.","Tool preparation cancelled.")
                 return
             port,authorized,helper=auth
             folder=self.requested_folder
@@ -1152,6 +1161,9 @@ class RunnerSetup(QDialog):
             self.progress_panel.hide()
 
     def repair_runtime(self):
+        if PORTABLE:
+            self.pack_failed("The current runtime is incomplete. Select an intact verified runner or restore the complete matching pack.")
+            return
         from tools.build_runner import repair_runtime
         info = self.rows[self.key]
         exe = Path(info["path"])
@@ -1335,9 +1347,70 @@ class RunnerSetup(QDialog):
     def check_build_tools(self,needs_inputs=True):
         return check_build_tools(self,needs_inputs=needs_inputs)
 
+    def prepare_pack(self, target):
+        from vehicle_runtime.portable import catalog, check_pack, install_pack, pack_id
+        try:
+            pack = catalog().get("runners", {}).get(target)
+            if not pack:
+                raise ValueError("This ZIP has no reviewed runtime pack for this version. Select an already prepared "
+                                 "installation for the same version, or keep editing offline.")
+            host = check_pack(target, pack, self.needs_overlay)
+            source = Path(__file__).resolve().parents[2] / "RuntimePacks" / target
+            if not source.is_dir():
+                path = QFileDialog.getExistingDirectory(self, "Select the prepared runtime pack for " + target)
+                if not path:
+                    self.continue_preparation("source", False)
+                    return
+                source = Path(path)
+            confirm = QMessageBox(self)
+            confirm.setWindowTitle("Review the local runtime")
+            confirm.setTextFormat(Qt.PlainText)
+            confirm.setText("Allow this exact " + target + " build and its seven components in this Windows account?")
+            confirm.setInformativeText("Studio verifies the selected files before creating a separate local copy. "
+                                       "The original installation stays unchanged.\n\nHost SHA-256\n" + host)
+            confirm.setDetailedText("\n".join(f"{n}   {h}" for n, h in pack["files"].items()))
+            confirm.setStandardButtons(QMessageBox.Yes | QMessageBox.Cancel)
+            confirm.setDefaultButton(QMessageBox.Cancel)
+            if confirm.exec() != QMessageBox.Yes:
+                self.continue_preparation("source", False)
+                return
+            root = workspace_paths.root(self.home) / "RuntimePacks" / target
+            selection = pack_id(pack)
+            overlay = self.needs_overlay
+            self.set_busy("Verifying and preparing the precompiled runtime…")
+            self.worker = Work(self, lambda: install_pack(target, pack, source, root, selection, overlay))
+            self.worker.finished.connect(lambda: self.pack_ready(target))
+            self.worker.start()
+        except ERRORS as exc:
+            self.pack_failed(str(exc))
+
+    def pack_failed(self, message):
+        self.continue_preparation("source", False)
+        QMessageBox.warning(self, "Runtime pack unavailable", message)
+
+    def pack_ready(self, target):
+        worker, self.worker = self.worker, None
+        worker.deleteLater()
+        self.set_busy("")
+        if worker.error:
+            self.pack_failed(worker.error)
+            return
+        try:
+            key = runners.add(worker.result)
+            row = runners.inspect(key, display=True)
+            if row["pairing_status"] != "verified" or row["profile_id"] != target:
+                raise ValueError("The installed components could not be verified. Select a matching runtime.")
+            if self.key and self.key != key and self.rows[self.key].get("abi") == 0:
+                from vehicle_runtime.launcher_link import remember_installation
+                remember_installation(key, runners.executable(self.key))
+            self.complete("sources", "tools", "components", "host", "pair")
+            self.select(key)
+            self.goto(PREPARE if not self.ready else READY)
+            self.continue_preparation("source")
+        except ERRORS as exc:
+            self.pack_failed(str(exc))
+
     def prepare_source(self):
-        from tools.runner_architecture import inspect_source
-        from tools.runner_dependencies import selected_spec
         target=self.manual or (self.rows.get(self.key) or {}).get("profile_id") or self.version.currentData()
         existing={k:r for k,r in self.rows.items() if r["profile_id"]==target and r["abi"]==1
                   and r["pairing_status"]=="verified" and (not self.needs_overlay or r.get("startup_archive_overlay"))}
@@ -1345,6 +1418,11 @@ class RunnerSetup(QDialog):
             key=preferred_in_folder(existing,target)
             self.select(key)
             return
+        if PORTABLE:
+            self.prepare_pack(target)
+            return
+        from tools.runner_architecture import inspect_source
+        from tools.runner_dependencies import selected_spec
         if not self.sources_ready:
             from tools.setup_sources import prepare_sources
             data=game_resources.read(self.home)

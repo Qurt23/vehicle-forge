@@ -138,6 +138,9 @@ class BuildConsole:
         self.overall.setFormat("")
         self.say(TITLES[action] + " started  /  " + str(self.work))
         args = [] if getattr(sys, "frozen", False) else [str(Path(__file__).with_name("main.py").resolve())]
+        from vehicle_runtime.portable import PORTABLE
+        if PORTABLE:
+            args[:0] = ["-I", "-B", "-u", "-X", "utf8"]
         try:
             with self.output.open("ab", buffering=0) as log:
                 self.proc = subprocess.Popen([sys.executable, *args, "--worker", str(self.work)],
