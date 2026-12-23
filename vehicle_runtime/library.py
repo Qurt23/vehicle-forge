@@ -42,12 +42,41 @@ def installation_folder(base):
 def verified_labels(item):
     from identity_text import labels
     name = item["modelId"]
-    if item["labelVersion"] != 1:
+    if type(item["labelVersion"]) is not int or item["labelVersion"] != 1:
         raise ValueError("Unsupported localization version")
-    texts = labels(name, item["identity"])
-    if item.get("localization") != {f"{k:08x}": v for k, v in texts.items()}:
-        raise ValueError(f"Identity text mismatch: {name}. Recompile the vehicle and reinstall it.")
-    return texts
+    # Keep old v1 packages readable only if the stored map exactly matches one
+    # of the two deterministic renderings of their own identity, including keys.
+    def matches(texts):
+        return item.get("localization") == {f"{k:08x}": v for k,v in texts.items()}
+    texts = labels(name,item["identity"])
+    if matches(texts):
+        return texts
+    legacy = labels(name,item["identity"],legacy_prefix=True)
+    if legacy != texts and matches(legacy):
+        return legacy
+    raise ValueError(f"Identity text mismatch: {name}. Recompile the vehicle and reinstall it.")
+
+
+def session_labels(entries):
+    """One deterministic label map for offline reviews and native staging."""
+    from identity_text import hash32
+    localized, owners, words = {}, {}, []
+    for item in sorted(entries,key=lambda m:m["modelId"]):
+        if "labelVersion" not in item:
+            continue
+        model = item["modelId"]
+        texts = verified_labels(item)
+        localized[model] = bool(item["identity"]["manufacturer"].strip())
+        for role in ("name","make"):
+            token = "vsdk_"+role+"_"+model
+            key = hash32(token)
+            if key in owners:
+                raise ValueError(f"Vehicle text key conflict between {owners[key]} and {model}. "
+                                 "Change one internal model ID and recompile.")
+            owners[key] = model
+            if texts[key]:
+                words.append(f"{token}\t{texts[key]}\n")
+    return localized, "".join(words).encode("utf-8")
 
 
 def check_build(path):
@@ -169,7 +198,7 @@ def publish(model,source=None,base=None,*,reviewed=None):
                 # Check the locked library even for direct callers without a Studio
                 # report. Never allocate a second set of fragments for an oversized set.
                 bound = (base/"multi-host.json").is_file()
-                rows = list(discover(base)) if bound or reviewed is not None else []
+                rows = list(discover(base)) if bound or reviewed is not None or "labelVersion" in meta else []
                 if reviewed is not None:
                     from .package_status import revision
                     current={r["modelId"]:revision(r) for r in rows}
@@ -181,6 +210,8 @@ def publish(model,source=None,base=None,*,reviewed=None):
                 if bound:
                     from .startup import check_capacity
                     check_capacity(base, rows, source, meta)
+                elif "labelVersion" in meta:
+                    session_labels([r for r in rows if r["modelId"] != model] + [meta])
                 if recovery:
                     package_inventory(backup, meta)
                     if target.exists() and model not in current:

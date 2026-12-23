@@ -22,12 +22,27 @@ def lookup(body,key):
         return body[word:body.index(0,word)].decode("utf8")
     return None
 
-def labels(model,identity):
+def model_label(name, manufacturer, year="", *, legacy_prefix=False):
+    """Strip a complete make, measuring boundaries in the original spelling."""
+    make, label = manufacturer.strip(), name.strip()
+    if make and label.casefold().startswith(make.casefold()+" "):
+        # A case fold can expand one character into several (e.g. sharp s).
+        if legacy_prefix:  # Exact readback of early v1 manifests only.
+            label = label[len(make):].strip()
+        else:
+            label = label.split(" ",make.count(" ")+1)[-1].strip()
+    if year and not label.endswith("("+year+")"):
+        label += " ("+year+")"
+    return label
+
+
+def labels(model,identity,*,legacy_prefix=False):
+    if (not isinstance(identity,dict) or not isinstance(identity.get("name"),str)
+            or not isinstance(identity.get("manufacturer"),str)
+            or not isinstance(identity.get("modelYear",""),str)):
+        raise ValueError("Invalid vehicle text fields. Check the name, manufacturer and year.")
     make=identity["manufacturer"].strip()
-    label=identity["name"].strip()
-    if make and label.casefold().startswith(make.casefold()+" "):label=label[len(make):].strip()
-    year=identity.get("modelYear","")
-    if year and not label.endswith("("+year+")"):label+=" ("+year+")"
+    label=model_label(identity["name"],make,identity.get("modelYear",""),legacy_prefix=legacy_prefix)
     out={}
     for tag,value in (("make",make),("name",label)):
         key=hash32("vsdk_"+tag+"_"+model)

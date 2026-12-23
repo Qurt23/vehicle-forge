@@ -62,11 +62,18 @@
           "state": "in_development",
           "native_required": true,
           "evidence": {
-            "summary": "Native text resource registration remains incomplete.",
+            "summary": "Validated Unicode display boundaries, deterministic default labels, exact legacy text and add-on key conflicts offline. Language selection, engine lookup and additive registration remain open.",
             "files": [
-              "ROADMAP.md"
+              "docs/ARCHITECTURE.md",
+              "compiler/identity_text.py",
+              "vehicle_runtime/library.py"
             ],
-            "tests": [],
+            "tests": [
+              "tests/test_identity.py::test_unicode_prefix_migration_and_preview",
+              "tests/test_identity.py::test_legacy_labels_require_exact_manifest",
+              "tests/test_identity.py::test_label_set_is_order_independent_and_utf8",
+              "tests/test_package_preflight.py::test_local_text_conflict_before_unbound_install"
+            ],
             "issues": [
               "#21"
             ]

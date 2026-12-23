@@ -2,6 +2,7 @@ from pathlib import Path
 from PySide6.QtWidgets import QComboBox,QLineEdit,QLabel,QPushButton,QHBoxLayout,QMessageBox
 from PySide6.QtCore import Qt
 from vehicle_identity import FIELDS,detect,full_name,migrate
+from identity_text import model_label
 
 class IdentityEditor:
     def identity_tools(self,body):
@@ -96,9 +97,6 @@ class IdentityEditor:
         d=self.identity_values()
         for k,v in d.items():
             self.fields[k].setToolTip(self.p.get("identityOrigins",{}).get(k,"Saved project") if v else "Unknown")
-        name=d["name"]
-        prefix=d["manufacturer"]+" "
-        if name.casefold().startswith(prefix.casefold()):name=name[len(prefix):]
-        if d["modelYear"]:name+=" ("+d["modelYear"]+")"
+        name=model_label(d["name"],d["manufacturer"],d["modelYear"])
         self.identity_preview.setText("VEHICLE FORGE\n"+d["manufacturer"].upper()+"\n"+name.upper()+
             "\nModel & trim: "+full_name(d)+"\nNative labels require VISE vehicle text support.")

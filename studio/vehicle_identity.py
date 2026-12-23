@@ -2,6 +2,7 @@
 import re
 import unicodedata
 from pathlib import Path
+from identity_text import model_label
 
 FIELDS=("manufacturer","modelName","variant","modelYear","name","model","author","license","description")
 ALIASES={
@@ -23,7 +24,7 @@ def full_name(d):
     trim=compact(d.get("variant",""))
     if trim and not (" "+part.lower()).endswith(" "+trim.lower()):
         part=compact(part+" "+trim)
-    return compact(make+" "+part) if make and not (part+" ").lower().startswith(make.lower()+" ") else part
+    return compact(make+" "+part) if make and not (part+" ").casefold().startswith(make.casefold()+" ") else part
 
 def valid_year(s):
     if s and not re.fullmatch(r"[1-9][0-9]{3}",s):
@@ -70,7 +71,7 @@ def detect(doc,src):
         if not make and len(label.split())>=2 and not label.split()[0].isdigit():
             make=label.split()[0]
             add("manufacturer",make.capitalize() if make.islower() else make,reason)
-        if make and label.casefold().startswith(make.casefold()+" "):label=label[len(make):].strip()
+        if make:label=model_label(label,make)
         add("modelName",label.capitalize() if label.islower() else label,reason)
     add("name",full_name(values),"Inferred / vehicle fields")
     ascii_name=unicodedata.normalize("NFKD",values.get("name","")).encode("ascii","ignore").decode()
@@ -82,8 +83,6 @@ def detect(doc,src):
 def migrate(p):
     for k in ("modelYear","variant","modelName"):p.setdefault(k,"")
     if not p["modelName"]:
-        label=p["name"]
-        prefix=p["manufacturer"].strip()+" "
-        p["modelName"]=label[len(prefix):] if label.casefold().startswith(prefix.casefold()) else label
+        p["modelName"]=model_label(p["name"],p["manufacturer"])
     p.setdefault("identityOrigins",{})
 

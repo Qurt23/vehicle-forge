@@ -62,9 +62,9 @@ Unload and stale-reference handling remain incomplete. · [docs/ARCHITECTURE.md]
 
 ### Native localized vehicle names across languages
 
-**In development** · Documented evidence. Recorded state was in development.
+**In development** · Recorded evidence (no current test results). Recorded state was in development.
 
-Native text resource registration remains incomplete. · [ROADMAP.md](../../ROADMAP.md) · [#21](https://github.com/zexrox/vehicle-forge/issues/21)
+Validated Unicode display boundaries, deterministic default labels, exact legacy text and add-on key conflicts offline. Language selection, engine lookup and additive registration remain open. · [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md) · [compiler/identity_text.py](../../compiler/identity_text.py) · [vehicle_runtime/library.py](../../vehicle_runtime/library.py) · [`test_unicode_prefix_migration_and_preview`](../../tests/test_identity.py) · [`test_legacy_labels_require_exact_manifest`](../../tests/test_identity.py) · [`test_label_set_is_order_independent_and_utf8`](../../tests/test_identity.py) · [`test_local_text_conflict_before_unbound_install`](../../tests/test_package_preflight.py) · [#21](https://github.com/zexrox/vehicle-forge/issues/21)
 
 ## Geometry and LODs
 

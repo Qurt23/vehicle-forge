@@ -112,7 +112,12 @@ def inspect_package(source, base, expected, stock, profile=None):
                     del seen[model]
         except (OSError,ValueError,TypeError,KeyError,AttributeError,IndexError) as exc:
             errors.append(f"{label}: {exc}. Restore or recompile the package.")
-    if proposed and not errors and (base/"multi-host.json").is_file():
+    if proposed and not errors and not (base/"multi-host.json").is_file():
+        try:
+            library.session_labels([r for r in current if r["modelId"] != expected] + [proposed])
+        except ValueError as exc:
+            errors.append(str(exc))
+    elif proposed and not errors:
         from .startup import check_capacity
         try:
             space = check_capacity(base, current, source, proposed)

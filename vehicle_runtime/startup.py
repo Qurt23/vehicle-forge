@@ -45,21 +45,8 @@ def _assemble(out, profile, rows, *, replacement=None):
     classes={m["modelId"]:m.get("vehicleClass") for m in entries}
     keys=set()
     years={m["modelId"]:m["modelYear"] for m in entries if "modelYear" in m}
-    localized={}
-    words={}
-    from .library import verified_labels
-    for m in entries:
-        if "labelVersion" not in m:continue
-        name=m["modelId"]
-        meta=m["identity"]
-        texts=verified_labels(m)
-        localized[name]=bool(meta["manufacturer"].strip())
-        for role in ("name","make"):
-            token="vsdk_"+role+"_"+name
-            key=hash32(token)
-            if key in words:raise ValueError("Duplicate vehicle text hash")
-            if texts[key]:words[key]=(token,texts[key])
-    labels_data="".join(f"{token}\t{value}\n" for token,value in words.values()).encode()
+    from .library import session_labels
+    localized, labels_data = session_labels(entries)
     handling=set()
     overrides={}
     packages=[]

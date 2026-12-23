@@ -18,6 +18,56 @@ class VehicleIdentity(unittest.TestCase):
         self.assertEqual(list(labels("example_t",d).values()),["Example Motors","Custom Edition (2023)"])
         self.assertFalse(labels("example_t",d).keys() & labels("example_b",d).keys())
 
+    def test_unicode_prefix_migration_and_preview(self):
+        from identity_editor import IdentityEditor
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        for make, label in (("Straße","STRASSE Orion"),("A STRASSE","A Straße Orion"),
+                            ("SSSSSS","ßßß Orion")):
+            with self.subTest(make=make):
+                value = dict(manufacturer=make,name=label)
+                migrate(value)
+                self.assertEqual(value["modelName"],"Orion")
+                values,_ = detect(dict(asset=dict(extras=dict(vehicle=dict(
+                    manufacturer=make,displayName=label)))), "example.glb")
+                self.assertEqual(values["modelName"],"Orion")
+                value.update(name=label+" (2024)",modelYear="2024")
+                self.assertEqual(list(labels("sample",value).values()),[make,"Orion (2024)"])
+                ui = SimpleNamespace(p=value,fields={k:Mock() for k in value},
+                                     identity_preview=Mock(),identity_values=lambda:value)
+                IdentityEditor.render_identity(ui)
+                self.assertEqual(ui.identity_preview.setText.call_args.args[0].splitlines()[2],
+                                 "ORION (2024)")
+
+    def test_legacy_labels_require_exact_manifest(self):
+        from vehicle_runtime.library import verified_labels
+        identity = dict(name="STRASSE Orion",manufacturer="Straße")
+        words = labels("sample",identity)
+        make,name = [f"{k:08x}" for k in words]
+        item = dict(modelId="sample",labelVersion=1,identity=identity,
+                    localization={make:"Straße",name:"E Orion"})
+        self.assertEqual(list(verified_labels(item).values()),["Straße","E Orion"])
+        with self.assertRaisesRegex(ValueError,"version"):
+            verified_labels(dict(item,labelVersion=True))
+        item["localization"][name] = "Unrelated"
+        with self.assertRaisesRegex(ValueError,"Recompile"):
+            verified_labels(item)
+
+    def test_label_set_is_order_independent_and_utf8(self):
+        from vehicle_runtime.library import session_labels
+        def entry(model,make,name):
+            identity = dict(manufacturer=make,name=name)
+            return dict(modelId=model,labelVersion=1,identity=identity,
+                        localization={f"{k:08x}":v for k,v in labels(model,identity).items()})
+        rows = [entry("dawn","Møller","Møller Étoile"),dict(modelId="old"),
+                entry("aurora","","星")]
+        expected = ("vsdk_name_aurora\t星\nvsdk_name_dawn\tÉtoile\nvsdk_make_dawn\tMøller\n").encode()
+        self.assertEqual(session_labels(rows),({"aurora":False,"dawn":True},expected))
+        self.assertEqual(session_labels(rows),session_labels(reversed(rows)))
+        for text in ("界"*86, "Ä\tB", "Ä\nB", "Ä~B"):
+            with self.assertRaisesRegex(ValueError,"UTF-8"):
+                entry("dawn","",text)
+
     def test_explicit(self):
         d,s=detect(dict(asset=dict(extras=dict(vehicle=dict(make='Example Motors',model='A1',trim='R'))),
                         nodes=[dict(extras=dict(modelYear=2020))]),'free_test_car.glb')

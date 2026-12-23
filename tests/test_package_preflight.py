@@ -232,6 +232,27 @@ class PackagePreflight(unittest.TestCase):
         self.assertEqual(list(library.discover(self.base)),[self.row])
         self.assertEqual((self.base/"index.json").read_text(),"staged")
 
+    def test_local_text_conflict_before_unbound_install(self):
+        from identity_text import hash32, labels
+        def key(token):
+            return 90517 if token in {"vsdk_name_example","vsdk_make_other"} else hash32(token)
+        def localize(folder,row):
+            row["labelVersion"] = 1
+            row["localization"] = {f"{k:08x}":v for k,v in labels(row["modelId"],row["identity"]).items()}
+            project.save(folder/"package.json",row)
+        with patch("identity_text.hash32",side_effect=key):
+            localize(self.source,self.row)
+            old = self.base/"Installed/example"
+            localize(old,fixture(old))
+            self.assertFalse(self.report()["errors"])
+            other = self.base/"Installed/other"
+            localize(other,fixture(other,"other"))
+            self.assertIn("Vehicle text key conflict",self.report()["errors"][0])
+            before = self.state()
+            with self.assertRaisesRegex(ValueError,"example and other"):
+                library.publish("example",self.source,self.base)
+            self.assertEqual(before,self.state())
+
     def test_declined_or_blocked(self):
         report = self.report()
         with patch.object(pre,"review",return_value=report), patch.object(library,"publish") as publish:

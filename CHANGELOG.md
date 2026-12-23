@@ -2,6 +2,7 @@
 
 ## Unreleased · Source Developer Preview
 
+- Preserve Unicode model names when a manufacturer's spelling changes length across case variants. Use the same year formatting in Studio and compiled labels. Check conflicting add-on text keys even before a local library is connected to a runner.
 - Check native wheel, brake and steering links at every compiled detail level. Detect reversed axles, off-axis pivots and calipers assigned to a rotating hub.
 - Estimate collision overhang in the import report and compare inherited collision bounds with the compiled drawable at each detail level. Reject missing child links and inconsistent physics envelopes. Exact contacts still need gameplay checks.
 - Compare prepared donor axle proportions and required joints in the import report while retaining the current selection. The comparison cannot qualify a new donor.
