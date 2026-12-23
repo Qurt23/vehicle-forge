@@ -2,6 +2,7 @@
 
 ## Unreleased · Source Developer Preview
 
+- Keep GTA V variants with different metadata selectable, resolve stream and data folders together and identify missing dictionary and handling references in the editable project.
 - Reduce connected body surfaces progressively. Preserve separate sheets and small sections, and reject collapses that flatten or reverse a textured triangle. Lower tiers may cost more geometry. Native performance and transitions need comparison.
 - Import indexed, triangulated OBJ geometry with explicit normals and UVs through the existing GLB project workflow. Unsupported material directives stop the import before a project is created.
 - Use the effective glTF texture coordinate override in material review and UV baking. Report conflicting material hints without replacing explicit role choices.

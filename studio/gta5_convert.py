@@ -15,8 +15,37 @@ from PIL import Image
 from gta5_archive import discover, LIMIT
 
 
+def package_scope(key):
+    """Match OPEN DLC, stream/data and loose layouts without crossing into sibling packs."""
+    folders = key.split("/")[:-1]
+    for marker in ("dlc.rpf", "stream"):
+        if marker in folders:
+            stop = len(folders) - folders[::-1].index(marker)
+            if marker == "stream":
+                stop -= 1
+            return "".join(part+"/" for part in folders[:stop]), marker
+    return key[:-len(Path(key).name)], "loose"
+
+
+def belongs(path, scope):
+    prefix, layout = scope
+    if not path.startswith(prefix):
+        return False
+    folders = path[len(prefix):].split("/")[:-1]
+    if any(part.endswith((".zip", ".rar")) or part == "dlc.rpf" for part in folders):
+        return False
+    if layout == "loose":
+        return not folders or folders[0] == "data"
+    if layout == "stream":
+        return not folders or folders[0] in ("stream", "data")
+    return True
+
+
 def models(files, *, manual=False):
-    candidates = {}
+    candidates = defaultdict(dict)
+    records = {}
+    metadata = {k: v for k,v in files.items() if Path(k).name in
+                ("vehicles.meta", "carvariations.meta", "handling.meta")}
     for key, blob in sorted(files.items()):
         if key.endswith(".yft") and not (key.endswith("_hi.yft") and key[:-7]+".yft" in files):
             if len(blob)<8:
@@ -34,28 +63,37 @@ def models(files, *, manual=False):
                 high = None
             # An identical selected fragment is evidence for aliases, even with
             # different filenames. Never collapse different liveries on name alone.
-            package = key.rsplit("dlc.rpf/",1)[0]+"dlc.rpf/" if "dlc.rpf/" in key else str(Path(key).parent.as_posix())+"/"
+            scope = package_scope(key)
+            if scope not in records:
+                records[scope] = tuple(sorted((Path(k).name, hashlib.sha256(data).digest())
+                                       for k,data in metadata.items() if belongs(k, scope)))
+            sidecars = records[scope]
             textures = files.get(stem+".ytd")
-            metadata = any(k.startswith(package) and k.endswith("/vehicles.meta") for k in files)
-            rank = (bool(textures), metadata, not key.endswith("_hi.yft"), bool(high), len(high or blob))
+            rank = (bool(textures), any(n=="vehicles.meta" for n,_ in sidecars),
+                    not key.endswith("_hi.yft"), bool(high), len(high or blob))
             fingerprint = hashlib.sha256(high or blob).digest()
             signature = (fingerprint, hashlib.sha256(textures).digest() if textures else None)
-            if signature not in candidates or candidates[signature][0] < rank:
-                candidates[signature] = rank, key, edition
+            # Equal geometry and base textures can still have different paint,
+            # handling or dictionary bindings. Keep all distinct metadata sets.
+            options = candidates[signature]
+            variant = (Path(stem).name, sidecars) if sidecars else None
+            if variant not in options or options[variant][0] < rank:
+                options[variant] = rank, key, edition
     editions = defaultdict(list)
-    for (fingerprint, txd), (rank,key,edition) in candidates.items():
-        if txd is None and key.endswith("_hi.yft") and any(
-                other == fingerprint and texture for other,texture in candidates):
-            continue
-        identity = key
-        if "dlc.rpf/" in key:
-            prefix = key.rsplit("dlc.rpf/",1)[0]+"dlc.rpf/"
-            records = tuple(sorted((Path(k).name, hashlib.sha256(data).digest())
-                            for k,data in files.items() if k.startswith(prefix)
-                            and Path(k).name in ("vehicles.meta","carvariations.meta","handling.meta")))
-            if {"vehicles.meta","carvariations.meta"} <= {n for n,_ in records}:
-                identity = (Path(key).stem, records)
-        editions[identity].append((rank, key, edition))
+    textured = {fp for fp,txd in candidates if txd is not None}
+    for (fingerprint, txd), options in candidates.items():
+        # A plain replacement of a single fully described vehicle is an alias.
+        if len(options) == 2 and None in options:
+            del options[None]
+        for rank, key, edition in options.values():
+            if txd is None and key.endswith("_hi.yft") and fingerprint in textured:
+                continue
+            identity = key
+            scope = package_scope(key)
+            sidecars = records[scope]
+            if scope[1] == "dlc.rpf" and {"vehicles.meta","carvariations.meta"} <= {n for n,_ in sidecars}:
+                identity = (Path(key).stem, sidecars)
+            editions[identity].append((rank, key, edition))
     for variants in editions.values():
         if len(variants)==2 and len({v[2] for v in variants})==2:
             variants = [max(variants, key=lambda v:(v[0][:4], v[2]=="Enhanced"))]
@@ -79,14 +117,12 @@ def shared_files():
         yield discover(path)
 
 
-def resources(files, key):
+def resources(files, key, *, dependencies=None):
     stem = key[:-4].removesuffix("_hi")
     name = Path(stem).name
     if not re.fullmatch("[a-z0-9_-]+", name):
         raise ValueError("Unsupported vehicle identifier")
-    prefix = key.rsplit("dlc.rpf/",1)[0]+"dlc.rpf/" if "dlc.rpf/" in key else ""
-    if not prefix and "/stream/" in key:
-        prefix = key.rsplit("/stream/",1)[0]+"/"
+    scope = package_scope(key)
     def find(filename, edition=None):
         if not filename or Path(filename).name != filename:
             raise ValueError("Invalid resource name")
@@ -95,8 +131,8 @@ def resources(files, key):
             return edition is None or not data.startswith(b"RSC7") or data[4:8]==edition
         if local in files and eligible(files[local]):
             return files[local]
-        match = [v for k,v in files.items() if k.startswith(prefix) and Path(k).name==filename
-                 and (prefix or "dlc.rpf/" not in k) and eligible(v)]
+        match = [v for k,v in files.items() if Path(k).name==filename
+                 and belongs(k, scope) and eligible(v)]
         if len(match)>1 and not all(v==match[0] for v in match):
             raise ValueError("Multiple candidates for "+filename+". Select a single DLC.")
         return match[0] if match else None
@@ -108,6 +144,8 @@ def resources(files, key):
     high = files.get(stem+"_hi.yft", b"")
     parts = {"model.yft":high if high and (not files[key].startswith(b"RSC7") or high[:8] == files[key][:8]) else files[key]}
     dictionaries = [txd,name]
+    declared = [txd] if row is not None and row.findtext("txdName","").strip() else []
+    available = set()
     if document is not None:
         parents = {item.findtext("child","").strip().lower():item.findtext("parent","").strip().lower()
                    for item in document.findall(".//txdRelationships/Item")}
@@ -116,29 +154,31 @@ def resources(files, key):
             visited.add(current)
             current = parents[current]
             dictionaries.append(current)
-        dictionaries.append(document.findtext("residentTxd","").strip().lower())
+            declared.append(current)
+        resident = document.findtext("residentTxd","").strip().lower()
+        dictionaries.append(resident)
+        declared.append(resident)
     dictionaries.append("vehshare")
     priority = {texture+".ytd":i for i,texture in enumerate(dict.fromkeys(filter(None,dictionaries)))}
     version = struct.pack("<I",5 if parts["model.yft"][4:8]==struct.pack("<I",171) else 13)
     for filename in priority:
         data = find(filename,version)
         if data:
+            available.add(filename)
             if sum(map(len,parts.values()))+len(data) > 2*LIMIT:
                 raise ValueError("Select a smaller GTA V texture library (1 GiB maximum).")
             parts[str(len(parts))+".ytd"] = data
     # Prefer the selected DLC, then same-edition dictionaries in this package.
     # Do not silently choose between different copies of the same dictionary.
-    for source in [files, *shared_files()]:
+    from itertools import chain
+    for source in chain((files,), shared_files()):
         candidates = {}
         for path, data in source.items():
             if not path.endswith(".ytd") or data[:4]!=b"RSC7" or data[4:8]!=version:
                 continue
-            if source is files and "dlc.rpf/" in path and not (prefix and path.startswith(prefix)):
-                # A sibling DLC's dictionary can share the filename but have
-                # unrelated contents. Only consult explicit shared libraries.
+            if source is files and not belongs(path, scope):
                 continue
-            if source is files and not path.startswith(prefix) and Path(path).stem not in dictionaries:
-                continue
+            available.add(Path(path).name)
             if any(data is other or data == other for other in parts.values()):
                 continue
             candidates.setdefault(Path(path).name,[]).append(data)
@@ -152,10 +192,12 @@ def resources(files, key):
             parts[str(len(parts))+".ytd"]=matches[0]
     handling = find("handling.meta")
     values = {}
-    if handling and row is not None:
-        identifier = row.findtext("handlingId","").lower()
+    identifier = row.findtext("handlingId","").strip().lower() if row is not None else ""
+    matched = False
+    if handling and identifier:
         for item in xml(handling).findall("./HandlingData/Item"):
-            if identifier and item.findtext("handlingName","").lower()==identifier:
+            if item.findtext("handlingName","").strip().lower()==identifier:
+                matched = True
                 for field in ("fMass","fInitialDriveForce","fBrakeForce","fSteeringLock","fSuspensionRaise"):
                     value = item.find(field)
                     if value is not None:
@@ -163,15 +205,19 @@ def resources(files, key):
                         if np.isfinite(parsed):
                             values[field] = parsed
                 break
+    if dependencies is not None:
+        dependencies.update(metadata="matched" if row is not None else "replacement-or-incomplete",
+                            missingDictionaries=sorted({n+".ytd" for n in declared if n} - available),
+                            missingHandling=identifier if identifier and not matched else None)
     return name, parts, row, values
 
 
-def variations(files, key, name):
+def variations(files, key, name, *, dependencies=None):
     """Keep ordered palette channels. Numeric palette IDs are not RGB values."""
-    root = key.rsplit("dlc.rpf/",1)[0]+"dlc.rpf/" if "dlc.rpf/" in key else str(Path(key).parent)
+    scope = package_scope(key)
     matches = []
     for path,data in files.items():
-        if Path(path).name!="carvariations.meta" or (root!="." and not path.startswith(root.rstrip("/")+"/")):
+        if Path(path).name!="carvariations.meta" or not belongs(path, scope):
             continue
         for item in xml(data).findall(".//variationData/Item"):
             if item.findtext("modelName","").strip().casefold()!=name:
@@ -183,16 +229,22 @@ def variations(files, key, name):
                     colors.append(dict(indices=list(map(int,values)),
                                        liveries=[i.get("value") for i in entry.findall("liveries/Item")]))
             matches.append(colors)
-    return matches[0] if len(matches)==1 else []
+    conflict = any(colors != matches[0] for colors in matches[1:])
+    if dependencies is not None:
+        dependencies["conflictingVariations"] = conflict
+    return matches[0] if matches and not conflict else []
 
 
 def convert(files, key, destination):
-    name, parts, row, handling = resources(files,key)
+    dependencies = {}
+    name, parts, row, handling = resources(files,key,dependencies=dependencies)
     from gta5_reader import read_vehicle
     with tempfile.TemporaryDirectory(dir=Path(destination).parent) as tmp:
         folder = Path(tmp)
         root = read_vehicle(parts,folder)
-        info = write_glb(root,folder,destination,name,row,variations(files,key,name))
+        colors = variations(files, key, name, dependencies=dependencies)
+        info = write_glb(root,folder,destination,name,row,colors)
+        info["sourceDependencies"] = dependencies
         info["sourceHandling"] = handling
         info["resources"] = {n:hashlib.sha256(data).hexdigest() for n,data in parts.items()}
         info["resources"]["base.yft"] = hashlib.sha256(files[key]).hexdigest()

@@ -20,7 +20,9 @@ The shared material review reports competing name hints and metallic surfaces la
 
 ### Input and output contract
 
-For an authorized fixture, keep the base YFT, its matching `_hi` companion, YTD dictionaries, vehicle metadata, variations and handling records together. An add-on may own these records. A replacement may rely on external stock data. Record missing parents and shared textures before comparing appearance.
+For an authorized fixture, keep the base YFT, its matching `_hi` companion, YTD dictionaries, vehicle metadata, variations and handling records together. An add-on may own these records. A replacement may rely on external stock data. Studio uses the selected DLC, the matching stream/data pair or the loose model folder and its data subfolder. Sibling DLCs and nested archives do not supply implicit dependencies. When a package contains multiple variants with identical geometry and base textures, distinct sidecar records keep them selectable. Duplicate identical paint records are safe. Conflicting sets require a narrower source selection.
+
+The editable project's `gta5.sourceDependencies` records a matching vehicle entry or `replacement-or-incomplete`, explicitly referenced dictionaries that are absent in this edition, a missing handling ID and conflicting paint sets. The import log explains how to supply missing resources. A missing vehicle record alone cannot prove that a mod is a replacement. A dictionary reference can be absent while embedded textures satisfy all active samplers. Consult `missingTextures` and `ambiguousTextures` separately.
 
 | Source record | Editable result | Native boundary |
 |---|---|---|
@@ -47,7 +49,7 @@ for current native validation and remaining dynamic-light limitations.
 
 The selected DLC's model dictionary, declared TXD parents and resident
 dictionary take precedence over additional dictionaries. Embedded fragment
-textures are read first. Earlier authorized builds supported additional resources through the `VEHICLE_FORGE_GTAV_TEXTURES` environment variable.
+textures are read first. Studio can read additional authorized same-edition resources through the `VEHICLE_FORGE_GTAV_TEXTURES` environment variable.
 
 Use dedicated authorized folders, YTD files or readable mod packages.
 Do not point at an entire game installation. Discovery observes the same

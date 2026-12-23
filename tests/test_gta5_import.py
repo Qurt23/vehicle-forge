@@ -56,6 +56,78 @@ class ModImportTests(unittest.TestCase):
         files["162/dlc.rpf/carvariations.meta"]=b"<other/>"
         self.assertEqual(len(list(models(files))),2)
 
+    @staticmethod
+    def palette(index):
+        return (f"<C><variationData><Item><modelName>item</modelName><colors><Item>"
+                f"<indices>{index} 0 0 0</indices></Item></colors></Item></variationData></C>").encode()
+
+    def test_equal_fragments_do_not_hide_distinct_package_metadata(self):
+        for version in (162, 171):
+            files = {}
+            for i in (1, 2):
+                prefix = f"{i}/dlc.rpf/"
+                files[prefix+"item.yft"] = struct.pack("<4sI",b"RSC7",version)
+                files[prefix+"vehicles.meta"] = b"<C/>"
+                files[prefix+"carvariations.meta"] = self.palette(i)
+            self.assertEqual(len(list(models(files))), 2)
+            files["2/dlc.rpf/carvariations.meta"] = self.palette(1)
+            self.assertEqual(len(list(models(files))), 1)
+
+    def test_stream_sidecar_is_scoped_and_loose_replacement_cannot_borrow_a_dlc(self):
+        from gta5_convert import variations
+        for stream in ("stream/", "pack/stream/"):
+            nested = stream.removesuffix("stream/")
+            key = stream + "item.yft"
+            files = {key:b"mesh", nested+"data/carvariations.meta":self.palette(24),
+                     "other/dlc.rpf/carvariations.meta":self.palette(65)}
+            self.assertEqual(variations(files,key,"item")[0]["indices"][0], 24)
+        files = {"item.yft":b"mesh", "other/dlc.rpf/carvariations.meta":self.palette(65),
+                 "other/dlc.rpf/vehicles.meta":b"<C><InitDatas><Item><modelName>item</modelName></Item></InitDatas></C>"}
+        self.assertEqual(variations(files,"item.yft","item"), [])
+        self.assertIsNone(resources(files,"item.yft")[2])
+
+    def test_duplicate_variations_are_safe_but_conflicts_need_review(self):
+        from gta5_convert import variations
+        report = {}
+        files = {"stream/item.yft":b"mesh", "carvariations.meta":self.palette(2),
+                 "data/carvariations.meta":self.palette(2)}
+        def read():
+            return variations(files, "stream/item.yft", "item", dependencies=report)
+        self.assertEqual(read()[0]["indices"][0], 2)
+        self.assertFalse(report["conflictingVariations"])
+        files["data/carvariations.meta"] = self.palette(3)
+        self.assertEqual(read(), [])
+        self.assertTrue(report["conflictingVariations"])
+
+    def test_dependency_evidence_uses_only_declared_same_edition_inputs(self):
+        from unittest.mock import patch
+        from gta5_convert import convert
+        for yft, ytd in ((162,13),(171,5)):
+            key = "owner/stream/item.yft"
+            files = {key:struct.pack("<4sI",b"RSC7",yft),
+                     "owner/data/vehicles.meta": b"""<C><InitDatas><Item><modelName>item</modelName>
+                         <txdName>skin</txdName><handlingId>road</handlingId></Item></InitDatas>
+                         <txdRelationships><Item><child>skin</child><parent>up</parent></Item></txdRelationships></C>""",
+                     "owner/stream/skin.ytd":struct.pack("<4sI",b"RSC7",ytd),
+                     "owner/stream/up.ytd":struct.pack("<4sI",b"RSC7",18-ytd),
+                     "sibling/stream/up.ytd":struct.pack("<4sI",b"RSC7",ytd)+b"outside"}
+            with tempfile.TemporaryDirectory() as temp, patch("gta5_reader.read_vehicle"), \
+                    patch("gta5_convert.write_glb",side_effect=lambda *args: {}), \
+                    patch("gta5_convert.shared_files",return_value=[]) as shared:
+                def report():
+                    return convert(files,key,Path(temp)/"item.glb")["sourceDependencies"]
+                pending = report()
+                self.assertEqual(pending["metadata"], "matched")
+                self.assertEqual(pending["missingDictionaries"], ["up.ytd"])
+                self.assertEqual(pending["missingHandling"], "road")
+                shared.return_value = [{"up.ytd":files["sibling/stream/up.ytd"]}]
+                files["owner/data/handling.meta"] = b"<C><HandlingData><Item><handlingName> ROAD </handlingName></Item></HandlingData></C>"
+                resolved = report()
+                self.assertEqual(resolved["missingDictionaries"], [])
+                self.assertIsNone(resolved["missingHandling"])
+                del files["owner/data/vehicles.meta"]
+                self.assertEqual(report()["metadata"], "replacement-or-incomplete")
+
     def test_shared_wheel_requires_matching_disc_and_scale_across_axles(self):
         from gta5_convert import wheel_instances
         names=["wheel_"+c for c in ("lf","rf","lr","rr")]

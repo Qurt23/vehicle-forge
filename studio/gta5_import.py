@@ -75,6 +75,22 @@ def save_import_defaults(ui, target):
         ui.update_status()
 
 
+def dependency_notices(info):
+    """Report source references separately from actual unresolved samplers."""
+    report = info.get("sourceDependencies", {})
+    if report.get("metadata") == "replacement-or-incomplete":
+        yield ("No matching vehicles.meta entry. This may be a replacement or an incomplete add-on. "
+               "Check the model identity and include its data folder when reimporting.")
+    if report.get("missingDictionaries"):
+        yield ("Referenced dictionaries outside this import: " + ", ".join(report["missingDictionaries"]) +
+               ". If textures are missing, supply the matching edition and reimport.")
+    if report.get("missingHandling"):
+        yield ("Handling record unavailable: " + report["missingHandling"] +
+               ". The template settings apply. Include the matching handling.meta to import eligible values.")
+    if report.get("conflictingVariations"):
+        yield ("Conflicting paint variations for this vehicle. Choose a single package before reimporting.")
+
+
 def import_vehicle(ui, path=None):
     manual = False
     if path is None:
@@ -125,6 +141,8 @@ def import_vehicle(ui, path=None):
             ui.activity.report("Imported "+info["sourceModel"]+" · GTA V "+edition)
             ui.say(f"GTA V {edition} · {info['sourceModel']} imported into {target.parent}", "success")
             ui.say("Review identity, wheels, seat preview and materials. Collision and handling use the SDK template.")
+            for notice in dependency_notices(info):
+                ui.say(notice, "warning")
             if info.get("resolvedPaint"):
                 indices = sorted({str(r["index"]) for r in info["resolvedPaint"]})
                 ui.say("First GTA V paint variation baked into materials. Resolved indices: "+", ".join(indices))
