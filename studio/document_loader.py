@@ -41,9 +41,10 @@ def read_document(path, *, review=False):
     return path, imported, p, src, doc, data, source_profile
 
 
-def create_document(project):
+def create_document(project, *, folder=None):
     """Use a fresh library directory, including for repeated drops of the same model."""
-    folder = Path(tempfile.mkdtemp(prefix="model-", dir=project_directory()))
+    if folder is None:
+        folder = Path(tempfile.mkdtemp(prefix="model-", dir=project_directory()))
     target = folder / "import.vehicle"
     save(target, project)
     return target

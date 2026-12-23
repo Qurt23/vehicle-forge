@@ -2,6 +2,7 @@
 
 ## Unreleased · Source Developer Preview
 
+- Import indexed, triangulated OBJ geometry with explicit normals and UVs through the existing GLB project workflow. Unsupported material directives stop the import before a project is created.
 - Use the effective glTF texture coordinate override in material review and UV baking. Report conflicting material hints without replacing explicit role choices.
 - Check native startup metadata allocation for the proposed library before installing into a configured runner. Show the remaining space per area and keep the previous installation intact if the combined set cannot fit.
 - Distinguish an unsupported stock executable from a recognized adapted runner awaiting VISE setup. Runner setup now offers the appropriate next step immediately.

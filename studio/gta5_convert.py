@@ -399,25 +399,9 @@ def detail_normal_limit(extra, image_path, has_frame):
 
 
 def write_glb(root, folder, destination, name, row=None, colors=None):
-    doc = dict(asset={"version":"2.0","generator":"Vehicle Forge"},scene=0,
-               scenes=[{"nodes":[]}],nodes=[],meshes=[],accessors=[],bufferViews=[],
-               materials=[],images=[],textures=[])
-    blob = bytearray()
-
-    def view(data):
-        blob.extend(bytes(-len(blob)%4))
-        doc["bufferViews"].append(dict(buffer=0,byteOffset=len(blob),byteLength=len(data)))
-        blob.extend(data)
-        return len(doc["bufferViews"])-1
-
-    def accessor(data, kind, indices=False):
-        data = np.asarray(data,dtype="<u4" if indices else "<f4")
-        entry = dict(bufferView=view(data.tobytes()),type=kind,count=data.size if indices else len(data),
-                     componentType=5125 if indices else 5126)
-        if kind=="VEC3":
-            entry.update(min=data.min(0).tolist(),max=data.max(0).tolist())
-        doc["accessors"].append(entry)
-        return len(doc["accessors"])-1
+    from scene_output import SceneOutput
+    output = SceneOutput()
+    doc, view, accessor = output.doc, output.view, output.accessor
 
     textures = TextureLookup(folder)
     cache = {}
@@ -680,15 +664,7 @@ def write_glb(root, folder, destination, name, row=None, colors=None):
     if row is not None:
         doc["extras"]["vehicle"]={x.tag:x.text for x in row if x.tag in
                                   ("vehicleMakeName","gameName","handlingId","vehicleClass")}
-    blob.extend(bytes(-len(blob)%4))
-    doc["buffers"]=[dict(byteLength=len(blob))]
-    header=json.dumps(doc,separators=(",",":"),allow_nan=False).encode()
-    header+=b" "*(-len(header)%4)
-    with destination.open("xb") as stream:
-        stream.write(struct.pack("<4sIII4s",b"glTF",2,28+len(header)+len(blob),len(header),b"JSON"))
-        stream.write(header)
-        stream.write(struct.pack("<I4s",len(blob),b"BIN\0"))
-        stream.write(blob)
+    output.write(destination)
     return doc["extras"]
 
 

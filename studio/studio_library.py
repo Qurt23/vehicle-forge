@@ -59,7 +59,7 @@ class DropArea(QWidget):
         self.ui, self.hover = ui, False
         self.setAcceptDrops(True)
         self.setAccessibleName("Drop vehicle here")
-        self.setToolTip("Drop one vehicle folder, archive, GLB or glTF file.")
+        self.setToolTip("Drop one vehicle folder, archive, GLB, glTF or OBJ file.")
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         self.setMinimumHeight(36)
 
@@ -399,7 +399,7 @@ class StudioLibrary(QWidget):
         self.reinstall.setEnabled(bool(row and row[1] in self.builds))
         self.reinstall.setText("Reinstall…" if row and row[5] else "Install build…")
         message = ("No matches. Try another filter or search." if self.rows else
-                   "Drop a project, GLB, glTF or GTA V archive here to begin.")
+                   "Drop a project, GLB, glTF, OBJ or GTA V archive here to begin.")
         if row:
             date = datetime.fromtimestamp(row[4]).strftime("%d %b %Y  %H:%M")
             message = date+"   ·   "+(str(row[3]) if row[3] else "Installed package only. Open the source project to edit.")

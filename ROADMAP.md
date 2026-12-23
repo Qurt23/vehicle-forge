@@ -42,7 +42,7 @@ The **local source candidate** has a Windows launcher, editor repair, library dr
 
 ## P2 — Extended import and customization
 
-- Explore [OBJ](https://github.com/zexrox/vehicle-forge/issues/10), FBX, DAE, Blender integration, dedicated exporters and batch importing. GLB/glTF is sufficient for the P0 reference milestone.
+- The [OBJ geometry prototype](https://github.com/zexrox/vehicle-forge/issues/10) converts indexed triangles to an editable GLB. Material libraries remain unsupported. Explore FBX, DAE, Blender integration, dedicated exporters and batch importing separately.
 - Explore tuning and upgrade parts, custom liveries and advanced paint, extras and special abilities, specialized components, richer interactive previews, particle effects and advanced drivetrain customization.
 
 ## P3 — Long-term modding ecosystem

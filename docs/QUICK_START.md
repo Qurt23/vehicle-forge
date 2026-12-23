@@ -60,6 +60,10 @@ Review any destination or environment replacement prompt and finish runner setup
 
 *Check **System** if a source file is missing. [Reader and conversion details](GTA-V.md)*
 
+**OBJ geometry prototype** — Choose **Import vehicle** or drop a UTF-8 `.obj` with triangulated faces. Supply position, UV and normal indices for every corner. The importer keeps object and group names, splits UV seams, converts the vertical UV convention and creates an editable GLB beside the new project. It leaves the original file alone. Review scale, axes, wheel anchors and the unassigned material before compiling.
+
+Files are limited to 64 MiB, one million triangles and one million entries per attribute. OBJ material libraries, material assignments, vertex colours, curves and untriangulated polygons are outside the prototype. Studio stops on unsupported input and reports the line. Use GLB with embedded textures when the source needs materials or a hierarchy.
+
 ## 7. Compile and install
 
 Use **Compile & Install** in the editor with a prepared profile. Check the destination and resolve any identity conflict. On success, check **Installed vehicles** for one entry. Use **Launch Game**, load a save, press **F4** and open the vehicle spawner. Select your installed display name and the spawn or enter action. After updating or removing a package, start a fresh session. The [compatibility record](RUNNER_PROFILES.md) explains what has actually been observed.

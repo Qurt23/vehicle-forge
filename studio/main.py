@@ -427,15 +427,18 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         name=self.choose("Open project","Vehicle (*.vehicle *.vadd *.json)")
         if name:self.open(Path(name))
     def import_file(self):
-        name=self.choose("Import vehicle","glTF 2.0 (*.glb *.gltf)")
+        name=self.choose("Import vehicle","Vehicle geometry (*.glb *.gltf *.obj)")
         if name:
             from import_dialog import open_source
             open_source(self,Path(name))
-    def open(self,path,*,confirmed=False,review=False):
+    def open(self,path,*,confirmed=False,review=False,import_folder=None):
         if self.proc or getattr(self,"reading",False):
             self.statusBar().showMessage("Wait for the current task before changing projects.",4000)
             return False
         if self.p and not confirmed and not self.confirm_leave():return False
+        if path.suffix.lower() == ".obj":
+            from obj_geometry import import_obj
+            return import_obj(self, path, review)
         from document_loader import read_document
         review=review or self.prefs.value("reviewImport",False,type=bool)
         from activity import read_task, CancelledError
@@ -509,7 +512,7 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         if imported:
             from document_loader import create_document
             try:
-                self.path=create_document(self.p)
+                self.path=create_document(self.p, folder=import_folder)
                 self.saved=json.dumps(self.p,sort_keys=True)
                 self.remember()
                 self.activity.report("Project created · "+display_name(p))

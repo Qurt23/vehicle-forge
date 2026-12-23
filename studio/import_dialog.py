@@ -11,7 +11,7 @@ from import_rules import analyze,apply_verified
 
 
 def auto_import(ui, path=None):
-    path=path or ui.choose("Import vehicle","Vehicle sources (*.glb *.gltf *.rar *.zip *.rpf)")
+    path=path or ui.choose("Import vehicle","Vehicle sources (*.glb *.gltf *.obj *.rar *.zip *.rpf)")
     if not path:return
     path=Path(path)
     if path.is_dir() or path.suffix.lower() in (".zip",".rar",".rpf"):

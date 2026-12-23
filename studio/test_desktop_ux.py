@@ -125,6 +125,61 @@ class DesktopTests(unittest.TestCase):
         self.assertTrue(ui.left.isVisible())
         self.assertTrue(ui.section_picker.isHidden())
 
+    def test_obj_import_preserves_seams_indices_and_editable_glb(self):
+        from import_dialog import auto_import
+        from glb_geometry import rows, read_geometry_source
+        from vehicle_scene import collect
+        path = self.root / "sample.OBJ"
+        obj = """o panel
+v 0 0 0
+v 1 0 0
+v 1 1 0
+v 0 1 0
+vt 0 0
+vt 1 0
+vt 1 1
+vt 0 1
+vt 0.25 0.5
+vn 0 0 2
+f 1/1/1 2/2/1 3/3/1
+f -4/-1/-1 -2/3/1 -1/4/1
+"""
+        path.write_text(obj)
+        self.assertTrue(auto_import(self.ui, path))
+        project = self.ui.path
+        generated = Path(self.ui.p["source"])
+        self.assertEqual(generated, project.parent / "sample.glb")
+        self.assertEqual(path.read_text(), obj)
+        doc, blob = read_geometry_source(generated)
+        self.assertEqual(doc["nodes"][0]["name"], "panel")
+        prim = doc["meshes"][0]["primitives"][0]
+        self.assertEqual(rows(doc, blob, prim["indices"], "SCALAR", (5125,)),
+                         [(0,), (1,), (2,), (3,), (2,), (4,)])
+        doc["nodes"].extend({"name":"wheel_"+corner} for corner in ("lf","rf","lr","rr"))
+        doc["scenes"][0]["nodes"].extend([1, 2, 3, 4])
+        _, bodies = collect(doc, blob, {})
+        positions, normals, uv, indices, _, _ = bodies[0]
+        self.assertEqual(positions[0], positions[3])
+        self.assertEqual(normals, [(0, 0, 1)]*5)
+        self.assertEqual(uv[0], (0, 1))
+        self.assertEqual(uv[3], (.25, .5))
+        self.assertEqual(indices, [0, 1, 2, 3, 2, 4])
+        path.unlink()
+        self.assertTrue(self.ui.open(project, confirmed=True))
+
+    def test_invalid_obj_does_not_create_project_or_follow_material_paths(self):
+        from import_dialog import auto_import
+        path = self.root / "bad.obj"
+        for text, problem in (("mtllib ../external.mtl", "materials"), ("usemtl body", "materials"),
+                              ("f 0/1/1 1/1/1 2/2/2", "index"), ("f 1 2 3", "position/UV"),
+                              ("vn 0 0 0", "zero normal"), ("v nan 2 3", "finite")):
+            path.write_text(text)
+            before = list(self.root.iterdir())
+            with patch.object(self.ui.activity, "failed") as failed:
+                self.assertFalse(auto_import(self.ui, path))
+                self.assertIn(problem, str(failed.call_args.args[1]))
+                self.assertEqual(before, list(self.root.iterdir()))
+
     def test_drop_glb_has_no_review_and_creates_distinct_saved_documents(self):
         from import_dialog import auto_import
         with patch("main.DonorDialog", side_effect=AssertionError), patch("import_dialog.diagnostics", side_effect=AssertionError):

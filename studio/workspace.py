@@ -638,7 +638,7 @@ class Workspace:
         urls=event.mimeData().urls()
         if len(urls)==1 and urls[0].isLocalFile() and not self.proc and not getattr(self,"reading",False):
             path=Path(urls[0].toLocalFile())
-            if path.is_dir() or path.suffix.lower() in (".vehicle",".vadd",".glb",".gltf",".rar",".zip",".rpf"):
+            if path.is_dir() or path.suffix.lower() in (".vehicle",".vadd",".glb",".gltf",".obj",".rar",".zip",".rpf"):
                 event.acceptProposedAction()
 
     def dropEvent(self, event):
