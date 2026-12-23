@@ -2,6 +2,19 @@
 from vehicle_runtime.compatibility import BUILD
 
 
+def needs_player_setup(info):
+    return bool(info.get("player_eligible") and info["pairing_status"] != "verified")
+
+
+def setup_blocker(info):
+    if not info.get("abi"):
+        return ("This runner lacks verified add-on startup support. Select an existing adapted runner "
+                "with startup support. Installing VISE alone cannot add this capability.")
+    if info["pairing_status"] != "verified":
+        return "Select a separate adapted installation with a matching VISE file set."
+    return info.get("runtime_recovery") or "Select a complete adapted installation."
+
+
 def format_status(info):
     recognized = info["recognized"]
     runner = info["name"]
@@ -23,7 +36,8 @@ def format_status(info):
         "unknown": f"Unsupported fingerprint (required build {BUILD})",
     }.get(game, game)
     lines.append("Detected game title build · " + title)
-    if game == "unconfigured":
+    pending = needs_player_setup(info)
+    if game == "unconfigured" and abi and not pending:
         actions.append("Open Runner Setup and prepare the modded game environment.")
     elif game == "unavailable":
         actions.append("Check the configured modded game environment and profile.")
@@ -32,9 +46,11 @@ def format_status(info):
 
     if not recognized:
         startup = "Unknown · host fingerprint is unrecognized"
+    elif pending and not abi:
+        startup = "Adapted runner · activation pending"
     elif not abi:
         startup = "ABI 0 · synchronous startup unavailable"
-        actions.append("Select an existing adapted runner with startup support.")
+        actions.append(setup_blocker(info))
     else:
         startup = f"ABI {abi} · synchronous startup supported"
     lines.append("Startup ABI capability · " + startup)
@@ -45,12 +61,15 @@ def format_status(info):
         "mismatch": "Missing or incompatible components",
         "not-authorized": "Not authorized for this host",
     }[pairing]
+    if pending:
+        pairing_text = "Original VISE 0.9.7 setup required"
+        actions.append("Choose Check and prepare to verify the six player files and review the pairing.")
     lines.append("Component pairing · " + pairing_text)
     if info.get("provider"):
         lines.append("Integration · " + info["provider"])
     if info.get("player_eligible"):
         lines.append("Developer diagnostics · Off. No registry snapshots are expected.")
-    if pairing == "mismatch":
+    if pairing == "mismatch" and not pending:
         lines.append("  " + ", ".join(info["missing"]))
         actions.append("Check VISE in Runner setup. For conflicting files, select a separate installation.")
 
@@ -70,15 +89,17 @@ def format_status(info):
             actions.append("Select a complete adapted installation.")
     elif dependencies == "unavailable":
         actions.append(info["runtime_recovery"])
-    if info["error"]:
+    if pending and info["error"] == "No verified synchronous startup adapter for this executable":
+        lines.append("Native add-on readiness · Blocked until VISE setup is complete")
+    elif info["error"] or pending or not abi:
         lines.append("Native add-on readiness · Blocked")
-        if info["error"] != info["runtime_recovery"]:
+        if info["error"] and info["error"] != info["runtime_recovery"]:
             lines.append("Reason · " + info["error"])
         known_errors = {"No verified synchronous startup adapter for this executable",
                         "No isolated native game profile",
                         "Unknown game executable. Startup disabled",
                         info["runtime_recovery"]}
-        if (not actions or (info["error"] not in known_errors and
+        if abi and not pending and (not actions or (info["error"] not in known_errors and
                             not info["error"].startswith("Missing or incompatible components:"))):
             actions.append("Check the isolated runner profile and setup instructions in docs/BUILD.md.")
     else:

@@ -2,6 +2,7 @@
 
 ## Unreleased · Source Developer Preview
 
+- Distinguish an unsupported stock executable from a recognized adapted runner awaiting VISE setup. Runner setup now offers the appropriate next step immediately.
 - Start Studio from an extracted Windows source ZIP with **Start Vehicle Forge.cmd**. Check installed Python and locked editor dependencies, verify missing downloads, reuse per-user caches and repair from **System**. Manual updates use a fresh folder.
 - Connect only existing adapted runner installations. Remove runner acquisition, automatic host builds, runner dependency installation and binary packaging. Separate profile pairing, original resource consent and encoder setup. Replace the repeated permission dialog with scoped inline authorization.
 - Prepare the pinned original VISE 0.9.7 player files on eligible VODKA 0.9.0 and LMB 0.8.1 hosts. Keep previous approved sets separate. Developer diagnostics are optional. Preserve launcher argument handling and the isolated LMB Play path.

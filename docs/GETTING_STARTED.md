@@ -18,6 +18,14 @@ The launcher looks for a compatible local environment or standard Windows x64 CP
 
 Choose **Work offline** to open the library. You can open Kiri ’86, import GLB/glTF, edit and save projects without a runner. To install, supply a compatible [runner](RUNNER_PROFILES.md) and original game files. Studio cannot convert a stock executable into an adapted host.
 
+## Runner recognized, add-ons unavailable
+
+A runner version and a successful vehicle compilation do not establish add-on support. Open **Runner setup** and check the selected executable.
+
+- **ABI 0** means the selected executable has no verified startup adapter. Choose a separate, already adapted runner. Adding VISE files or a diagnostic plugin to a stock folder cannot provide the adapter. Offline editing still works.
+- **Activation pending** means Studio recognized an eligible adapted host. Choose **Check and prepare** to review the pairing and verify six original VISE 0.9.7 files. The optional diagnostic plugin is unnecessary.
+- If an older build reports HTTP 403 while preparing a runner, retrying that download cannot convert a stock executable. This preview supplies no runner. For a failed VISE download on an eligible host, follow the recovery instructions below.
+
 ## Offline recovery
 
 You can use your own previously downloaded originals. In File Explorer, create a folder named `Offline` beside **Start Vehicle Forge.cmd**. Put the original `python-3.12.10-embed-amd64.zip`, the eight matching `.whl` files and, if needed, `VISE-Runner-Bundle-0.9.7-windows-x64.zip` directly inside. Keep filenames intact. Retry setup. Studio verifies the pinned files before use and stores them locally. Missing or incorrect files still need a working connection. See the [build guide](BUILD.md) for the version locks.

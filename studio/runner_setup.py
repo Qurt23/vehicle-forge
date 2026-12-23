@@ -16,7 +16,7 @@ import reference_data
 import workspace_paths
 from project import load
 from resource_dialog import Work
-from runner_status import format_status
+from runner_status import format_status, needs_player_setup, setup_blocker
 from vehicle_runtime import library, runners
 from vehicle_runtime.local_pairing import approval, RUNNER_PROFILES
 from vehicle_runtime.runner_selection import (versions, description, preferred, version_hint,
@@ -428,11 +428,11 @@ class RunnerSetup(QDialog):
         if not row.get("profile_id"):
             self.unavailable("Unverified runner version. Choose another installation.")
             return
-        if row.get("player_eligible") and row["pairing_status"] != "verified":
+        if needs_player_setup(row):
             self.prepare_player(row)
             return
         if not row.get("abi") or row["pairing_status"] != "verified" or row["dependency_status"] in ("missing","unavailable"):
-            self.unavailable("Select a complete adapted installation. A stock runner cannot load add-ons. Editing remains available.")
+            self.unavailable(setup_blocker(row) + " Offline editing remains available.")
             return
         self.auto_pending=True
         self.requested_folder=""
@@ -468,7 +468,7 @@ class RunnerSetup(QDialog):
         self.warning.setText(message)
         self.warning.show()
         self.browse.show()
-        self.next.setText("Retry download" if self.rows.get(self.key, {}).get("player_eligible") else "Choose another folder")
+        self.next.setText("Retry download" if needs_player_setup(self.rows.get(self.key, {})) else "Choose another folder")
         self.next.setEnabled(True)
 
     def prepare_player(self, row):
@@ -673,6 +673,7 @@ class RunnerSetup(QDialog):
             self.browse.setText("Change runner folder…")
             if row:
                 status = ("Build target mismatch" if conflict and profile else
+                          "Choose an adapted runner" if not known and not needs_player_setup(row) else
                           "Compatible" if self.task in ("ready","bind") else
                           "Preparation needed")
                 values = [("Detected runner",description(profile).partition(" ·")[0] if profile else "Version unverified"),("Executable",row["path"]),
@@ -684,8 +685,8 @@ class RunnerSetup(QDialog):
                         warning += "\nVerified alternative: "+self.rows[self.pair_key]["path"]
                     self.next.setEnabled(False)
                 elif not known:
-                    warning = ("Original VISE 0.9.7 is required." if row.get("player_eligible") else
-                               "This installation cannot load add-ons. Choose a supported adapted runner.")
+                    warning = ("Original VISE 0.9.7 is required." if needs_player_setup(row)
+                               else setup_blocker(row) if profile else "Choose a supported adapted runner.")
                 elif self.ready:
                     title = "Continue"
             else:
@@ -760,6 +761,8 @@ class RunnerSetup(QDialog):
                 hint = "Choose a saved installation or select another folder."
                 title = "Use runner" if self.ready else "Check and prepare"
             self.active.hide()
+        if self.page == SELECT and row and not known and not needs_player_setup(row):
+            title = "Choose another folder"
         self.hint.setText(hint)
         self.progress_panel.setVisible(self.page==PREPARE)
         if self.page==PREPARE:

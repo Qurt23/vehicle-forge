@@ -100,6 +100,33 @@ class RunnerSetupTests(unittest.TestCase):
             d.next.click()
             browse.assert_called_once()
 
+    def test_pending_player_is_distinct_from_stock_and_does_not_skip_consent(self):
+        for eligible, version in ((False, "0.8.1"), (True, "0.9.0")):
+            key = self.install(version, abi=0, player_eligible=eligible, pairing_status="not-authorized",
+                               error="No verified synchronous startup adapter for this executable")
+            d = setup.RunnerSetup(self.host, self.root, automatic=True)
+            self.addCleanup(d.deleteLater)
+            d.select(key)
+            d.goto(setup.SELECT)
+            self.assertFalse(d.finish.isEnabled())
+            self.assertIn("Blocked", d.details.text())
+            with patch.object(d, "prepare_player") as prepare, patch.object(d, "browse_folder") as browse:
+                if eligible:
+                    self.assertIn("activation pending", d.details.text())
+                    self.assertNotIn("ABI 0", d.details.text())
+                    self.assertNotIn("No verified synchronous", d.details.text())
+                    self.assertEqual(d.next.text(), "Check and prepare")
+                    d.next.click()
+                    prepare.assert_called_once_with(self.rows[key])
+                    browse.assert_not_called()
+                else:
+                    self.assertIn("ABI 0", d.details.text())
+                    self.assertIn("VISE alone", d.warning.text())
+                    self.assertEqual(d.next.text(), "Choose another folder")
+                    d.next.click()
+                    browse.assert_called_once()
+                    prepare.assert_not_called()
+
     def test_folder_selection_defers_abi_preparation(self):
         from PySide6.QtWidgets import QFileDialog
         key=self.install(abi=0,pairing_status="not-authorized")
