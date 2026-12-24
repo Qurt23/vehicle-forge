@@ -22,7 +22,7 @@ The screenshots use fictional local paths for illustration.
 
 ![Runner Setup Wizard showing the detected executable](screens/quick-start-runner.png)
 
-VODKA 0.7.2 and 0.8.1 have native validation evidence. Some intermediate releases have ABI and registration evidence; PascalVODKA remains experimental. See [runner compatibility](RUNNER_PROFILES.md) for precise support. Unknown executables require verification.
+VODKA 0.7.2, 0.8.1 and 0.9.0 have native validation evidence. LARP More Better 0.8.1 uses a separate prepared runner. Some intermediate releases have ABI and registration evidence; PascalVODKA remains experimental. See [runner compatibility](RUNNER_PROFILES.md) for precise support. Unknown executables require verification.
 
 ## 4. Select original game files
 
@@ -67,3 +67,11 @@ Extract an updated source ZIP into a dedicated installation folder and use its l
 If preparation fails, use the displayed recovery action or expand technical details. **Advanced options → Diagnostics** opens runner compatibility details. The Build / Output panel exposes compiler and startup logs; export sanitized diagnostics before sharing them with contributors. Do not share private paths, project assets, keys or proprietary resources. If you cannot access your workspace, reconnect it or use **Settings → Reset Studio Configuration**; projects and game files are retained by default.
 
 See the [workspace guide](WORKSPACE.md), [build instructions](BUILD.md), and [resource prerequisites](RESOURCES.md) for more detail.
+
+## Play with Studio closed
+
+Close the VODKA launcher before confirming installation. If Studio finds a matching launcher and game folder, leave the launcher link selected. Open the launcher and choose **Play**. The helper checks the runner and prepares pending add-on changes before starting. Studio backs up the previous launcher configuration in the profile's Launcher folder.
+
+If the option is missing, verify the game directory and runner version in both applications. Use **Standalone Play** at the path printed in the installation log for a prepared profile, or use Studio. For the supported LARP More Better 0.8.1 portable package, open **LMB launcher (Forge profile)** from the path printed after installation and choose **Play** with Clean Launch off. You can pin that launcher to Start. The original installation still launches the stock game. Manage saves and updates through your original installation, not the separate Play folder. Running a stock game executable directly skips add-on setup. To disconnect VODKA, select your original executable in its settings. Keep the approved runner and Studio installation available even when Studio is closed.
+
+**LARP More Better 0.8.1 keyboard controls.** Open **F10 > Controls > Keyboard Driving** to use W for acceleration and S for braking. If needed, open **All settings** with Shift+F10. The default layout uses the left mouse button for acceleration and the right for braking.

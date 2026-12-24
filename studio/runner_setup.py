@@ -1047,12 +1047,15 @@ class RunnerSetup(QDialog):
             except (OSError,ValueError,KeyError):
                 pass
         for folder in ("evaluation-pair","verified-pair"):
-            exe = self.output/folder/"vodka.exe"
+            exe = self.output/folder/(RUNNER_PROFILES[self.version.currentData()][1]+".exe")
             if exe.is_file():
                 try:
                     key = runners.add(exe)
                     row = runners.inspect(key,display=True)
                     if row["pairing_status"]=="verified" and row["profile_id"]==self.version.currentData():
+                        if self.key and self.key != key and self.rows[self.key].get("abi") == 0:
+                            from vehicle_runtime.launcher_link import remember_installation
+                            remember_installation(key, runners.executable(self.key))
                         self.watch.stop()
                         self.complete("sources","tools","components","host","pair")
                         self.set_busy("")
@@ -1139,7 +1142,7 @@ class RunnerSetup(QDialog):
             if not profile:
                 raise ValueError(f"{revision} matches the startup layout but is unlisted. Use --candidate for review only.")
             selected_spec(Path(root), profile, revision)
-            family = "PascalVODKA" if profile.startswith("pascal") else "VODKA"
+            family = "LARP More Better" if profile.startswith("lmb-") else "PascalVODKA" if profile.startswith("pascal") else "VODKA"
             if self.manual and self.manual != profile:
                 raise ValueError(f"Checkout is {family} {RUNNER_PROFILES[profile][2]}. Select its matching version first.")
             if not self.manual:
@@ -1196,7 +1199,7 @@ class RunnerSetup(QDialog):
         key=self.key
         try:
             if action=="update":
-                path = QFileDialog.getOpenFileName(self, "Select approved same-family host", "", "Runner (vodka.exe)")[0]
+                path = QFileDialog.getOpenFileName(self, "Select approved same-family host", "", "Runner (vodka.exe larp.exe)")[0]
                 if path and QMessageBox.question(self, "Update host", "Keep this profile, installed vehicles and upstream-managed cache? Use a new profile for a different GPU or renderer.", QMessageBox.Yes | QMessageBox.No, QMessageBox.No) == QMessageBox.Yes:
                     runners.update_host(key, path)
                     self.select(key)

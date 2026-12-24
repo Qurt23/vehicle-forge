@@ -231,12 +231,19 @@ class BuildConsole:
             box.setInformativeText("Apply this change to the selected library? Startup will need rebuilding.")
             box.setStandardButtons(QMessageBox.Yes | QMessageBox.Cancel)
             box.setDefaultButton(QMessageBox.Cancel)
+        link = None
+        if not blocked and report.get("launcherLink"):
+            link = QCheckBox("Link VODKA Play to this profile (backs up the current runner path)")
+            link.setChecked(True)
+            box.setCheckBox(link)
+            box.setInformativeText("Close the VODKA launcher before installing. Its Play button can use this profile with Studio closed.")
         self.timer.stop()
         try:
             accept = box.exec()==QMessageBox.Yes and not blocked
             if not accept and not blocked:
                 self.cancelled = True
-            self.proc.stdin.write(b"install\n" if accept else b"cancel\n")
+            command = b"install-link\n" if link and link.isChecked() else b"install\n"
+            self.proc.stdin.write(command if accept else b"cancel\n")
             self.proc.stdin.close()
         except (BrokenPipeError,OSError) as exc:
             self.say("Installer stopped: "+str(exc),"error")

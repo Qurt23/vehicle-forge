@@ -65,12 +65,18 @@ You need authorized compatible game files, a locally prepared runner with the ve
 | Runner | Validation |
 | --- | --- |
 | VODKA 0.7.2 | Native startup, registration, spawning and driving validated |
-| VODKA 0.8.1 | Native gameplay and restart validated, including Kiri ’86 on the compact game environment |
+| VODKA 0.8.1 | Original launcher Play and compact game environment validated |
+| VODKA 0.9.0 | Launcher gameplay with Vise Forge and a separate upstream VISE 0.9.7 evaluation |
+| LARP More Better 0.8.1 | Graphical Play in a dedicated portable launcher profile, controller driving validated |
 | VODKA 0.7.7 and 0.8.0 | Native startup and registration verified; driving untested |
 | VODKA 0.7.3–0.7.6 | Experimental; Cargo checks only |
 | PascalVODKA and LARP City | Experimental; PascalVODKA 0.9.10 built and paired, GTX gameplay untested |
 
 Native gameplay requires the matching title build 1.0.2.1 and a verified local startup ABI-1 integration. The wizard prepares compatible stock runners as needed; unknown executables require verification. The compact environment reads unchanged original game files directly and redirects only the mutable startup archive (approximately 4.47 GiB) into the workspace. Separate drives and supported filesystems, including a read-only VM share, can be used without hardlinks. See [full compatibility and setup evidence](docs/RUNNER_PROFILES.md).
+
+### Play with Studio closed
+
+Use **Compile + Install** and confirm the launcher connection when offered. For VODKA, open the linked launcher and choose **Play**. For LARP More Better, use **LMB launcher (Forge profile)** from the installation log. Keep Studio installed. The helper verifies the runner and prepares changed packages before starting the game. A bare stock executable does not perform those steps. See [launcher setup and recovery](docs/PERSISTENT_PLAY.md).
 
 ## In Studio and in game
 

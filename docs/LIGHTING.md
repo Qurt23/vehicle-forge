@@ -127,6 +127,76 @@ The original diffuse atlas is retained. The distant base shader has no
 equivalent emission slot. Inspect false positives and use manual assignments
 for ambiguous geometry.
 
+## Shared emissive atlases and GTA V imports
+
+The compiler now qualifies neutral emission using the actual connected front
+island's transformed UV triangles. A mixed-color atlas can keep its original
+pixels for indicators, rear lights and decorative surfaces while a separate
+front material uses a verified grayscale emission mask. The existing measured
+native shader color calibration is applied only to qualified neutral variants.
+The original textures and explicit material/lighting overrides remain available.
+The same code handles GLB/glTF and GTA V conversions.
+
+The original GTA V converter exported all emissive shader materials with white
+factors and discarded the per-face light channel; the earlier white LED
+calibration therefore did not reach mixed-atlas front lamps, and the intended
+rear and indicator colors could be lost. Reimport an older converted GLB from
+its original YFT/YTD package when those semantics are missing. Recompilation can
+correct a neutral front region, but cannot reliably reconstruct a lost rear
+light ID or tint from an entirely neutral image. Current imports retain the
+source channel, normalized material tint, diffuse color and verified scalar
+emission multiplier. Unsupported HDR color factors retain the previous neutral
+fallback and require source review if their intended color is ambiguous.
+
+Source-provided red emission keeps its tint and explicit intensity through the
+rear material assignment. Far LODs still use the donor's diffuse-only shader
+when the emission shader is unavailable, so their source tint is preserved
+without claiming emissive switching. Native dynamic brake surface intensity and
+independent DRL, fog and center stop behavior remain separate open research.
+
+### Local integration validation
+
+The installed historical GTA V export was reproduced with the original
+converter. Its exterior lamp materials had neutral factors, and all emitted
+native shader color multipliers were uncorrected. Reconstructing the converted
+GLB from both original resource generations recovered the source lamp IDs and
+rear/indicator tint. The shared UV qualification isolated 766 front vertices in
+each fresh conversion and 878 in the reconstructed older conversion. The old
+conversion still needs the original resources to recover lost rear semantics.
+
+Both converted editions passed all three native tiers. Serialized high and
+medium shader buffers contained the existing neutral calibration and the
+source scalar emission multiplier. The bound encoded native texture bytes
+matched the encoder output in all three tiers; the chosen front images were
+neutral, the tail images red and indicator images amber. The base LOD used the
+verified diffuse-only fallback with the source tint. A GLB Audi and an
+additional Enhanced GTA V SUV compiled and installed alongside the original
+package. The unchanged VODKA 0.7.2 ABI-1 host mounted the new packages, and the
+native log reported zero pending pipelines in the loaded world. Manual night screenshots of the Enhanced import confirmed red main tail strips,
+but four residual violet segments remained. Source channel IDs 12 and 13 locate
+reverse-light geometry at the corresponding upper and lower rear positions.
+The shared neutral qualification now includes identified reverse emitters and
+uses the existing automatic LED emission level for dedicated neutral DRLs.
+Serialized high and medium resources verified both calibration bindings and the
+higher DRL multiplier; base remains diffuse-only. Actual corrected brightness,
+reverse color and state transitions still require manual confirmation.
+
+### Inherited license plate rendering
+
+Independent add-ons inherit the donor plate anchor joints and model settings.
+The pinned 1.0.2.1 model schema identifies `plateType` at offset 564 and the
+`VPT_NONE` enum (value 3). The startup compiler validates that schema and
+sets the option on newly linked add-on definitions only. Original stock records
+and intentionally imported plate meshes remain intact. Existing packages retain
+their original integrity checks and receive the new policy on startup regeneration.
+The local five-add-on startup rebuild read back all five `VPT_NONE` values and
+all 327 original plate definitions retained their stock values. The separate
+donor `platelight` joint is retained. A subsequent visual report still showed a misplaced plate or plate-related surface. Source inspection established that imported models can also contain their own plate geometry, which must be preserved.
+
+The 1.0.2.1 skeleton lookup at RVA `0x47dc0` uses a power-of-two array of eight-byte key/index entries, linear probing and an empty key of `0xffffffff`. A native path at RVA `0x36a98cc` references `plate_r` and calls this lookup. An experimental private compiler build removed the inherited plate and plate-light name and tag keys from that table, retaining all other entries, bone indices, transforms, fragment groups and imported geometry. All three native tiers were processed. The player reported a crash when spawning the actual rebuilt Enhanced package, with no confirmed rendered result. The lookup modification has been withdrawn from normal compilation while the comparison is investigated. The offline research helper remains available. Structural readback on each of the three Phoenix and Deviant source tiers removed eight lookup keys and preserved every remaining lookup. Independent builds from Legacy, Enhanced and glTF sources passed all three LOD structural checks. The Enhanced comparison retained identical graphics buffers. Native registration was observed after installing the rebuilt packages into the selected runner; the subsequent spawn failed. No visual improvement has been established. The comparison build with the original skeleton lookup spawned successfully. A read-only native inspection of the live visual component (`C16`, visual state count at `+0x854`, array at `+0x858`) found eight active assemblies. The additional plate was identified by its dedicated group `0xa239ac32`, part `0x6fc679ee` and native plate-shader flag `0x200`. The native plate shader update at RVA `0x35c43b0` explicitly selects that flag. The same part was present in the add-on's private appearance array even with `VPT_NONE`. The stock weighted component table identifies 13 distinct variants belonging exclusively to the plate group. Imported plate mesh geometry is independent and remains in the source drawable.
+
+Startup plate policy 2 discovers these variants from the verified native table and omits them from the add-on's appearance selection. Any private weighted plate group is set to the existing null choice. It leaves the original stock model definitions, shared component catalog, bone indices and graphics data intact. Previously compiled packages are still verified against their exact prior startup body and receive policy 2 during startup regeneration. The maintainer confirmed the corrected Enhanced Urus spawns successfully with the unwanted inherited plate gone (VODKA 0.7.2, title 1.0.2.1). Structural staging readback found no native plate variants in all five installed add-ons and preserved the original plate values for all 327 stock models. The complete local regression suite passed 413 tests. Separate plate illumination, additional donors and all gameplay LOD/light states have narrower or pending native evidence. Configurable native plate positioning remains a separate task.
+
 ## Rear surfaces (experimental)
 
 The compiler and Lighting page evaluate rear islands in oriented vehicle

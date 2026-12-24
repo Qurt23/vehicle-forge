@@ -50,6 +50,50 @@ class WhiteLedTests(unittest.TestCase):
         self.assertNotIn("emissiveTexture", variant)
         self.assertNotIn("emissiveFactor", mat)
 
+    def test_mixed_emission_atlas_qualifies_only_neutral_front_island(self):
+        from unittest.mock import patch
+        from io import BytesIO
+        import numpy as np
+        from PIL import Image
+        from light_assignments import filter_emissive_regions
+        from native_materials import front_variants
+        image = Image.new("RGBA",(32,32),(255,95,0,255))
+        image.paste((140,143,145,128),(0,0,16,16))
+        data = BytesIO()
+        image.save(data,"PNG")
+        mat = dict(emissiveFactor=[.7]*3,emissiveTexture=dict(index=0))
+        doc = dict(nodes=[dict(mesh=0)],meshes=[dict(primitives=[{}])],materials=[mat])
+        rows = [dict(name="shared",role="light",emission=[.7]*3,notes=[])]
+        uv = np.array([[.05,.05],[.35,.05],[.05,.35],[.55,.05],[.85,.05],[.55,.35]])
+        regions = {"0:0:0":(0,"left",[0,1,2]),"0:0:3":(0,"right",[3,4,5])}
+        white = {0}
+        with patch("light_assignments.mapped_texture",return_value=data.getvalue()), \
+             patch("glb_geometry.primitive_streams",return_value=(None,None,None,{"TEXCOORD_0":uv})), \
+             patch("light_assignments.triangles",return_value=np.arange(6).reshape(-1,3)):
+            filter_emissive_regions(None,doc,None,rows,regions,white,{})
+        self.assertEqual(regions,{"0:0:0":(0,"left",[0,1,2],True)})
+        self.assertEqual(white,set())
+        appearance=dict(materials=[mat],automotive=rows)
+        variants=front_variants(appearance,regions,{},white)
+        self.assertEqual(variants,{(0,0):{0:1,1:1,2:1}})
+        self.assertTrue(appearance["automotive"][1]["neutralEmission"])
+        self.assertEqual(appearance["materials"][0],mat)
+        self.assertEqual(white,{1})
+
+    def test_dedicated_neutral_drl_and_reverse_variants(self):
+        from native_materials import front_variants
+        mat=dict(emissiveFactor=[.7]*3,extensions={"KHR_materials_emissive_strength":{"emissiveStrength":3.}})
+        rows=[dict(name="shared",role="light",emission=[2.1]*3,notes=[])]
+        appearance=dict(materials=[mat],automotive=rows)
+        regions={"0:0:0":(0,"left",[0,1,2],True,"daytime"),"1:0:0":(0,"right",[0,1,2],True,"reverse")}
+        white=set()
+        slots=front_variants(appearance,regions,{},white)
+        self.assertEqual(set(slots[0,0].values()),{1})
+        self.assertEqual(set(slots[1,0].values()),{2})
+        self.assertEqual(appearance["materials"][1]["extensions"]["KHR_materials_emissive_strength"]["emissiveStrength"],10.)
+        self.assertEqual(appearance["materials"][2],mat)
+        self.assertEqual(white,{1,2})
+
     def test_led_mask(self):
         from native_materials import led_mask
         from PIL import Image

@@ -64,7 +64,7 @@ class RunnerPicker(unittest.TestCase):
                 version = dialog.findChild(QComboBox, "runnerVersion")
                 profiles = dialog.findChild(QComboBox, "runnerProfile")
                 active = next(b for b in dialog.findChildren(QPushButton) if b.text()=="Set active runner")
-                self.assertEqual(version.currentData(), "vodka-0.8.1")
+                self.assertEqual(version.currentData(), "vodka-0.9.0")
                 version.setCurrentIndex(version.findData("pascalvodka-0.9.10"))
                 self.assertIsNone(profiles.currentData())
                 self.assertFalse(active.isEnabled())
@@ -73,7 +73,7 @@ class RunnerPicker(unittest.TestCase):
                 self.assertEqual(active.text(),"Save for setup only")
                 self.assertIn("No verified runner identity",dialog.warning.text())
                 self.assertEqual(version.currentData(), "pascalvodka-0.9.10")
-                version.setCurrentIndex(version.findData("vodka-0.8.1"))
+                version.setCurrentIndex(version.findData("vodka-0.9.0"))
                 self.assertEqual(profiles.currentData(),key)
                 version.setCurrentIndex(version.findData("pascalvodka-0.9.10"))
                 return 1

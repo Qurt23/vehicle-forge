@@ -13,10 +13,10 @@ ROOT = Path(__file__).resolve().parents[1]
 TARGET = "x86_64-pc-windows-msvc"
 sys.path.insert(0, str(ROOT))
 from vehicle_runtime.compatibility import BUILD, COMPONENTS, HOSTS, VODKA_NATIVE_HOST, VODKA_NATIVE_PAIR
-from vehicle_runtime.local_pairing import approval, approval_path, RUNNER_PROFILES
+from vehicle_runtime.local_pairing import approval, approval_path, RUNNER_PROFILES, reviewed_profiles
 from vehicle_runtime.runner_dependencies import requirements
 from tools.runner_dependencies import stage_runtime, selected_spec
-from tools.runner_architecture import inspect_source, verify_bridge, PATCH, OVERLAY_PATCH
+from tools.runner_architecture import adapter, apply_adapter, inspect_source, verify_bridge, PATCH, OVERLAY_PATCH
 from tools.build_preflight import runner_preflight
 from tools.managed_git import managed_environment, new_clone_environment, explain_git_error, apply_process_environment
 from vehicle_runtime.filesystem import require_build_volume
@@ -59,8 +59,7 @@ def pairing(output, exe, components, runner, revision, provenance=None, evaluate
     if mismatches and not evaluate:
         raise ValueError(f"Unreviewed pairing: {', '.join(mismatches)}. See pairing-report.json.")
     if mismatches:
-        if any(value is None for value in actual.values()) or any(
-                actual[name] != expected[name] for name in actual if name.startswith("profiles/")):
+        if any(value is None for value in actual.values()) or not reviewed_profiles(actual, expected):
             raise ValueError("Missing component or unverified title profile")
         if not sys.stdin.isatty() and not approval_stdin:
             raise ValueError("Local evaluation approval requires an interactive terminal")
@@ -238,7 +237,7 @@ def main():
         if not (args.local_evaluation or args.check_prerequisites or args.candidate):
             parser.error("--reuse-pair needs --local-evaluation for a new build")
         components = input_directory(args.reuse_pair, "--reuse-pair", "Choose an approved evaluation-pair.")
-        previous = components / "vodka.exe"
+        previous = components / ("vodka.exe" if (components / "vodka.exe").exists() else "larp.exe")
         reused = approval(previous, digest(previous))
         if not reused or any(digest(components / n) != h for n,h in reused["componentSha256"].items()):
             raise ValueError("Reused pair must match a local approval and all component fingerprints")
@@ -322,17 +321,21 @@ def main():
     patch = ROOT / "tools/runner-patches" / f"{args.runner}.patch"
     if args.runner != "larp-city":
         patch = PATCH
-    if not installed:
-        subprocess.run(["git", "apply", "--check", str(patch)], cwd=source, check=True)
-    if args.check_patch:
-        print(f"Patch applies to {head}. ABI and native compatibility still require validation.")
-        return
-    if not installed:
-        subprocess.run(["git", "apply", str(patch)], cwd=source, check=True)
+    if adapter(args.runner):
+        apply_adapter(source, args.runner)
+    else:
+        if not installed:
+            subprocess.run(["git", "apply", "--check", str(patch)], cwd=source, check=True)
+        if args.check_patch:
+            print(f"Patch applies to {head}. ABI and native compatibility still require validation.")
+            return
+        if not installed:
+            subprocess.run(["git", "apply", str(patch)], cwd=source, check=True)
+        if args.runner != "larp-city":
+            subprocess.run(["git", "apply", "--check", str(OVERLAY_PATCH)], cwd=source, check=True)
+            subprocess.run(["git", "apply", str(OVERLAY_PATCH)], cwd=source, check=True)
     if args.runner != "larp-city":
-        subprocess.run(["git", "apply", "--check", str(OVERLAY_PATCH)], cwd=source, check=True)
-        subprocess.run(["git", "apply", str(OVERLAY_PATCH)], cwd=source, check=True)
-        verify_bridge(source)
+        verify_bridge(source, args.runner)
     runner_preflight(source, vise, components, inputs, profiles, expected, toolchain,
                      candidate=args.candidate)
     print("@@prepare tools", flush=True)
@@ -344,6 +347,8 @@ def main():
         "target": TARGET, "profile": "release",
     }
     if args.runner != "larp-city":
+        if adapter(args.runner):
+            provenance["adapterPatchSha256"] = digest(PATCH.with_name(adapter(args.runner) + ".patch"))
         provenance.update(startupArchiveOverlay=1, overlayPatchSha256=digest(OVERLAY_PATCH))
     if reused:
         runtime_source = runtime_source or components

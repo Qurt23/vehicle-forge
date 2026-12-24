@@ -183,15 +183,16 @@ def add(path):
 
 def detect(*, auto_select=True):
     candidates=[Path.home()/"Downloads/VODKA/vodka.exe", HOME/"Vodka072/bin/vodka.exe"]
-    try:
-        if True:
+    if os.name != "nt" or os.getenv("APPDATA"):
+        try:
             from .platform_support import roaming_app_data
             cfg=load(roaming_app_data()/"app.skuza.vodka/launcher-config.json")
-            configured=Path(cfg["paths"]["larpExe"])
+            from .launcher_link import original
+            configured=original(Path(cfg["paths"]["larpExe"]))
             if configured.is_absolute() and not str(configured).startswith(chr(92)*2):
                 candidates.append(configured)
-    except (OSError,ValueError,TypeError,KeyError):
-        pass
+        except (OSError,ValueError,TypeError,KeyError):
+            pass
     import workspace_paths
     roots = [HOME/"RunnerBuilds", HOME.parent/"Vodka", HOME.parent/"PascalVodka"]
     try:
@@ -203,7 +204,8 @@ def detect(*, auto_select=True):
     for folder in roots:
         try:
             for pattern in ("*/evaluation-pair/vodka.exe", "*/verified-pair/vodka.exe",
-                            "*/vodka.exe", "vodka.exe"):
+                            "*/evaluation-pair/larp.exe", "*/verified-pair/larp.exe",
+                            "*/bin/larp.exe", "bin/larp.exe", "*/vodka.exe", "vodka.exe"):
                 candidates.extend(folder.glob(pattern))
         except OSError:
             continue
@@ -400,7 +402,7 @@ def update_host(key, replacement):
                 return policy["runner"].split("-")[0]
             return "vodka" if fingerprint == VODKA_NATIVE_HOST else None
         current = family(old)
-        if current not in ("vodka", "pascalvodka") or family(replacement) != current:
+        if current not in ("vodka", "pascalvodka", "lmb") or family(replacement) != current:
             raise ValueError("Choose an approved pair of the same family. Other families require a separate profile.")
         save(path, dict(before, executable=str(replacement), previousExecutable=str(old)))
         try:

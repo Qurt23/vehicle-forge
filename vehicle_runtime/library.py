@@ -44,6 +44,17 @@ def installation_folder(base):
     return folder
 
 
+def verified_labels(item):
+    from identity_text import labels
+    name = item["modelId"]
+    if item["labelVersion"] != 1:
+        raise ValueError("Unsupported localization version")
+    texts = labels(name, item["identity"])
+    if item.get("localization") != {f"{k:08x}": v for k, v in texts.items()}:
+        raise ValueError(f"Identity text mismatch: {name}. Recompile the vehicle and reinstall it.")
+    return texts
+
+
 def check_build(path):
     from .package_preflight import manifest
     item=manifest(path)
@@ -51,6 +62,8 @@ def check_build(path):
     package_profile(item)
     import handling_catalog
     handling_catalog.validate(item.get("handlingOverrides",{}),item.get("privateHandlingInfo",False))
+    if "labelVersion" in item:
+        verified_labels(item)
     model=item["modelId"]
     if not re.fullmatch("[a-z][a-z0-9_]{1,47}",model) or model_hash(model)!=item["modelHash"]:
         raise ValueError("Invalid native identity")

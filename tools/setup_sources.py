@@ -64,7 +64,8 @@ def prepare_sources(parent,target,runner=None,vise=None,inputs=None,profiles=Non
         raise ValueError("Install Git for Windows, restart Studio and click Prepare again.")
     progress("Checking or downloading runner source files...")
     if runner is None:
-        url=("https://github.com/CheatoOfficial/pascalvodka.git" if target.startswith("pascal")
+        url=("https://github.com/larp-more-better/larp-more-better.git" if target.startswith("lmb-")
+             else "https://github.com/CheatoOfficial/pascalvodka.git" if target.startswith("pascal")
              else "https://github.com/skuza-oss/vodka.git")
         runner=checkout(parent,target,url,RUNNER_PROFILES[target][0])
     runner=Path(runner)

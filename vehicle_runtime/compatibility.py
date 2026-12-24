@@ -7,6 +7,9 @@ TITLE = "e95020b2fa4a721db3df59fdecf75621730ac559d8835252f6c3b658d5a08993"
 # Executable digest -> (display name, adapter ABI). A stock mod loader
 # alone does not provide the synchronous startup notification.
 HOSTS = {
+    "815b6ab5012f08f1cb6d917ce56204da7303aa794b2c5ef74b22354ab74ecb87": ("Vodka 0.9.0 stock", 0),
+    "b5c223483973cadf346830588501bda7d236e008aa8fbc70b55db7ea39efda3d": ("LARP More Better stock", 0),
+    "cde07a26fa27976267251d26699509898adb6dcdcd6ea228aff314637f8909b7": ("LARP More Better stock", 0),
     "a79a9490cac724d386887724b887bb587f528521071d3ada4071f54ad1e55f27": ("Series-X reference", 1),
     "67e17f06bf85b15328fcfb97b35b876db046d1caad3280dac6b161842b96ccc4": ("Vodka 0.7.2 stock", 0),
     # Official v0.8.1 Windows ZIP, verified against upstream SHA256SUMS.txt.
@@ -63,6 +66,8 @@ class Manifest:
         return ("profile", "package-v1", "startup-v1") if self.adapter else ("profile",)
 
 PROFILES = {
+    "Vodka 0.9.0 stock": Manifest("0.9.0",0,"Prepare the startup integration",profile_id="vodka-0.9.0"),
+    "LARP More Better stock": Manifest("0.8.1",0,"Prepare the startup integration",profile_id="lmb-0.8.1"),
     "Series-X reference": Manifest("1.2.5 local",1,"LARP City adapter only",profile_id="larp-city"),
     "Vodka 0.7.2 stock": Manifest("0.7.2",0,"No synchronous startup notification",profile_id="vodka-072"),
     "Vodka 0.8.1 stock": Manifest("0.8.1",0,"No synchronous startup notification",profile_id="vodka-0.8.1"),

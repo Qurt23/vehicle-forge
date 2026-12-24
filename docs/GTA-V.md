@@ -31,6 +31,18 @@ Use the upstream project reference with SharpDX and SharpDX.Mathematics 4.2.0
 restored by NuGet. No prebuilt DLL, game key or mod asset is needed from a
 Vehicle Forge maintainer.
 
+## Lighting compatibility
+
+Reimport GTA V models converted by earlier Studio versions if their original
+lamp IDs or colors are missing. Some early converted GLBs contain only neutral
+emissive factors, even when the YFT defines red or amber lights. Studio warns
+when it detects this old representation. The current reader preserves the
+source's normalized diffuse/emission tint, scalar emissive multiplier and light
+channel. GLB compilation shares the UV-local neutral-light qualification and
+native shader calibration with the GTA V workflow. No separate lighting
+compiler or model-specific color assignment is required. See [lighting](LIGHTING.md)
+for current native validation and remaining dynamic-light limitations.
+
 ## Shared dictionaries
 
 The selected DLC's model dictionary, declared TXD parents and resident

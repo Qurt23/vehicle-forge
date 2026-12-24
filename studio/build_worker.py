@@ -34,6 +34,10 @@ def contain_children():
 def review_install(work, key, source, model):
     from vehicle_runtime.package_preflight import review
     report = review(source,key,model)
+    from vehicle_runtime import launcher_link
+    link = launcher_link.candidate(key)
+    if link:
+        report["launcherLink"] = True
     project.save(work/"preflight.json",report)
     for field in ("notes","warnings","errors"):
         for message in report[field]:
@@ -41,7 +45,7 @@ def review_install(work, key, source, model):
     decision = sys.stdin.readline().strip()
     if report["errors"]:
         raise ValueError("Resolve the package conflicts above and retry. Library unchanged.")
-    if decision != "install":
+    if decision not in ("install", "install-link"):
         print("Installation declined. Library unchanged.")
         return
     base = runners.directory(key)
@@ -57,7 +61,24 @@ def review_install(work, key, source, model):
     (work/"commit").touch(exist_ok=False)
     build_events.stage("Installation")
     library.publish(model,source,base,reviewed=report["revisions"])
-    print("Installed locally. Rebuild startup between sessions.")
+    if decision == "install-link" and link:
+        try:
+            launcher_link.connect(key, link)
+            print("VODKA Play is linked. The original executable is unchanged.")
+        except (ValueError, KeyError, OSError, RuntimeError) as exc:
+            print("Installed. Launcher link unavailable:", exc, "Use Launch Game in Studio.")
+    elif key != runners.REFERENCE and not link and (base/"multi-host.json").is_file():
+        try:
+            print("Standalone Play:", launcher_link.standalone(key))
+            try:
+                launcher = launcher_link.lmb_launcher(key, create=True)
+                if launcher:
+                    print("LMB launcher (Forge profile):", launcher)
+            except (OSError, ValueError, KeyError) as exc:
+                print("LMB launcher unavailable:", exc, "Use Standalone Play.")
+        except (ValueError, KeyError, OSError, RuntimeError) as exc:
+            print("Standalone Play unavailable:", exc, "Use Launch Game in Studio.")
+    print("Installed locally. Startup changes will be prepared at launch.")
 
 
 def run(work):
