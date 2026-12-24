@@ -1,66 +1,61 @@
-# Linux development environment
+# Linux development
 
-Vehicle Forge Studio and the offline tooling can run on Linux. This covers editing, project
-libraries, workspace storage, reference readers, compiler preparation and regression tests.
-The native VISE runner build, runner setup/pairing, compact game environment, game launch and
-in-game verification still require Windows: those code paths use Windows handles, processes,
-the MSVC/Windows SDK toolchain and the Windows game executable. On Linux they report as
-unavailable instead of calling missing Windows APIs.
-
-## Requirements
-
-- Python 3.12–3.15 with `venv`
-- The pinned Python packages from `studio/requirements.txt`, excluding the Windows-only PyInstaller
-  packaging entries (the runtime packages work on Linux)
-- Rust/Cargo for the texture-dictionary encoder (`tools/vehicle-texture-dictionary`)
-- On headless/GPU-less machines: Mesa software rendering (`libgl1-mesa-dri`, `libegl-mesa0`) and
-  either `QT_QPA_PLATFORM=offscreen` or Xvfb (`xvfb-run -a`); set `LIBGL_ALWAYS_SOFTWARE=1` and
-  `QT_OPENGL=software` if the offscreen platform cannot create an OpenGL context
-
-Studio stores its data under the XDG locations by default:
-
-- data/workspace selector: `~/.local/share/VehicleForge`
-- config: `~/.config/VehicleForge`
-
-`LOCALAPPDATA` and `APPDATA` are still honored when set (used by the Windows builds and tests).
+Use Studio on Linux to edit projects, manage libraries, prepare resources and compile
+packages offline. The bundled Kiri '86 project works without game files. Compiling
+vehicles requires the appropriate [local resources](RESOURCES.md).
 
 ## Run from source
 
+Use Python 3.12-3.15 with venv. The commands below target Ubuntu 24.04 with Python 3.12.
+The desktop needs Qt's X11 libraries and OpenGL. The list also includes Mesa, Xvfb
+and xauth for headless verification.
+
 ```sh
+sudo apt-get update
+sudo apt-get install -y python3-venv git build-essential xdg-utils fonts-dejavu-core \
+  libegl1 libgl1 libgl1-mesa-dri libegl-mesa0 libglx-mesa0 libxkbcommon-x11-0 libdbus-1-3 \
+  libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 \
+  libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 xvfb xauth
 python3 -m venv .venv
-.venv/bin/pip install PySide6-Essentials==6.12.1 shiboken6==6.12.1 numpy==2.5.5 pillow==13.0.0 \
-  PyOpenGL==4.0.0 mmh3==5.3.2 zstandard==0.26.0 zopfli==0.4.3 packaging==26.4 pefile==2024.8.26
-.venv/bin/python studio/main.py
+. .venv/bin/activate
+python -m pip install -r studio/requirements-linux.txt
+python studio/main.py
 ```
 
-Build the Rust encoder with Cargo and place the binary in `tools/` (or use the platform-aware
-build path in `tools/setup_sources.py`):
+## Build and check the encoder
+
+Install Rust with Cargo (Rust 1.95 or newer). In the same virtual environment, run
 
 ```sh
+python tools/build_preflight.py encoder
 cargo build --locked --release --manifest-path compiler/texture_dictionary/Cargo.toml \
   --bin vehicle-texture-dictionary
-cp compiler/texture_dictionary/target/release/vehicle-texture-dictionary tools/
+install -m 755 "${CARGO_TARGET_DIR:-compiler/texture_dictionary/target}/release/vehicle-texture-dictionary" tools/
+python -I -B tests/encoder_smoke.py
 ```
 
-On Linux the encoder binary is named `tools/vehicle-texture-dictionary`; on Windows
-`tools/vehicle-texture-dictionary.exe` still applies.
+The last command converts a small generated PNG through the vehicle importer.
+Linux uses `tools/vehicle-texture-dictionary`. Windows uses `tools/vehicle-texture-dictionary.exe`.
 
-## Verify
+## Verify on a headless machine
 
 ```sh
-# on a headless machine with no display:
-QT_OPENGL=software LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a .venv/bin/python tools/regression.py
-# headless CI with Mesa software OpenGL:
-QT_OPENGL=software LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a .venv/bin/python studio/main.py --verify-offline
+export QT_OPENGL=software LIBGL_ALWAYS_SOFTWARE=1
+xvfb-run -a python studio/main.py --verify-offline
+xvfb-run -a python tools/regression.py
 ```
 
-The regression suite skips tests that need Windows-only facilities (symlink/reparse behavior,
-`shared_file_handles`, PowerShell discovery and Windows job objects). Everything else runs on
-Linux.
+The startup check opens and validates the example, visits the lighting editor and
+reads back the OpenGL framebuffer. Tests that depend on the Windows kernel, Windows
+programs or optional game resources report skips where those dependencies are absent.
 
-## What is not supported on Linux yet
+## Storage and platform limits
 
-- `tools/build_runner.py` native runner builds, VISE/ASI runtime loading, runner setup and pairing
-- `shared_game.py` compact environments and inherited shared file handles
-- Launching the Windows game and testing mods in-game
-- The PowerShell source launcher (`tools/Start-Studio.ps1`); use the commands above instead
+By default Studio uses `$XDG_DATA_HOME/VehicleForge` and `$XDG_CONFIG_HOME/VehicleForge`.
+Unset or relative XDG roots fall back to `~/.local/share` and `~/.config`.
+Explicit `LOCALAPPDATA` and `APPDATA` overrides take precedence for isolated runs.
+
+Use **Compile** to build a package offline. Native VISE runner builds, pairing,
+installing or removing packages in a runner profile, staging startup resources,
+compact game environments and launching or testing the game require Windows.
+Use the Python entry point above on Linux. The PowerShell launcher targets Windows.

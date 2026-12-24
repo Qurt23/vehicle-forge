@@ -70,11 +70,12 @@ def tool_version(name, args=("--version",), *, minimum=None, cwd=None):
 
 
 def rust_checks(report, source, minimum, toolchain=()):
-    target = TARGET if os.name == "nt" else "x86_64-unknown-linux-gnu"
+    # Cargo builds the encoder for the host by default, including on non-x86 Linux.
+    target_args = ("--target", TARGET) if os.name == "nt" else ()
     recovery = ("Install Rust through rustup and the selected Windows MSVC toolchain; "
                 f"rustup target add {TARGET}. Install Visual Studio C++ Build Tools and Windows SDK."
                 if os.name == "nt" else
-                f"Install Rust through rustup or your distribution's packages; rustup target add {target}.")
+                "Install Rust through rustup or your distribution's packages and check the system linker.")
     pinned = source / "rust-toolchain.toml"
     selected = toolchain[0][1:] if toolchain else (
         tomllib.loads(pinned.read_text())["toolchain"]["channel"] if pinned.is_file() else None)
@@ -85,8 +86,8 @@ def rust_checks(report, source, minimum, toolchain=()):
                        for line in names.splitlines() if line.strip()):
                 raise ValueError(f"Selected Rust toolchain {selected} is not installed")
             return selected
-        if not report.check("Selected Rust toolchain", installed,
-                            f"Run rustup toolchain install {selected} --target {target}."):
+        install = " ".join(("rustup", "toolchain", "install", selected, *target_args))
+        if not report.check("Selected Rust toolchain", installed, f"Run {install}."):
             return
     rust_ok = report.check("Rust compiler", lambda: tool_version("rustc", (*toolchain, "--version"),
                            minimum=minimum, cwd=source), recovery)
@@ -98,9 +99,9 @@ def rust_checks(report, source, minimum, toolchain=()):
                 folder = Path(tmp)
                 main = folder / "probe.rs"
                 main.write_text("fn main() {}\n")
-                capture([executable("rustc"), *toolchain, "--target", target,
+                capture([executable("rustc"), *toolchain, *target_args,
                          str(main), "-o", str(folder / ("probe.exe" if os.name == "nt" else "probe"))], cwd=source)
-            return f"{target} compile/link succeeded"
+            return f"{TARGET if target_args else 'Host'} compile/link succeeded"
         report.check("Rust target / MSVC linker / Windows SDK" if os.name == "nt" else "Rust target / linker",
                      link, recovery)
 
@@ -198,7 +199,9 @@ def python_version():
 
 def encoder_preflight():
     report = Report()
-    report.check("Python", python_version, "Install official CPython 3.12 for Windows x64; use the documented .venv.")
+    report.check("Python", python_version,
+                 "Install official CPython 3.12 for Windows x64; use the documented .venv." if os.name == "nt"
+                 else "Install CPython 3.12-3.15 and use the documented virtual environment.")
     report.check("Git", lambda: tool_version("git"),
                  "Install Git and add it to PATH.")
     manifest = ROOT / "compiler/texture_dictionary/Cargo.toml"
@@ -209,6 +212,8 @@ def encoder_preflight():
 
 
 def runner_preflight(upstream, vise, components, inputs, profiles, expected, toolchain, *, candidate=False):
+    from vehicle_runtime.platform_support import require_windows_runner
+    require_windows_runner()
     report = Report()
     report.check("Python", python_version, "Install official CPython 3.12 for Windows x64; use the documented .venv.")
     report.check("Git", lambda: tool_version("git"), "Install Git for Windows and add it to PATH.")

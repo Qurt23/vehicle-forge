@@ -5,14 +5,13 @@ import ctypes
 from ctypes import wintypes
 import os
 import subprocess
-from .platform_support import no_window_flags
+from .platform_support import no_window_flags, require_windows_runner
 
 
 @contextmanager
 def shared_file_handles(paths):
     """The child inherits the handles, so they survive Studio/worker termination."""
-    if os.name != "nt":
-        raise ValueError("Shared game file handles require Windows.")
+    require_windows_runner()
     kernel=ctypes.WinDLL("kernel32",use_last_error=True)
     create=kernel.CreateFileW
     create.argtypes=[wintypes.LPCWSTR,wintypes.DWORD,wintypes.DWORD,wintypes.LPVOID,
@@ -39,6 +38,7 @@ def shared_file_handles(paths):
 
 def guard_job():
     """Keep the original file locks across a host-initiated relaunch."""
+    require_windows_runner()
     kernel=ctypes.WinDLL("kernel32",use_last_error=True)
     kernel.CreateJobObjectW.restype=wintypes.HANDLE
     kernel.SetInformationJobObject.argtypes=[wintypes.HANDLE,ctypes.c_int,ctypes.c_void_p,wintypes.DWORD]
@@ -63,6 +63,7 @@ def guard_job():
 
 
 def supervise(source,view,command,status,overlay=False):
+    require_windows_runner()
     import sys
     import time
     from .game_environment import validate_view,validate_overlay
@@ -87,6 +88,7 @@ def supervise(source,view,command,status,overlay=False):
 
 
 def launch_shared(config,source,command,**kwargs):
+    require_windows_runner()
     import json
     import sys
     import tempfile

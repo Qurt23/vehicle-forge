@@ -25,7 +25,8 @@ class GameEnvironmentTests(unittest.TestCase):
             (self.source/name).write_bytes(name.encode())
         self.before={p.name:digest(p) for p in self.source.iterdir()}
         self.dest=self.home/"GameEnvironments"/(self.key+"-shared")
-        for stub in (patch.object(runners,"HOME",self.home),patch.object(library,"HOME",self.home),
+        for stub in (patch("vehicle_runtime.platform_support.IS_WINDOWS", True),
+                     patch.object(runners,"HOME",self.home),patch.object(library,"HOME",self.home),
                      patch.object(runners,"TITLE",self.before["game_scarlett_master.exe"]),
                      patch.object(runners,"environment",return_value={"archive":str(self.source/"packs.rpf")}),
                      patch.object(runners,"inspect",return_value=dict(abi=1,pairing_status="verified",dependency_status="available")),

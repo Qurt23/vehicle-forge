@@ -7,6 +7,12 @@ import sys
 
 IS_WINDOWS = os.name == "nt"
 IS_MACOS = sys.platform == "darwin"
+RUNNER_JOBS = frozenset(("install", "copy", "remove", "stage", "launch"))
+
+
+def require_windows_runner():
+    if not IS_WINDOWS:
+        raise ValueError("Native runner operations require Windows.")
 
 
 def local_app_data():
@@ -17,7 +23,7 @@ def local_app_data():
     if value:
         return Path(value)
     value = os.environ.get("XDG_DATA_HOME")
-    if value:
+    if value and Path(value).is_absolute():
         return Path(value)
     return Path.home() / ".local" / "share"
 
@@ -30,7 +36,7 @@ def roaming_app_data():
     if value:
         return Path(value)
     value = os.environ.get("XDG_CONFIG_HOME")
-    if value:
+    if value and Path(value).is_absolute():
         return Path(value)
     return Path.home() / ".config"
 
@@ -44,15 +50,7 @@ def binary_name(name):
 
 
 def find_tool(tools, name):
-    """Prefer the host binary, but accept a Windows binary placed by older layouts/tests."""
-    folder = Path(tools)
-    native = folder / binary_name(name)
-    if native.is_file():
-        return native
-    if IS_WINDOWS:
-        return native
-    fallback = folder / (name + ".exe")
-    return fallback if fallback.is_file() else native
+    return tool_path(Path(tools) / name)
 
 
 def open_path(target):
@@ -70,10 +68,7 @@ def open_path(target):
 
 
 def tool_path(path):
-    """Return the built tool path for this platform, accepting .exe fixtures on POSIX."""
+    """Use the host filename even before the tool exists or when both builds coexist."""
     path = Path(path)
-    if IS_WINDOWS:
-        return path if path.suffix.lower() == ".exe" else path.with_name(path.name + ".exe")
-    native = path.with_suffix("") if path.suffix.lower() == ".exe" else path
-    legacy = path if path.suffix.lower() == ".exe" else path.with_name(path.name + ".exe")
-    return native if native.is_file() else legacy
+    name = path.stem if path.suffix.lower() == ".exe" else path.name
+    return path.with_name(binary_name(name))

@@ -361,9 +361,11 @@ def native_build_inputs(donor="phoenix", *, retained=False):
                 raise ValueError("Missing local vehicle-info.bin")
         stock_index(Path(paths["archive"]))
     except (OSError,ValueError,KeyError,struct_error,zlib_error) as exc:
+        hint=("run tools/Start-Studio.ps1 -BuildEncoder (docs/BUILD.md)" if os.name=="nt"
+              else "follow the native build steps in docs/LINUX.md")
         raise ValueError(f"Native build prerequisites: {exc}. "
                          "Run Original game files & resources > Scan and prepare for the matching title. "
-                         "If the encoder is missing, run tools/Start-Studio.ps1 -BuildEncoder (docs/BUILD.md).") from exc
+                         f"If the encoder is missing, {hint}.") from exc
     print("Native build prerequisites passed: encoder, reference tiers and stock metadata.",flush=True)
     return paths
 

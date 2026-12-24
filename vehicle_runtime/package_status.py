@@ -15,9 +15,9 @@ def process_stamp(pid):
     """Distinguish a live launcher child from a recycled PID."""
     if os.name != "nt":
         try:
-            stat = Path(f"/proc/{pid}/stat").read_text(encoding="ascii")
-            tail = stat.rsplit(")", 1)[1].split()
-            return None if tail[0] == "Z" else int(tail[19])
+            stat = Path(f"/proc/{pid}/stat").read_bytes()
+            tail = stat.rsplit(b")", 1)[1].split()
+            return None if tail[0] == b"Z" else int(tail[19])
         except (OSError, ValueError, IndexError):
             return None
     k = ctypes.WinDLL("kernel32")

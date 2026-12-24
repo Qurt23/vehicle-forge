@@ -1,12 +1,13 @@
 """Fail closed on exact local path leaks in built files."""
-import os
 from pathlib import Path
 import sys
 import zipfile
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from vehicle_runtime.platform_support import local_app_data
+
 def check(label, data):
     lower = data.lower()
-    from vehicle_runtime.platform_support import local_app_data
     for path in (Path.home(),Path.cwd(),local_app_data()):
         for text in (str(path),path.as_posix()):
             for encoding in ("utf-8","utf-16le"):

@@ -18,7 +18,7 @@ from project import load
 from resource_dialog import Work
 from runner_status import format_status
 from vehicle_runtime import library, runners
-from vehicle_runtime.platform_support import no_window_flags, open_path
+from vehicle_runtime.platform_support import no_window_flags, open_path, require_windows_runner
 from vehicle_runtime.local_pairing import approval, RUNNER_PROFILES
 from vehicle_runtime.runner_selection import (versions, description, preferred, version_hint,
     folder_candidates, preferred_in_folder, executable_architecture)
@@ -136,6 +136,7 @@ class PathLabel(QLabel):
 class RunnerSetup(QDialog):
     preparation_progress = Signal(str)
     def __init__(self, studio, home):
+        require_windows_runner()
         super().__init__(studio)
         self.studio, self.home = studio, home
         self.manual = runners.saved_target(studio.runner_key)
@@ -1170,7 +1171,7 @@ class RunnerSetup(QDialog):
             target = workspace_paths.root(self.home) / "RunnerBuilds"
             target.mkdir(exist_ok=True)
             output = target / (profile + "-" + str(time.time_ns()))
-            python = Path(sys.executable)
+            python = Path(sys.executable).with_name("python.exe")
             script = Path(__file__).resolve().parents[1] / "tools/build_runner.py"
             if not python.is_file() or not script.is_file():
                 raise ValueError("Use the source checkout with its Python environment. See docs/BUILD.md.")
