@@ -56,9 +56,11 @@ class WheelFrames(unittest.TestCase):
         from tempfile import TemporaryDirectory
         with TemporaryDirectory() as root:
             directory = Path(root)
-            (directory/"package.json").write_text('{"wheelSpinRevision":1}', encoding="utf-8")
-            with self.assertRaisesRegex(ValueError, "wheel joint rotation"):
-                check_package(directory, "fixture")
+            for marker in ("wheelSpinRevision", "wheelVisualRevision"):
+                with self.subTest(marker=marker):
+                    (directory/"package.json").write_text('{"%s":1}' % marker, encoding="utf-8")
+                    with self.assertRaisesRegex(ValueError, "wheel joint rotation"):
+                        check_package(directory, "fixture")
 
     def test_native_tiers_and_imported_brake_owners(self):
         from reference_data import extract

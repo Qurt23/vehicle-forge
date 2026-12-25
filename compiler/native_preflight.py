@@ -328,7 +328,7 @@ def check_handling(path,model):
     import json
     from handling_info import validate_binding,inspect_private
     manifest=json.loads((path/"package.json").read_text(encoding="utf-8-sig"))
-    check("wheelSpinRevision" not in manifest,
+    check(not {"wheelSpinRevision", "wheelVisualRevision"}.intersection(manifest),
           "Obsolete experimental wheel joint rotation. Recompile from the editable project.")
     from donor_profiles import package_profile
     donor=package_profile(manifest)
