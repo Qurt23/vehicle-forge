@@ -98,7 +98,7 @@ def steering_binding(f,lod,donor,skeleton):
     return {joint:result}
 
 
-def wheel_bindings(donor, skeleton):
+def wheel_bindings(donor, skeleton, render_joints=None):
     """Use the base wheel skin for the rolling and non-rolling corner joints."""
     from reference_fragment import ReferenceFragment
     from reference_data import reference
@@ -112,13 +112,16 @@ def wheel_bindings(donor, skeleton):
     samples = {}
     for corner in ("lf", "rf", "lr", "rr"):
         wheel, caliper = "wheel_"+corner, "caliper_"+corner
-        for name in (wheel,caliper):
+        visual = render_joints[corner] if render_joints else wheel
+        for name in (wheel,caliper,visual):
             if name not in target or name not in bones:
                 raise ValueError(f"Missing native assembly joint {name}")
             bone = bones[name]
             if (bone["index"] != target[name]["index"] or bone["parent"] != target[name]["parent"]
                     or not np.allclose(bone["bind_matrix"], target[name]["bind_matrix"], rtol=0, atol=3e-6)):
                 raise ValueError(f"Incompatible {name} across donor tiers")
+        if bones[visual]["parent"] != bones[wheel]["parent"]:
+            raise ValueError(f"Visual wheel outside its suspension at {corner}")
         if bones[wheel]["parent"] != bones[caliper]["parent"]:
             raise ValueError(f"Wheel and caliper need a shared suspension parent at {corner}")
         joint = bones[wheel]["index"]
@@ -131,7 +134,9 @@ def wheel_bindings(donor, skeleton):
         samples[joint] = xyz, records
         # The remaining 48 bits are spatial deformation samples. Keep them
         # from this corner and replace only the rigid owner in slot 17.
-        samples[fixed] = xyz, (records & np.uint64(0xffffffffffff0000)) | np.uint64(0x8000 | fixed)
+        for owner in (fixed, bones[visual]["index"]):
+            if owner != joint:
+                samples[owner] = xyz, (records & np.uint64(0xffffffffffff0000)) | np.uint64(0x8000 | owner)
     return samples
 
 

@@ -55,6 +55,21 @@ class NativePreflight(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"Ambiguous"):
             native.check_axle_links(layout+[layout[-1]],world)
 
+    def test_visual_joint_must_share_steering_axis_and_suspension(self):
+        from wheel_assembly import rolling_joints
+        layout, world, ids = self.mechanical_fixture()
+        layout.append(("spacer_wheel_rf",ids["support_rf"],0))
+        world = np.concatenate((world,world[[ids["hub_rf"]]]))
+        joints = rolling_joints(row[0] for row in layout)
+        native.check_axle_links(layout,world,joints)
+        with self.assertRaisesRegex(ValueError,"rendering joints"):
+            native.check_axle_links(layout,world,dict(joints,rf="wheel_rf"))
+        with self.assertRaisesRegex(ValueError,"suspension"):
+            native.check_axle_links(layout[:-1]+[("spacer_wheel_rf",ids["hub_rf"],0)],world,joints)
+        world[-1,3,2] += .02
+        with self.assertRaisesRegex(ValueError,"Off-axis"):
+            native.check_axle_links(layout,world,joints)
+
     def test_valid_bind_cannot_mask_an_invalid_axle(self):
         layout, world, ids = self.mechanical_fixture()
         for key, row, xyz, expected in (("wheel_lf",3,(2,2,0),"track"),

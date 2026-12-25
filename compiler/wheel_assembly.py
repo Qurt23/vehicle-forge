@@ -56,6 +56,40 @@ class WheelPlan(NamedTuple):
     # (outer wheel radius, rim radius) in source units, before simplification.
     radii: dict | None = None
     diagnostics: dict | None = None
+    render_joints: dict | None = None
+
+
+def rolling_joints(names):
+    """The native wheel socket on the right runs counter to the visible tread.
+
+    The spacer and hub roll with the disc. Use the same-side spacer when
+    present, or its coaxial hub. Never change a mechanical joint's pose.
+    """
+    names = list(names)
+    result = {}
+    for c in sorted(CORNERS):
+        joint = "wheel_"+c
+        if c.startswith("r"):
+            joint = "spacer_wheel_"+c if "spacer_wheel_"+c in names else "hub_"+c
+        if names.count(joint) != 1:
+            raise ValueError(f"Missing or ambiguous wheel rendering joint {joint}")
+        result[c] = joint
+    return result
+
+
+def bind_render_joints(assembly, skeleton):
+    """Resolve visual ownership once before section splitting or simplification."""
+    from copy import deepcopy
+    joints = rolling_joints(b["name"] for b in skeleton)
+    bindings = dict(assembly.bindings)
+    diagnostics = deepcopy(assembly.diagnostics)
+    for c, corner in diagnostics.items():
+        for part in corner["primitives"]:
+            key = part["node"], part["primitive"]
+            if bindings.get(key) == "wheel":
+                bindings[key] = joints[c].rsplit("_", 1)[0]
+                part["joint"] = joints[c]
+    return assembly._replace(bindings=bindings, diagnostics=diagnostics, render_joints=joints)
 
 
 def select_components(roles):
@@ -282,11 +316,11 @@ def check_bounds(key, source, points, scale, center, grid):
 
 def verify_native_wheels(writer, assembly, reference, scale, grid):
     """Trace each imported primitive into every native level of a compiled tier."""
-    from native_preflight import ASSEMBLY
+    from native_preflight import WHEEL_SECTIONS
     from panels import word
     f = writer.f
     bones = {b["name"]:b for b in reference["drawable"]["skeleton"]}
-    joints = {b["index"] for name,b in bones.items() if name in ASSEMBLY}
+    joints = {b["index"] for name,b in bones.items() if name in WHEEL_SECTIONS}
     mounts = {m["bone"][6:]:np.asarray(m["centre"]) for m in reference["wheel_mounts"]}
     sources = {(p["node"],p["primitive"]):(c,p) for c,r in
                (assembly.diagnostics if assembly else {}).items() for p in r["primitives"]}
@@ -330,7 +364,7 @@ def verify_native_wheels(writer, assembly, reference, scale, grid):
             c:dict(nativeCenter=mounts[c].tolist(),
                    families={k:measurements(np.vstack(v)) for k,v in groups.items()},
                    joints={name:dict(index=b["index"],parent=b["parent"]) for name,b in bones.items()
-                           if name in ASSEMBLY and name.endswith("_"+c)})
+                           if name in WHEEL_SECTIONS and name.endswith("_"+c)})
             for c,groups in grouped.items()}
     if not result:
         raise ValueError("No native wheel level to check")

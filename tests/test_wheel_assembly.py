@@ -76,6 +76,35 @@ class WheelAssembly(unittest.TestCase):
                 doc["nodes"].append(dict(name=name if not i else f"{name}__vf_{j+k+1}",mesh=k))
         return doc,data,config
 
+    def test_visual_spin_uses_the_same_steered_corner_and_leaves_calipers_fixed(self):
+        from wheel_assembly import bind_render_joints
+        doc, data, config = self.wheel_scene()
+        source = plan(doc,data,config)
+        # Deliberately shuffled, sparse joints. Only one side has the optional spacer.
+        names = [*sorted(ASSEMBLY), "hub_rr", "hub_rf", "spacer_wheel_rf"]
+        bones = [dict(name=name, index=i+249) for i,name in enumerate(reversed(names))]
+        visual = bind_render_joints(source,bones)
+        self.assertEqual(source.components,visual.components)
+        self.assertEqual(visual.render_joints,dict(lf="wheel_lf",lr="wheel_lr",
+                                                   rf="spacer_wheel_rf",rr="hub_rr"))
+        self.assertEqual(set(source.bindings.values()),{"wheel","caliper"})
+        for c,corner in visual.diagnostics.items():
+            for record in corner["primitives"]:
+                expected = "caliper_"+c if "calipers" in record["families"] else visual.render_joints[c]
+                self.assertEqual(record["joint"],expected)
+                self.assertEqual(visual.bindings[record["node"],record["primitive"]]+"_"+c,expected)
+        active = set(visual.render_joints.values()) | (ASSEMBLY-WHEELS)
+        check_wheel_sections(active,"imported",FAMILIES,visual.render_joints)
+        for damaged in (ASSEMBLY, active | {"wheel_rf"}, active - {"hub_rr"}):
+            with self.assertRaises(ValueError):
+                check_wheel_sections(damaged,"imported",FAMILIES,visual.render_joints)
+        with self.assertRaises(ValueError):
+            check_wheel_sections(active,"native")
+        with self.assertRaises(ValueError):
+            bind_render_joints(source,[b for b in bones if b["name"]!="hub_rr"])
+        with self.assertRaises(ValueError):
+            bind_render_joints(source,bones+[bones[0]])
+
     def test_diagnostics_follow_transform_and_original_family_at_each_corner(self):
         doc,data,config = self.wheel_scene()
         assembly = plan(doc,data,config)

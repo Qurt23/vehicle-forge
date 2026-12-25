@@ -132,16 +132,24 @@ def verify_kinematics(fragment, reference, assembly):
             if not np.allclose(np.diag(np.r_[scale,1.]) @ original,world[w],rtol=0,atol=1e-5):
                 raise ValueError(f"{c}: wheel frame or pivot differs from the native donor")
         check = _probe(world[w],inverse[w],scale,frame)
+        visual = wheel
+        if assembly and assembly.render_joints:
+            from wheel_assembly import rolling_joints
+            visual = rolling_joints(stock)[c]
+            if assembly.render_joints[c] != visual:
+                raise ValueError(f"{c}: inconsistent visual wheel joint")
+            check_chain(stock[visual]["index"])
+        owner = stock[visual]["index"]
         parts = (assembly.diagnostics[c]["primitives"] if assembly else ())
         for part in parts:
             key = part["node"],part["primitive"]
             if key not in assembly.bindings:
                 continue
-            expected = caliper if "calipers" in part["families"] else wheel
+            expected = caliper if "calipers" in part["families"] else visual
             if part["joint"] != expected or assembly.bindings[key]+"_"+c != expected:
                 raise ValueError(f"{c}: incompatible wheel or caliper spin ownership")
         rows[c] = dict(parent=bones[parents[w]]["name"],wheel=w,caliper=k,
-                       disc=w if assembly and "brakediscs" in assembly.components else d,
+                       visualWheel=owner,disc=owner if assembly and "brakediscs" in assembly.components else d,
                        caliperParent=bones[parents[k]]["name"],
                        socketScale=scale.tolist(),**check)
     return dict(method="Static inverse-bind probe. Runtime motion requires observations.",

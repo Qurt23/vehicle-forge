@@ -414,7 +414,7 @@ class DrawableWriter:
         windows=read_windows(f.v)
         if config.get("wheel_source", "imported" if config.get("wheels") else None) == "imported":
             from donor_deformation import wheel_bindings
-            self.wheel_samples = wheel_bindings(donor, skeleton)
+            self.wheel_samples = wheel_bindings(donor, skeleton, assembly.render_joints if assembly else None)
         if preserve or config.get("panels") or self.wheel_samples:
             from donor_deformation import bindings
             if self.channels.get(17,())[:3]!=(33,8,0x42):

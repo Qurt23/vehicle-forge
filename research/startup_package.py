@@ -123,6 +123,8 @@ def build(source,archive,model,info=None,catalog=None,*,fit=None,donor="phoenix"
                   startupBody=hashlib.sha256(table).hexdigest())
     if assembly:
         manifest["importedWheelAssembly"]=assembly
+        if "wheelRenderJoints" in imported:
+            manifest["wheelRenderJoints"]=imported["wheelRenderJoints"]
     if imported:
         if imported.get("occupantFit",{}).get("primitives"):
             manifest["steeringBound"]=True

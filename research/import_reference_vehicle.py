@@ -70,8 +70,10 @@ def main(*,vehicle=None):
                 print("Warning:",warning,flush=True)
             assembly=None
             if config.get("wheels") and config.get("wheel_source","imported")=="imported":
-                from wheel_assembly import plan as wheel_plan
-                assembly=wheel_plan(doc,binary,config)
+                from wheel_assembly import bind_render_joints, plan as wheel_plan
+                skeleton=load_reference(donor+".zft")[1]["drawable"]["skeleton"]
+                assembly=bind_render_joints(wheel_plan(doc,binary,config),skeleton)
+                manifest["wheelRenderJoints"]=assembly.render_joints
                 manifest["importedWheelAssembly"]=list(assembly.components)
                 print("Imported wheel components:",", ".join(assembly.components),flush=True)
             from automotive import plan

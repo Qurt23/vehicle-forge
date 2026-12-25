@@ -62,11 +62,20 @@ WHEELS={"wheel_"+corner for corner in ("lf","rf","lr","rr")}
 ASSEMBLY=WHEELS | {"caliper_"+corner for corner in ("lf","rf","lr","rr")}
 
 
-def check_axle_links(layout, world):
+WHEEL_SECTIONS = ASSEMBLY | {role+"_"+corner for role in ("spacer_wheel","hub")
+                              for corner in ("lf","rf","lr","rr")}
+
+
+def check_axle_links(layout, world, render_joints=None):
     """Check the four-wheel suspension contract after validating the parent graph."""
     from wheel_assembly import CORNERS
     by_name = {}
     needed = REQUIRED | {"hub_"+corner for corner in CORNERS}
+    if render_joints is not None:
+        from wheel_assembly import rolling_joints
+        check(render_joints == rolling_joints(row[0] for row in layout),
+              "Invalid wheel rendering joints for this donor")
+        needed.update(render_joints.values())
     for i, (name, _, _) in enumerate(layout):
         if name in needed:
             check(name not in by_name, "Ambiguous mechanical joint "+name)
@@ -86,9 +95,14 @@ def check_axle_links(layout, world):
             while ancestor != turn and ancestor != 65535:
                 ancestor = layout[ancestor][1]
             check(ancestor == turn, "Wheel assembly outside its steering chain at "+corner)
-        centres = world[[wheel,hub,disc,caliper],3,:3]
+        owners = [wheel,hub,disc,caliper]
+        if render_joints is not None:
+            visual = by_name[render_joints[corner]]
+            check(layout[visual][1] == carrier, f"Independent visual suspension at {corner}")
+            owners.append(visual)
+        centres = world[owners,3,:3]
         wheels[corner] = centres[0]
-        axes = world[[wheel,hub,disc,caliper],0,:3]
+        axes = world[owners,0,:3]
         lengths = np.linalg.norm(axes,axis=1)
         check(np.all(lengths > 0), "Degenerate axle basis at "+corner)
         # Native right sockets may face outward and brake leaves may be scaled.
@@ -131,22 +145,22 @@ def check_meshlet_joints(index_data, vertex_data, width, count, joint):
     check((joints[refs] == joint).all(), f"Mesh shader reads a different joint than {joint}")
 
 
-def check_wheel_sections(names, source, components=None):
-    wheels=WHEELS
-    found=ASSEMBLY.intersection(names)
+def check_wheel_sections(names, source, components=None, render_joints=None):
+    wheels=set(render_joints.values()) if render_joints else WHEELS
+    found=WHEEL_SECTIONS.intersection(names)
     if source=="imported":
         check(wheels<=found,"Missing imported wheel sections: "+", ".join(sorted(wheels-found))+
               ". Check Wheel Source and the four mesh roots.")
         if components is not None:
-            expected=ASSEMBLY if "calipers" in components else wheels
-            check(found==expected,"Unexpected or missing imported caliper sections")
+            expected=wheels | (ASSEMBLY-WHEELS) if "calipers" in components else wheels
+            check(found==expected,"Unexpected or missing imported wheel or caliper sections")
     elif source=="native":
         check(not found,"Imported wheel geometry remains in donor wheel mode")
     else:
         raise ValueError("Invalid wheel source")
 
 
-def inspect_fragment(raw, *, panel_sections=None, donor="phoenix", retained_tier=None, lamp_levels=None, wheel_source=None, meshlet_revision=None, components=None, steering_expected=False, package_levels=None):
+def inspect_fragment(raw, *, panel_sections=None, donor="phoenix", retained_tier=None, lamp_levels=None, wheel_source=None, meshlet_revision=None, components=None, steering_expected=False, package_levels=None, render_joints=None):
     from panels import JOINTS, alignment, mapping, read_groups, section_owners
     from position_buffer import position_bounds
     from reference_fragment import FragmentView
@@ -185,7 +199,7 @@ def inspect_fragment(raw, *, panel_sections=None, donor="phoenix", retained_tier
     check(not missing,"Missing mechanical or occupant joints "+", ".join(sorted(missing)))
     world=verify_pose([row[1] for row in layout],*pose)
     if wheel_source is not None or package_levels is not None:
-        check_axle_links(layout,world)
+        check_axle_links(layout,world,render_joints)
     if panel_sections is not None:
         skeleton=[dict(index=i,name=name,parent=parent if i else None,pivot=world[i,3,:3])
                   for i,(name,parent,_) in enumerate(layout)]
@@ -279,7 +293,7 @@ def inspect_fragment(raw, *, panel_sections=None, donor="phoenix", retained_tier
                 if retained and bone not in samples:
                     from donor_deformation import steering_binding
                     samples.update(steering_binding(stock,lod,donor,stock_bones))
-            if name in ASSEMBLY:
+            if name in WHEEL_SECTIONS:
                 # Earlier packages used joint-only masks. Require consistent
                 # masks and native owners for the new format and every new build.
                 if strict_wheels is None:
@@ -310,7 +324,7 @@ def inspect_fragment(raw, *, panel_sections=None, donor="phoenix", retained_tier
             check(any(layout[j][0]=="steeringwheel" for j in joints),
                   f"Missing animated steering geometry at LOD {lod}")
         if wheel_source is not None:
-            check_wheel_sections((layout[j][0] for j in joints),wheel_source,components)
+            check_wheel_sections((layout[j][0] for j in joints),wheel_source,components,render_joints)
         if lamp_levels is not None:
             from vehicle_lighting import check_lamp_sections
             lamp_levels.append(check_lamp_sections(v,ptr(draw+16,26),materials,joints,layout))
@@ -361,6 +375,10 @@ def check_package(path,model,*,wheel_source=None):
         components=validate_components(manifest["importedWheelAssembly"])
         check(wheel_source in (None,"imported"),"Conflicting imported wheel assembly")
         wheel_source="imported"
+    render_joints=manifest.get("wheelRenderJoints")
+    if "wheelRenderJoints" in manifest:
+        check(components is not None and isinstance(render_joints,dict),
+              "Visual wheel joints require an imported assembly")
     revision=manifest.get("meshletJointRevision")
     check(revision in (None,1),"Unsupported meshlet joint encoding")
     panels=manifest.get("panelSections",{})
@@ -378,6 +396,7 @@ def check_package(path,model,*,wheel_source=None):
             layout,pose=inspect_fragment((path/name).read_bytes(),panel_sections=panels.get(name),lamp_levels=lamp_levels,wheel_source=wheel_source,
                 donor=manifest.get("donor","phoenix"),meshlet_revision=revision,components=components,
                 steering_expected=manifest.get("steeringBound",False), package_levels=package_levels,
+                render_joints=render_joints,
                 retained_tier=name[len(model):-4] if manifest.get("retainDonorWindows") else None)
             check(all(level==lamp_levels[0] for level in lamp_levels),
                   "Inconsistent lamp joints across native LODs")

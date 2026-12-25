@@ -85,6 +85,14 @@ class WheelFrames(unittest.TestCase):
                 path = Path(folder)/(donor+suffix+".zft")
                 ref = extract(path)
                 f = ReferenceFragment(path)
+                from wheel_assembly import bind_render_joints
+                before = bytes(f.v)
+                visual = bind_render_joints(plan,ref["drawable"]["skeleton"])
+                checked = verify_kinematics(f,ref,visual)["corners"]
+                for c, item in checked.items():
+                    self.assertEqual(item["visualWheel"],item["disc"])
+                    self.assertEqual(item["wheel"]==item["visualWheel"],c.startswith("l"))
+                self.assertEqual(before,bytes(f.v))
                 imported = verify_kinematics(f,ref,plan)["corners"]
                 rotor = sorted(FAMILIES).index("brakediscs")
                 bindings[0,rotor] = "caliper"
