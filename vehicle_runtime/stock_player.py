@@ -13,7 +13,6 @@ from .local_pairing import RUNNER_PROFILES, UPSTREAM_097, approval_path
 from .compatibility import BUILD
 from .package_storage import scan, copy_verified
 from .runner_dependencies import requirements
-from .stock_vfs import VFS_OPTIONS
 
 SCOPE = "original-vfs-097"
 _LMB_FILES = ("msvcp140.dll", "SDL3.dll", "vcruntime140.dll", "vcruntime140_1.dll")
@@ -79,6 +78,7 @@ def approved(exe, target):
 
 def verify(exe, target):
     """Check stock files against their own inventory, never an adapted build's."""
+    from .stock_vfs import VFS_OPTIONS
     folder = exe.parent
     files = _inputs(exe, target)
     spec = requirements(target, RUNNER_PROFILES[target][0])
@@ -103,6 +103,7 @@ def verify(exe, target):
 
 def materialize(stock, target, stage, progress, cancelled):
     from . import managed_player, player_component
+    from .stock_vfs import VFS_OPTIONS
     progress("Verifying original program and graphics files…")
     for name, source in _inputs(stock, target).items():
         managed_player._cancel(cancelled)

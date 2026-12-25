@@ -122,6 +122,18 @@ class ManagedPlayer(unittest.TestCase):
             self.addCleanup(p.stop)
         return source
 
+    def test_preflight_separates_original_vfs_from_abi_and_runtime_changes(self):
+        from tools.check_runner_readiness import check_executable
+        source = self.original_candidate()
+        status = check_executable(self.stock, "vodka-0.9.0")
+        self.assertEqual(status["startupAbi"], 0)
+        self.assertIn("startup-v1", status["missing"])
+        self.assertTrue(status["originalVfs"] and status["requiresGameHardlinks"])
+        self.assertEqual(status["preparation"], "original-vfs")
+        self.assertFalse(status["needsPrivateHost"])
+        (source / "shader-replace/test.dxil").write_bytes(b"changed")
+        self.assertFalse(check_executable(self.stock, "vodka-0.9.0")["originalVfs"])
+
     def test_original_vfs_separate_consent_and_no_abi_or_source_build(self):
         from vehicle_runtime import stock_player
         source = self.original_candidate()

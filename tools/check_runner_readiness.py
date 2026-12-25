@@ -10,7 +10,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(ROOT))
 
 from tools.check_bundle import verify
-from vehicle_runtime import compatibility, player, player_component, source_player
+from vehicle_runtime import compatibility, player, player_component, source_player, stock_player
 from vehicle_runtime.runner_selection import executable_architecture
 
 
@@ -30,9 +30,14 @@ def check_executable(path, expected):
         missing.append("archive-overlay-v1")
     pin = player_component.review(expected)
     public = bool(pin and pin.url)
+    # Missing ABI-1 capabilities remain visible. A byte-identical private
+    # player can use a separate transport, subject to volume and pairing checks.
+    direct = stock_player.available(path, expected, sha)
     return dict(profile=expected, executable=path.name, sha256=sha, startupAbi=abi,
-                missing=missing, needsPrivateHost=bool(missing and expected in player.HOSTS.values()),
-                publicComponent=public, preparation="verified-download" if public else "no-public-package",
+                missing=missing, originalVfs=direct, requiresGameHardlinks=direct,
+                needsPrivateHost=bool(missing and not direct and expected in player.HOSTS.values()),
+                publicComponent=public, preparation="original-vfs" if direct else
+                "verified-download" if public else "no-public-package",
                 recipe=source_player.recipe(expected))
 
 
@@ -40,19 +45,22 @@ def check(archive, vodka, lmb):
     files = verify(archive)
     with zipfile.ZipFile(archive) as source:
         for module in ("compatibility", "player", "managed_player", "source_player", "player_component", "runner_selection",
-                       "runner_dependencies", "local_pairing"):
+                       "runner_dependencies", "local_pairing", "stock_player", "stock_vfs", "runners",
+                       "reference_host", "game_environment"):
             rel = "vehicle_runtime/" + module + ".py"
-            if source.read("vehicle-forge-main/" + rel) != (ROOT / rel).read_bytes():
+            if source.read("vehicle-forge-main/" + rel).replace(b"\r\n", b"\n") != (ROOT / rel).read_bytes().replace(b"\r\n", b"\n"):
                 raise ValueError("Check the same source revision as the ZIP.")
     folder = lmb / "bin" if (lmb / "bin").is_dir() else lmb
     inputs = [check_executable(vodka / "vodka.exe", "vodka-0.9.0"),
               check_executable(folder / "larp.exe", "lmb-0.8.1")]
+    # Studio selects the standard LMB executable. Report the alternative separately.
     if (folder / "larp-znver5.exe").is_file():
         inputs.append(check_executable(folder / "larp-znver5.exe", "lmb-0.8.1"))
     return dict(files=files, sourceSha256=player.digest(archive), runners=inputs,
                 vise=dict(url=player.URL, bytes=player.SIZE, sha256=player.PIN,
                           components=sorted(player.UPSTREAM_097)),
-                preflight="blocked" if any(r["missing"] and not r["publicComponent"] for r in inputs) else "requires-native-validation")
+                preflight="blocked" if any(r["missing"] and not (r["publicComponent"] or r["originalVfs"])
+                                           for r in inputs[:2]) else "requires-native-validation")
 
 
 def main():
