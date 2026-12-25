@@ -82,7 +82,8 @@ def folder_candidates(folder):
                         hints.append(path)
             except (OSError,ValueError,KeyError):
                 continue
-    return list(dict.fromkeys(found)),list(dict.fromkeys(hints))
+    from .managed_player import prefer_standard
+    return prefer_standard(list(dict.fromkeys(found))),list(dict.fromkeys(hints))
 
 
 def preferred_in_folder(rows, manual=None):

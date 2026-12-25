@@ -1833,6 +1833,40 @@
             "tests": [],
             "issues": []
           }
+        },
+        {
+          "id": "stock-setup",
+          "title": "Launch public source ZIP add-ons from original VODKA and LMB folders",
+          "state": "in_development",
+          "native_required": true,
+          "evidence": {
+            "summary": "Studio can prepare both isolated players from verified source and reuse them. LMB has a public source route. VODKA needs authorized local source. Public gameplay and toolchain-free setup remain unverified.",
+            "files": [
+              "docs/RUNNER_CONTRACT.md",
+              "tools/check_runner_readiness.py",
+              "vehicle_runtime/source_player.py",
+              "tools/runner_adapter.py",
+              "vehicle_runtime/managed_player.py"
+            ],
+            "tests": [
+              "tests/test_managed_player.py::test_public_stock_never_installs_without_source_consent",
+              "tests/test_managed_player.py::test_source_compilation_and_approval_are_independent",
+              "tests/test_managed_player.py::test_source_rejects_modified_and_unsafe_input_before_tools",
+              "tests/test_managed_player.py::test_evidence_requires_actual_archive_selection_and_matching_owner",
+              "tests/test_managed_player.py::test_unavailable_source_cannot_install_tools_or_approve_stock",
+              "tests/test_managed_player.py::test_source_build_checks_workspace_before_caching_or_installing",
+              "tests/test_managed_player.py::test_interactive_microsoft_setup_uses_compatible_flags",
+              "studio/test_runner_setup.py::test_source_ready_from_clean_zip_offers_preparation_but_keeps_abi_zero",
+              "tests/test_managed_player.py::test_public_preflight_ignores_the_local_archive_and_authorizations",
+              "tests/test_managed_player.py::test_player_moves_without_authorization_or_stale_session",
+              "studio/test_runner_setup.py::test_source_zip_shows_offline_action_for_original_without_startup_support"
+            ],
+            "issues": [
+              "#7",
+              "#19",
+              "#38"
+            ]
+          }
         }
       ]
     },
@@ -2148,6 +2182,7 @@
               "vehicle_runtime/library.py"
             ],
             "tests": [
+              "tests/test_studio_history.py::test_reinstall_keeps_project_only_for_identical_profile_and_revision",
               "tests/test_package_preflight.py::test_restore_after_replacement_preserves_current_even_when_index_write_fails",
               "tests/test_package_preflight.py::test_restore_interrupted_between_renames_requires_its_own_review",
               "tests/test_package_preflight.py::test_interrupted_restore_rejects_foreign_files_and_changes_since_review",

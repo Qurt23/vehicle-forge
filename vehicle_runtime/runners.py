@@ -39,6 +39,7 @@ from .compatibility import (
     BUILD, TITLE, HOSTS, COMPONENTS, PROFILES, VODKA_NATIVE_HOST, VODKA_NATIVE_PAIR,
 )
 from .local_pairing import approval, RUNNER_PROFILES
+from . import managed_player
 
 
 def component_pair(fingerprint, files, executable=None):
@@ -128,6 +129,12 @@ def target_error(target, info):
     if target != verified:
         return (f"Selected {target}, but this executable is {verified}. "
                 "Choose a matching installation or explicitly use the detected version.")
+    if info.get("stock_target"):
+        if info.get("source_build"):
+            return "Choose Check and prepare to review the local build and its VISE pairing."
+        if not info.get("support_available"):
+            return "This original runner cannot start installed vehicles. Choose another compatible installation or work offline."
+        return "Choose Check and prepare to set up a private player for this installation."
     if not info.get("abi"):
         return f"{target} needs the ABI-1 integration. Select a compatible adapted installation."
     if info.get("pairing_status") != "verified":
@@ -144,13 +151,21 @@ def executable(key):
     if key==REFERENCE:
         cfg=load(root/"multi-host.json")
         return Path(cfg["root"])/"bin"/cfg["process"]
-    return Path(load(root/"runner.json")["executable"])
+    data = load(root/"runner.json")
+    path = Path(data["executable"])
+    if "managedSourceSha256" in data and (path.parent != managed_player.folder_for(key) or not path.exists()):
+        original = Path(data["originalRunner"])
+        managed_player.check_source(original, data["managedSourceSha256"])
+        return original
+    return path
 
 def label(key):
     if key==REFERENCE:return "LARP City"
     profile=load(directory(key)/"runner.json")
     if profile.get("label"):
         return profile["label"]
+    if profile.get("managedSourceSha256"):
+        return f"Private player · {managed_player.installation(Path(profile['originalRunner'])).name}"
     # A display hint only. Never infer compatibility or approval from a path.
     exe=Path(profile["executable"])
     folder=exe.parent
@@ -181,20 +196,34 @@ def add(path):
     if path.is_dir():
         from .player import HOSTS as PLAYERS
         candidates = []
-        for f in path.glob("*.exe"):
+        folders = [path]
+        if (path / "bin").is_dir() and (path / "bin").resolve() == path / "bin":
+            folders.append(path / "bin")
+        for f in (file for folder in folders for file in folder.glob("*.exe")):
             if f.is_symlink() or not f.is_file():
                 continue
             fingerprint = digest(f)
             if fingerprint in HOSTS or fingerprint in PLAYERS or approval(f, fingerprint):
                 candidates.append(f)
+        candidates=managed_player.prefer_standard(candidates)
         if len(candidates)!=1:raise ValueError("Select a folder containing one compatible runner.")
         path=candidates[0]
     if path.suffix.lower()!=".exe" or not path.is_file():
         raise ValueError("Select the runner executable")
+    if HOME.resolve().is_relative_to(managed_player.installation(path).resolve()):
+        if managed_player.identify(path, digest(path)):
+            managed_player.check_location(path)
     for key in profiles():
-        if (directory(key)/"multi-host.json").exists() or key!=REFERENCE:
-            if executable(key).resolve()==path:
+        if key == REFERENCE:
+            if (directory(key)/"multi-host.json").exists() and executable(key).resolve()==path:
                 return key
+            continue
+        saved = load(directory(key)/"runner.json")
+        if Path(saved["executable"]).resolve() == path:
+            return key
+        if saved.get("managedSourceSha256") and Path(saved["originalRunner"]) == path:
+            managed_player.check_source(path, saved["managedSourceSha256"])
+            return key
     key=hashlib.sha256(str(path).casefold().encode()).hexdigest()[:24]
     root=directory(key)
     # A same-family upgrade keeps the profile ID of the previous executable.
@@ -227,6 +256,15 @@ def inspect(key, *, display=False):
     root=directory(key)
     path=executable(key)
     fingerprint=digest(path)
+    private = False
+    original = None
+    if key != REFERENCE:
+        binding = load(root/"runner.json")
+        if "managedSourceSha256" in binding and path != Path(binding["originalRunner"]):
+            managed_player.check_binding(root, binding)
+            original = binding["originalRunner"]
+            private = True
+    stock_target = managed_player.identify(path, fingerprint) if not private else None
     name,abi=HOSTS.get(fingerprint,("Unknown executable",0))
     spec=PROFILES.get(name)
     if spec:spec.validate(abi)
@@ -239,7 +277,11 @@ def inspect(key, *, display=False):
         abi = 1
     from .player import HOSTS as PLAYERS
     eligible = PLAYERS.get(fingerprint)
+    if private and local and local.get("sourceRecipe"):
+        eligible = local["runner"]
     recognized=fingerprint in HOSTS or local is not None or bool(eligible)
+    if private and local:
+        name = "LARP More Better" if local["runner"].startswith("lmb-") else "VODKA"
     if eligible and not local:
         name = eligible + " · VISE setup required"
     # Resolve once from trusted evidence, independently of display names and file version metadata.
@@ -346,14 +388,30 @@ def inspect(key, *, display=False):
         elif recognized:
             dependency_status = "no-profile"
     pairing_status = "not-authorized" if not abi else "mismatch" if missing else "verified"
-    return dict(name="LARP City" if name=="Series-X reference" else name,abi=abi,game=game,path=str(path),missing=missing,error=error,
+    if stock_target:
+        original = str(path)
+    support_available = bool(stock_target and (managed_player.archive(stock_target).is_file()
+                                               or (managed_player.folder_for(key) / (RUNNER_PROFILES[stock_target][1] + ".exe")).is_file()))
+    source_build = source_cached = False
+    if stock_target:
+        from .source_player import possible, pointer
+        source_cached = pointer(stock_target).is_file()
+        source_build = possible(stock_target) and (not support_available or
+            (source_cached and not managed_player.archive(stock_target).is_file()))
+    return dict(stock_target=stock_target,private_player=private,original_path=original,
+        source_build=source_build,source_cached=source_cached,
+        support_available=support_available,
+        name="LARP City" if name=="Series-X reference" else name,abi=abi,game=game,path=str(path),missing=missing,error=error,
         profile_id=profile_id, startup_archive_overlay=bool(local and local.get("startupArchiveOverlay")==1),
         recognized=recognized,pairing_status=pairing_status,
         dependency_status=dependency_status,runtime_missing=runtime_missing,runtime_recovery=runtime_recovery,
         sha256=fingerprint,version=spec.version if spec else RUNNER_PROFILES[profile_id][2] if profile_id else "unknown",
         capabilities=list(spec.capabilities) if spec else ["profile", "package-v1", "startup-v1"] if local else [],
         packages=list(spec.packages) if spec else [1] if local else [],
-        limitations=spec.limitations if spec else "Local native evaluation only" if local else "Unreviewed executable",
+        limitations=("Isolated local compilation and separate review required." if source_build
+                     else "Missing startup notification and private archive redirection." if stock_target and not support_available
+                     else "Uses a separate Vehicle Forge folder. Original installation stays unchanged." if stock_target or private
+                     else spec.limitations if spec else "Local native evaluation only" if local else "Unreviewed executable"),
         player_eligible=bool(eligible and (not local or local["scope"]=="upstream-097-player")),
         provider="Original VISE 0.9.7" if eligible and (not local or local.get("scope")=="upstream-097-player") else
             "Approved diagnostic profile" if local else "Existing installation",
@@ -364,7 +422,14 @@ def inspect(key, *, display=False):
 def diagnostics(key):
     from .package_storage import installed
     info=inspect(key, display=True)
-    return json.dumps(dict(info,profile=label(key),library=str(installed(directory(key)))),indent=2)
+    base = directory(key)
+    if info.get("private_player") and load(base/"runner.json").get("sourceBuild"):
+        from . import reference_host, package_status
+        info["lastSessionStartup"] = "pending"
+        if not info.get("error") and (base / "multi-host.json").is_file():
+            log = reference_host.session_log_path(base, Path(load(base / "multi-host.json")["root"]))
+            info["lastSessionStartup"] = package_status.startup_evidence(log)
+    return json.dumps(dict(info,profile=label(key),library=str(installed(base))),indent=2)
 
 def require(key):
     if key == REFERENCE and not (directory(key)/"multi-host.json").is_file():
@@ -394,6 +459,8 @@ def update_host(key, replacement):
         old = executable(key).resolve(strict=True)
         if old == replacement:
             return
+        if before.get("managedSourceSha256"):
+            raise ValueError("Private players are bound to their installation. Select a new original folder instead.")
         if any(other != key and executable(other).resolve() == replacement
                for other in profiles() if other != REFERENCE):
             raise ValueError("This runner already has a profile. Select that profile instead.")

@@ -2,6 +2,15 @@
 
 ## Unreleased · Source Developer Preview
 
+- Keep an existing project linked when reinstalling the same verified package revision in the same profile.
+
+- Prepare a separate LMB 0.8.1 player from verified public source. Support the same workflow for VODKA 0.9.0 when the reviewed source is already available locally. Check cached builds before reuse and require explicit approval for each six-file VISE pairing.
+- Report whether the startup log shows both the private archive selection and synchronous invocation on the owner thread. Gameplay acceptance remains separate.
+
+- Show the offline editing option for recognized original runners without a supported game startup path. Verify the source bundle separately from native launch readiness.
+- Recheck eligible local VISE components and launcher settings. Respect console budgets and monitor resolution. Isolate LMB settings and retain private preferences.
+- Move the private player, save set, compact archive and verified compiler and VISE caches with managed workspace data. Reconfirm path-specific trust after migration.
+
 - Keep small disconnected surfaces in fitted previews, use the compiler’s progressive reduction and wheel ownership, and preserve the source node for picking. Prepare fitted views off the UI thread.
 - Report malformed archives, disconnected material and vertex streams and invalid scene hierarchies. Keep a readable high-detail variant when a sibling is truncated or belongs to another edition.
 - Parse the model once per import step, decode packed geometry in batches and hash large files in chunks. Publish the editable project and converted model together.

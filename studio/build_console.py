@@ -366,17 +366,35 @@ class BuildConsole:
             if session.get("pid") != pid or not session.get("stamp"):
                 return
             log = reference_host.session_log_path(base, Path(load(base/"multi-host.json")["root"]))
+            binding = base / "runner.json"
+            observe = bool(binding.is_file() and load(binding).get("sourceBuild"))
         except (OSError, KeyError, ValueError, TypeError, AttributeError):
             return
         timer = QTimer(self)
         timer.setInterval(2000)
+        observed = "pending"
+        last_length = 0
 
         def check():
+            nonlocal observed, last_length
             if self.runner_key != key:
                 timer.stop()
                 timer.deleteLater()
                 return
-            if package_status.process_stamp(pid) == session["stamp"]:
+            alive = package_status.process_stamp(pid) == session["stamp"]
+            if observe and observed == "pending":
+                try:
+                    length = min(log.stat().st_size, 1024 * 1024)
+                except OSError:
+                    length = 0
+                if length > last_length or not alive:
+                    last_length = length
+                    observed = package_status.startup_evidence(log)
+                    if observed == "observed":
+                        self.statusBar().showMessage("Runner selected the private archive and VISE accepted startup.", 9000)
+                    elif observed != "pending":
+                        self.say("Runner startup check failed · " + observed, "error")
+            if alive:
                 return
             timer.stop()
             timer.deleteLater()
@@ -394,6 +412,9 @@ class BuildConsole:
                 issue = "Game closed. Direct3D 12 is unavailable. Use a supported GPU and driver."
             elif b"unhandled exception" in tail or b"panicked at" in tail:
                 issue = "The runner stopped unexpectedly. Review the session log before retrying."
+            elif observe and observed != "observed":
+                issue = ("Game closed without confirming private archive selection and VISE startup. "
+                         "Review the session log.")
             else:
                 self.statusBar().showMessage("Game session ended.", 5000)
                 return

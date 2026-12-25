@@ -248,7 +248,11 @@ def launch(key=runners.REFERENCE, *, wait=False, options=None):
         if key!=runners.REFERENCE:
             from .runner_storage import identity, reuse, startup_options
             startup_options(identity(runners.executable(key)), env)
-            provider = reuse(runners.executable(key), Path(environment(HOME)["archive"]).resolve().parent, env, idle, provider, external=options is not None)
+            live = []
+            provider = reuse(runners.executable(key), Path(environment(HOME)["archive"]).resolve().parent,
+                             env, idle, provider, external=options is not None, play_options=live)
+            if live:
+                options = tuple(live)
         env.pop("VEHICLE_FORGE_STARTUP_ARCHIVE",None)
         if cfg.get("archiveOverlay")=="startup-v1":
             env["VEHICLE_FORGE_STARTUP_ARCHIVE"]=cfg["privateArchive"]

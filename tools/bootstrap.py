@@ -30,7 +30,14 @@ def pins():
 
 
 def wheel(name, version, expected, *, offline=False):
-    folder = CACHE / "wheels"
+    # Bootstrap runs under -I before the editor or its packages are importable.
+    # Only the installed editor needs to remain available with a disconnected drive.
+    sys.path.insert(0, str(ROOT))
+    try:
+        from compiler.workspace_paths import cache_root
+        folder = cache_root(CACHE.parent) / CACHE.name / "wheels"
+    finally:
+        sys.path.pop(0)
     if folder.resolve() != folder:
         raise ValueError("Choose a local cache without links.")
     folder.mkdir(exist_ok=True, parents=True)
@@ -39,8 +46,10 @@ def wheel(name, version, expected, *, offline=False):
                 path.name.casefold().startswith(name.replace("-", "_").casefold()+"-") and sha(path) == expected):
             return path
     # Optional recovery from the user's own downloads. Never load code in place.
-    local = ROOT / "Offline"
-    for path in local.glob("*.whl"):
+    sources = [ROOT / "Offline"]
+    if folder != CACHE / "wheels":
+        sources.insert(0, CACHE / "wheels")  # Verified pre-migration cache, read only.
+    for path in (p for local in sources for p in local.glob("*.whl")):
         if (not path.name.casefold().startswith(name.replace("-", "_").casefold()+"-")
                 or not path.is_file() or path.resolve()!=path or path.stat().st_size > 200_000_000):
             continue

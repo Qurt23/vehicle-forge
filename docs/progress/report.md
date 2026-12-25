@@ -1,16 +1,16 @@
 # Development progress
 
-**62 of 115 criteria met (54%)** · Native observations cover 27 of 74 applicable criteria.
+**62 of 116 criteria met (53%)** · Native observations cover 27 of 75 applicable criteria.
 
 [Illustrated Quick Start](../../docs/QUICK_START.md) · [Compatibility](../../docs/RUNNER_PROFILES.md) · [Roadmap](../../ROADMAP.md) · [Credits](../../CREDITS.md)
 
 The local source preview awaits approval. After publication use [GitHub Code → Download ZIP](https://github.com/zexrox/vehicle-forge/archive/refs/heads/main.zip). Upgrades use fresh extraction. The built-in reader supports selected OPEN GTA V vehicle layouts. Existing converted projects and GLB/glTF remain available.
 
-Unpublished working tree based on [b84428cc2209bac8e04a7cdc67f35c7799472573](https://github.com/zexrox/vehicle-forge/commit/b84428cc2209bac8e04a7cdc67f35c7799472573).
+Unpublished working tree based on [86654dc093c59a67d7b90c847298a93f24d0b28a](https://github.com/zexrox/vehicle-forge/commit/86654dc093c59a67d7b90c847298a93f24d0b28a).
 Registry base [b84428cc2209bac8e04a7cdc67f35c7799472573](https://github.com/zexrox/vehicle-forge/commit/b84428cc2209bac8e04a7cdc67f35c7799472573).
 Last green CI unavailable.
 
-Regression status: not recorded (no per-test results)
+Local regression: passed | 624 passed, 0 failed, 0 skipped (1/1 runs)
 
 [Dashboard](dashboard.svg) · [Methodology](../../docs/PROGRESS.md)
 
@@ -36,7 +36,7 @@ Every criterion has equal weight. Historical native observations apply to the do
 - **GLB/glTF import** · 75% (3/4) · Native 1/2
 - **Existing vehicle editing and replacement** · 0% (0/2) · Native 0/2
 - **Donor vehicle compatibility** · 60% (3/5) · Native 1/3
-- **Runner compatibility** · 60% (6/10) · Native 4/8
+- **Runner compatibility** · 55% (6/11) · Native 4/9
 - **Studio functionality and usability** · 80% (8/10) · Native n/a
 - **Package management and installation** · 63% (5/8) · Native 1/1
 
@@ -44,7 +44,7 @@ Every criterion has equal weight. Historical native observations apply to the do
 
 ### Unique add-on model identity and stock registry preservation
 
-**Native gameplay validated** · Recorded evidence (no current test results). Recorded state was native gameplay validated.
+**Native gameplay validated** · All linked tests passed. Recorded state was native gameplay validated.
 
 327 stock and four add-ons remained valid on 0.8.1; reference spawn also passed on 0.7.2. **Native scope** — Title 1.0.2.1 / VODKA 0.8.1 ABI-1; Kiri and three other add-ons, 327 original models. Earlier 0.7.2 reference had 328 total. · [docs/RELEASE.md](../../docs/RELEASE.md) · [`test_stable_keys`](../../tests/test_identity.py)
 
@@ -62,7 +62,7 @@ Unload and stale-reference handling remain incomplete. · [docs/ARCHITECTURE.md]
 
 ### Native localized vehicle names across languages
 
-**In development** · Recorded evidence (no current test results). Recorded state was in development.
+**In development** · All linked tests passed. Recorded state was in development.
 
 Validated Unicode display boundaries, deterministic default labels, exact legacy text and add-on key conflicts offline. Language selection, engine lookup and additive registration remain open. · [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md) · [compiler/identity_text.py](../../compiler/identity_text.py) · [vehicle_runtime/library.py](../../vehicle_runtime/library.py) · [`test_unicode_prefix_migration_and_preview`](../../tests/test_identity.py) · [`test_legacy_labels_require_exact_manifest`](../../tests/test_identity.py) · [`test_label_set_is_order_independent_and_utf8`](../../tests/test_identity.py) · [`test_local_text_conflict_before_unbound_install`](../../tests/test_package_preflight.py) · [#21](https://github.com/zexrox/vehicle-forge/issues/21)
 
@@ -70,13 +70,13 @@ Validated Unicode display boundaries, deterministic default labels, exact legacy
 
 ### Compile source geometry to native vertex/index streams
 
-**Native gameplay validated** · Recorded evidence (no current test results). Recorded state was native gameplay validated.
+**Native gameplay validated** · All linked tests passed. Recorded state was native gameplay validated.
 
 Reference compiled and rendered in game. **Native scope** — Title 1.0.2.1 / VODKA 0.8.1 Kiri reference; rendered compiled vehicle, full LOD transition excluded. · [docs/RELEASE.md](../../docs/RELEASE.md) · [`test_native_buffers_resolve_and_meshlets_reproduce_input`](../../tests/test_glb_geometry.py)
 
 ### Compile and structurally validate three LODs (offline)
 
-**Automated test validated** · Recorded evidence (no current test results). Recorded state was automated test validated.
+**Automated test validated** · All linked tests passed. Recorded state was automated test validated.
 
 Geometry, palette and tier checks; no complete transition gameplay acceptance. · [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md) · [`test_different_joints_and_lods`](../../tests/test_native_palette.py) · [`test_lod_mismatch`](../../tests/test_native_preflight.py)
 
@@ -88,7 +88,7 @@ Complete native transition verification remains open. · [docs/RELEASE.md](../..
 
 ### Adaptive geometry reduction and native streaming budgets
 
-**In development** · Recorded evidence (no current test results). Recorded state was in development.
+**In development** · All linked tests passed. Recorded state was in development.
 
 Progressive, topology-aware reduction preserves separate sheets and small sections at greater vertex cost. GPU costs, memory and native transitions remain unmeasured. · [ROADMAP.md](../../ROADMAP.md) · [compiler/complex_drawable.py](../../compiler/complex_drawable.py) · [compiler/wheel_lod.py](../../compiler/wheel_lod.py) · [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md) · [`test_lod_keeps_separate_panel_faces_and_tiny_fixed_trim`](../../tests/test_panels.py) · [`test_lod_does_not_flatten_a_nonzero_uv_triangle`](../../tests/test_wheel_shader.py) · [#25](https://github.com/zexrox/vehicle-forge/issues/25) · [#33](https://github.com/zexrox/vehicle-forge/issues/33)
 
@@ -96,13 +96,13 @@ Progressive, topology-aware reduction preserves separate sheets and small sectio
 
 ### Map source colors, UVs and supported textures (offline)
 
-**Automated test validated** · Recorded evidence (no current test results). Recorded state was automated test validated.
+**Automated test validated** · All linked tests passed. Recorded state was automated test validated.
 
 Synthetic UV, native material and channel tests. · [docs/GTA-V.md](../../docs/GTA-V.md) · [`test_scale_rotate_offset`](../../tests/test_material_uv.py) · [`test_uv_frames`](../../tests/test_automotive.py)
 
 ### Automatic supported material classification and overrides (offline)
 
-**Automated test validated** · Recorded evidence (no current test results). Recorded state was automated test validated.
+**Automated test validated** · All linked tests passed. Recorded state was automated test validated.
 
 Classification tests cover conflicting hints, explicit choices, material maps and transformed UV selection. Native appearance through detail and lighting changes requires separate comparisons. · [ROADMAP.md](../../ROADMAP.md) · [docs/GTA-V.md](../../docs/GTA-V.md) · [compiler/automotive.py](../../compiler/automotive.py) · [`test_materials`](../../tests/test_import_rules.py) · [`test_strong_physical_signals`](../../tests/test_automotive.py) · [`test_conflicting_material_names_and_independent_maps`](../../tests/test_automotive.py) · [`test_invalid_texture_coordinate_never_aliases_another_channel`](../../tests/test_automotive.py) · [#11](https://github.com/zexrox/vehicle-forge/issues/11)
 
@@ -120,19 +120,19 @@ Material parity and broader native checks remain open. · [ROADMAP.md](../../ROA
 
 ### Preserve visible glass and avoid invalid material/section links (offline)
 
-**Automated test validated** · Recorded evidence (no current test results). Recorded state was automated test validated.
+**Automated test validated** · All linked tests passed. Recorded state was automated test validated.
 
 Glass remapping and preflight tests; projectile interaction tracked separately. · [docs/GTA-V.md](../../docs/GTA-V.md) · [`test_writer_and_section_filter_keep_both_levels_in_sync`](../../tests/test_vehicle_glass.py) · [#22](https://github.com/zexrox/vehicle-forge/issues/22)
 
 ### Select compatible finishes and isolate source texture slots (offline)
 
-**Implemented** · Recorded evidence (no current test results). Recorded state was implemented.
+**Implemented** · All linked tests passed. Recorded state was implemented.
 
 Response and component data guide native selection and detail normal mapping. Rendering parity remains separate. · [tests/test_native_finishes.py](../../tests/test_native_finishes.py) · [docs/GTA-V.md](../../docs/GTA-V.md) · [`test_both_rigid_layers_own_the_same_source_inputs`](../../tests/test_native_finishes.py) · [`test_never_replace_authored_bump_or_its_coordinates`](../../tests/test_gta5_detail_normals.py) · [#11](https://github.com/zexrox/vehicle-forge/issues/11)
 
 ### Preserve distinct source paint variations on tested conversions
 
-**Native gameplay validated** · Recorded evidence (no current test results). Recorded state was native gameplay validated.
+**Native gameplay validated** · All linked tests passed. Recorded state was native gameplay validated.
 
 Previous tester observed distinct orange and brown vehicles. The new reader preserves the corresponding palette selections in local conversion tests. **Native scope** — Earlier VODKA 0.9.0 gameplay on converted Urus and Fortuner only. Exact converter revision unavailable. · [docs/GTA-V.md](../../docs/GTA-V.md) · [tests/test_gta5_paint.py](../../tests/test_gta5_paint.py) · [`test_legacy_and_enhanced_swatches_survive_native_factor_bake`](../../tests/test_gta5_paint.py) · [#11](https://github.com/zexrox/vehicle-forge/issues/11)
 
@@ -140,7 +140,7 @@ Previous tester observed distinct orange and brown vehicles. The new reader pres
 
 ### Neutral-white front LED geometry with preserved colored surfaces
 
-**Native gameplay validated** · Recorded evidence (no current test results). Recorded state was native gameplay validated.
+**Native gameplay validated** · All linked tests passed. Recorded state was native gameplay validated.
 
 Split-side native visual tests; synthetic shared atlas and color preservation checks. **Native scope** — Title 1.0.2.1 / regular VODKA 0.7.2 isolated comparison; matched front regions and split-side native captures in lighting notes. · [docs/LIGHTING.md](../../docs/LIGHTING.md) · [`test_preserve_other_lights`](../../tests/test_white_led.py) · [`test_bilateral_atlas_uses_geometry_as_emission_mask`](../../tests/test_white_led.py) · [#14](https://github.com/zexrox/vehicle-forge/issues/14)
 
@@ -152,7 +152,7 @@ Native captures show rear strips; dynamic intensity separate. **Native scope** �
 
 ### Automatic emitter anchors and native manual low-beam displacement
 
-**Native gameplay validated** · Recorded evidence (no current test results). Recorded state was native gameplay validated.
+**Native gameplay validated** · All linked tests passed. Recorded state was native gameplay validated.
 
 VODKA 0.7.2 Audi manual low-beam displacement confirmed; direction serialized and checked, separate in-game direction/independent high-beam validation remains narrower. **Native scope** — Title 1.0.2.1 / VODKA 0.7.2 ABI-1; Audi RS6 manual low-beam position confirmed by maintainer, serialized directions checked separately. · [docs/LIGHTING.md](../../docs/LIGHTING.md) · [`test_rotated_parent_and_cover_follow_translation`](../../tests/test_lamp_pose.py) · [#14#issuecomment-7875602235](https://github.com/zexrox/vehicle-forge/issues/14#issuecomment-7875602235)
 
@@ -164,7 +164,7 @@ Nine imported vehicles including unseen Octavia; scope of state/LOD coverage lim
 
 ### Emitter and surface editing with stored overrides (offline)
 
-**Automated test validated** · Recorded evidence (no current test results). Recorded state was automated test validated.
+**Automated test validated** · All linked tests passed. Recorded state was automated test validated.
 
 Studio marker, override and surface editing tests. · [docs/LIGHTING.md](../../docs/LIGHTING.md) · [`test_all_markers_and_suspend_single_override`](../../studio/test_emitter_panel.py) · [`test_edit_restore_and_reopen`](../../studio/test_lighting_panel.py) · [#14](https://github.com/zexrox/vehicle-forge/issues/14)
 
@@ -188,13 +188,13 @@ Shared effective headlamp origin; remaining emitters and output disabling unveri
 
 ### Shared source lamp colors, neutral LED regions and channel conversion
 
-**Automated test validated** · Recorded evidence (no current test results). Recorded state was automated test validated.
+**Automated test validated** · All linked tests passed. Recorded state was automated test validated.
 
 GLB and GTA V source color/channel and neutral DRL/reverse calibration regressions; Enhanced red tail strips observed, complete corrected state and brightness coverage pending. · [docs/LIGHTING.md](../../docs/LIGHTING.md) · [docs/GTA-V.md](../../docs/GTA-V.md) · [`test_source_light_color_strength_and_channel_survive_glb`](../../tests/test_gta5_import.py) · [`test_mixed_emission_atlas_qualifies_only_neutral_front_island`](../../tests/test_white_led.py) · [`test_dedicated_neutral_drl_and_reverse_variants`](../../tests/test_white_led.py) · [#12](https://github.com/zexrox/vehicle-forge/issues/12) · [#14](https://github.com/zexrox/vehicle-forge/issues/14)
 
 ### Suppress inherited native license plate assembly while preserving imported geometry
 
-**Native gameplay validated** · Recorded evidence (no current test results). Recorded state was native gameplay validated.
+**Native gameplay validated** · All linked tests passed. Recorded state was native gameplay validated.
 
 Live assembly identified; staged selections excluded all plate variants for five add-ons and preserved 327 stock plate values. Maintainer confirmed Enhanced Urus spawns with unwanted plate absent. **Native scope** — Title 1.0.2.1 / VODKA 0.7.2; maintainer Enhanced Urus manual spawn and unwanted plate removal. Separate plate illumination and broader donor/LOD gameplay coverage pending. · [docs/LIGHTING.md](../../docs/LIGHTING.md) · [`test_only_addon_definition_plate_field_changes`](../../tests/test_plate_policy.py) · [`test_native_variants_discovered_from_shared_plate_group`](../../tests/test_plate_policy.py) · [#14](https://github.com/zexrox/vehicle-forge/issues/14)
 
@@ -202,7 +202,7 @@ Live assembly identified; staged selections excluded all plate variants for five
 
 ### Explicit door, hood and trunk mapping and hinge preflight (offline)
 
-**Automated test validated** · Recorded evidence (no current test results). Recorded state was automated test validated.
+**Automated test validated** · All linked tests passed. Recorded state was automated test validated.
 
 Panel selection, ownership, hierarchy and hinge constraints; joint descriptor XYZ checked against local bind transforms, with per-panel donor deformation record ownership verified during glass remapping. · [docs/DEVIANT.md](../../docs/DEVIANT.md) · [`test_wrong_side_wrong_end_and_detached`](../../tests/test_panels.py) · [`test_stale_local_translation_with_consistent_inverse_bind`](../../tests/test_panel_preflight.py) · [`test_selected_panels_exclude_other_owners_and_refresh_each_lod`](../../tests/test_donor_deformation.py) · [#13](https://github.com/zexrox/vehicle-forge/issues/13)
 
@@ -234,7 +234,7 @@ Broader validation and post-impact behavior incomplete. · [docs/DEVIANT.md](../
 
 ### Bind unique independent steering geometry across three LODs (offline)
 
-**Automated test validated** · Recorded evidence (no current test results). Recorded state was automated test validated.
+**Automated test validated** · All linked tests passed. Recorded state was automated test validated.
 
 Structural tier validation with matching donor joint data. · [research/OCCUPANT_POSITIONING.md](../../research/OCCUPANT_POSITIONING.md) · [`test_steering_binding_uses_same_named_donor_joint_when_base_has_no_samples`](../../tests/test_donor_deformation.py) · [`test_semantic_steering_geometry_only_binds_unique_non_road_wheel`](../../tests/test_occupant_targets.py) · [#31](https://github.com/zexrox/vehicle-forge/issues/31)
 
@@ -246,13 +246,13 @@ Kiri and Urus native motion observed; visual all-distance validation separate. *
 
 ### Editable wheel position and orientation serialized (offline)
 
-**Automated test validated** · Recorded evidence (no current test results). Recorded state was automated test validated.
+**Automated test validated** · All linked tests passed. Recorded state was automated test validated.
 
 Native target readback and manual plane mapping verified; dynamic grip separate. · [research/OCCUPANT_POSITIONING.md](../../research/OCCUPANT_POSITIONING.md) · [`test_manual_steering_plane_normal_uses_inverse_transpose`](../../tests/test_occupant_targets.py) · [#31](https://github.com/zexrox/vehicle-forge/issues/31)
 
 ### Evaluate fixed-grip clip with measured runtime phase mapping (offline)
 
-**Automated test validated** · Recorded evidence (no current test results). Recorded state was automated test validated.
+**Automated test validated** · All linked tests passed. Recorded state was automated test validated.
 
 120 angle/phase observations; offline evaluation checks; not full IK. · [research/OCCUPANT_POSITIONING.md](../../research/OCCUPANT_POSITIONING.md) · [`test_runtime_state_evaluates_clip_phase_with_supplied_range`](../../tests/test_offline_passenger.py) · [#31](https://github.com/zexrox/vehicle-forge/issues/31)
 
@@ -266,13 +266,13 @@ Joint motion and structural binding do not prove broad visual parity. · [resear
 
 ### Native front seat translation follows source-space edit
 
-**Native gameplay validated** · Recorded evidence (no current test results). Recorded state was native gameplay validated.
+**Native gameplay validated** · All linked tests passed. Recorded state was native gameplay validated.
 
 Driver and passenger displacement measured across Phoenix/Deviant. **Native scope** — Kiri Phoenix and Deviant sample measurements in occupant research, VODKA 0.8.1; documented requested vs actual passenger movement. · [research/OCCUPANT_POSITIONING.md](../../research/OCCUPANT_POSITIONING.md) · [`test_generic_rotated_parent_leaf_targets`](../../tests/test_occupant_targets.py) · [#30](https://github.com/zexrox/vehicle-forge/issues/30)
 
 ### Native driver/passenger reference poses with body scale and fingers (offline)
 
-**Automated test validated** · Recorded evidence (no current test results). Recorded state was automated test validated.
+**Automated test validated** · All linked tests passed. Recorded state was automated test validated.
 
 Locally prepared reference data and separate captured pose display. · [research/OCCUPANT_POSITIONING.md](../../research/OCCUPANT_POSITIONING.md) · [`test_metadata_scale_preserves_root_and_scales_bone_lengths`](../../tests/test_offline_passenger.py) · [`test_native_passenger_reference_without_game`](../../studio/test_occupant_guides.py) · [#30](https://github.com/zexrox/vehicle-forge/issues/30)
 
@@ -324,19 +324,19 @@ Reference clip and captured poses differ from gameplay. · [research/OCCUPANT_PO
 
 ### Recognize and orient imported/shared/mirrored wheels (offline)
 
-**Automated test validated** · Recorded evidence (no current test results). Recorded state was automated test validated.
+**Automated test validated** · All linked tests passed. Recorded state was automated test validated.
 
 Generic reflected and shared-instance regression. · [ROADMAP.md](../../ROADMAP.md) · [`test_parent_reflection_shared_mesh_and_independent_wheels`](../../tests/test_wheel_orientation.py) · [#15](https://github.com/zexrox/vehicle-forge/issues/15)
 
 ### Native four-rim visibility and basic driving for tested models
 
-**Native gameplay validated** · Recorded evidence (no current test results). Recorded state was native gameplay validated.
+**Native gameplay validated** · All linked tests passed. Recorded state was native gameplay validated.
 
 Maintainer visually checked all four rims on BMW, Audi, Honda and Kestrel using VODKA 0.7.2 native-wheel mode; Kestrel drove. Imported-wheel geometry is structural-only; overlapping GTA V rims were subsequently reported. **Native scope** — VODKA 0.7.2 native-wheel mode; maintainer visually confirmed BMW, Audi, Honda and Kestrel; Kestrel drove. · [docs/RELEASE.md](../../docs/RELEASE.md) · [`test_native_socket_correction_is_idempotent`](../../tests/test_wheel_orientation.py) · [#15#issuecomment-7825782611](https://github.com/zexrox/vehicle-forge/issues/15#issuecomment-7825782611) · [#15#issuecomment-7910124887](https://github.com/zexrox/vehicle-forge/issues/15#issuecomment-7910124887)
 
 ### Verify road wheels forward/reverse and both steering locks across LODs
 
-**In development** · Recorded evidence (no current test results). Recorded state was in development.
+**In development** · All linked tests passed. Recorded state was in development.
 
 Native preflight checks track direction, front steering ancestry, spindle alignment and brake ownership in each packaged tier. Both steering locks and visible motion across LODs remain unverified. · [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md) · [compiler/native_preflight.py](../../compiler/native_preflight.py) · [`test_spindle_and_steering_links`](../../tests/test_native_preflight.py) · [`test_valid_bind_cannot_mask_an_invalid_axle`](../../tests/test_native_preflight.py) · [#15](https://github.com/zexrox/vehicle-forge/issues/15)
 
@@ -348,13 +348,13 @@ Ride-height mapping exists; obstacle travel unverified. · [ROADMAP.md](../../RO
 
 ### Bind tyre, rim, rotor and caliper components by owner and axle (offline)
 
-**Implemented** · Recorded evidence (no current test results). Recorded state was implemented.
+**Implemented** · All linked tests passed. Recorded state was implemented.
 
 Compiler chooses compatible per-component fallbacks. Donor mode retains the native assembly. All-LOD motion still needs visual acceptance. · [tests/test_wheel_assembly.py](../../tests/test_wheel_assembly.py) · [tests/test_wheel_shader.py](../../tests/test_wheel_shader.py) · [`test_loose_hubs_and_nested_rotors_follow_separate_joints_in_every_tier`](../../tests/test_wheel_assembly.py) · [`test_shader_stride_matches_written_width_including_small_ids_in_wide_lod`](../../tests/test_wheel_shader.py) · [#15](https://github.com/zexrox/vehicle-forge/issues/15)
 
 ### Native disc rotation and stationary calipers through steering and travel
 
-**In development** · Recorded evidence (no current test results). Recorded state was in development.
+**In development** · All linked tests passed. Recorded state was in development.
 
 Reported improvements cover some models only. Both axles, wheel modes and all tiers need confirmation. · [tests/test_wheel_kinematics.py](../../tests/test_wheel_kinematics.py) · [`test_native_tiers_and_imported_brake_owners`](../../tests/test_wheel_kinematics.py) · [#15](https://github.com/zexrox/vehicle-forge/issues/15)
 
@@ -368,7 +368,7 @@ Reference spawn/entry/driving; stock IDs preserved. **Native scope** — Histori
 
 ### Serialize independent handling record and five verified fields (offline)
 
-**Automated test validated** · Recorded evidence (no current test results). Recorded state was automated test validated.
+**Automated test validated** · All linked tests passed. Recorded state was automated test validated.
 
 Separate keys and five mapped values; historical limited private driving comparisons. · [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md) · [docs/RELEASE.md](../../docs/RELEASE.md) · [`test_separate_preset_bindings`](../../tests/test_handling_catalog.py)
 
@@ -394,13 +394,13 @@ Reference driving and contact baseline; no vehicle-specific collision fidelity c
 
 ### Remove stale breakable-glass references at collision crash boundary
 
-**Native gameplay validated** · Recorded evidence (no current test results). Recorded state was native gameplay validated.
+**Native gameplay validated** · All linked tests passed. Recorded state was native gameplay validated.
 
 PR #22 removed stale references; original Lancer reporter confirmed repeated collisions without crashes on VODKA 0.7.2. General collision and glass interaction are separate. **Native scope** — Original Mitsubishi Lancer reporter on VODKA 0.7.2; repeated collisions without crashes after PR #22, plus independent four-add-on test. · [ROADMAP.md](../../ROADMAP.md) · [`test_issue_20_stale_slot_reads_material_ids`](../../tests/test_vehicle_glass.py) · [#20#issuecomment-7850283666](https://github.com/zexrox/vehicle-forge/issues/20#issuecomment-7850283666) · [#22](https://github.com/zexrox/vehicle-forge/issues/22)
 
 ### Generate vehicle-specific collision shapes and validate clearance
 
-**In development** · Recorded evidence (no current test results). Recorded state was in development.
+**In development** · All linked tests passed. Recorded state was in development.
 
 Read back intact composite children and the three inherited envelopes. Fitted source offsets are estimates. No custom collision shape or gameplay contact validation. · [compiler/collision_fit.py](../../compiler/collision_fit.py) · [compiler/native_preflight.py](../../compiler/native_preflight.py) · [studio/import_rules.py](../../studio/import_rules.py) · [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md) · [`test_projected_box_and_signed_axes`](../../tests/test_collision_fit.py) · [`test_missing_children_or_corrupt_transform`](../../tests/test_collision_fit.py) · [`test_lod_disagreement_rejects_physics_changes_only`](../../tests/test_collision_fit.py) · [`test_clearance`](../../tests/test_collision_fit.py) · [`test_prepared_composites`](../../tests/test_collision_fit.py) · [#16](https://github.com/zexrox/vehicle-forge/issues/16)
 
@@ -420,7 +420,7 @@ Dedicated damage-system objectives remain open. · [ROADMAP.md](../../ROADMAP.md
 
 ### Body dents, deformation and bullet damage
 
-**In development** · Recorded evidence (no current test results). Recorded state was in development.
+**In development** · All linked tests passed. Recorded state was in development.
 
 Compiler transfers owner records. Dents, projectile damage and repair still need native acceptance. · [ROADMAP.md](../../ROADMAP.md) · [`test_selected_panels_exclude_other_owners_and_refresh_each_lod`](../../tests/test_donor_deformation.py) · [#24](https://github.com/zexrox/vehicle-forge/issues/24)
 
@@ -446,7 +446,7 @@ Native repair acceptance outstanding. · [ROADMAP.md](../../ROADMAP.md) · [#24]
 
 ### Configure supported vehicle paint/material properties (offline)
 
-**Automated test validated** · Recorded evidence (no current test results). Recorded state was automated test validated.
+**Automated test validated** · All linked tests passed. Recorded state was automated test validated.
 
 Editor and classification support; broader native parity tracked under materials. · [docs/WORKSPACE.md](../../docs/WORKSPACE.md) · [`test_materials`](../../tests/test_import_rules.py)
 
@@ -492,13 +492,13 @@ No demonstrated custom audio pipeline. · [ROADMAP.md](../../ROADMAP.md)
 
 ### Discover Legacy/Enhanced packages and nested DLCs (offline)
 
-**Automated test validated** · Recorded evidence (no current test results). Recorded state was automated test validated.
+**Automated test validated** · All linked tests passed. Recorded state was automated test validated.
 
 The built-in reader handles supported OPEN inputs. Tests cover incomplete containers, high variants across edition mismatches, distinct metadata, stream/data pairs and replacement isolation. · [docs/GTA-V.md](../../docs/GTA-V.md) · [studio/gta5_convert.py](../../studio/gta5_convert.py) · [docs/INTEGRATION.md](../../docs/INTEGRATION.md) · [`test_nested_dlc_and_editions`](../../tests/test_gta5_import.py) · [`test_equal_fragments_do_not_hide_distinct_package_metadata`](../../tests/test_gta5_import.py) · [`test_stream_sidecar_is_scoped_and_loose_replacement_cannot_borrow_a_dlc`](../../tests/test_gta5_import.py) · [`test_incomplete_containers_name_the_input_and_do_not_return_partial_results`](../../tests/test_gta5_import.py) · [`test_incomplete_or_other_edition_base_does_not_hide_readable_high`](../../tests/test_gta5_import.py) · [`test_import_publishes_only_a_complete_pair`](../../studio/test_source_integration.py) · [#12](https://github.com/zexrox/vehicle-forge/issues/12)
 
 ### Convert supported geometry, textures and associated resources (offline)
 
-**In development** · Recorded evidence (no current test results). Recorded state was in development.
+**In development** · All linked tests passed. Recorded state was in development.
 
 The included reader converted two Legacy and two Enhanced inputs locally. Mesh indices and normals matched three saved project references. · [docs/GTA-V.md](../../docs/GTA-V.md) · [`test_serialized_glb`](../../tests/test_gta5_import.py) · [`test_sibling_packages_and_shared_dictionary`](../../tests/test_gta5_import.py) · [#12](https://github.com/zexrox/vehicle-forge/issues/12)
 
@@ -510,7 +510,7 @@ Previously converted vehicles were driven on older builds. Gameplay with the new
 
 ### Resolve broad external shared texture dependencies
 
-**In development** · Recorded evidence (no current test results). Recorded state was in development.
+**In development** · All linked tests passed. Recorded state was in development.
 
 Projects record missing same-edition dictionaries, handling and ambiguous paint records. External resources and unsupported layouts can still limit conversion. · [docs/GTA-V.md](../../docs/GTA-V.md) · [studio/gta5_import.py](../../studio/gta5_import.py) · [studio/gta5_convert.py](../../studio/gta5_convert.py) · [`test_dependency_evidence_uses_only_declared_same_edition_inputs`](../../tests/test_gta5_import.py) · [`test_duplicate_variations_are_safe_but_conflicts_need_review`](../../tests/test_gta5_import.py) · [#12](https://github.com/zexrox/vehicle-forge/issues/12)
 
@@ -522,7 +522,7 @@ Unsupported structures not copied blindly; remaining limitations documented. · 
 
 ### Built-in GTA V conversion and offline reuse (offline)
 
-**In development** · Recorded evidence (no current test results). Recorded state was in development.
+**In development** · All linked tests passed. Recorded state was in development.
 
 Synthetic Legacy and Enhanced conversion, bounds, texture and offline checks. External CodeWalker integration stays disabled. · [studio/gta5_reader.py](../../studio/gta5_reader.py) · [studio/gta5_records.py](../../studio/gta5_records.py) · [tools/reader_policy.py](../../tools/reader_policy.py) · [docs/GTA-V.md](../../docs/GTA-V.md) · [`test_both_editions_convert_without_external_programs`](../../tests/test_open_vehicle.py) · [`test_texture_channels_and_safe_names`](../../tests/test_open_vehicle.py) · [`test_disabled_reader_never_runs_or_downloads`](../../tests/test_player.py) · [#12](https://github.com/zexrox/vehicle-forge/issues/12)
 
@@ -530,13 +530,13 @@ Synthetic Legacy and Enhanced conversion, bounds, texture and offline checks. Ex
 
 ### Read GLB and external glTF geometry and assets (offline)
 
-**Automated test validated** · Recorded evidence (no current test results). Recorded state was automated test validated.
+**Automated test validated** · All linked tests passed. Recorded state was automated test validated.
 
 Equivalent geometry, local resource containment, stream lengths, material links and distinct node instances. · [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md) · [docs/INTEGRATION.md](../../docs/INTEGRATION.md) · [`test_external_gltf_matches_glb`](../../tests/test_glb_geometry.py) · [`test_local_asset_uris`](../../studio/test_sources.py) · [`test_surface_contract_before_preview_or_build`](../../studio/test_source_integration.py) · [`test_mesh_instancing_is_valid_reused_node_is_not`](../../studio/test_source_integration.py)
 
 ### Normal editable projects with automatic configuration (offline)
 
-**Automated test validated** · Recorded evidence (no current test results). Recorded state was automated test validated.
+**Automated test validated** · All linked tests passed. Recorded state was automated test validated.
 
 Studio imports reference vehicle and synthetic scenes. · [docs/WORKSPACE.md](../../docs/WORKSPACE.md) · [`test_reference_vehicle_import`](../../studio/test_sources.py) · [`test_import_routes`](../../studio/test_studio_workflows.py)
 
@@ -576,13 +576,13 @@ Reference Kiri/Kestrel with documented scope. **Native scope** — Title 1.0.2.1
 
 ### Experimental Deviant donor selection and validation (offline)
 
-**Automated test validated** · Recorded evidence (no current test results). Recorded state was automated test validated.
+**Automated test validated** · All linked tests passed. Recorded state was automated test validated.
 
 Donor selection, dependency and fitted panel tests. · [docs/DEVIANT.md](../../docs/DEVIANT.md) · [`test_import_save_reopen_and_cancel_switch`](../../studio/test_donor_selection.py) · [#17](https://github.com/zexrox/vehicle-forge/issues/17) · [#27](https://github.com/zexrox/vehicle-forge/issues/27)
 
 ### Mixed Phoenix/Deviant compilation and registration setup (offline)
 
-**Automated test validated** · Recorded evidence (no current test results). Recorded state was automated test validated.
+**Automated test validated** · All linked tests passed. Recorded state was automated test validated.
 
 Mixed startup verified structurally; native combined acceptance remains incomplete. · [docs/DEVIANT.md](../../docs/DEVIANT.md) · [`test_deviant_review_checks_dependencies_before_install`](../../tests/test_package_preflight.py) · [#17](https://github.com/zexrox/vehicle-forge/issues/17)
 
@@ -594,7 +594,7 @@ Contributor and local scoped native trials; combined acceptance still open. · [
 
 ### More vehicle classes and donor profiles
 
-**In development** · Recorded evidence (no current test results). Recorded state was in development.
+**In development** · All linked tests passed. Recorded state was in development.
 
 PR #29 proposes Schafter3 and Itali RSX; contributor four-donor offline staging checks passed. Handling override persistence and native four-donor gameplay validation remain required before merging. Specialized classes remain goals. Import review compares prepared references by axle proportions and joint availability. Whole-catalog discovery and functional recommendations remain open. · [ROADMAP.md](../../ROADMAP.md) · [studio/import_rules.py](../../studio/import_rules.py) · [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md) · [`test_donor_comparison`](../../tests/test_import_rules.py) · [#29](https://github.com/zexrox/vehicle-forge/issues/29) · [#29#issuecomment-7919047234](https://github.com/zexrox/vehicle-forge/issues/29#issuecomment-7919047234) · [#36](https://github.com/zexrox/vehicle-forge/issues/36)
 
@@ -614,7 +614,7 @@ Reference startup, spawn, drive and restart. **Native scope** — Title 1.0.2.1 
 
 ### Detect versions and check local installation requirements (offline)
 
-**Implemented** · Recorded evidence (no current test results). Recorded state was implemented.
+**Implemented** · All linked tests passed. Recorded state was implemented.
 
 Local selection only. Runtime dependencies are checked without writing to the installation. · [docs/RUNNER_PROFILES.md](../../docs/RUNNER_PROFILES.md) · [`test_new_release_families_require_independent_startup_approval`](../../tests/test_runner_architecture.py) · [`test_raw_build_and_staged_fork_have_different_trust`](../../tests/test_runner_selection.py) · [`test_external_runtime_is_checked_without_writing`](../../tests/test_runner_dependencies.py) · [#7](https://github.com/zexrox/vehicle-forge/issues/7) · [#19](https://github.com/zexrox/vehicle-forge/issues/19)
 
@@ -632,7 +632,7 @@ Experimental, no current complete gameplay validation. · [docs/RUNNER_PROFILES.
 
 ### Play installed add-ons across supported launchers and Windows restarts
 
-**Native gameplay validated** · Recorded evidence (no current test results). Recorded state was native gameplay validated.
+**Native gameplay validated** · All linked tests passed. Recorded state was native gameplay validated.
 
 Graphical Play verified on VODKA 0.8.1, VODKA 0.9.0 and LMB 0.8.1 (separate portable launcher). An updated Kiri spawned with upstream VISE 0.9.7. Direct Play after removal registered 327 stock models plus two add-ons. VODKA 0.9.0 retained all 330 registrations after Windows restart. **Native scope** — Windows x64, title 1.0.2.1. LMB 0.8.1 Play confirmed after reboot and a helper update. Unchanged full reboot test on VODKA 0.9.0 with Vise Forge, original portable launcher and Studio closed. Kiri Update, Urus and Deviant spawned, entered, driven and exited. · [docs/RUNNER_PROFILES.md](../../docs/RUNNER_PROFILES.md) · [docs/PERSISTENT_PLAY.md](../../docs/PERSISTENT_PLAY.md) · [`test_live_launcher_arguments_are_profile_bound`](../../tests/test_launcher_link.py) · [`test_persistent_play_revalidates_current_profile_and_title`](../../tests/test_launcher_link.py) · [`test_lmb_profile_is_separate_pinned_and_repeatable`](../../tests/test_launcher_link.py) · [`test_external_play_does_not_treat_missing_package_as_uninstall`](../../tests/test_launch_prepared.py) · [`test_upstream_requires_complete_reviewed_bundle`](../../tests/test_launcher_link.py) · [#7](https://github.com/zexrox/vehicle-forge/issues/7) · [#19](https://github.com/zexrox/vehicle-forge/issues/19)
 
@@ -644,7 +644,7 @@ Current verified title 1.0.2.1 only. · [docs/RUNNER_PROFILES.md](../../docs/RUN
 
 ### Reject mixed files and prepare the six-file player inventory (offline)
 
-**Automated test validated** · Recorded evidence (no current test results). Recorded state was automated test validated.
+**Automated test validated** · All linked tests passed. Recorded state was automated test validated.
 
 Verified all six original files after automatic setup on clean Windows with an adapted VODKA 0.9.0 host. Local dependency failures block activation before consent. Separate tests cover optional diagnostics, offline reuse and rollback. · [vehicle_runtime/player.py](../../vehicle_runtime/player.py) · [docs/RUNNER_PROFILES.md](../../docs/RUNNER_PROFILES.md) · [studio/runner_status.py](../../studio/runner_status.py) · [studio/runner_setup.py](../../studio/runner_setup.py) · [`test_player_no_compiler_no_diagnostics_and_offline_reuse`](../../tests/test_player.py) · [`test_rollback_consent_and_no_overwrite`](../../tests/test_player.py) · [`test_diagnostics_need_distinct_approval`](../../tests/test_player.py) · [`test_pending_player_is_distinct_from_stock_and_does_not_skip_consent`](../../studio/test_runner_setup.py) · [`test_local_runtime_failure_precedes_player_consent_and_download`](../../studio/test_runner_setup.py) · [#7](https://github.com/zexrox/vehicle-forge/issues/7) · [#19](https://github.com/zexrox/vehicle-forge/issues/19) · [#38](https://github.com/zexrox/vehicle-forge/issues/38)
 
@@ -660,41 +660,47 @@ Entering reported in logs. The 330 model checks and 22 snapshots belong to a sep
 
 A six-file host session published the native mount and reached the menu. In-world spawning, driving and exit still require confirmation on this exact pairing. · [docs/PERSISTENT_PLAY.md](../../docs/PERSISTENT_PLAY.md)
 
+### Launch public source ZIP add-ons from original VODKA and LMB folders
+
+**In development** · All linked tests passed. Recorded state was in development.
+
+Studio can prepare both isolated players from verified source and reuse them. LMB has a public source route. VODKA needs authorized local source. Public gameplay and toolchain-free setup remain unverified. · [docs/RUNNER_CONTRACT.md](../../docs/RUNNER_CONTRACT.md) · [tools/check_runner_readiness.py](../../tools/check_runner_readiness.py) · [vehicle_runtime/source_player.py](../../vehicle_runtime/source_player.py) · [tools/runner_adapter.py](../../tools/runner_adapter.py) · [vehicle_runtime/managed_player.py](../../vehicle_runtime/managed_player.py) · [`test_public_stock_never_installs_without_source_consent`](../../tests/test_managed_player.py) · [`test_source_compilation_and_approval_are_independent`](../../tests/test_managed_player.py) · [`test_source_rejects_modified_and_unsafe_input_before_tools`](../../tests/test_managed_player.py) · [`test_evidence_requires_actual_archive_selection_and_matching_owner`](../../tests/test_managed_player.py) · [`test_unavailable_source_cannot_install_tools_or_approve_stock`](../../tests/test_managed_player.py) · [`test_source_build_checks_workspace_before_caching_or_installing`](../../tests/test_managed_player.py) · [`test_interactive_microsoft_setup_uses_compatible_flags`](../../tests/test_managed_player.py) · [`test_source_ready_from_clean_zip_offers_preparation_but_keeps_abi_zero`](../../studio/test_runner_setup.py) · [`test_public_preflight_ignores_the_local_archive_and_authorizations`](../../tests/test_managed_player.py) · [`test_player_moves_without_authorization_or_stale_session`](../../tests/test_managed_player.py) · [`test_source_zip_shows_offline_action_for_original_without_startup_support`](../../studio/test_runner_setup.py) · [#7](https://github.com/zexrox/vehicle-forge/issues/7) · [#19](https://github.com/zexrox/vehicle-forge/issues/19) · [#38](https://github.com/zexrox/vehicle-forge/issues/38)
+
 ## Studio functionality and usability
 
 ### Textured preview, UVs and material display controls (offline)
 
-**Automated test validated** · Recorded evidence (no current test results). Recorded state was automated test validated.
+**Automated test validated** · All linked tests passed. Recorded state was automated test validated.
 
 Source preview tests cover UVs and resource invalidation. Fitted views retain editor node keys and use progressive mesh reduction and wheel selection. Native-only sections can differ. · [docs/WORKSPACE.md](../../docs/WORKSPACE.md) · [docs/INTEGRATION.md](../../docs/INTEGRATION.md) · [`test_normalized_interleaved_secondary_uv_and_transform`](../../studio/test_preview_renderer.py) · [`test_invalidate_only_affected_texture_variants`](../../studio/test_preview_renderer.py) · [`test_fitted_tiers_keep_disconnected_trim_and_node_keys`](../../studio/test_preview_renderer.py) · [`test_fitted_wheel_uses_original_selector_after_guide_filter`](../../studio/test_preview_renderer.py)
 
 ### Workspace/library persistence, relocation and recovery (offline)
 
-**Automated test validated** · Recorded evidence (no current test results). Recorded state was automated test validated.
+**Automated test validated** · All linked tests passed. Recorded state was automated test validated.
 
 Migration, cancellation and nested relocation coverage. · [docs/WORKSPACE.md](../../docs/WORKSPACE.md) · [`test_nested_move_manual_relocation_and_reopen`](../../tests/test_workspace_storage.py) · [`test_failure_retains_source`](../../tests/test_workspace_storage.py)
 
 ### Check the selected folder and activate a compatible saved profile (offline)
 
-**Implemented** · Recorded evidence (no current test results). Recorded state was implemented.
+**Implemented** · All linked tests passed. Recorded state was implemented.
 
 Local folder, exact host checks, inline resource permission and separate environment preparation. · [docs/QUICK_START.md](../../docs/QUICK_START.md) · [`test_missing_runner_never_offers_download_or_build`](../../studio/test_runner_setup.py) · [`test_finish_activates_without_launch`](../../studio/test_runner_setup.py) · [#1](https://github.com/zexrox/vehicle-forge/issues/1) · [#2](https://github.com/zexrox/vehicle-forge/issues/2) · [#9](https://github.com/zexrox/vehicle-forge/issues/9)
 
 ### Launch selected verified runner with safe pending preparation (offline)
 
-**Automated test validated** · Recorded evidence (no current test results). Recorded state was automated test validated.
+**Automated test validated** · All linked tests passed. Recorded state was automated test validated.
 
 Prerequisite and duplicate-launch checks; matching launcher storage is reused, existing save conflicts are blocked and a managed startup provider is verified before launch. A local VODKA 0.7.2 launch registered an installed add-on and used the existing launcher settings; the user confirmed saves and display settings. A repeated Studio launch reached zero pending pipelines, loaded the existing renderer library and retained the savegames; the private cache file counts were unchanged. · [docs/WORKSPACE.md](../../docs/WORKSPACE.md) · [docs/QUICK_START.md](../../docs/QUICK_START.md) · [`test_stage_only_when_pending_and_reject_running`](../../tests/test_launch_prepared.py) · [`test_matching_launcher_uses_one_save_and_cache_directory`](../../tests/test_runner_storage.py) · [`test_preserve_old_private_save_and_reject_divergence`](../../tests/test_runner_storage.py) · [`test_unmanaged_provider_and_interrupted_swap_preserved`](../../tests/test_runner_storage.py)
 
 ### Editable vehicle library, identity, materials and anchor controls (offline)
 
-**Automated test validated** · Recorded evidence (no current test results). Recorded state was automated test validated.
+**Automated test validated** · All linked tests passed. Recorded state was automated test validated.
 
 Studio editor/library and lighting regression. · [docs/WORKSPACE.md](../../docs/WORKSPACE.md) · [`test_editor_and_library`](../../studio/test_studio_workflows.py) · [`test_move_mirror_history_and_seat_restore`](../../studio/test_emitter_panel.py)
 
 ### Advanced interior/collision editor and richer import formats (offline)
 
-**In development** · Recorded evidence (no current test results). Recorded state was in development.
+**In development** · All linked tests passed. Recorded state was in development.
 
 Indexed OBJ triangles with per-corner normals and UVs use the editable GLB path. Unsupported material directives and invalid faces stop import. The broader editor and other formats remain open. · [ROADMAP.md](../../ROADMAP.md) · [studio/obj_geometry.py](../../studio/obj_geometry.py) · [studio/scene_output.py](../../studio/scene_output.py) · [docs/QUICK_START.md](../../docs/QUICK_START.md) · [`test_obj_import_preserves_seams_indices_and_editable_glb`](../../studio/test_desktop_ux.py) · [`test_invalid_obj_does_not_create_project_or_follow_material_paths`](../../studio/test_desktop_ux.py) · [#10](https://github.com/zexrox/vehicle-forge/issues/10)
 
@@ -726,7 +732,7 @@ Locked offline build and cache hit observed on a prepared host. Fresh tool insta
 
 ### Compile/install/remove with visible package and session state (offline)
 
-**Automated test validated** · Recorded evidence (no current test results). Recorded state was automated test validated.
+**Automated test validated** · All linked tests passed. Recorded state was automated test validated.
 
 Seven mixed-profile local packages, replacements, four removal and reinstallation cycles and a consistent index. Preflight protects unrelated files even when added after review. Direct updates and removals verify ownership. · [docs/WORKSPACE.md](../../docs/WORKSPACE.md) · [docs/INTEGRATION.md](../../docs/INTEGRATION.md) · [`test_transactions_and_same_version_update`](../../tests/test_package_status.py) · [`test_resource_collision`](../../tests/test_package_preflight.py) · [`test_first_install_on_fresh_runner_creates_library_only_after_approval`](../../tests/test_package_preflight.py) · [`test_missing_previous_library_cannot_be_treated_as_fresh`](../../tests/test_package_preflight.py) · [`test_foreign_file_added_after_review_protected_for_update_and_removal`](../../tests/test_package_preflight.py) · [`test_untracked_folder_cannot_be_claimed_by_model_id`](../../tests/test_package_preflight.py) · [`test_locked_cleanup_never_offers_a_partial_rollback`](../../tests/test_package_preflight.py) · [#3](https://github.com/zexrox/vehicle-forge/issues/3) · [#4](https://github.com/zexrox/vehicle-forge/issues/4)
 
@@ -738,27 +744,27 @@ Reference run verified mounted resources and original registry. **Native scope**
 
 ### Startup staging rollback after provider/archive/config interruption (offline)
 
-**Automated test validated** · Recorded evidence (no current test results). Recorded state was automated test validated.
+**Automated test validated** · All linked tests passed. Recorded state was automated test validated.
 
 Provider moves and profile replacement are covered by interruption tests. Damaged compression entries are rebuilt and verified before replacement. · [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md) · [docs/INTEGRATION.md](../../docs/INTEGRATION.md) · [`test_interrupt_after_provider_moves`](../../tests/test_staging.py) · [`test_interrupt_after_profile_replace`](../../tests/test_staging.py) · [`test_damaged_startup_cache_recovers_atomically_and_reuses_verified_data`](../../tests/test_package_preflight.py) · [#6](https://github.com/zexrox/vehicle-forge/issues/6) · [#26](https://github.com/zexrox/vehicle-forge/issues/26)
 
 ### Compact isolated environment without full game duplication or hardlinks (offline)
 
-**Automated test validated** · Recorded evidence (no current test results). Recorded state was automated test validated.
+**Automated test validated** · All linked tests passed. Recorded state was automated test validated.
 
 Overlay copies only mutable archive, protected shared sources and VM setup. · [docs/RUNNER_PROFILES.md](../../docs/RUNNER_PROFILES.md) · [`test_overlay_copies_only_archive_without_hardlinks`](../../tests/test_game_environment.py)
 
 ### Large add-on libraries and resource allocation recovery (offline)
 
-**In development** · Recorded evidence (no current test results). Recorded state was in development.
+**In development** · All linked tests passed. Recorded state was in development.
 
 Seven real packages staged locally. Synthetic mixed-donor metadata fit 18 entries and exceeded a fixed pool at 67. Compressed size is a separate constraint. On-demand registration remains open. · [ROADMAP.md](../../ROADMAP.md) · [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md) · [vehicle_runtime/startup.py](../../vehicle_runtime/startup.py) · [vehicle_runtime/package_preflight.py](../../vehicle_runtime/package_preflight.py) · [docs/WORKSPACE.md](../../docs/WORKSPACE.md) · [docs/INTEGRATION.md](../../docs/INTEGRATION.md) · [`test_capacity_is_measured_for_replacement_without_copying_meshes`](../../tests/test_package_preflight.py) · [#25](https://github.com/zexrox/vehicle-forge/issues/25)
 
 ### Player-only add-on install and rollback without SDK (offline)
 
-**In development** · Recorded evidence (no current test results). Recorded state was in development.
+**In development** · All linked tests passed. Recorded state was in development.
 
-Studio offers reviewed recovery of an intact previous package after interruption, even without an existing history folder. A separate install-only workflow without the SDK remains unverified. · [ROADMAP.md](../../ROADMAP.md) · [docs/WORKSPACE.md](../../docs/WORKSPACE.md) · [vehicle_runtime/studio_history.py](../../vehicle_runtime/studio_history.py) · [vehicle_runtime/library.py](../../vehicle_runtime/library.py) · [`test_restore_after_replacement_preserves_current_even_when_index_write_fails`](../../tests/test_package_preflight.py) · [`test_restore_interrupted_between_renames_requires_its_own_review`](../../tests/test_package_preflight.py) · [`test_interrupted_restore_rejects_foreign_files_and_changes_since_review`](../../tests/test_package_preflight.py) · [`test_restore_menu_keeps_interrupted_selection_and_requires_review`](../../studio/test_desktop_ux.py) · [#18](https://github.com/zexrox/vehicle-forge/issues/18)
+Studio offers reviewed recovery of an intact previous package after interruption, even without an existing history folder. A separate install-only workflow without the SDK remains unverified. · [ROADMAP.md](../../ROADMAP.md) · [docs/WORKSPACE.md](../../docs/WORKSPACE.md) · [vehicle_runtime/studio_history.py](../../vehicle_runtime/studio_history.py) · [vehicle_runtime/library.py](../../vehicle_runtime/library.py) · [`test_reinstall_keeps_project_only_for_identical_profile_and_revision`](../../tests/test_studio_history.py) · [`test_restore_after_replacement_preserves_current_even_when_index_write_fails`](../../tests/test_package_preflight.py) · [`test_restore_interrupted_between_renames_requires_its_own_review`](../../tests/test_package_preflight.py) · [`test_interrupted_restore_rejects_foreign_files_and_changes_since_review`](../../tests/test_package_preflight.py) · [`test_restore_menu_keeps_interrupted_selection_and_requires_review`](../../studio/test_desktop_ux.py) · [#18](https://github.com/zexrox/vehicle-forge/issues/18)
 
 ### Verify the source ZIP and pinned image encoder (offline)
 

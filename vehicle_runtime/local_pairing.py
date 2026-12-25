@@ -57,9 +57,19 @@ def approval(executable, fingerprint):
         revision, binary, _ = RUNNER_PROFILES[data["runner"]]
         from .player import SCOPE, HOSTS as PLAYERS
         player = data["scope"] == SCOPE
-        if player and (PLAYERS.get(fingerprint) != data["runner"] or data["componentSha256"] != UPSTREAM_097
-                       or data.get("startupArchiveOverlay") != 1):
-            return None
+        if player:
+            if data["componentSha256"] != UPSTREAM_097 or data.get("startupArchiveOverlay") != 1:
+                return None
+            if "sourceRecipe" in data:
+                from .source_player import matches, recipe, RECIPES
+                from .managed_player import folder_for
+                key = executable.parent.parent.parent.name
+                if (data["runner"] not in RECIPES or data["sourceRecipe"] != recipe(data["runner"])
+                        or executable.parent != folder_for(key)
+                        or not matches(executable, fingerprint, data["runner"])):
+                    return None
+            elif PLAYERS.get(fingerprint) != data["runner"]:
+                return None
         if (data["schema"], data["titleBuild"], data["startupAbi"], data["upstreamRevision"],
             data["hostSha256"], executable.name.casefold(), data["scope"]) != (
             1, BUILD, 1, revision, fingerprint, binary + ".exe", SCOPE if player else "local-native-evaluation"

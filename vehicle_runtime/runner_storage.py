@@ -21,7 +21,7 @@ def identity(executable):
     return local["runner"] if local else None
 
 
-def lmb_storage(stock, original_game):
+def lmb_storage(stock, original_game, *, private=False):
     import re
     import tomllib
     root = stock.parent.parent
@@ -46,15 +46,23 @@ def lmb_storage(stock, original_game):
         cache = Path(os.environ["LOCALAPPDATA"]) / "larp-more-better" / ("cache-" + (slot or "v07"))
     cache = Path(cache)
     for folder in (data, cache):
-        if not folder.is_absolute() or not folder.is_dir():
+        # On a fresh portable installation the launcher may not have made
+        # its default folders yet. Never create them on its behalf.
+        fresh = private and ((folder == data and not overrides.get("LARP_DATA_DIR")) or
+                             (folder == cache and not meta.get("cache_dir") and not overrides.get("LARP_CACHE_DIR")))
+        if not folder.is_absolute() or not (folder.is_dir() or (fresh and not folder.exists())):
             raise ValueError("Reconnect LARP More Better data and cache storage.")
-        ordinary_path(folder)
+        if folder.is_dir():
+            ordinary_path(folder)
         if folder.resolve().is_relative_to(game.resolve()) or game.resolve().is_relative_to(folder.resolve()):
             raise ValueError("Keep LARP More Better data outside GameData.")
-    return stock, cache, data, {"lmbConfig": str(path)}
+    graphics = config.get("graphics", {})
+    launch = dict(console=meta.get("console", "series-x"),
+                  streamBudget=graphics.get("stream_budget"), cardBudget=graphics.get("card_budget"))
+    return stock, cache, data, {"lmbConfig": str(path), "launch": launch}
 
 
-def launcher_storage(executable, original_game):
+def launcher_storage(executable, original_game, *, fresh=False):
     """Use launcher paths only when its executable and game match verified inputs."""
     appdata = os.environ.get("APPDATA")
     if not appdata:
@@ -86,8 +94,13 @@ def launcher_storage(executable, original_game):
         for path in (cache, data):
             if not path.is_absolute():
                 return None
+            if ".." in path.parts or path.is_relative_to(original_game) or original_game.is_relative_to(path):
+                return None
+            if fresh and not path.exists() and path.parent.is_dir():
+                ordinary_path(path, missing=True)
+                continue
             ordinary_path(path)
-            if not path.is_dir() or path.is_relative_to(original_game) or original_game.is_relative_to(path):
+            if not path.is_dir():
                 return None
         return launcher, cache, data, config
     except (OSError, ValueError, TypeError, KeyError):
@@ -177,31 +190,10 @@ def apply_launcher_settings(config, env, launcher):
     """Map verified launcher presentation options; keep startup and plugin policies separate."""
     if "lmbConfig" in config:
         env["LARP_CONFIG"] = config["lmbConfig"]
-    launch = config.get("launch", {})
-    for key, name, default in (("rt","LARP_RT","hardware"),
-                               ("resolution","LARP_RESOLUTION","default"),
-                               ("dlssPreset","LARP_DLSS_PRESET","default"),
-                               ("gameLanguage","LARP_GAME_LANGUAGE","auto"),
-                               ("subrenderWorkers","LARP_SUBRENDER_WORKERS",None),
-                               ("mipBias","LARP_MIP_BIAS",None),
-                               ("keptMipsMb","LARP_KEPT_MIPS_MB",None),
-                               ("dstorageCacheGb","LARP_DSTORAGE_CACHE_GB",None)):
-        value = launch.get(key,default)
-        if type(value) in (str,int,float) and value not in ("", "default", "auto"):
-            env[name] = str(value)
-    for key, name, default in (("ultrawide","LARP_ULTRAWIDE",False),
-                               ("lazyPipelines","LARP_LAZY_PIPELINES",False),
-                               ("perfOverlay","LARP_PERF_OVERLAY",False)):
-        value = launch.get(key, default)
-        if isinstance(value,bool):
-            env[name] = "1" if value else "0"
-    for key,name,active in (("vsync","LARP_VSYNC",True),
-                            ("asyncCompute","LARP_ASYNC_COMPUTE",False),
-                            ("hidePipelineBanner","LARP_HIDE_PIPELINE_BANNER",True)):
-        if launch.get(key) is active:
-            env[name] = "1" if active else "0"
-    if launch.get("allowTearing") is False:
-        env["LARP_NO_TEARING"] = "1"
+        apply_runtime_paths(config, env, launcher)
+        return
+    from .launch_preferences import apply_vodka
+    apply_vodka(config.get("launch", {}), env)
     for key,name in (("bindings","LARP_MNK_BINDINGS"),("shaderReplace","LARP_SHADER_REPLACE")):
         path = Path(config["paths"].get(key) or ".")
         if path.is_absolute() and path.exists():
@@ -245,10 +237,92 @@ def startup_options(profile, env):
         env.pop("LARP_TUPDATE_JOB_TRACE", None)
 
 
-def reuse(executable, original_game, env, idle, provider, *, external=False):
+def seed_private_saves(data, private):
+    """One verified copy, never merge or replace either user's save set."""
+    title = Path(runners.PROVIDER).parts[1]
+    source = data / title / "saves"
+    dest = private / title / "saves"
+    if not source.is_dir():
+        return
+    ordinary_path(source)
+    ordinary_path(dest.parent, missing=True)
+    if dest.exists():
+        ordinary_path(dest)
+        return
+    if dest.resolve().is_relative_to(source.resolve()):
+        raise ValueError("Keep the private session separate from original savegames.")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=dest.parent) as temp:
+        stage = Path(temp) / "saves"
+        for path, rel, info in scan(source, Path()):
+            if info is None:
+                (stage / rel).mkdir()
+            else:
+                copy_verified(path, stage / rel)
+        if inventory(stage) != inventory(source):
+            raise ValueError("Save files changed while preparing the private session. Close the game and retry.")
+        stage.rename(dest)
+
+
+def private_storage(executable, source, game, env, idle, external, play_options):
+    """Read settings from this installation. Keep every provider and save write private."""
+    from .managed_player import installation
+    root = installation(source).resolve()
+    private = Path(env["LARP_DATA_DIR"])
+    for path in (private, Path(env["LARP_CACHE_DIR"])):
+        ordinary_path(path)
+        if path.resolve().is_relative_to(root) or root.is_relative_to(path.resolve()):
+            raise ValueError("Move the Forge session outside the original runner installation.")
+    idle({"process": source.name})
+    lmb = source.name.lower().startswith("larp")
+    if lmb:
+        lmb_input_library(source, env)
+        storage = lmb_storage(source, game, private=True)
+    else:
+        storage = launcher_storage(executable, game, fresh=True)
+    if storage and storage[0] == source:
+        _, cache, data, config = storage
+        from .launch_preferences import options, sync_settings
+        if not external and play_options is not None:
+            play_options.extend(options(config))
+        if lmb:
+            # LMB migrates its TOML during startup. Pass only our own copy.
+            import tomllib
+            isolated = private.parent / "lmb.toml"
+            sync_settings(Path(config["lmbConfig"]), isolated)
+            overrides = tomllib.loads(isolated.read_text(encoding="utf-8-sig")).get("overrides", {})
+            reserved = {"LARP_CONFIG", "LARP_DATA_DIR", "LARP_CACHE_DIR", "LARP_MODS_DIR",
+                        "LARP_NO_MODS", "LARP_TTAS_SPINFIX", "LARP_RECOMP_SYNC",
+                        "LARP_TUPDATE_JOB_TRACE", "LARP_SDL_PATH", "LARP_SHADER_REPLACE",
+                        "LARP_PIPELINE_CACHE_DIR", "LOCALAPPDATA", "APPDATA", "PATH"}
+            if any(k.upper() in reserved or k.upper().startswith(("VISE_", "VEHICLE_")) for k in overrides):
+                raise ValueError("Check LMB advanced overrides. Remove conflicting storage, plugin or startup overrides before Play.")
+            config = dict(config, lmbConfig=str(isolated))
+            env["LARP_CONFIG"] = str(isolated)
+        title = Path(runners.PROVIDER).parts[1]
+        sync_settings(data / title / "settings.ini", private / title / "settings.ini")
+        seed_private_saves(data, private)
+        if cache.is_dir() and not (cache.resolve().is_relative_to(root) or root.is_relative_to(cache.resolve())):
+            env["LARP_CACHE_DIR"] = str(cache)
+        if external:
+            apply_runtime_paths(config, env, source)
+        else:
+            apply_launcher_settings(config, env, source)
+    if not lmb:
+        # The original host's shader list differs from the verified ABI build.
+        env["LARP_SHADER_REPLACE"] = str(executable.parent / "shader-replace")
+    print("Using private saves and add-on data. Original installation is read only.", flush=True)
+
+
+def reuse(executable, original_game, env, idle, provider, *, external=False, play_options=None):
     private = Path(env["LARP_DATA_DIR"])
     marker = private.parent/"shared-player-data.json"
     ordinary_path(marker, missing=True)
+    from .managed_player import original_for
+    managed = original_for(executable)
+    if managed:
+        private_storage(executable, managed, original_game, env, idle, external, play_options)
+        return provider
     from .launcher_link import stock_path
     source = stock_path(executable)
     if source and identity(source).startswith("lmb-"):
@@ -278,6 +352,9 @@ def reuse(executable, original_game, env, idle, provider, *, external=False):
         # supply missing runtime library paths and verified storage.
         apply_runtime_paths(config, env, launcher)
     else:
+        if play_options is not None:
+            from .launch_preferences import options
+            play_options.extend(options(config))
         apply_launcher_settings(config,env,launcher)
     print("Using existing launcher saves, settings and cache. Forge startup snapshot remains private.",flush=True)
     return shared_provider

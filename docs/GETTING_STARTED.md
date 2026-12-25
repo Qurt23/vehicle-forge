@@ -1,5 +1,7 @@
 # Getting started on Windows x64
 
+**Offline editing only** means the required verified inputs are unavailable. Keep the original folder and its installer lock intact. LMB can prepare an isolated player from public source. VODKA requires [authorized local source or an existing prepared player](RUNNER_PROFILES.md).
+
 [Illustrated Quick Start](QUICK_START.md) · [Studio guide](WORKSPACE.md) · [Build requirements](BUILD.md)
 
 ## Installing the source preview
@@ -11,21 +13,22 @@ The launcher looks for a compatible local environment or standard Windows x64 CP
 | Step | Download when missing | Local storage and permissions |
 |---|---|---|
 | Editor | 107,009,456 bytes of wheels measured for 3.12 plus about 11 MiB for private Python | On the prepared host the Python 3.12 archives and extracted files occupied about 413 MiB, excluding temporary files. Other versions differ. Per-user files. |
+| Build a new player from source | Verified runner and VISE source inputs, Direct3D, Rust, locked dependencies and Microsoft tools as needed | Several GiB and possible administrator approval for Microsoft setup. See [availability](RUNNER_PROFILES.md#local-source-preparation). |
 | Connect an eligible adapted runner | 16,076,139 bytes for the official VISE ZIP | Cached per user. Requires write access to the dedicated host folder and approval of the exact pairing. |
 | Prepare original resources | User-supplied game data | Requires permission to process selected resources and room for generated data. [Storage options](WORKSPACE.md#workspace-location) depend on the volume. |
 | Texture encoding | Included in the ZIP | 1,390,592 bytes plus a per-user verified copy. No Rust, C++ tools or Windows SDK required. |
 | GTA V conversion | Included with the editor | [Supported inputs](GTA-V.md#local-reader-setup) need no .NET or external reader. |
 
-Choose **Work offline** to open the library. You can open Kiri ’86, import GLB/glTF, edit and save projects without a runner. To install, supply a compatible [runner](RUNNER_PROFILES.md) and original game files. Studio cannot convert a stock executable into an adapted host.
+Choose **Work offline** to open the library, import models, edit projects and save them. To play, choose the [supported installation](RUNNER_PROFILES.md) and original game files. Check the first-time tool requirements and confirm the exact pairing. Keep the original folder available.
 
 ## Runner recognized, add-ons unavailable
 
 A runner version and a successful vehicle compilation do not establish add-on support. Open **Runner setup** and check the selected executable.
 
-- **ABI 0** means the selected executable has no verified startup adapter. Choose a separate, already adapted runner. Adding VISE files or a diagnostic plugin to a stock folder cannot provide the adapter. Offline editing still works.
+- **ABI 0** describes the original executable. Use **Check and prepare** if offered. Studio checks the inputs before building a separate player. Installing VISE alone cannot provide this integration.
 - **Check local runner files** means the selected installation could not be verified. Expand the details to identify missing or changed files. Select a complete adapted installation before setting up VISE. Downloading VISE cannot repair the runner.
 - **Activation pending** means Studio recognized an eligible adapted host. Choose **Check and prepare** to review the pairing and verify six original VISE 0.9.7 files. The optional diagnostic plugin is unnecessary.
-- If an older build reports HTTP 403 while preparing a runner, retrying that download cannot convert a stock executable. This preview supplies no runner. For a failed VISE download on an eligible host, follow the recovery instructions below.
+- If an older build reports HTTP 403 while preparing a runner, retrying that download cannot convert a stock executable. The public source archive supplies no runner. For a failed VISE download on an eligible host, follow the recovery instructions below.
 
 ## Offline recovery
 
@@ -37,7 +40,7 @@ The [included encoder](../compiler/prebuilt/NOTICES.md) handles images only. For
 - For advanced recovery, use your own original matching Python archive (`python-3.12.10-embed-amd64.zip`) under `%LOCALAPPDATA%\VehicleForge\Studio` and the eight matching wheels in its `wheels` subfolder. See `studio/windows-runtime-py312.lock` or the corresponding lock for the selected Python. The launcher checks their hashes. Never substitute arbitrary executables or loose DLLs.
 - If Studio opens, choose **System** → **Check again**. Expand **Show details**. **Missing** and **Check failed** are different. Reconnect removable drives and close programs holding files before using **Retry**. Reopen Studio after repair. If a library still cannot load, check your Windows x64 runtime installation. The included image encoder needs no separate VC++ installation. The existing runner itself may require the [x64 Visual C++ runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170) to launch.
 - If a VISE download fails, use **Retry download** in **Runner setup**. Only the exact [original archive](RUNNER_PROFILES.md#player-files) can populate that cache. Mixed or changed files require a separate supported folder. Never transfer local approvals between folders or accounts.
-- For a failed compiler operation, use **Set up vehicle compiler** again after any required restart. If a tool was blocked by policy, keep editing and consult the administrator. The editor never installs game or graphics dependencies.
+- For a failed compiler operation, use **Set up vehicle compiler** again after any required restart. If a tool was blocked by policy, keep editing and consult the administrator. The source build verifies and stages the required Direct3D runtime in the private player folder.
 
 ## Recovering an interrupted operation
 

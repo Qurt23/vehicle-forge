@@ -96,3 +96,43 @@ def snapshot(base, rows):
     elif active:
         note = "Restart to apply staged changes." if active != staged else "Active Studio session."
     return states, note
+
+
+def startup_evidence(log):
+    """Report observed events only. Session output cannot authorize a build."""
+    import re
+    from .library import ordinary_path
+    try:
+        ordinary_path(log)
+        with log.open("rb") as stream:
+            # These messages precede the game loop. Never scan an unbounded game log.
+            lines = stream.read(1024 * 1024).splitlines()
+    except (ValueError, OSError):
+        return "pending"
+    active = owner = coordinator = selected = notified = None
+    for i, line in enumerate(lines):
+        if line == b"VEHICLE_FORGE_STARTUP_ARCHIVE_OVERLAY_V1 active":
+            if active is not None or owner is not None:
+                return "unexpected archive timing"
+            active = i
+        elif line == b"VEHICLE_FORGE_STARTUP_ARCHIVE_OVERLAY_V1 selected":
+            if active is None or selected is not None:
+                return "unexpected archive selection"
+            selected = i
+        elif match := re.fullmatch(rb"VISE_BRIDGE owner=([1-9]\d*)", line):
+            if owner is not None or active is None:
+                return "unexpected startup owner"
+            owner = match[1]
+        elif line.startswith(b"VISE_COORDINATOR caller="):
+            if owner is None or coordinator is not None:
+                return "unexpected coordinator"
+            coordinator = i
+        elif line == b"VISE_BRIDGE core unavailable":
+            return "VISE core unavailable"
+        elif match := re.fullmatch(rb"VISE_BRIDGE thread=(\d+) state=(\d+) status=(\d+)", line):
+            if notified is not None or coordinator is None or match.groups() != (owner, b"2", b"4"):
+                return "startup notification rejected"
+            notified = i
+    if notified is None or selected is None:
+        return "pending"
+    return "observed"

@@ -27,6 +27,27 @@ class UpdateRecovery(unittest.TestCase):
                     with library.locked():
                         self.fail("Read-only library accepted")
 
+    def test_reinstall_keeps_project_only_for_identical_profile_and_revision(self):
+        with tempfile.TemporaryDirectory() as root:
+            base = Path(root).resolve()
+            other = base / "second"
+            other.mkdir()
+            owner = history.key_for(base / "source.vehicle")
+            second = history.key_for(base / "second.vehicle")
+            rev = revision({"modelId": "example", "version": "1"})
+            newer = revision({"modelId": "example", "version": "2"})
+            history.record(base, "example", owner, rev)
+            history.record(base, "example", None, rev)
+            self.assertTrue(history.owns(base, "example", owner, rev))
+            history.record(other, "example", None, rev)
+            self.assertFalse(history.owns(other, "example", owner, rev))
+            history.record(base, "example", second, rev)
+            self.assertTrue(history.owns(base, "example", second, rev))
+            history.record(base, "example", None, newer)
+            self.assertFalse(history.owns(base, "example", second, newer))
+            history.record(base, "example", None, rev)
+            self.assertFalse(history.owns(base, "example", second, rev))
+
     def test_ownership_revision_backup_and_restore(self):
         with tempfile.TemporaryDirectory() as root:
             base=Path(root)

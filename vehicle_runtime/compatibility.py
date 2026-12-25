@@ -52,18 +52,20 @@ class Manifest:
     runtime: str = COMPONENTS["plugins/vehicle_runtime.asi"]
     vise: str = COMPONENTS["vise_core.dll"]
     profile_id: str = ""
+    archive_overlay: bool = False
 
     def validate(self, abi):
         if self.schema != 1 or self.game != BUILD or self.packages != (1,):
             raise ValueError("Incompatible manifest, title or package version")
-        if self.adapter != abi or abi not in (0,1):
+        if self.adapter != abi or abi not in (0,1) or (self.archive_overlay and abi != 1):
             raise ValueError("Unsupported startup adapter version")
         if self.runtime != COMPONENTS["plugins/vehicle_runtime.asi"] or self.vise != COMPONENTS["vise_core.dll"]:
             raise ValueError("Runtime or Vise Forge fingerprint mismatch")
 
     @property
     def capabilities(self):
-        return ("profile", "package-v1", "startup-v1") if self.adapter else ("profile",)
+        caps = ("profile", "package-v1", "startup-v1") if self.adapter else ("profile",)
+        return caps + ("archive-overlay-v1",) if self.archive_overlay else caps
 
 PROFILES = {
     "Vodka 0.9.0 stock": Manifest("0.9.0",0,"Prepare the startup integration",profile_id="vodka-0.9.0"),

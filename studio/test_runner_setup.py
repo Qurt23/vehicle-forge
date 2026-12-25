@@ -46,6 +46,54 @@ class RunnerSetupTests(unittest.TestCase):
         self.addCleanup(d.deleteLater)
         return d
 
+    def test_known_stock_selection_offers_private_setup_without_marking_it_ready(self):
+        key = self.install("0.9.0", stock_target="vodka-0.9.0", support_available=True, abi=0,
+                           pairing_status="not-authorized", dependency_status="missing",
+                           error="No startup adapter", game="unconfigured")
+        dialog = self.dialog()
+        dialog.select(key)
+        self.assertEqual(dialog.next.text(), "Check and prepare")
+        self.assertTrue(dialog.next.isEnabled())
+        self.assertFalse(dialog.ready)
+        self.assertIn("private player", dialog.hint.text())
+        with patch.object(dialog, "prepare_player") as prepare:
+            dialog.advance()
+            prepare.assert_called_once_with(self.rows[key])
+
+    def test_source_ready_from_clean_zip_offers_preparation_but_keeps_abi_zero(self):
+        key = self.install("0.8.1", profile_id="lmb-0.8.1", stock_target="lmb-0.8.1",
+                           support_available=False, source_build=True, source_cached=False, abi=0,
+                           pairing_status="not-authorized", dependency_status="missing", game="unconfigured")
+        dialog = self.dialog()
+        dialog.select(key)
+        self.assertIn("verified source", dialog.hint.text())
+        self.assertEqual(dialog.next.text(), "Check and prepare")
+        self.assertFalse(dialog.ready)
+        with patch.object(QMessageBox, "exec", return_value=QMessageBox.Cancel) as ask:
+            dialog.advance()
+            ask.assert_called_once()
+            self.assertIsNone(dialog.worker)
+            self.assertFalse(dialog.ready)
+        self.rows[key]["source_cached"] = True
+        dialog.select(key)
+        self.assertIn("reuse", dialog.hint.text())
+        self.assertFalse(dialog.ready)
+
+    def test_source_zip_shows_offline_action_for_original_without_startup_support(self):
+        key = self.install("0.9.0", stock_target="vodka-0.9.0", support_available=False,
+                           abi=0, pairing_status="not-authorized", dependency_status="missing",
+                           error="No startup adapter", game="unconfigured")
+        dialog = self.dialog()
+        dialog.select(key)
+        with patch.object(dialog, "prepare_player") as prepare, patch.object(dialog, "browse_folder") as browse:
+            dialog.begin_setup()
+            self.assertIn("edit projects offline", dialog.hint.text())
+            self.assertNotIn("ABI", dialog.hint.text())
+            self.assertEqual(dialog.next.text(), "Choose another folder")
+            dialog.advance()
+            prepare.assert_not_called()
+            browse.assert_called_once()
+
     def test_settings_do_not_advertise_the_offline_reference_as_an_installation(self):
         from workspace import saved_runner_labels
         self.assertEqual(saved_runner_labels(runners.REFERENCE), [])

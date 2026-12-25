@@ -1,5 +1,7 @@
 # Vehicle Forge Quick Start Guide
 
+**Using an original runner?** Studio can prepare LMB 0.8.1 in a separate folder. VODKA 0.9.0 needs [additional local inputs](RUNNER_PROFILES.md). Choose **Work offline** to import and edit models without setting up a runner.
+
 **Unreleased Windows x64 preview.** [Home](../README.md) · [Requirements and recovery](GETTING_STARTED.md) · [Studio reference](WORKSPACE.md) · [Compatibility](RUNNER_PROFILES.md)
 
 ## 1. Start Studio
@@ -24,13 +26,15 @@ Open **System** in the library if setup needs attention. **Check again** refresh
 
 ## 3. Configure the runner
 
-Open **Runner setup**. Choose **Select runner folder…** and select the folder containing the existing adapted game executable. Keep the game closed. Use a dedicated installation without other plugins. If the folder is incomplete or unsupported, select another folder or continue offline.
+Close the game. In **Runner setup**, choose **Select runner folder…**. Select the original LARP More Better 0.8.1 folder containing `bin` or the VODKA 0.9.0 folder containing `vodka.exe`. Use **Check and prepare** for a saved installation. Leave the installer lock in place.
+
+Studio checks for a verified player first. LMB can use a public source download. VODKA currently needs [authorized local source or a prepared player](RUNNER_PROFILES.md). Building a new player can take several minutes and requires several GiB for Rust, Microsoft C++ tools and the Windows SDK. Review the download and Windows prompts. Studio selects the components. Wait for completion, close the Microsoft installer if it stays open and then review the player fingerprint with the six VISE files. To skip this setup, choose **Work offline**.
 
 ![Connect your game showing Work offline and Select runner folder](screens/connect.png)
 
 *Studio remembers the selected installation. Use **Change runner folder** to switch.*
 
-Confirm the exact local pairing. Studio checks existing files, then its cache, then the official 15.3 MiB VISE 0.9.7 download if needed. No version selection or compiler is required. Expect a verified core, proxy, menu, filesystem plugin and two matching game profiles. If interrupted, check the connection and use **Retry download**. A conflicting file requires a different, clean adapted folder. Keep existing plugins and backups intact.
+Studio checks existing files, its cache and the offline VISE archive before offering the official 15.3 MiB VISE 0.9.7 download under the pairing consent. No version selection or compiler is required. Expect a verified core, proxy, menu, filesystem plugin and two matching game profiles. If interrupted, check the connection and use **Retry download**. A conflicting file requires a different, clean adapted folder. Keep existing plugins and backups intact.
 
 ## 4. Select original game files
 

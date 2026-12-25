@@ -47,7 +47,11 @@ Go to **Settings â†’ Workspace**. Type a full local folder path or use **Browseâ
 | `GameData`, `References`, `Compression` | Local resource profiles, prepared inputs, reference data and startup compression cache |
 | `Jobs`, `Logs`, `error.log` | Job files, build and Studio session diagnostics |
 | `Thumbnails`, `Recovery`, `restore-*` | Previews, autosaves and startup rollback copies |
-| `RunnerSources`, `RunnerBuilds`, `ToolBuilds` | Older working directories are retained. Runners are supplied separately. New compiler outputs are cached under local application data. Approvals stay bound to the selected executable. |
+| `Compiler`, `VISE`, `Studio/wheels` | Verified compiler, VISE cache and editor download archives. Setup checks hashes before reuse. |
+| `RunnerSessions`, `GameEnvironments` | Private player files, per-runner data and compact startup copies. Reconfirm moved executables before use. |
+| `RunnerSources`, `RunnerBuilds`, `ToolBuilds` | Retained legacy directories. Approvals stay bound to the selected executable. |
+
+The installed Python runtime, its verification archive and the installed editor libraries stay in the per-user Studio installation. This lets you reopen Settings even with the workspace disconnected. Studio never imports Python packages directly from a workspace. Completed library downloads follow **Copy existing data**. Verified previous downloads can seed an empty cache. Old copies remain until you choose to remove them.
 
 Some folders appear only after first use. Legacy installs keep their existing layout until copied. Keep the workspace private. Generated files may contain game resources or local paths.
 

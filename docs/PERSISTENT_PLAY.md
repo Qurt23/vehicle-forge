@@ -1,6 +1,16 @@
 # Play installed vehicles with Studio closed
 
-## Setup
+This guide applies to previously prepared runners. The [original executables](RUNNER_CONTRACT.md) cannot provide add-on startup from a public source ZIP alone. A direct stock executable launch bypasses preparation. Use the supported Play entry for the selected profile.
+
+Studio and direct Play reread matching launcher settings. VODKA Auto uses the primary display and console budget. Explicit launcher arguments retain priority. Private sessions refresh the game settings file when its source changes, preserving divergent local preferences as a backup. Private LMB startup reads a separate copy of the current TOML. Resolve conflicting overrides in LMB before retrying. Do not enable Clean Launch. Launcher-specific plugin loaders and unreviewed graphics extensions are outside the verified contract.
+
+## Private players created from an original folder
+
+Use **Launch Game** in Studio. After **Compile & Install** the log also lists the profile-specific **VehicleForgePlay.exe**, when available. For compatible portable LMB installations use the separate Forge launcher shown there. The original launchers keep their existing settings, including any previous links. Pressing Play there will not select the new profile.
+
+With a matching launcher configuration, Studio copies existing saves into a new private session once. Later saves remain independent. Studio reuses a compatible external cache when available. Data folders inside the original installation stay read-only. Keep the original installation available. An update that changes a verified executable requires a fresh compatibility check.
+
+## Previously linked or separately adapted installations
 
 1. Finish Runner Setup with your original game folder and a verified runner. Close the game and its launcher.
 2. Choose **Compile & Install**. Review the destination profile and the launcher option. Keep the installation log for the Play paths.

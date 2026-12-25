@@ -28,6 +28,31 @@ class WorkspaceStorage(unittest.TestCase):
         self.enterContext(patch.object(game_resources,"home",return_value=self.home))
         self.row = fixture(self.profile/"Installed/example")
 
+    def test_editor_downloads_follow_workspace_without_loading_code_from_it(self):
+        import hashlib
+        from tools import bootstrap
+        installed = self.home / "Studio"
+        old = installed / "wheels"
+        old.mkdir(parents=True)
+        archive = old / "demo-1-py3-none-any.whl"
+        archive.write_bytes(b"fixture")
+        (old / "incomplete.tmp").write_bytes(b"partial")
+        (installed / "python.exe").write_bytes(b"unrelated")
+        digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+        with patch.object(bootstrap, "CACHE", installed), patch.object(bootstrap, "urlopen") as network:
+            storage.activate(self.home, self.dest, action="move")
+            migrated = self.dest / "Studio/wheels" / archive.name
+            self.assertEqual(list((self.dest / "Studio/wheels").iterdir()), [migrated])
+            self.assertFalse((self.dest / "Studio/python.exe").exists())
+            self.assertEqual(bootstrap.wheel("demo", "1", digest, offline=True), migrated)
+            migrated.unlink()
+            self.assertEqual(bootstrap.wheel("demo", "1", digest, offline=True), migrated)
+            self.dest.rename(self.base / "disconnected")
+            with self.assertRaisesRegex(ValueError, "Reconnect"):
+                bootstrap.wheel("demo", "1", digest)
+            self.assertEqual(archive.read_bytes(), b"fixture")
+            network.assert_not_called()
+
     def test_new_runtime_index_uses_selected_workspace(self):
         storage.activate(self.home,self.dest,action="create")
         library.refresh(self.profile)

@@ -55,13 +55,13 @@ def reserved(part):
     return PureWindowsPath(part).is_reserved()
 
 
-def check_entries(z):
+def check_entries(z, *, root=ASSET[:-4]):
     seen = set()
     for entry in z.infolist():
         name = entry.orig_filename
         parts = name.rstrip("/").split("/")
         if (name != entry.filename or "\\" in name or ":" in name or
-                parts[0] != ASSET[:-4] or any(p in ("", ".", "..") or
+                parts[0] != root or any(p in ("", ".", "..") or
                 p.endswith((" ", ".")) or reserved(p) for p in parts)
                 or PurePosixPath(name).is_absolute() or name.casefold().rstrip("/") in seen
                 or stat.S_ISLNK(entry.external_attr >> 16) or entry.external_attr & 0x400
@@ -74,22 +74,29 @@ OFFLINE = Path(__file__).resolve().parents[1] / "Offline"
 
 
 def cache_base():
-    return Path(os.environ["LOCALAPPDATA"]) / "VehicleForge" / "VISE" / PIN
+    from compiler.workspace_paths import cache_root
+    return cache_root(Path(os.environ["LOCALAPPDATA"]) / "VehicleForge") / "VISE" / PIN
 
 
-def _save_response(response, file, cancelled):
+def _save_response(response, file, cancelled, limit=None):
+    if limit is None:
+        limit = SIZE
     with file.open("xb") as out:
         while chunk := response.read(256 * 1024):
             if cancelled():
                 raise InterruptedError("Setup cancelled. Your profile is unchanged.")
-            if out.tell() + len(chunk) > SIZE:
-                raise ValueError("Unexpected VISE download size.")
+            if out.tell() + len(chunk) > limit:
+                raise ValueError("Unexpected download size.")
             out.write(chunk)
 
 
-def _windows_download(file, cancelled):
+def _windows_download(file, cancelled, *, url=None, limit=None):
     """Use Windows certificate chain discovery when embedded Python lacks an issuer."""
     import ctypes
+    if limit is None:
+        limit = SIZE
+    if url is None:
+        url = URL
     folder = ctypes.create_unicode_buffer(32768)
     length = ctypes.windll.kernel32.GetSystemDirectoryW(folder, len(folder))
     if not 0 < length < len(folder):
@@ -103,13 +110,13 @@ def _windows_download(file, cancelled):
     # are permitted. fetch() enforces the same length and SHA-256 on either path.
     args = [str(exe), "-q", "--proto", "=https", "--proto-redir", "=https",
             "--location", "--max-redirs", "5", "--fail", "--silent",
-            "--connect-timeout", "15", "--max-time", "90", "--max-filesize", str(SIZE), URL]
+            "--connect-timeout", "15", "--max-time", "90", "--max-filesize", str(limit), url]
     with subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                           stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW) as proc:
         try:
-            _save_response(proc.stdout, file, cancelled)
+            _save_response(proc.stdout, file, cancelled, limit)
             if proc.wait(timeout=10):
-                raise ValueError("Windows could not download VISE securely. Check the connection, "
+                raise ValueError("Windows could not download " + file.name + " securely. Check the connection, "
                                  "date and Windows updates, then retry or use the verified offline ZIP.")
         finally:
             if proc.poll() is None:
@@ -189,9 +196,14 @@ def conflicts(root):
     return any(p.suffix.casefold() == ".asi" for p in root.iterdir())
 
 
-def inspect_host(exe, fingerprint):
+def inspect_host(exe, fingerprint, *, built=None):
     regular(exe)
     target = HOSTS.get(fingerprint)
+    if built:
+        from .source_player import matches
+        if not matches(exe, fingerprint, built):
+            raise ValueError("The reviewed local build changed. Prepare it again.")
+        target = built
     if not target or not exact(exe, fingerprint):
         raise ValueError("Choose a supported, already adapted runner.")
     revision, binary, _ = RUNNER_PROFILES[target]
@@ -204,13 +216,20 @@ def inspect_host(exe, fingerprint):
     return target, revision
 
 
-def activate(exe, fingerprint, *, consent, progress, cancelled):
+def activate(exe, fingerprint, *, consent, progress, cancelled, source=None, built=None):
     """Publish missing files only, then bind user approval last. No in-place upgrades."""
     from .reference_host import idle
     from .library import locked
     if not consent:
         raise PermissionError("Confirm this specific runner and VISE pairing first.")
-    target, revision = inspect_host(exe, fingerprint)
+    target, revision = inspect_host(exe, fingerprint, built=built)
+    extra = {}
+    if built:
+        from .source_player import recipe
+        from .managed_player import folder_for
+        if exe.parent != folder_for(exe.parent.parent.parent.name):
+            raise ValueError("Use the managed player folder for a local build.")
+        extra["sourceRecipe"] = recipe(built)
     policy = approval_path(exe)
     regular(policy)
     if policy.exists() and (approval(exe, fingerprint) or {}).get("scope") != SCOPE:
@@ -224,9 +243,22 @@ def activate(exe, fingerprint, *, consent, progress, cancelled):
                 raise ValueError("A different VISE file is already present. Select a separate folder.")
             needed.append(key)
     progress("Checking original VISE files…")
-    archive = fetch(progress, cancelled) if needed else None
+    reuse = bool(needed and source and all(exact(source / k, v) for k, v in UPSTREAM_097.items()))
+    archive = fetch(progress, cancelled) if needed and not reuse else None
     with locked(), tempfile.TemporaryDirectory(dir=root, prefix=".vf-player-") as tmp:
         stage = Path(tmp)
+        if reuse:
+            progress("Reusing verified VISE files from the original folder…")
+            for key in needed:
+                if cancelled():
+                    raise InterruptedError("Setup cancelled.")
+                dest = stage / key
+                dest.parent.mkdir(exist_ok=True, parents=True)
+                regular(source / key)
+                with (source / key).open("rb") as src, dest.open("xb") as out:
+                    shutil.copyfileobj(src, out)
+                if not exact(dest, UPSTREAM_097[key]):
+                    raise ValueError("The VISE files changed during setup. Check the original installation.")
         if archive:
             progress("Checking VISE files and game profiles…")
             extract(archive, stage)
@@ -234,7 +266,7 @@ def activate(exe, fingerprint, *, consent, progress, cancelled):
         folders = []
         try:
             idle({"process": exe.name})
-            inspect_host(exe, fingerprint)
+            inspect_host(exe, fingerprint, built=built)
             # The proxy loads the other modules, so make it visible last.
             for key in sorted(needed, key=lambda n:n=="xinput1_4.dll"):
                 if cancelled():
@@ -252,7 +284,7 @@ def activate(exe, fingerprint, *, consent, progress, cancelled):
             idle({"process": exe.name})
             if not all(exact(root / k, v) for k, v in UPSTREAM_097.items()):
                 raise ValueError("The installed VISE set changed during verification.")
-            inspect_host(exe, fingerprint)
+            inspect_host(exe, fingerprint, built=built)
             if cancelled():
                 raise InterruptedError("Setup cancelled.")
             if not policy.exists():
@@ -262,7 +294,7 @@ def activate(exe, fingerprint, *, consent, progress, cancelled):
                     record.write_text(json.dumps(dict(schema=1, scope=SCOPE, titleBuild=BUILD,
                         runner=target, startupAbi=1, upstreamRevision=revision,
                         hostSha256=fingerprint, componentSha256=UPSTREAM_097,
-                        startupArchiveOverlay=1)), encoding="utf-8")
+                        startupArchiveOverlay=1, **extra)), encoding="utf-8")
                     created_policy = digest(record)
                     record.rename(policy)
                     created.append((policy, created_policy))

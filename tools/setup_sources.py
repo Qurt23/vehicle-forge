@@ -39,7 +39,8 @@ TOOLS = {
 
 
 def cache():
-    folder = Path(os.environ["LOCALAPPDATA"]) / "VehicleForge" / "Compiler"
+    from compiler.workspace_paths import cache_root
+    folder = cache_root(Path(os.environ["LOCALAPPDATA"]) / "VehicleForge") / "Compiler"
     if not folder.is_absolute() or folder.resolve() != folder:
         raise ValueError("A local compiler folder without links is required.")
     return folder
@@ -202,7 +203,7 @@ def installer(name, progress):
 
 def setup_msvc(env, progress):
     exe = installer("vs_BuildTools.exe", progress)
-    progress("Review the Microsoft Build Tools installer and Windows permission prompt.")
+    progress("Review the Windows prompts. Close Microsoft setup once installation completes to continue.")
     # Only the verified Microsoft installer may elevate. Leave license acceptance to its UI.
     ps = Path(os.environ["SystemRoot"])/"System32/WindowsPowerShell/v1.0/powershell.exe"
     code = r"""
@@ -212,7 +213,9 @@ $signature=Get-AuthenticodeSignature -LiteralPath $exe
 if ($signature.Status -ne 'Valid' -or
     $signature.SignerCertificate.GetNameInfo('SimpleName',$false) -ne 'Microsoft Corporation' -or
     (Get-FileHash -LiteralPath $exe).Hash -ne $env:VF_DIGEST) {throw 'Microsoft signature or hash check failed'}
-$argsList=@('--wait','--norestart','--add','Microsoft.VisualStudio.Component.VC.Tools.x86.x64',
+# The interactive installer rejects --norestart outside quiet/passive mode.
+# Keep the interactive consent and restart choices visible.
+$argsList=@('--wait','--add','Microsoft.VisualStudio.Component.VC.Tools.x86.x64',
             '--add','Microsoft.VisualStudio.Component.Windows11SDK.22621')
 $result=Start-Process -FilePath $exe -ArgumentList $argsList -Verb RunAs -Wait -PassThru
 if ($result.ExitCode -in 3010,1641) {throw 'Windows restart required. Save work and restart when ready.'}

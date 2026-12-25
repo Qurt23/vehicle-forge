@@ -69,8 +69,15 @@ def game_location(row, previous=""):
         if row["profile_id"].startswith("lmb-"):
             import tomllib
             config=stock.parent.parent/"lmb.toml"
-            ordinary_path(config)
-            game=Path(tomllib.loads(config.read_text(encoding="utf-8-sig"))["meta"]["game_dir"])
+            if config.is_file():
+                ordinary_path(config)
+                game=Path(tomllib.loads(config.read_text(encoding="utf-8-sig"))["meta"]["game_dir"])
+            else:
+                hint=config.with_name("game-dir.txt")
+                ordinary_path(hint)
+                if hint.stat().st_size > 8192:
+                    return None
+                game=Path(hint.read_text(encoding="utf-8-sig").strip())
         else:
             local=stock.parent/"launcher-config.json"
             config=local if local.is_file() else config_path(exe)
@@ -370,6 +377,20 @@ class RunnerSetup(QDialog):
                         except ERRORS:
                             name = "Unavailable · Unreadable profile"
                 self.combo.addItem(name,k)
+            # Older versions recorded both CPU variants from one LMB folder.
+            # Hide only the extra unbound stock entry, retaining its on-disk record.
+            standard = {Path(r["original_path"]).parent: k for k, r in self.rows.items()
+                        if r.get("original_path") and r["profile_id"] == "lmb-0.8.1"
+                        and Path(r["original_path"]).name.lower() == "larp.exe"}
+            for k, row in self.rows.items():
+                if row.get("stock_target") != "lmb-0.8.1" or not row.get("original_path"):
+                    continue
+                path = Path(row["original_path"])
+                if (path.name.lower() == "larp-znver5.exe" and path.parent in standard
+                        and not (runners.directory(k) / "multi-host.json").exists()):
+                    self.combo.removeItem(self.combo.findData(k))
+                    if key == k:
+                        key = standard[path.parent]
             if prefer and key not in self.rows and not self.manual:
                 key = preferred(self.rows) or key
             self.combo.setCurrentIndex(self.combo.findData(key))
@@ -428,7 +449,13 @@ class RunnerSetup(QDialog):
         if not row.get("profile_id"):
             self.unavailable("Unverified runner version. Choose another installation.")
             return
-        if needs_player_setup(row):
+        if row.get("source_build"):
+            self.prepare_source(row)
+            return
+        if row.get("stock_target") and not row.get("support_available"):
+            self.render()
+            return
+        if row.get("stock_target") or needs_player_setup(row):
             self.prepare_player(row)
             return
         if not row.get("abi") or row["pairing_status"] != "verified" or row["dependency_status"] in ("missing","unavailable"):
@@ -468,20 +495,107 @@ class RunnerSetup(QDialog):
         self.warning.setText(message)
         self.warning.show()
         self.browse.show()
-        self.next.setText("Check again" if needs_player_setup(self.rows.get(self.key, {})) else "Choose another folder")
+        row = self.rows.get(self.key, {})
+        self.next.setText("Check again" if row.get("stock_target") or needs_player_setup(row) else "Choose another folder")
         self.next.setEnabled(True)
 
-    def prepare_player(self, row):
+    def prepare_source(self, row):
         import threading
-        from vehicle_runtime import player
-        path, sha = Path(row["path"]), row["sha256"]
-        self.goto(SELECT)
-        if not approval(path, sha):
+        from vehicle_runtime import source_player as source
+        key = self.key
+        target = row["stock_target"]
+        sha, stock = row["sha256"], Path(row["path"])
+        cached = row.get("source_cached", False)
+        if not cached:
             question = QMessageBox(self)
-            question.setWindowTitle("Allow VISE for this runner?")
-            question.setText("Allow original VISE 0.9.7 for this adapted runner? Use a dedicated folder without other plugins.")
-            question.setInformativeText(f"{path}\nMissing files come from GitHub (15.3 MiB, about 30 MiB on disk). Your runner stays unchanged. Developer diagnostics stay off.")
-            question.setDetailedText(f"{player.URL}\nZIP SHA-256 {player.PIN}\nHost SHA-256 {sha}\n" +
+            question.setWindowTitle("Prepare a separate player from source?")
+            question.setText("Build " + description(target).partition(" ·")[0] + " on this computer?")
+            question.setInformativeText(
+                "Your original files stay unchanged. Studio will verify source files, download missing "
+                "dependencies and build a separate player. This can take several minutes.\n\n"
+                "If needed, setup installs Rust, Microsoft C++ Build Tools and the Windows SDK "
+                "(several GiB, administrator permission may be required). Only continue if you accept "
+                "these requirements and have permission to use the source. Review the result before enabling VISE.")
+            url, original, patched = source.RECIPES[target]
+            question.setDetailedText(
+                f"Original: {stock}\nSHA-256 {sha}\nRevision {source.RUNNER_PROFILES[target][0]}\n"
+                f"{url or source.inputs() / source.source_name(target)}\nInput tree {original}\n"
+                f"Adapted tree {patched}\n{source.VISE}\n{source.AGILITY}\n"
+                f"Rust {source.RUST} from rust-lang.org, Cargo dependencies from crates.io, "
+                "Microsoft Build Tools from visualstudio.microsoft.com. Installed tools remain if cancelled.")
+            question.setStandardButtons(QMessageBox.Yes | QMessageBox.Cancel)
+            question.setDefaultButton(QMessageBox.Cancel)
+            if question.exec() != QMessageBox.Yes:
+                return
+        self.vise_cancel = threading.Event()
+        self.set_busy("Checking the local player…")
+        self.skip.setText("Cancel")
+        self.skip.setEnabled(True)
+        def prepare():
+            if cached and not source.pointer(target).is_file():
+                raise ValueError("The cached build is no longer available. Select the original folder again.")
+            result = source.prepare(stock, sha, consent=True, install=not cached,
+                                    progress=self.preparation_progress.emit, cancelled=self.vise_cancel.is_set)
+            return key, stock, sha, result
+        self.worker = Work(self, prepare)
+        self.worker.finished.connect(self.source_finished)
+        self.worker.start()
+
+    def source_finished(self):
+        worker, self.worker = self.worker, None
+        stopped = self.vise_cancel.is_set()
+        self.vise_cancel = None
+        worker.deleteLater()
+        self.skip.setText("Close")
+        self.set_busy("")
+        self.select(self.key)
+        if stopped:
+            return
+        if worker.error:
+            self.unavailable("Preparation stopped. " + worker.error.splitlines()[0])
+            self.details.setText(worker.diagnostics)
+            return
+        key, stock, sha, result = worker.result
+        row = self.rows.get(key, {})
+        if (self.key != key or row.get("path") != str(stock) or row.get("sha256") != sha
+                or row.get("stock_target") != result["target"]):
+            self.unavailable("Selection changed. Choose the original folder again.")
+            return
+        self.prepare_player(row, result)
+
+    def prepare_player(self, row, build=None):
+        import threading
+        from vehicle_runtime import managed_player, player
+        path, sha = Path(row["path"]), row["sha256"]
+        key = self.key
+        target = row.get("stock_target")
+        self.goto(SELECT)
+        if target or not approval(path, sha):
+            question = QMessageBox(self)
+            if target:
+                folder = managed_player.folder_for(key)
+                if not build and not row.get("support_available"):
+                    self.unavailable(setup_blocker(row))
+                    return
+                question.setWindowTitle("Prepare a private player?")
+                question.setText("Set up " + description(target).partition(" ·")[0] + " with original VISE 0.9.7?")
+                message = ("Studio uses verified local files in a separate folder. Your original installation "
+                           "stays unchanged. No build tools are needed. Allow 100 MiB plus a private copy of "
+                           "matching saves. Play through Studio or the prepared profile.")
+                details = (f"Original: {path}\nSHA-256 {sha}\nPrivate player: {folder}\n"
+                           f"SHA-256 {build['host'] if build else managed_player.host_hash(target)}\n")
+                if build:
+                    message = ("Approve this local build with the six original VISE files? "
+                               "The source and startup bridge passed static checks. Gameplay still needs testing. "
+                               "The original installation remains unchanged.\n\nHost SHA-256\n" + build["host"])
+                    details += f"Recipe {build['recipe']}\nRuntime inventory {build['manifest']}\n"
+            else:
+                question.setWindowTitle("Allow VISE for this runner?")
+                question.setText("Allow original VISE 0.9.7 for this adapted runner? Use a dedicated folder without other plugins.")
+                message = f"{path}\nYour runner stays unchanged. Developer diagnostics stay off."
+                details = f"Host SHA-256 {sha}\n"
+            question.setInformativeText(message + "\nMissing VISE files can be downloaded from GitHub (15.3 MiB).")
+            question.setDetailedText(details + f"{player.URL}\nZIP SHA-256 {player.PIN}\n" +
                                      "\n".join(f"{k}  {v}" for k,v in player.UPSTREAM_097.items()))
             question.setStandardButtons(QMessageBox.Yes | QMessageBox.Cancel)
             question.setDefaultButton(QMessageBox.Cancel)
@@ -491,8 +605,16 @@ class RunnerSetup(QDialog):
         self.set_busy("Checking VISE 0.9.7…")
         self.skip.setText("Cancel")
         self.skip.setEnabled(True)
-        self.worker = Work(self, lambda:player.activate(path, sha, consent=True,
-            progress=self.preparation_progress.emit, cancelled=self.vise_cancel.is_set))
+        def install():
+            options = dict(consent=True, progress=self.preparation_progress.emit,
+                           cancelled=self.vise_cancel.is_set)
+            if target:
+                if build:
+                    options["source_build"] = build["host"]
+                managed_player.prepare(key, path, sha, **options)
+            else:
+                player.activate(path, sha, **options)
+        self.worker = Work(self, install)
         self.worker.finished.connect(self.player_finished)
         self.worker.start()
 
@@ -506,7 +628,7 @@ class RunnerSetup(QDialog):
         if worker.error:
             row = self.rows.get(self.key, {})
             self.unavailable(setup_blocker(row) if player_runtime_blocked(row) else
-                             "VISE setup stopped. " + worker.error.splitlines()[0])
+                             "Player setup stopped. " + worker.error.splitlines()[0])
             self.details.setText(worker.diagnostics)
         else:
             self.begin_setup()
@@ -675,6 +797,10 @@ class RunnerSetup(QDialog):
             if row:
                 status = ("Build target mismatch" if conflict and profile else
                           "Check local runner files" if player_runtime_blocked(row) else
+                          "Local build cached" if row.get("source_build") and row.get("source_cached") else
+                          "Local build available" if row.get("source_build") else
+                          "Private player available" if row.get("support_available") else
+                          "Offline editing only" if row.get("stock_target") else
                           "Choose an adapted runner" if not known and not needs_player_setup(row) else
                           "Compatible" if self.task in ("ready","bind") else
                           "Preparation needed")
@@ -686,6 +812,9 @@ class RunnerSetup(QDialog):
                     if self.pair_key:
                         warning += "\nVerified alternative: "+self.rows[self.pair_key]["path"]
                     self.next.setEnabled(False)
+                elif row.get("stock_target"):
+                    hint = setup_blocker(row)
+                    title = "Check and prepare"
                 elif not known or player_runtime_blocked(row):
                     warning = ("Original VISE 0.9.7 is required." if needs_player_setup(row)
                                else setup_blocker(row) if profile else "Choose a supported adapted runner.")
@@ -760,10 +889,12 @@ class RunnerSetup(QDialog):
                     hint = "Reconnect the drive and select the runner folder again. If you moved it, choose its new location."
                     warning = "Studio couldn’t verify the saved installation. Your current selection is unchanged."
             else:
-                hint = "Choose a saved installation or select another folder."
+                hint = setup_blocker(row) if row.get("stock_target") else "Choose a saved installation or select another folder."
                 title = "Use runner" if self.ready else "Check and prepare"
             self.active.hide()
-        if self.page == SELECT and row and (player_runtime_blocked(row) or (not known and not needs_player_setup(row))):
+        if self.page == SELECT and row and (
+                (row.get("stock_target") and not (row.get("support_available") or row.get("source_build"))) or
+                (not row.get("stock_target") and (player_runtime_blocked(row) or (not known and not needs_player_setup(row))))):
             title = "Choose another folder"
         self.hint.setText(hint)
         self.progress_panel.setVisible(self.page==PREPARE)

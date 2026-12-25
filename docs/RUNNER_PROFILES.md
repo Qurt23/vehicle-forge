@@ -1,21 +1,52 @@
 # Runner selection and local compatibility
 
+## Public source ZIP with original runners
+
+| Installation | Folder recognized | Public add-on startup |
+| --- | --- | --- |
+| VODKA 0.9.0 | Yes, with or without the installer lock | Requires a local authorized source archive or prepared player. The pinned source is unavailable online. |
+| LARP More Better 0.8.1 | Yes, root or bin, including the Zen variant | Experimental isolated build from pinned public source. Gameplay confirmation pending. |
+| VODKA 0.8.1 | Reviewed original hash | Earlier gameplay used an adapted build |
+| PascalVODKA | Version dependent | Experimental |
+
+See the [startup requirements and evidence](RUNNER_CONTRACT.md). All gameplay and release-build results below apply to the stated prepared hosts only.
+
 [Setup](QUICK_START.md#3-configure-the-runner) · [Play and recovery](PERSISTENT_PLAY.md) · [Developer diagnostics](BUILD.md#optional-developer-diagnostics)
 
 ## Select an existing installation
 
-Use **Select runner folder…** in **Runner setup**. Select a dedicated, local, writable installation containing a compatible adapted executable. Close the game before connecting. The folder and previously saved profiles are the search boundary. **Change runner folder** selects a different one. Keep each installation separate. A missing drive, mismatched host, absent startup bridge or incomplete runtime blocks game operations. Work offline to continue editing.
+Close the game. In **Runner setup**, select the VODKA 0.9.0 folder with `vodka.exe` or the LARP More Better 0.8.1 folder containing `bin`. Selecting `bin` also works. Use **Check and prepare** for a saved original. Keep this folder available. A changed executable or missing drive blocks use of the old binding. Reselect the verified installation or work offline.
+
+## Local source preparation
+
+For LMB, Studio verifies the [reviewed source revision](https://github.com/larp-more-better/larp-more-better/tree/82a3657af3d76bd4daaa305663344a59ff32d8b5), official VISE 0.9.7 SDK inputs and [Microsoft Direct3D 1.620.2](https://www.nuget.org/packages/Microsoft.Direct3D.D3D12/1.620.2). The VODKA upstream source is unavailable. If you already have permission to use revision `e71f45ab581e2a6e4562e3dd4413ee72a29add5b`, put its unchanged source ZIP with a single enclosing folder in `%LOCALAPPDATA%\VehicleForge\RunnerSources\vodka-0.9.0-source.zip`. A release ZIP containing just the executable will fail this check. Reopen setup after adding the file. Otherwise choose a previously prepared installation or **Work offline**.
+
+A source build may download Rust 1.100.0, locked Cargo dependencies and Microsoft C++ Build Tools with Windows SDK. Review the Microsoft and Windows prompts before continuing. Only the two required compiler and SDK components are selected. Allow several GiB for tools and temporary build space, plus one private startup archive per profile. No Git, .NET SDK, CodeWalker, Vise Forge or diagnostic plugin is required by these recipes.
+
+Studio stores verified inputs in `RunnerSources`, local output in `RunnerBuilds` and a separate build record in `LocalRunnerBuilds` under `%LOCALAPPDATA%\VehicleForge`. A cached build is rechecked before it is offered. Approve the exact resulting host and six upstream files separately. Cancelling leaves the active configuration intact. Verified downloads, installed tools and unapproved staged files can remain for retry. A failed fingerprint check must be investigated before proceeding. Never replace a recorded executable by hand.
+
+Use **Launch Game**. A prepared player does not change the original launcher. The source-built session checks the private archive decision and synchronous VISE notification in the log. This is separate from checking installed vehicles in F4 and testing their behaviour in the game.
+
+## Private local preview
+
+Studio recognizes the stock executables by exact hash. It treats the standard and Zen variants in a verified LMB folder as one installation. It never uses an installer lock file to determine compatibility. Leave the file in place.
+
+After confirmation Studio stages the matching offline player under `RunnerSessions/<profile>/VehicleForge/Player` in a custom workspace or `Runners/<profile>/VehicleForge/Player` in the default workspace. Moving the workspace retains the previous environment for rollback. Reconfirm the new location in Runner setup. Approvals never travel with a copy. It verifies the native executable, pinned runtime manifest, D3D12 files and required shaders before activating the six VISE files. Reusing the folder rechecks the original and the private copy. If the original is updated, the binding must still match. No build tools or runner downloads are involved. A first connection can require game resource permission, an original game path and disk space confirmation.
+
+Start add-ons with **Launch Game** in Studio. The [private Play options](PERSISTENT_PLAY.md) keep existing launchers unchanged. New sessions use private saves, with a verified first copy when an existing launcher and game match. Later changes are independent. If the selected runner lives in a temporary directory, keep it available or extract a permanent copy before setup.
+
+The offline player archives are private test inputs. They are excluded from source publication. The local maintenance utility `tools/prepare_local_player.py` accepts only a reviewed player with a pinned inventory. It excludes plugins, approval records, user settings and saves. Never distribute a private preview as the public source archive.
 
 ## If the executable is unverified
 
-Version matching is insufficient. New automatic player setup is limited to these reviewed Windows x64 executable hashes for title 1.0.2.1, startup ABI 1 and archive overlay 1.
+The following table covers the two historical prepared players for title 1.0.2.1. Newly compiled players use a separate local build record and require their own approval.
 
 | Profile | Adapted executable SHA-256 |
 |---|---|
 | vodka-0.9.0 | `1a0d45645bcffb4610007be22a5a5d79a42a5b0d586fbc87959fd375cb75668e` |
 | lmb-0.8.1 | `001607591f83436dbbb497c1831f48f20efdc9ea455e2f2ddeb1182777dfe581` |
 
-Generic stock builds lack the required early callback. Studio cannot supply an adapted executable, game files, launcher or missing graphics libraries. Choose another complete installation. A local approval is path-, host- and component-specific. Never copy it. Existing approved legacy profiles remain independent.
+The source ZIP excludes private players, launchers, VISE and game files. An approval is specific to the local path, executable and component set. Never copy it. Existing approved legacy profiles remain independent.
 
 ## Player files
 
@@ -38,9 +69,13 @@ No other scripts or plugins are installed. Keep upstream license notices in the 
 
 ## Build or update
 
-Users maintain runners separately. Reselect any changed installation to check it. Studio does not acquire or repair runners. Previously approved seven-file developer sets may include `plugins/vehicle_runtime.asi`. A six-file player installation neither needs nor activates that module. Missing JSON snapshots or model checks are expected in player mode. A missing mandatory file or changed approved developer set still requires review.
+Users maintain runners separately. Reselect any changed installation to check it. Studio never replaces the installed runner. It can download supported source inputs to build a separate player. Previously approved seven-file developer sets may include `plugins/vehicle_runtime.asi`. A six-file player installation neither needs nor activates that module. Missing JSON snapshots or model checks are expected in player mode. A missing mandatory file or changed approved developer set still requires review.
 
 ## Compatibility matrix
+
+**Source build check** — The clean Windows test started the editor from a source ZIP and built LMB 0.8.1 using public inputs after Microsoft setup and pairing confirmation. Studio prepared the private archive with an authorized original META export and installed a GTA V Legacy model. On the same VM an original VODKA 0.9.0 folder alone could not supply its source. Both builds completed on a development PC with approved inputs. The VM session log recorded the private archive selection, then the title stopped at state (1, 1, -1) before synchronous registration. These tests do not establish native gameplay or a compiler-free installation.
+
+**Local installation check** — Both stock folders reached Ready in isolated Windows profiles using verified local player files, the six-file VISE pairing, 327 original vehicle IDs and independent startup archives. This checks setup only. The original programs and launcher settings remained unchanged.
 
 **Original VISE 0.9.7** — Adapted LMB 0.8.1 had separate sessions with diagnostics (330 checks, 22 snapshots) and without (spawning confirmed, entry logged for two models). The latter does not prove driving, persistence or a particular launch route. Adapted VODKA 0.9.0 has earlier graphical Play evidence with diagnostics. Its six-file gameplay remains unverified. No new-production installation test is inferred. See [session boundaries](PERSISTENT_PLAY.md).
 
@@ -134,7 +169,7 @@ remain untested. The historical Studio and Python regression suites passed 229 t
 
 ## Persistent Play and runner evidence
 
-Earlier launcher tests and the LMB fixed-path limitation are recorded in [Persistent Play](PERSISTENT_PLAY.md). The first LMB host lost the script callback through overlapping writes. The later adapted host retained the callback by committing changed TLS bytes only. The separate launcher profile keeps Clean Launch off and the original installation unchanged. No current source workflow applies host patches.
+Earlier launcher tests and the LMB fixed-path limitation are recorded in [Persistent Play](PERSISTENT_PLAY.md). The first LMB host lost the script callback through overlapping writes. The later adapted host retained the callback by committing changed TLS bytes only. The separate launcher profile keeps Clean Launch off and the original installation unchanged. The local build recipe applies reviewed changes only to temporary verified source files. It leaves the installed executable untouched.
 
 ### Windows x64 SHA-256 evidence
 

@@ -12,6 +12,18 @@ def needs_player_setup(info):
 
 
 def setup_blocker(info):
+    if info.get("stock_target"):
+        if info.get("source_build"):
+            if info.get("source_cached"):
+                return "Studio can verify and reuse a previous local build. The original installation stays unchanged."
+            return ("Studio can build a separate player from verified source. This may require several GiB "
+                    "of compiler tools. Review the requirements before starting.")
+        if not info.get("support_available", True):
+            return ("The reviewed source for this version is unavailable online. Use an authorized local "
+                    + info["stock_target"] + "-source.zip or a prepared installation. You can edit projects offline. "
+                    "Your original files are unchanged.")
+        return ("Vehicle Forge can prepare a private player from local support files. "
+                "The original installation stays unchanged.")
     if player_runtime_blocked(info):
         return ("Studio could not verify the local runner files. Select a complete installation. "
                 "Downloading VISE cannot repair these files.")
@@ -44,6 +56,9 @@ def format_status(info):
         "unknown": f"Unsupported fingerprint (required build {BUILD})",
     }.get(game, game)
     lines.append("Detected game title build · " + title)
+    if info.get("stock_target"):
+        lines.extend(["Original installation · read only", setup_blocker(info)])
+        return "\n".join(lines)
     pending = needs_player_setup(info)
     blocked = player_runtime_blocked(info)
     if game == "unconfigured" and abi and not pending and not blocked:

@@ -1,0 +1,42 @@
+# Runner contract and source ZIP acceptance
+
+**Release gate open.** A clean source download can run Studio. The original VODKA 0.9.0 and LARP More Better 0.8.1 executables both lack the startup calls required to register an installed add-on. Keep the launcher and its lock file intact. Earlier gameplay used adapted executables.
+
+## Responsibilities
+
+| Owner | Required behaviour | Evidence |
+| --- | --- | --- |
+| Studio and VehicleForgePlay | Resolve the chosen executable by SHA-256, validate its dependencies and path-specific pairing, check the title and package revisions, prepare the session before Play. | [Discovery](../vehicle_runtime/runner_selection.py), [verification](../vehicle_runtime/runners.py), [Play](../vehicle_runtime/launcher_link.py) |
+| Vehicle Forge | Retain the original 327 definitions and add private entries. Build the isolated startup record, per-profile resource list, labels and add-on index. Refresh stale packages before the title starts. | [Compilation](../vehicle_runtime/startup.py), [session](../vehicle_runtime/reference_host.py) |
+| Runner | Own the synchronous startup boundary on the title thread. Supply the original title with the selected private startup archive before its first open. | [Runner changes](../tools/runner-patches), [game environment](../vehicle_runtime/game_environment.py) |
+| VISE | Consume startup data, register unique native resources, read the menu index and request spawns. | [Upstream 0.9.7](https://github.com/letilav0/VISE/releases/tag/v0.9.7), [startup contract](https://github.com/letilav0/VISE/blob/v0.9.7/docs/vehicle-addons.md#startup-vfs-contract) |
+
+## Interface for runner authors
+
+The current ABI-1 path invokes `vise_core_notify_phase2_v1` once from the owning title thread after creation at state (2, 2, -1) and before startup jobs are built. A refused notification must stay refused. The upstream VFS v1 interface has its own lifecycle. Where used, query the loaded module via `vise_vfs_query_startup_v1`, validate size and version, and call `filesystem_ready` after device creation while readers are still held. A notification alone cannot stand in for that barrier. Ordinary plugin initialization, ticking, a timer, or a refreshed menu cannot guarantee this timing.
+
+Treat archive selection as a separate capability. The compact environment needs exactly one private `packs.rpf` per bound profile. The reviewed overlay resolves only the root `G:/packs.rpf` read through `VEHICLE_FORGE_STARTUP_ARCHIVE`. Check the authorized title, destination, file identity, length and ownership. All other reads continue to use original resources. An ABI-1 host without this capability still needs its compatible legacy game view. The compact path has no required links and works across volumes.
+
+The original launch paths in `apps/larp/src/run.rs` start the title without this notification. Neither reviewed original maps the private archive. The VODKA and LMB adapter patches also preserve changes made during thread initialization when restoring TLS. LMB's incompatible spin and synchronization replacements stay disabled on the verified startup path. The runtime manifest binds the exact host revision to required D3D12 and shader files. VODKA's prepared shader inventory differs from the original. Copying just an executable or a settings file is insufficient.
+
+The smallest upstream change is a documented pre-reader callback plus a scoped archive mapping option in each normal runner. A supported loader that grants those two operations could also host a small adapter. Vehicle Forge could then pin the reviewed build, declare both capabilities and test its execution path. No replacement launcher or diagnostic plugin is necessary to implement that contract. An external helper alone cannot implement an event that the selected runner never exposes. Unreviewed versions fail closed. No process patching, signature exceptions or rewriting stock files.
+
+## Source preparation and trust
+
+[Studio](../studio/runner_setup.py) identifies exact originals before offering the [local build](../vehicle_runtime/source_player.py). An existing, eligible player can skip compilation. A new build requires consent. The recipe checks canonical input trees, applies the [reviewed source integration](../tools/runner_adapter.py) and checks the resulting trees again. It verifies VISE headers and the Microsoft runtime, uses the locked Rust dependencies offline first and checks the x64 output, startup markers, shader inventory and Direct3D files. See [availability and cache paths](RUNNER_PROFILES.md#local-source-preparation).
+
+A build record binds the output digest and runtime manifest to the recipe. A record is local evidence only. The user must approve the exact installed host and official component inventory before use. Changes to the original, profile location, prepared host or component files require rechecking. A build or approval failure leaves the existing selection in place. Reuse never grants a different installation approval.
+
+Static checks cannot prove a call occurred. The session log must show selection of the private archive by the resolver and the synchronous notification on the owner thread. The overlay being enabled alone is insufficient. Verify registration and F4 in gameplay separately.
+
+## Components and distribution
+
+The ordinary VISE set contains `profiles/1.0.2.1.json`, `profiles/natives.1.0.2.1.json`, `vise_core.dll`, `xinput1_4.dll`, `plugins/vise-menu.asi` and `plugins/vise-vfs.asi`. Reuse exact verified files in a private setup. Otherwise use the [pinned upstream archive and hashes](../vehicle_runtime/player.py) after consent. The ZIP is 16,076,139 bytes. Keep the separate diagnostic pairing, including `vehicle_runtime.asi`, out of the six-file path. Do not mix the Vise Forge and upstream inventories. Assembly of a six-file profile still requires an eligible host.
+
+The [source archive check](../tools/check_bundle.py) allows the reviewed image encoder only, with matching Rust inputs and notices. No offline players, VISE ZIP, approvals, game resources, toolchain or generated caches are distribution inputs. The developer-only private players include reviewed replacement hosts and runtime inventories. They cannot establish public availability. Both runner source trees carry GPLv3 terms. Any proposed binary distribution requires a separate corresponding-source and notices review under [GPLv3 section 6](https://www.gnu.org/licenses/gpl-3.0.en.html#section6), plus assessment of each runtime and shader dependency. No third-party player redistribution is proposed.
+
+## Developer acceptance and issue notes
+
+Run `python tools/check_runner_readiness.py vehicle-forge-main.zip <vodka-directory> <lmb-directory>` from the exact candidate. This read-only preflight compares the archived runtime policy with the checkout and assesses the supplied originals independent of AppData. Exit 2 means missing startup features. A passing preflight still requires clean Windows GUI acceptance, both host gameplay tests, 327 original definitions, revision and removal checks, runner switching, restarts and offline replay.
+
+Keep the public setup follow-up open alongside #7, #19 and #38. Preserve the earlier evidence for prepared installations. Local preparation is experimental. A clean VODKA source download still lacks a public input and both new compiled variants need native gameplay evidence. Package test fixtures and diagnostics cannot satisfy those gates.

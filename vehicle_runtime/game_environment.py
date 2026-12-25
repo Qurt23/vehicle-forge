@@ -49,6 +49,9 @@ def plan(home,key,*,replace=False):
     title=source_title(home)
     runners.directory(key)
     info=runners.inspect(key,display=True)
+    if info.get("private_player"):
+        from .managed_player import check_workspace
+        check_workspace(Path(info["original_path"]), workspace_paths.root(home))
     overlay=info.get("startup_archive_overlay",False)
     destination=destination_for(home,key,title.parent,overlay=overlay)
     if key==runners.REFERENCE or info["abi"]!=1 or info["pairing_status"]!="verified":

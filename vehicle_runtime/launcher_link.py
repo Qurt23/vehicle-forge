@@ -14,6 +14,8 @@ from .library import ordinary_path
 def remember_installation(key, source):
     from .runner_storage import identity
     host = runners.executable(key)
+    if runners.managed_player.original_for(host):
+        return
     target = identity(host)
     if not target or target != identity(source) or host == source:
         return
@@ -23,6 +25,9 @@ def remember_installation(key, source):
 
 
 def stock_path(executable):
+    managed = runners.managed_player.original_for(executable)
+    if managed:
+        return managed
     for key in runners.profiles():
         if key == runners.REFERENCE:
             continue
@@ -71,6 +76,9 @@ def candidate(key):
         return None
     try:
         from .runner_storage import launcher_storage
+        if runners.managed_player.original_for(runners.executable(key)):
+            # An original launcher must keep pointing at its original executable.
+            return None
         cfg = load(runners.directory(key) / "multi-host.json")
         if cfg.get("archiveOverlay") != "startup-v1":
             return None

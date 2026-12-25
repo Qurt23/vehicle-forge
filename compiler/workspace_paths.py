@@ -57,6 +57,19 @@ def verify(path, key):
     return path
 
 
+def cache_root(home):
+    """Resolve the selected drive even in the stdlib-only setup process."""
+    data = state(home)
+    key = data["active"]
+    if not key:
+        return home
+    root = Path(data["locations"][key])
+    for folder in (root, root / "Projects", root / "Builds" / (".vf-installed-" + key)):
+        if not folder.is_dir() or folder.resolve() != folder:
+            raise ValueError(f"Workspace unavailable at {root}. Reconnect its drive or change Settings > Workspace.")
+    return root
+
+
 def root(home):
     data = state(home)
     key = data["active"]

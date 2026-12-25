@@ -26,7 +26,11 @@ REQUIRED = {encoder.PACKAGE,"tools/encoder_release.py","tools/build_texture_enco
             "LICENSE","THIRD_PARTY_NOTICES.md","tools/check_studio_env.py","studio/launch_site.py",
             "studio/system_page.py","compiler/texture_dictionary/Cargo.toml",
             *(f"studio/windows-runtime-py3{minor}.lock" for minor in range(12,16)),
-            "vehicle_runtime/player.py","compiler/texture_dictionary/Cargo.lock","tools/gta5/Read.csproj",
+            "vehicle_runtime/player.py","vehicle_runtime/managed_player.py","vehicle_runtime/launch_preferences.py",
+            "vehicle_runtime/source_player.py","tools/runner_adapter.py","tools/runner_architecture.py",
+            *(f"tools/runner-patches/{name}.patch" for name in ("lmb","vodka-090","vodka-072","startup-archive-overlay")),
+            "vehicle_runtime/runner_storage.py","vehicle_runtime/compatibility.py","compiler/workspace_paths.py",
+            "compiler/texture_dictionary/Cargo.lock","tools/gta5/Read.csproj",
             "tools/gta5/packages.lock.json","examples/kiri86/kiri86.vehicle","examples/kiri86/kiri86.glb"}
 
 
@@ -35,7 +39,8 @@ def check_source(path, header=None):
         with path.open("rb") as f:
             header=f.read(96)
     if (path.suffix.lower() in BANNED or path.name.casefold() in
-            {"1.0.2.1.json","natives.1.0.2.1.json","multi-host.json",".gitmodules"} or
+            {"1.0.2.1.json","natives.1.0.2.1.json","multi-host.json","runner.json","active-runner.json",
+             "workspace-v1.json","addons.tsv","launcher-config.json","lmb.toml",".vodka-install.lock",".gitmodules"} or
             header.startswith((b"MZ",b"PK\x03\x04",b"\x7fELF",b"version https://git-lfs.github.com/spec/"))):
         raise ValueError(f"Unexpected binary, local input or LFS pointer in {path}")
 
@@ -51,7 +56,7 @@ def verify(archive):
                     or "\\" in i.filename or ":" in i.filename or stat.S_ISLNK(i.external_attr >> 16)
                     or i.external_attr & 0x400 or i.flag_bits & 1 or i.orig_filename != i.filename
                     or any(s.casefold() in {".git", ".venv", "node_modules", "__pycache__", "gamedata",
-                                             "target", "localrunnerapprovals", "dist", "build"} for s in p.parts)
+                                             "target", "localrunnerapprovals", "offline", "runnersessions", "gameenvironments", "dist", "build"} for s in p.parts)
                     or any(s.endswith((" ", ".")) for s in p.parts)):
                 raise ValueError("Invalid source archive path")
             if i.is_dir():

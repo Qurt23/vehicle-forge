@@ -39,6 +39,18 @@ def record(base, model, project, installed):
     target = receipt(base, model)
     library.ordinary_path(target, missing=True)
     library.ordinary_path(target.with_suffix(".json.tmp"), missing=True)
+    # Reinstalling a saved build has no open project. Keep the existing
+    # association only for the exact revision in this profile. A matching
+    # model ID or an unrelated project open in the editor is insufficient.
+    if project is None and target.is_file():
+        try:
+            previous = load(target)
+            if (isinstance(previous, dict) and previous.get("revision") == installed
+                    and isinstance(previous.get("project"), str)
+                    and re.fullmatch("[0-9a-f]{64}", previous["project"])):
+                return
+        except (ValueError, OSError):
+            pass
     save(target, dict(project=project, revision=installed))
 
 

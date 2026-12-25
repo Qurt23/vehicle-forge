@@ -54,14 +54,44 @@ def inventory(home):
             yield item, Path("Builds")/item.name
     for item in current.iterdir():
         if item.name in ("References","GameData","Compression","Jobs","Thumbnails","Recovery",
-                         "Logs","reference-v1.json","error.log","build.log") or (
+                         "Logs","Compiler","VISE","reference-v1.json","error.log","build.log") or (
                 item.name.startswith("restore-") and (item/"previous.deflate").is_file()):
             yield item, Path(item.name)
+    # Migrate completed downloads only. Never copy or load a Python installation
+    # or executable site directory from a removable workspace.
+    downloads = current / "Studio" / "wheels"
+    if downloads.is_dir():
+        packages.check_folder(downloads)
+        for archive in downloads.glob("*.whl"):
+            if archive.is_file():
+                yield archive, archive.relative_to(current)
     bases = [home]
     if (home/"Runners").is_dir():
         bases.extend(p/"VehicleForge" for p in (home/"Runners").iterdir()
                      if re.fullmatch("[0-9a-f]{24}", p.name) and (p/"VehicleForge").is_dir())
     for base in bases:
+        if base != home and (base / "runner.json").is_file():
+            key = base.parent.name
+            session = base.parent if current == home else current / "RunnerSessions" / key
+            target = Path("RunnerSessions") / key
+            # Copy only private data. The old session index, host configuration,
+            # path-bound approvals and hardlinked game views must never travel.
+            binding = load(base / "runner.json")
+            if binding.get("managedSourceSha256"):
+                player = session / "VehicleForge" / "Player"
+                if player.is_dir():
+                    yield player, target / "VehicleForge" / "Player"
+            for rel in ("cache", "logs", "data/7952987A/saves", "data/7952987A/settings.ini",
+                        "data/7952987A/settings.ini.source.json", "lmb.toml", "lmb.toml.source.json"):
+                item = session / "session" / rel
+                if item.exists():
+                    yield item, target / "session" / rel
+            overlay = current / "GameEnvironments" / (key + "-overlay")
+            archive = overlay / "packs.rpf"
+            if archive.is_file():
+                if archive.stat().st_nlink != 1 or any(p != archive for p in overlay.iterdir()):
+                    raise ValueError("Check the private startup folder before moving the workspace.")
+                yield archive, Path("GameEnvironments") / overlay.name / archive.name
         store = packages.installed(base)
         if not store.exists() and store==base/"Installed":
             continue
@@ -73,6 +103,38 @@ def inventory(home):
 
 
 STORE = ".vf-installed-"
+
+
+def rebase_overlay(home, key, src, dest):
+    """Reset only the staged copy of a known installed set to verified stock metadata."""
+    from vehicle_runtime.startup import original, ENTRY, STORED
+    from vehicle_runtime.runners import isolated_archive
+    import zlib
+    config = home / "Runners" / key / "VehicleForge" / "multi-host.json"
+    if not config.is_file():
+        return  # Unbound interrupted preparation is rechecked by game_environment.
+    cfg = load(config)
+    if cfg.get("archiveOverlay") != "startup-v1" or Path(cfg["privateArchive"]) != src:
+        return
+    stock = Path(cfg["sharedGameSource"]) / "packs.rpf"
+    isolated_archive(src, stock)
+    isolated_archive(dest, stock)
+    _, packed = original({"archive": str(stock)})
+    with dest.open("r+b") as output:
+        output.seek(ENTRY)
+        previous = output.read(STORED)
+        if previous == packed:
+            return
+        try:
+            checksum = hashlib.sha256(zlib.decompress(previous)).hexdigest()
+        except zlib.error as exc:
+            raise ValueError("Check the installed startup archive before migration.") from exc
+        if checksum != cfg["lastBody"]:
+            raise ValueError("The installed startup archive changed. Check Runner setup before moving.")
+        output.seek(ENTRY)
+        output.write(packed)
+    if project_library.fingerprint(dest) != project_library.fingerprint(stock):
+        raise ValueError("Startup archive differs outside the managed entry. Original files retained.")
 
 
 def snapshot(home, target, key):
@@ -135,6 +197,8 @@ def cleanup_candidates(home, prior, target, mappings, *, editing=False):
     for source,destination in mappings:
         if not source.is_relative_to(prior) or not destination.is_relative_to(target):
             continue
+        if destination.relative_to(target).parts[0] in ("RunnerSessions", "GameEnvironments"):
+            continue  # Keep the original private save set and rollback environment.
         if editing and source.relative_to(prior).parts[0] in ("Projects","Recovery","Thumbnails"):
             continue
         for src,rel,info in scan(source,Path(".")):
@@ -467,6 +531,8 @@ def activate(home, target, *, migrate=False, confirm=None, action=None):
         if any(target.iterdir()):
             raise ValueError("Destination is no longer empty. Choose another folder.")
         key = uuid.uuid4().hex
+        if migrate and any((home / "Runners").glob("*/VehicleForge/multi-host.json")):
+            cleanup_idle(home)
         files, mappings = snapshot(home,target,key) if migrate else ({},[])
         required = sum(info[0] for _,info in files.values() if info)
         free = shutil.disk_usage(target).free
@@ -486,6 +552,8 @@ def activate(home, target, *, migrate=False, confirm=None, action=None):
                 else:
                     dest.parent.mkdir(parents=True, exist_ok=True)
                     copy_verified(source, dest)
+                    if rel.parts[0] == "GameEnvironments":
+                        rebase_overlay(home, rel.parts[1].removesuffix("-overlay"), source, dest)
             if migrate:
                 remap(stage, target, files, mappings, protected=protected_game_paths(home))
                 if snapshot(home,target,key)[0] != files:

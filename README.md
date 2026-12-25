@@ -1,5 +1,7 @@
 # Vehicle Forge
 
+**Source ZIP status** — Studio opens without a runner. Studio can prepare an isolated LARP More Better 0.8.1 player from public source. VODKA 0.9.0 needs additional local inputs. Both source builds are experimental. [Requirements and gameplay evidence](docs/RUNNER_PROFILES.md)
+
 ![Vehicle Forge](assets/branding/banner.svg)
 
 **Developer Preview · Windows x64 · local candidate, not yet published**
@@ -34,7 +36,7 @@ Turn a vehicle model into an editable project, preview it in Studio and install 
 1. Download the [GitHub main source ZIP](https://github.com/zexrox/vehicle-forge/archive/refs/heads/main.zip) using **Code → Download ZIP**. This link returns the previous version until the update is published.
 2. Extract the complete archive to a new local folder.
 3. Double-click **Start Vehicle Forge.cmd**. Allow about 102 MiB for eight editor libraries on Python 3.12 and 11 MiB for private Python if missing. Verified files can be reused [offline](docs/GETTING_STARTED.md#offline-recovery).
-4. Choose **Select runner folder…** and select an existing compatible adapted installation. Confirm the pairing. Approved hosts can fetch [VISE 0.9.7](https://github.com/letilav0/VISE/releases/tag/v0.9.7) automatically (15.3 MiB). Select your original game folder. Use clear resources or choose your authorized `ccs_core_vehicle_nonrpf.meta` or equivalent XML export. The Windows x64 ZIP includes the [verified texture encoder](compiler/prebuilt/NOTICES.md), so this path needs no developer tools.
+4. In **Runner setup**, choose the [original runner folder](docs/RUNNER_PROFILES.md). Review preparation and approve the exact player with [VISE 0.9.7](https://github.com/letilav0/VISE/releases/tag/v0.9.7). Select the original game folder and use clear resources or your authorized `ccs_core_vehicle_nonrpf.meta` or equivalent XML export. The [included image encoder](compiler/prebuilt/NOTICES.md) needs no developer tools.
 5. Drop a supported vehicle archive or model into Studio. Review the vehicle and save your project.
 6. Choose **Compile & Install** and check the destination. After installation, select **Launch Game**. Load a save and use F4 to find the vehicle in the spawner.
 
@@ -42,7 +44,7 @@ Turn a vehicle model into an editable project, preview it in Studio and install 
 
 ## Runner compatibility
 
-Supply your own dedicated runner with the required startup bridge. Studio does not acquire or adapt runners. A name or version alone cannot establish compatibility.
+Select the original Windows x64 installation. Studio can build an isolated LARP More Better 0.8.1 player from pinned public source. VODKA 0.9.0 currently needs the verified source archive locally or a prepared player. First-time runner compilation needs Rust, MSVC and the Windows SDK. Studio offers setup and asks before downloads and approval. The ZIP excludes third-party runners. See [setup, storage and recovery](docs/RUNNER_PROFILES.md). Use **Launch Game** for the separate player.
 
 | Original VISE 0.9.7 | Evidence from earlier adapted profiles |
 |---|---|
