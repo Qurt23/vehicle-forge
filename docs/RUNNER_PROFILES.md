@@ -23,6 +23,19 @@ A verified local player cache or a matching reviewed player package enables **Ch
 
 Both current package entries are local review pins. They have no public download URLs. The ordinary source ZIP alone cannot prepare either stock installation on a fresh machine. You can still import, edit and save projects. A normal selection never tries to build a runner or contact the VODKA source repository.
 
+## Private host evidence
+
+Both newly compiled players were tested separately through the Studio launch path on physical Windows with the six unmodified VISE 0.9.7 files. The tester confirmed spawning, entering, driving and exiting for every listed configuration. The private archive retained all 327 original vehicle records byte for byte. The runtime confirmed archive selection, completed binding and VISE mount on the startup thread.
+
+| Player | Manual gameplay | Mounted resources | Total vehicle definitions |
+| --- | --- | --- | --- |
+| VODKA 0.9.0 | C63 with donor and imported wheels, Urus and Fortuner | 20 | 331 |
+| LARP More Better 0.8.1 | Kiri, Urus and the Deviant test vehicle | 15 | 330 |
+
+These tests used the executable and inventory hashes in the [offline package pins](../vehicle_runtime/player_component.py). The original launcher Play buttons were outside this test. The earlier LMB guest stopped before the startup callback. The physical build advanced past that point, but the build and platform differed, so the cause remains unconfirmed. LMB logged slow driver pipeline creation during startup. No comparative frame-time benchmark was made.
+
+On clean Windows the public-style source ZIP opened Studio, recognized both originals and imported a GTA V Legacy model. The absence of publicly available players prevented native installation, updating, removal and switching between two playable profiles. Earlier lifecycle tests with private inputs cover other configurations.
+
 ## Local source preparation
 
 For development only, set `VEHICLE_FORGE_DEVELOPER_BUILD=1` in the process environment before starting Studio. This opts into the source workflow when no verified player is available. Leave it unset for normal use.
@@ -85,7 +98,7 @@ Users maintain runners separately. Reselect any changed installation to check it
 
 **Local installation check** — Both stock folders reached Ready in isolated Windows profiles using verified local player files, the six-file VISE pairing, 327 original vehicle IDs and independent startup archives. This checks setup only. The original programs and launcher settings remained unchanged.
 
-**Original VISE 0.9.7** — Adapted LMB 0.8.1 had separate sessions with diagnostics (330 checks, 22 snapshots) and without (spawning confirmed, entry logged for two models). The latter does not prove driving, persistence or a particular launch route. Adapted VODKA 0.9.0 has earlier graphical Play evidence with diagnostics. Its six-file gameplay remains unverified. No new-production installation test is inferred. See [session boundaries](PERSISTENT_PLAY.md).
+**Original VISE 0.9.7** — Adapted LMB 0.8.1 had separate sessions with diagnostics (330 checks, 22 snapshots) and without (spawning confirmed, entry logged for two models). The latter does not prove driving, persistence or a particular launch route. Adapted VODKA 0.9.0 has earlier graphical Play evidence with diagnostics. The [new six-file test](#private-host-evidence) used a different executable and the Studio launch path. No new-production installation test is inferred. See [session boundaries](PERSISTENT_PLAY.md).
 
 **Integrated source check.** A separate Windows library assembled seven local packages with both supported donors and verified the cached startup index. This checks preparation only. The six-file VODKA 0.9.0 profile reached the menu in an earlier run. A new play session with this candidate remains open. Linked LMB Play still requires the separate Forge launcher profile. PascalVODKA remains experimental. [Evidence boundaries](INTEGRATION.md)
 

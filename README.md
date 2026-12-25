@@ -46,10 +46,10 @@ Turn a vehicle model into an editable project, preview it in Studio and install 
 
 Select the original Windows x64 installation. Studio can reuse verified player files without developer tools. Confirm the player and original VISE 0.9.7 pairing for this installation. If Studio reports **Offline editing only**, choose a previously prepared installation or continue editing. The source ZIP contains no third-party player. See [setup, storage and recovery](docs/RUNNER_PROFILES.md). Use **Launch Game** for the separate player.
 
-| Original VISE 0.9.7 | Evidence from earlier adapted profiles |
+| Original VISE 0.9.7 | [Private host gameplay with six files](docs/RUNNER_PROFILES.md#private-host-evidence) |
 |---|---|
-| LARP More Better 0.8.1 | Spawning confirmed without developer diagnostics. Entering reported in logs. Use the separate Forge launcher profile for linked Play. |
-| VODKA 0.9.0 | Gameplay evidence with diagnostics. The six-file player profile still needs gameplay confirmation. |
+| LARP More Better 0.8.1 | Spawning, entering, driving and exiting confirmed for three vehicles. Linked Play uses a separate Forge launcher profile. |
+| VODKA 0.9.0 | Spawning, entering, driving and exiting confirmed for four configurations through the Studio launch path. |
 | Other profiles | Existing approved profiles stay separate. Previous VODKA 0.8.1 sessions used a different setup. PascalVODKA remains experimental. |
 
 ### Play with Studio closed

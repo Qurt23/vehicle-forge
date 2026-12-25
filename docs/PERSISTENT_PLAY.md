@@ -61,7 +61,7 @@ For new eligible player profiles the provider is [original VISE 0.9.7](RUNNER_PR
 |---|---|---|
 | LMB 0.8.1 with developer plugin | Reported 330 model checks and 22 registry snapshots | A different run from the six-file test |
 | LMB 0.8.1 without developer plugin | Only menu and VFS loaded as plugins. Tester confirmed spawning. Logs report spawn and entry for Urus Enhanced and Kiri ’86. | Launch method, driving, exit, reboot and a fresh install are unverified |
-| VODKA 0.9.0 with developer plugin | Prior approved graphical Play session with an updated Kiri and a Deviant fixture | Six-file gameplay unverified |
+| VODKA 0.9.0 with developer plugin | Prior approved graphical Play session with an updated Kiri and a Deviant fixture | [New six-file gameplay](RUNNER_PROFILES.md#private-host-evidence) was tested separately through Studio |
 
 Existing Vise Forge setups keep their separate approvals. The fork's recent VFS, handle and light changes cannot be assumed present in upstream binaries. Neither provider is interchangeable at file level.
 

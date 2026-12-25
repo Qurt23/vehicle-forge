@@ -1840,7 +1840,7 @@
           "state": "in_development",
           "native_required": true,
           "evidence": {
-            "summary": "The new private players mounted all expected files on a Windows host. Both offline packages passed isolated checks without compilers. Public packages and gameplay approval are pending.",
+            "summary": "Manual host gameplay passed for four VODKA configurations and three LMB vehicles. The clean Windows source ZIP detected both stock folders, but neither has a public player package.",
             "files": [
               "docs/RUNNER_CONTRACT.md",
               "tools/check_runner_readiness.py",
