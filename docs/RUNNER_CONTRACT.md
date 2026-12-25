@@ -1,6 +1,6 @@
 # Runner contract and source ZIP acceptance
 
-**Release gate open.** A clean source download can run Studio. The original VODKA 0.9.0 and LARP More Better 0.8.1 executables both lack the startup calls required to register an installed add-on. Keep the launcher and its lock file intact. Earlier gameplay used adapted executables.
+**Experimental source update.** The two tested original programs lack the synchronous startup callback. [Pre-staged game files and ordinary VISE streaming](ORIGINAL_RUNNERS.md) provide a separate path for those exact programs. Keep the installer lock intact. The following adapter requirements apply to the existing ABI-1 path.
 
 ## Responsibilities
 
@@ -47,4 +47,4 @@ The [source archive check](../tools/check_bundle.py) allows the reviewed image e
 
 Run `python tools/check_runner_readiness.py vehicle-forge-main.zip <vodka-directory> <lmb-directory>` from the exact candidate. This read-only preflight compares the archived runtime policy with the checkout and assesses the supplied originals independent of AppData. Exit 2 means missing startup features. A passing preflight still requires clean Windows GUI acceptance, both host gameplay tests, 327 original definitions, revision and removal checks, runner switching, restarts and offline replay.
 
-Keep the public setup follow-up open alongside #7, #19 and #38. Preserve the earlier evidence for prepared installations. Local preparation is experimental. Both new players passed [manual gameplay tests](RUNNER_PROFILES.md#private-host-evidence). Neither has a publicly available player package. A clean Windows source ZIP currently reaches offline editing only. Package test fixtures and diagnostics cannot satisfy those gates.
+Keep the public setup follow-up open alongside #7, #19 and #38. The [adapted player results](RUNNER_PROFILES.md#private-host-evidence) and [original player trials](ORIGINAL_RUNNERS.md#evidence-and-limits) have independent acceptance records. Neither adapted player has a public package. Source checks cannot establish gameplay.

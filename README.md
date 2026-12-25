@@ -1,6 +1,6 @@
 # Vehicle Forge
 
-**Source ZIP status** — Studio opens without a runner. VODKA 0.9.0 and LARP More Better 0.8.1 are recognized. A new stock installation still needs a compatible player. Neither player has a public download in this revision. [Requirements and gameplay evidence](docs/RUNNER_PROFILES.md)
+**Source ZIP status** — Studio opens without a runner. This branch can prepare [verified original VODKA 0.9.0 and LARP More Better 0.8.1 installations](docs/ORIGINAL_RUNNERS.md) in a private folder without developer tools. The game drive needs hardlink support. This path remains experimental. [Earlier player evidence](docs/RUNNER_PROFILES.md#private-host-evidence)
 
 ![Vehicle Forge](assets/branding/banner.svg)
 

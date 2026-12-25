@@ -4,8 +4,8 @@
 
 | Installation | Folder recognized | Public add-on startup |
 | --- | --- | --- |
-| VODKA 0.9.0 | Yes, with or without the installer lock | No public player package. The private package works without a VODKA source checkout. |
-| LARP More Better 0.8.1 | Yes, root or bin, including the Zen variant | No public player package. A developer can build from pinned public source. |
+| VODKA 0.9.0 | Yes, with or without the installer lock | [Experimental original player](ORIGINAL_RUNNERS.md) on a hardlink-capable game volume |
+| LARP More Better 0.8.1 | Yes, root or bin | [Experimental original player](ORIGINAL_RUNNERS.md) for standard larp.exe. The Zen variant has separate requirements. |
 | VODKA 0.8.1 | Reviewed original hash | Earlier gameplay used an adapted build |
 | PascalVODKA | Version dependent | Experimental |
 
@@ -21,7 +21,7 @@ Close the game. In **Runner setup**, select the VODKA 0.9.0 folder with `vodka.e
 
 A verified local player cache or a matching reviewed player package enables **Check and prepare** without build tools. Keep the previous working setup until the new pairing has been checked. The player and original VISE 0.9.7 require one explicit pairing approval. Game file access has its own permission. Studio checks the cache first. A complete matching Direct3D runtime can be reused across player versions. Otherwise Studio obtains the pinned Microsoft package after confirmation. A changed package, executable or inventory stops setup. Restore the matching trusted files or select a working profile. Do not copy approval files.
 
-Both current package entries are local review pins. They have no public download URLs. The ordinary source ZIP alone cannot prepare either stock installation on a fresh machine. You can still import, edit and save projects. A normal selection never tries to build a runner or contact the VODKA source repository.
+Both adapted packages remain local review pins without public download URLs. The original-player path uses the files in the selected installation. Neither path requires access to the VODKA source repository during normal selection.
 
 ## Private host evidence
 
