@@ -75,7 +75,7 @@ jobs:
           if (git ls-files | Select-String '\.(rpf|asi|zft|exe|dll|pso)$|profiles-v1.json') { throw 'Unexpected resource' }
       - run: python -m pip check
       - run: python -m compileall -q studio compiler research vehicle_runtime
-      - run: cmake -S . -B build/runtime -A x64
+      - run: cmake -S . -B build/runtime -A x64 -DENGINE_SOUND=ON
       - run: cmake --build build/runtime --config Release
       - run: ctest --test-dir build/runtime -C Release --output-on-failure --no-tests=error
 
