@@ -23,11 +23,19 @@ The smallest upstream change is a documented pre-reader callback plus a scoped a
 
 ## Source preparation and trust
 
-[Studio](../studio/runner_setup.py) identifies exact originals before offering the [local build](../vehicle_runtime/source_player.py). An existing, eligible player can skip compilation. A new build requires consent. The recipe checks canonical input trees, applies the [reviewed source integration](../tools/runner_adapter.py) and checks the resulting trees again. It verifies VISE headers and the Microsoft runtime, uses the locked Rust dependencies offline first and checks the x64 output, startup markers, shader inventory and Direct3D files. See [availability and cache paths](RUNNER_PROFILES.md#local-source-preparation).
+[Studio](../studio/runner_setup.py) checks the selected original against a reviewed executable fingerprint. Existing compatible players keep their approval requirements. [Package selection](../vehicle_runtime/player_component.py) checks the recipe, package size and SHA-256, exact inventory, host and manifest digests, x64 executable, startup markers and per-shader digests. No URL or trust decision comes from the chosen installation or downloaded archive. A public entry requires the reviewed HTTPS download and corresponding-source locations plus notices. The current pins are offline only.
+
+The [developer build](../vehicle_runtime/source_player.py) is opt-in. The recipe checks canonical input trees, applies the [reviewed source integration](../tools/runner_adapter.py) and checks the resulting trees again. It verifies VISE headers and the Microsoft runtime, uses locked Rust dependencies offline first and checks the x64 output, startup markers, shader inventory and Direct3D files. See [availability and cache paths](RUNNER_PROFILES.md#local-source-preparation).
 
 A build record binds the output digest and runtime manifest to the recipe. A record is local evidence only. The user must approve the exact installed host and official component inventory before use. Changes to the original, profile location, prepared host or component files require rechecking. A build or approval failure leaves the existing selection in place. Reuse never grants a different installation approval.
 
-Static checks cannot prove a call occurred. The session log must show selection of the private archive by the resolver and the synchronous notification on the owner thread. The overlay being enabled alone is insufficient. Verify registration and F4 in gameplay separately.
+The session log must show actual private archive selection, synchronous notification on the owner thread, completed fragment registration and publication of the expected mount. Compare every expected resource in the active session against its matching binding. Verify F4 availability, spawning and handling separately in gameplay.
+
+## Preparing a local review candidate
+
+Use `python tools/build_player_component.py <target> <empty-private-folder>` only with a verified local development build. Keep outputs outside the source checkout. The tool builds an allowlisted archive and reopens it for verification. The command never updates trust pins, a profile or an approval. Review deterministic output digests and revision provenance independently. For a distribution review, `--notices <directory>` includes COPYING.txt, THIRD-PARTY.txt and SOURCE.txt. Confirm the contents, modifications and dates, exact corresponding source with build scripts, licensing of dependencies and shaders, and absence of private paths or assets before proposing any public pin. Local packaging grants no distribution permission.
+
+Both executables contain the synchronous startup bridge and archive resolver. A standalone setup process, launcher setting or later VISE plugin cannot supply those calls. The package carries only the player, manifest, required replacement shaders and optional reviewed notices. Direct3D is resolved separately from verified local runtime files or the [original Microsoft package](https://www.nuget.org/packages/Microsoft.Direct3D.D3D12/1.620.2). No first-party launcher, Microsoft runtime, VISE payload, approvals, game resources, saves or caches belong in a player archive. Private build caches and earlier local player formats remain separate.
 
 ## Components and distribution
 

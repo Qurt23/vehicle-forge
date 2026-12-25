@@ -4,8 +4,8 @@
 
 | Installation | Folder recognized | Public add-on startup |
 | --- | --- | --- |
-| VODKA 0.9.0 | Yes, with or without the installer lock | Requires a local authorized source archive or prepared player. The pinned source is unavailable online. |
-| LARP More Better 0.8.1 | Yes, root or bin, including the Zen variant | Experimental isolated build from pinned public source. Gameplay confirmation pending. |
+| VODKA 0.9.0 | Yes, with or without the installer lock | No public player package. The private package works without a VODKA source checkout. |
+| LARP More Better 0.8.1 | Yes, root or bin, including the Zen variant | No public player package. A developer can build from pinned public source. |
 | VODKA 0.8.1 | Reviewed original hash | Earlier gameplay used an adapted build |
 | PascalVODKA | Version dependent | Experimental |
 
@@ -17,7 +17,15 @@ See the [startup requirements and evidence](RUNNER_CONTRACT.md). All gameplay an
 
 Close the game. In **Runner setup**, select the VODKA 0.9.0 folder with `vodka.exe` or the LARP More Better 0.8.1 folder containing `bin`. Selecting `bin` also works. Use **Check and prepare** for a saved original. Keep this folder available. A changed executable or missing drive blocks use of the old binding. Reselect the verified installation or work offline.
 
+## Player availability
+
+A verified local player cache or a matching reviewed player package enables **Check and prepare** without build tools. Keep the previous working setup until the new pairing has been checked. The player and original VISE 0.9.7 require one explicit pairing approval. Game file access has its own permission. Studio checks the cache first. A complete matching Direct3D runtime can be reused across player versions. Otherwise Studio obtains the pinned Microsoft package after confirmation. A changed package, executable or inventory stops setup. Restore the matching trusted files or select a working profile. Do not copy approval files.
+
+Both current package entries are local review pins. They have no public download URLs. The ordinary source ZIP alone cannot prepare either stock installation on a fresh machine. You can still import, edit and save projects. A normal selection never tries to build a runner or contact the VODKA source repository.
+
 ## Local source preparation
+
+For development only, set `VEHICLE_FORGE_DEVELOPER_BUILD=1` in the process environment before starting Studio. This opts into the source workflow when no verified player is available. Leave it unset for normal use.
 
 For LMB, Studio verifies the [reviewed source revision](https://github.com/larp-more-better/larp-more-better/tree/82a3657af3d76bd4daaa305663344a59ff32d8b5), official VISE 0.9.7 SDK inputs and [Microsoft Direct3D 1.620.2](https://www.nuget.org/packages/Microsoft.Direct3D.D3D12/1.620.2). The VODKA upstream source is unavailable. If you already have permission to use revision `e71f45ab581e2a6e4562e3dd4413ee72a29add5b`, put its unchanged source ZIP with a single enclosing folder in `%LOCALAPPDATA%\VehicleForge\RunnerSources\vodka-0.9.0-source.zip`. A release ZIP containing just the executable will fail this check. Reopen setup after adding the file. Otherwise choose a previously prepared installation or **Work offline**.
 

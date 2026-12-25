@@ -1,6 +1,6 @@
 # Getting started on Windows x64
 
-**Offline editing only** means the required verified inputs are unavailable. Keep the original folder and its installer lock intact. LMB can prepare an isolated player from public source. VODKA requires [authorized local source or an existing prepared player](RUNNER_PROFILES.md).
+**Offline editing only** means the required verified files are unavailable. Keep the original folder and its installer lock intact. Choose a [previously prepared player](RUNNER_PROFILES.md) or keep editing offline. The normal workflow never installs a runner compiler.
 
 [Illustrated Quick Start](QUICK_START.md) · [Studio guide](WORKSPACE.md) · [Build requirements](BUILD.md)
 

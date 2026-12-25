@@ -28,7 +28,7 @@ Open **System** in the library if setup needs attention. **Check again** refresh
 
 Close the game. In **Runner setup**, choose **Select runner folder…**. Select the original LARP More Better 0.8.1 folder containing `bin` or the VODKA 0.9.0 folder containing `vodka.exe`. Use **Check and prepare** for a saved installation. Leave the installer lock in place.
 
-Studio checks for a verified player first. LMB can use a public source download. VODKA currently needs [authorized local source or a prepared player](RUNNER_PROFILES.md). Building a new player can take several minutes and requires several GiB for Rust, Microsoft C++ tools and the Windows SDK. Review the download and Windows prompts. Studio selects the components. Wait for completion, close the Microsoft installer if it stays open and then review the player fingerprint with the six VISE files. To skip this setup, choose **Work offline**.
+Studio checks for a verified player first. If one is available, review the player and VISE pairing. The player runs in a separate folder. Your original installation stays intact. If you see **Offline editing only**, select a previously prepared installation or close setup to edit projects. Neither new player is available for public download yet. Installing a compiler or VISE separately will not enable an original stock executable. See [current availability](RUNNER_PROFILES.md).
 
 ![Connect your game showing Work offline and Select runner folder](screens/connect.png)
 

@@ -1,6 +1,6 @@
 # Developer Preview review
 
-**NO-GO for universal runner setup.** An isolated LMB 0.8.1 build can use verified public inputs. The VODKA 0.9.0 build still requires authorized local source. Neither new build has full native gameplay evidence. See [release gates and local issue notes](RUNNER_CONTRACT.md).
+**NO-GO for universal runner setup.** The new private VODKA 0.9.0 and LMB 0.8.1 players reached early archive selection and VISE mount on a Windows host. Neither has a public package or full manual gameplay acceptance for this build. The compiler-free setup path requires an eligible player. See [release gates and local issue notes](RUNNER_CONTRACT.md).
 
 **Local source candidate, publication pending.** See [Quick Start](QUICK_START.md), [build inputs](BUILD.md), [compatibility](RUNNER_PROFILES.md) and [Play evidence](PERSISTENT_PLAY.md). The built-in reader handles supported OPEN vehicle files. Verify the source ZIP and review integration limits and private inputs before publication.
 

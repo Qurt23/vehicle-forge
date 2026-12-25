@@ -1,6 +1,6 @@
 # Vehicle Forge
 
-**Source ZIP status** — Studio opens without a runner. Studio can prepare an isolated LARP More Better 0.8.1 player from public source. VODKA 0.9.0 needs additional local inputs. Both source builds are experimental. [Requirements and gameplay evidence](docs/RUNNER_PROFILES.md)
+**Source ZIP status** — Studio opens without a runner. VODKA 0.9.0 and LARP More Better 0.8.1 are recognized. A new stock installation still needs a compatible player. Neither player has a public download in this revision. [Requirements and gameplay evidence](docs/RUNNER_PROFILES.md)
 
 ![Vehicle Forge](assets/branding/banner.svg)
 
@@ -44,7 +44,7 @@ Turn a vehicle model into an editable project, preview it in Studio and install 
 
 ## Runner compatibility
 
-Select the original Windows x64 installation. Studio can build an isolated LARP More Better 0.8.1 player from pinned public source. VODKA 0.9.0 currently needs the verified source archive locally or a prepared player. First-time runner compilation needs Rust, MSVC and the Windows SDK. Studio offers setup and asks before downloads and approval. The ZIP excludes third-party runners. See [setup, storage and recovery](docs/RUNNER_PROFILES.md). Use **Launch Game** for the separate player.
+Select the original Windows x64 installation. Studio can reuse verified player files without developer tools. Confirm the player and original VISE 0.9.7 pairing for this installation. If Studio reports **Offline editing only**, choose a previously prepared installation or continue editing. The source ZIP contains no third-party player. See [setup, storage and recovery](docs/RUNNER_PROFILES.md). Use **Launch Game** for the separate player.
 
 | Original VISE 0.9.7 | Evidence from earlier adapted profiles |
 |---|---|
