@@ -46,7 +46,7 @@ def check(archive, vodka, lmb):
     with zipfile.ZipFile(archive) as source:
         for module in ("compatibility", "player", "managed_player", "source_player", "player_component", "runner_selection",
                        "runner_dependencies", "local_pairing", "stock_player", "stock_vfs", "runners",
-                       "reference_host", "game_environment"):
+                       "reference_host", "game_environment", "package_storage"):
             rel = "vehicle_runtime/" + module + ".py"
             if source.read("vehicle-forge-main/" + rel).replace(b"\r\n", b"\n") != (ROOT / rel).read_bytes().replace(b"\r\n", b"\n"):
                 raise ValueError("Check the same source revision as the ZIP.")

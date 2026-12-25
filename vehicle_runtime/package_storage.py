@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import shutil
 import tempfile
+import stat
 import uuid
 
 SETTINGS = "package-storage.json"
@@ -55,7 +56,6 @@ def location(home):
 
 
 def check_folder(path, *, write=False, required=1):
-    from .library import ordinary_path
     if not path.is_absolute() or str(path).startswith("\\\\") or ".." in path.parts:
         raise ValueError("Choose an absolute local package directory.")
     ordinary_path(path)
@@ -76,7 +76,6 @@ def builds(home, *, write=False):
         if data:
             check_folder(path/data["generation"])
         elif not path.exists():
-            from .library import ordinary_path
             ordinary_path(path,missing=True)
             if not write:
                 return path  # A fresh default library has no generated output yet.
@@ -222,8 +221,21 @@ def configure(home, target, projects, *, migrate=False):
         save(home/SETTINGS, dict(schema=1, directory=str(target), generation=generation, stores=stores))
 
 
+def ordinary_path(path, *, missing=False):
+    """Reject Windows reparse points along a local package path."""
+    path = path.absolute()
+    for part in reversed((path, *path.parents)):
+        try:
+            info = part.lstat()
+        except FileNotFoundError:
+            if missing and part == path:
+                return
+            raise
+        if stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+            raise ValueError("Linked vehicle package path")
+
+
 def scan(source, relative):
-    from .library import ordinary_path
     ordinary_path(source)
     if source.is_dir():
         yield source, relative, None

@@ -1,23 +1,8 @@
 """Private local installation catalog. Nothing here writes into a game directory."""
 from project import *
-from .package_storage import installed
+from .package_storage import installed, ordinary_path
 from contextlib import contextmanager
 import msvcrt
-import stat
-
-def ordinary_path(path, *, missing=False):
-    """Reject Windows reparse points along a local package path."""
-    path = path.absolute()
-    for part in reversed((path, *path.parents)):
-        try:
-            info = part.lstat()
-        except FileNotFoundError:
-            if missing and part == path:
-                return
-            raise
-        if stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
-            raise ValueError("Linked vehicle package path")
-
 
 def installation_folder(base):
     """Allow a new default library, but reject disappearance of installed data."""

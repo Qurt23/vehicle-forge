@@ -122,6 +122,19 @@ class ManagedPlayer(unittest.TestCase):
             self.addCleanup(p.stop)
         return source
 
+    def test_source_preflight_can_hash_runtime_without_studio_or_site_packages(self):
+        import subprocess
+        import sys
+        self.original_candidate()
+        code = ("import sys, pathlib; sys.path.insert(0,sys.argv[1]); "
+                "from tools.check_runner_readiness import stock_player; "
+                "files=stock_player._runtime(pathlib.Path(sys.argv[2]), 'vodka-0.9.0'); "
+                "print(stock_player._fingerprint(files))")
+        from vehicle_runtime import stock_player
+        actual = subprocess.check_output([sys.executable, "-B", "-I", "-S", "-c", code,
+                                          str(Path(__file__).resolve().parents[1]), str(self.stock)], text=True)
+        self.assertEqual(actual.strip(), stock_player.PINS["vodka-0.9.0"][1])
+
     def test_preflight_separates_original_vfs_from_abi_and_runtime_changes(self):
         from tools.check_runner_readiness import check_executable
         source = self.original_candidate()
