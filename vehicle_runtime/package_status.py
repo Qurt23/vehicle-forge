@@ -30,7 +30,8 @@ def record_launch(base, pid, index):
     stamp = process_stamp(pid)
     if stamp:
         save(base/"studio-active.json", dict(pid=pid, stamp=stamp, models=index["models"],
-                                              revisions=index.get("revisions", {})))
+                                              revisions=index.get("revisions", {}),
+                                              handling=list(index.get("handling", {}))))
 
 
 def compare(rows, staged, active):
@@ -98,7 +99,7 @@ def snapshot(base, rows):
     return states, note
 
 
-def startup_evidence(log):
+def startup_evidence(log, session=None):
     """Report observed events only. Session output cannot authorize a build."""
     import re
     from .library import ordinary_path
@@ -106,9 +107,25 @@ def startup_evidence(log):
         ordinary_path(log)
         with log.open("rb") as stream:
             # These messages precede the game loop. Never scan an unbounded game log.
-            lines = stream.read(1024 * 1024).splitlines()
+            # The runner can still be writing the last message when Studio polls it.
+            lines = stream.read(1024 * 1024).rpartition(b"\n")[0].splitlines()
     except (ValueError, OSError):
         return "pending"
+    # VISE can acknowledge the call even when the VFS mount returned zero.
+    # Check the launch snapshot, never the possibly changed current library.
+    if session is not None and not isinstance(session, dict):
+        return "invalid session record"
+    models = session.get("models") if session is not None else []
+    handling = session.get("handling", []) if session is not None else []
+    if (not isinstance(models, list) or not isinstance(handling, list)
+            or any(not isinstance(s, str) or not s.isascii() for s in models + handling)
+            or not set(handling).issubset(models)):
+        return "invalid session record"
+    required = {(model + suffix).encode("ascii") for model in models
+                for suffix in (".zft", "_hi.zft", "_mid.zft", "_vehicleinfostr.zmt")}
+    required.update((model + "_handlinginfo.zmt").encode("ascii") for model in handling)
+    fragments = set()
+    state = mounted = complete = False
     active = owner = coordinator = selected = notified = None
     for i, line in enumerate(lines):
         if line == b"VEHICLE_FORGE_STARTUP_ARCHIVE_OVERLAY_V1 active":
@@ -123,10 +140,28 @@ def startup_evidence(log):
             if owner is not None or active is None:
                 return "unexpected startup owner"
             owner = match[1]
+        elif line.startswith(b"VISE_STATE "):
+            state = line == b"VISE_STATE 2 2 -1" and owner is not None
         elif line.startswith(b"VISE_COORDINATOR caller="):
-            if owner is None or coordinator is not None:
+            if not state or coordinator is not None or selected is None:
                 return "unexpected coordinator"
             coordinator = i
+        elif line.startswith(b"VISE_FRAGMENT "):
+            match = re.fullmatch(rb"VISE_FRAGMENT common:/sdk_addons/([^/ ]+) assigned=(\d+) local=\d+ lookup=(\d+)", line)
+            if (not match or coordinator is None or complete or mounted or notified is not None
+                    or match[2] != match[3] or match[1] in fragments):
+                return "vehicle resource registration failed"
+            fragments.add(match[1])
+        elif line.startswith(b"VISE_EARLY_FRAGMENTS "):
+            if (line != b"VISE_EARLY_FRAGMENTS complete=1" or coordinator is None
+                    or complete or mounted or notified is not None):
+                return "vehicle resource registration failed"
+            complete = True
+        elif line.startswith(b"VISE_NATIVE_MOUNT "):
+            match = re.fullmatch(rb"VISE_NATIVE_MOUNT thread=(\d+) published=1", line)
+            if not match or match[1] != owner or coordinator is None or mounted or notified is not None:
+                return "private vehicle mount failed"
+            mounted = True
         elif line == b"VISE_BRIDGE core unavailable":
             return "VISE core unavailable"
         elif match := re.fullmatch(rb"VISE_BRIDGE thread=(\d+) state=(\d+) status=(\d+)", line):
@@ -135,4 +170,6 @@ def startup_evidence(log):
             notified = i
     if notified is None or selected is None:
         return "pending"
+    if models and (not mounted or not complete or not required.issubset(fragments)):
+        return "missing vehicle registration evidence"
     return "observed"

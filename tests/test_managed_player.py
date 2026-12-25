@@ -313,16 +313,43 @@ class ManagedPlayer(unittest.TestCase):
         log = self.root / "session.log"
         active = b"VEHICLE_FORGE_STARTUP_ARCHIVE_OVERLAY_V1 active\n"
         selected = b"VEHICLE_FORGE_STARTUP_ARCHIVE_OVERLAY_V1 selected\n"
-        ready = b"VISE_BRIDGE owner=42\nVISE_COORDINATOR caller=1\n"
+        ready = b"VISE_BRIDGE owner=42\n" + selected + b"VISE_STATE 2 2 -1\nVISE_COORDINATOR caller=1\n"
         notified = b"VISE_BRIDGE thread=42 state=2 status=4\n"
-        proof = active + ready + selected + notified
-        for data in (b"", active, active + ready + notified, ready + active + selected + notified,
+        proof = active + ready + notified
+        for data in (b"", active, proof.replace(selected, b""), ready + active + selected + notified,
                      proof.replace(b"thread=42", b"thread=43"), proof.replace(b"status=4", b"status=3"),
                      proof + notified, selected + active + ready + notified):
             log.write_bytes(data)
             self.assertNotEqual(startup_evidence(log), "observed")
         log.write_bytes(proof.replace(b"\n", b"\r\n"))
         self.assertEqual(startup_evidence(log), "observed")
+
+    def test_bridge_status_does_not_prove_native_registration(self):
+        from vehicle_runtime.package_status import startup_evidence
+        log = self.root / "session.log"
+        session = {"models": ["coupe"], "handling": ["coupe"]}
+        before = (b"VEHICLE_FORGE_STARTUP_ARCHIVE_OVERLAY_V1 active\nVISE_BRIDGE owner=42\n"
+                  b"VEHICLE_FORGE_STARTUP_ARCHIVE_OVERLAY_V1 selected\n"
+                  b"VISE_STATE 2 2 -1\nVISE_COORDINATOR caller=2\n")
+        resources = [b"VISE_FRAGMENT common:/sdk_addons/coupe" + ext + b" assigned=23 local=7 lookup=23\n"
+                     for ext in (b".zft", b"_hi.zft", b"_mid.zft", b"_vehicleinfostr.zmt", b"_handlinginfo.zmt")]
+        end = b"VISE_BRIDGE thread=42 state=2 status=4\n"
+        proof = (before + b"".join(resources) + b"VISE_EARLY_FRAGMENTS complete=1\n"
+                 b"VISE_NATIVE_MOUNT thread=42 published=1\n" + end)
+        log.write_bytes(proof)
+        self.assertEqual(startup_evidence(log, session), "observed")
+        for a,b in [(b"complete=1", b"complete=0"), (b"published=1", b"published=0"),
+                    (b"MOUNT thread=42", b"MOUNT thread=43"), (b"lookup=23", b"lookup=15"),
+                    (b"STATE 2 2 -1", b"STATE 1 1 -1"), (resources[0], resources[0]*2),
+                    *((part, b"") for part in resources)]:
+            log.write_bytes(proof.replace(a,b))
+            self.assertNotEqual(startup_evidence(log, session), "observed")
+        log.write_bytes(before + end)
+        self.assertNotEqual(startup_evidence(log, session), "observed")
+        self.assertEqual(startup_evidence(log, {"models": []}), "observed")
+        self.assertNotEqual(startup_evidence(log, {"models": 1}), "observed")
+        log.write_bytes(before + b"VISE_FRAGMENT common:/sdk_addons/part")
+        self.assertEqual(startup_evidence(log, session), "pending")
 
     def test_interactive_microsoft_setup_uses_compatible_flags(self):
         from tools import setup_sources

@@ -389,7 +389,7 @@ class BuildConsole:
                     length = 0
                 if length > last_length or not alive:
                     last_length = length
-                    observed = package_status.startup_evidence(log)
+                    observed = package_status.startup_evidence(log, session)
                     if observed == "observed":
                         self.statusBar().showMessage("Runner selected the private archive and VISE accepted startup.", 9000)
                     elif observed != "pending":

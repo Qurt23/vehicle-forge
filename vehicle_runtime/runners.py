@@ -428,7 +428,9 @@ def diagnostics(key):
         info["lastSessionStartup"] = "pending"
         if not info.get("error") and (base / "multi-host.json").is_file():
             log = reference_host.session_log_path(base, Path(load(base / "multi-host.json")["root"]))
-            info["lastSessionStartup"] = package_status.startup_evidence(log)
+            receipt = base / "studio-active.json"
+            if receipt.is_file():
+                info["lastSessionStartup"] = package_status.startup_evidence(log, load(receipt))
     return json.dumps(dict(info,profile=label(key),library=str(installed(base))),indent=2)
 
 def require(key):
