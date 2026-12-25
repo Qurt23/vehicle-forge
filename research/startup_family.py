@@ -245,7 +245,7 @@ def linked_id(stock, name, key, ids, reserved):
     raise ValueError(f"{name}: no available link for donor record {key:08x}")
 
 
-def extend(stock, name, donor="phoenix", *, vehicle_info=None, own_body=False, early_info=None, paint_rgb=None, imported_wheels=None, _packages=None, classes=None, filters=None, layouts=None, handling=None, years=None, localized=None, _legacy_handling=False, _legacy_plate=False, _legacy_plate_attachments=False, space=None):
+def extend(stock, name, donor="phoenix", *, vehicle_info=None, own_body=False, early_info=None, paint_rgb=None, imported_wheels=None, donor_wheels=None, _packages=None, classes=None, filters=None, layouts=None, handling=None, years=None, localized=None, _legacy_handling=False, _legacy_plate=False, _legacy_plate_attachments=False, space=None):
     if hashlib.sha256(stock).hexdigest()!=BASE_SHA or not name.isidentifier() or not name.isascii() or name.lower()!=name:
         raise ValueError("unexpected control or model identifier")
     if own_body != (early_info is not None):
@@ -274,6 +274,11 @@ def extend(stock, name, donor="phoenix", *, vehicle_info=None, own_body=False, e
     linked_keys=set()
     extra=[]
     packages=_packages or [(name,vehicle_info,early_info,paint_rgb)]
+    donor_wheels=donor_wheels or set()
+    wheel_checks={}
+    if (not donor_wheels<={key for key,_,linked,_ in packages if linked}
+            or any({"rims","tyres"}<=set(imported_wheels.get(key,())) for key in donor_wheels)):
+        raise ValueError("Invalid donor wheel ownership")
     if handling:
         ids32=[hash32(item[0]) for item in packages]
         dependencies=[hash32(item[0]+suffix) for item in packages for suffix in
@@ -466,9 +471,12 @@ def extend(stock, name, donor="phoenix", *, vehicle_info=None, own_body=False, e
                 raise ValueError("missing body or parent preset")
         if early_info:
             from startup_component import prepare,finish
-            body_ref,more=prepare(early_info,t+[None]*len(extra),name,add,weights_pool)
+            component_refs,more,wheels=prepare(early_info,t+[None]*len(extra),name,add,
+                                                 weights_pool,name in donor_wheels)
             extra.extend(more)
-            refs.insert(0,body_ref)
+            refs[:0]=component_refs
+            if wheels is not None:
+                wheel_checks[name]=wheels
         # The live tuning owner selects its base through the appearance and
         # component presets separately from the model's primary handling ID.
         if name in (handling or ()) and not _legacy_handling:
@@ -592,6 +600,9 @@ def extend(stock, name, donor="phoenix", *, vehicle_info=None, own_body=False, e
         raise ValueError("startup reference readback failed")
     for ref in refs:
         address(ref,td,1)
+    for name,expected in wheel_checks.items():
+        from startup_component import verify_wheel_catalog
+        verify_wheel_catalog(out,name,expected)
     for name,*_ in packages:
         donor=selected[name]
         if donor=="deviant" and own_body:

@@ -127,10 +127,7 @@ def verify_kinematics(fragment, reference, assembly):
         scale = scales[w]
         original = np.asarray(bones[w]["bind_matrix"]).reshape(4,4)
         if not np.allclose(original,world[w],rtol=0,atol=1e-5):
-            if assembly and {"rims","tyres"} <= set(assembly.components):
-                raise ValueError(f"{c}: native socket scale or rotation leaked into a full wheel replacement")
-            if not np.allclose(np.diag(np.r_[scale,1.]) @ original,world[w],rtol=0,atol=1e-5):
-                raise ValueError(f"{c}: wheel frame or pivot differs from the native donor")
+            raise ValueError(f"{c}: wheel socket scale, frame or pivot differs from the native donor")
         check = _probe(world[w],inverse[w],scale,frame)
         visual = wheel
         if assembly and assembly.render_joints:

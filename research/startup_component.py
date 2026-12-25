@@ -1,13 +1,60 @@
 """Private startup component linker for the pinned 1.0.2.1 donor family."""
 import struct
-from late_vehicle_package import u,system,directory
+from late_vehicle_package import u,system,directory,address,hash32
 from component_catalog import identity
 
 class StartupCapacityError(ValueError):
     """The combined metadata does not fit the fixed native allocation."""
 
 
-def prepare(info,table,name,add,weights_pool):
+WHEEL_HEADER = 0x06b510a2
+WHEEL_DATA = 0xfa7cf588
+
+
+def wheel_records(records):
+    """Check all four native wheelBone records without changing their order or dimensions."""
+    from wheel_assembly import CORNERS
+    if len(records)!=28*len(CORNERS) or {u("I",records,i) for i in range(0,len(records),28)}!={
+            hash32("wheel_"+c) for c in CORNERS}:
+        raise ValueError("Unexpected or repeated donor wheel mount")
+    return bytes(records)
+
+
+def verify_wheel_catalog(body, name, original=None):
+    """Read the actual references reached through the model root in a compiled catalog."""
+    blocks=directory(body)
+    _,root=address(u("I",body,32),blocks,56)
+    capacity,count,ref=struct.unpack_from("<IIQ",body,root+40)
+    kind,start=address(ref,blocks,capacity*8)
+    if kind!=7 or count!=capacity:
+        raise ValueError("Invalid vehicle root array")
+    headers={i for i,(tag,_,_) in enumerate(blocks,1) if tag==WHEEL_HEADER}
+    matches=[]
+    for value, in struct.iter_unpack("<Q",memoryview(body)[start:start+count*8]):
+        if value & 0xfffff not in headers:
+            continue
+        _,off=address(value,blocks,56)
+        if u("Q",body,off+8)==identity(name):
+            matches.append(off)
+    if len(matches)!=1:
+        raise ValueError("Missing or repeated native wheel header for "+name)
+    off=matches[0]
+    def data(offset,tag,extent):
+        cap,n,ptr=struct.unpack_from("<IIQ",body,off+offset)
+        actual,at=address(ptr,blocks,extent)
+        if (cap,n,actual)!=(4,4,tag):
+            raise ValueError("Invalid native wheel header link")
+        return body[at:at+extent]
+    records=data(16,WHEEL_DATA,112)
+    aux=data(32,0x13,8)
+    wheel_records(records)
+    if original is not None:
+        expected,details,flags=original
+        if records!=expected or aux!=details or body[off+48:off+56]!=flags:
+            raise ValueError("Native wheel dimensions or options changed")
+
+
+def prepare(info,table,name,add,weights_pool,include_wheels=False):
     b=info[16:]
     blocks=directory(b)
     def pool(i):
@@ -37,8 +84,21 @@ def prepare(info,table,name,add,weights_pool):
     link(obj,56,add(71,groups))
     link(obj,120,typed(25))
     link(obj,168,typed(26,0x103))
-    key=new(0x35113883,obj)
-    return key,extra
+    refs=[new(0x35113883,obj)]
+    wheels=None
+    if include_wheels:
+        header=pool(27)
+        if (blocks[26][:2]!=(WHEEL_HEADER,56) or blocks[15][:2]!=(WHEEL_DATA,112)
+                or blocks[16][:2]!=(0x13,8) or u("Q",header,8)!=identity(name)
+                or struct.unpack_from("<IIQIIQ",header,16)!=(4,4,16,4,4,17)):
+            raise ValueError("Incompatible linked donor wheel header")
+        mounts=wheel_records(pool(16))
+        aux=pool(17)
+        link(header,24,new(WHEEL_DATA,mounts))
+        link(header,40,new(0x13,aux))
+        refs.insert(0,new(WHEEL_HEADER,header))
+        wheels=(bytes(mounts),bytes(aux),bytes(header[48:56]))
+    return refs,extra,wheels
 
 def pool_fits(offset,size,limit):
     # The native relocator resolves the address even for a zero-length pool.
@@ -57,10 +117,13 @@ def finish(out,stock,info,extra,pos,tail,end):
     struct.pack_into("<Q",out,end+84*16+8,0x50000000+dst)
     dst+=size
     start=system(u("Q",b,40))
-    for j in (15,16,17,18,19,20):
+    types={15:0xfd51a102,16:0xf377e8c8,17:0x35113883,18:0xa73568b2,19:0x100,20:0x101}
+    if any(tag==WHEEL_HEADER for tag,_ in extra):
+        types.update({12:0xf92d846f,13:WHEEL_HEADER,14:WHEEL_DATA})
+    for j,expected in types.items():
         row=bytearray(b[start+j*32:start+(j+1)*32])
         typ=u("I",row,0)
-        if typ not in (0xfd51a102,0xf377e8c8,0x35113883,0xa73568b2,0x100,0x101):
+        if typ!=expected:
             raise ValueError("unexpected component type")
         off=system(u("Q",row,16))
         fields=bytearray(b[off:off+16*u("H",row,30)])
@@ -69,11 +132,26 @@ def finish(out,stock,info,extra,pos,tail,end):
             if typ==0x101:
                 if u("I",fields,44)!=0x100:raise ValueError("unexpected map element")
                 struct.pack_into("<I",fields,44,0x102)
-        if dst+len(fields)>src+32*n:raise ValueError("fields overflow")
-        out[dst:dst+len(fields)]=fields
-        struct.pack_into("<Q",row,16,0x50000000+dst)
+        # The old schema location also stores pool 85. Put extra field
+        # records in the same checked allocation as the new component pools.
+        if len(fields)!=16*u("H",row,30):
+            raise ValueError("Incomplete component schema")
+        if typ==WHEEL_DATA and fields[:16]!=struct.pack("<4I",hash32("wheelBone"),0,0x4a,0):
+            raise ValueError("Incompatible native wheelBone schema")
+        if dst+len(fields)<=src+32*n:
+            at=dst
+            dst+=len(fields)
+        elif pool_fits(tail,len(fields),len(out)):
+            at=tail
+            tail+=len(fields)
+        else:
+            at=pos
+            pos+=len(fields)
+            if pos>end-16*len(extra):
+                raise StartupCapacityError("Not enough space for native component fields")
+        out[at:at+len(fields)]=fields
+        struct.pack_into("<Q",row,16,0x50000000+at)
         schema.extend(row)
-        dst+=len(fields)
     count=u("H",stock,76)
     new_end=end-16*len(extra)
     out[new_end:new_end+16*count]=out[end:end+16*count]

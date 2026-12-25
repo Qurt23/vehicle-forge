@@ -61,6 +61,10 @@ def build(source,archive,model,info=None,catalog=None,*,fit=None,donor="phoenix"
         validate_components(assembly)
         if not catalog or imported.get("configuration",{}).get("wheel_source","imported")!="imported":
             raise ValueError("Unsupported imported wheel assembly")
+    from vehicle_fit import catalog_fit,uses_donor_rolling_parts
+    native=catalog is not None and uses_donor_rolling_parts(assembly)
+    if native and not assembly and fit:
+        fit=catalog_fit(fit)
     files={}
     for suffix in ("","_hi","_mid"):
         stem=model+suffix
@@ -79,7 +83,7 @@ def build(source,archive,model,info=None,catalog=None,*,fit=None,donor="phoenix"
                 section=fit_brakes(section,fit["brake_scale"])
             if "exclude_box" in fit:
                 section=exclude_sections(section,fit["exclude_box"],fit["expected_sections"])
-            if fit.get("orient_right_wheels",False) and not assembly:
+            if not native and not assembly and fit.get("orient_right_wheels",False):
                 from vehicle_fit import orient_right_wheels
                 section=orient_right_wheels(section)
             if fit.get("seat_group_offsets") or fit.get("steering_target") is not None:
@@ -116,11 +120,14 @@ def build(source,archive,model,info=None,catalog=None,*,fit=None,donor="phoenix"
         files[model+"_handlinginfo.zmt"]=clone(archive,model,donor)
     years={model:fit["model_year"]} if fit and "model_year" in fit else {}
     localized={model:fit["native_labels"]} if fit and "native_labels" in fit else {}
-    table=extend(stock,model,donor=donor,imported_wheels={model:assembly} if assembly else {},localized=localized,years=years,handling={model} if independent else set(),layouts={model:layout},filters={model:exclude},classes={model:choice},vehicle_info=key,own_body=catalog is not None,early_info=early_info,paint_rgb=rgb)
+    table=extend(stock,model,donor=donor,imported_wheels={model:assembly} if assembly else {},localized=localized,years=years,handling={model} if independent else set(),layouts={model:layout},filters={model:exclude},classes={model:choice},vehicle_info=key,own_body=catalog is not None,early_info=early_info,paint_rgb=rgb,
+                 donor_wheels={model} if native else set())
     manifest=dict(version=1,build="1.0.2.1",modelId=model,modelHash=f"{identity(model):016x}",
                   donor=donor,infoKey=f"{hash32(key or donor+'/vehicleinfostr'):08x}",
                   files={k:hashlib.sha256(v).hexdigest() for k,v in files.items()},
                   startupBody=hashlib.sha256(table).hexdigest())
+    if native:
+        manifest["donorWheelCatalog"]=1
     if assembly:
         manifest["importedWheelAssembly"]=assembly
         if "wheelRenderJoints" in imported:

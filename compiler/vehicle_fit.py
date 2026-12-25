@@ -1,7 +1,27 @@
 """Opt-in fitting for stored compiler-generated vehicle drawables."""
 import struct
 
+# Legacy calibration for retained parts without a native wheel catalog.
 NATIVE_BRAKE_SCALE = 0.4
+
+
+def uses_donor_rolling_parts(imported):
+    """Native rims or tyres need all four donor wheel records at startup."""
+    return not {"rims", "tyres"}.issubset(imported or ())
+
+
+def catalog_fit(fit):
+    """Use the native wheel frames and per-corner dimensions from the donor.
+
+    Older Studio versions saved their automatic orientation and brake scale
+    in editable projects. Recompile those projects without a second fit.
+    """
+    settings = fit.copy()
+    settings.pop("orient_right_wheels", None)
+    if settings.get("brake_scale") == NATIVE_BRAKE_SCALE:
+        settings.pop("brake_scale")
+    return settings
+
 
 def fit_brakes(section, factor):
     """Uniformly resize rigid brake mounts without moving their pivots."""
@@ -123,7 +143,7 @@ def exclude_sections(section, box, expected):
     return bytes(buf)
 
 def orient_right_wheels(section):
-    """Orient the verified native rim sockets without changing wheel quaternions.
+    """Legacy opt-in for standalone fragments without a wheel catalog.
 
     A second pass on an already corrected resource leaves it byte-identical.
     Imported wheel geometry must retain its authored scene-space transforms.

@@ -696,10 +696,11 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
 
     def fit_brakes(self):
         if not self.p:return
-        if self.p["config"].get("wheel_source")!="native" or self.p["template"] not in ("phoenix","deviant"):
+        from donor_profiles import PINS
+        if self.p["config"].get("wheel_source")!="native" or self.p["template"] not in PINS:
             raise ValueError("Use the native wheels of a supported template")
-        self.p["fit"].update(brake_scale=NATIVE_BRAKE_SCALE,orient_right_wheels=True)
-        self.brakes.setText("Brake scale: 0.4 • native wheel profile")
+        self.p["fit"].pop("brake_scale",None)
+        self.brakes.setText("Brake scale: inherited")
     def clean_donor(self):
         if not self.p or self.p["template"]!="phoenix":return
         for box in self.attachments.values():box.setChecked(False)

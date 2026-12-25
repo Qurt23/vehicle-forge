@@ -10,7 +10,7 @@ from reference_data import environment
 from game_resources import has_index
 import build_events
 from automotive import plan
-from vehicle_fit import NATIVE_BRAKE_SCALE
+from vehicle_fit import catalog_fit
 import vehicle_identity as identity
 from glb_geometry import read_geometry_source
 HOME=Path(os.environ["LOCALAPPDATA"])/"VehicleForge"
@@ -426,17 +426,10 @@ def compile_project(p):
 
 def effective_fit(p):
     """Apply verified wheel profile defaults even for projects saved before Auto Import."""
-    fit = p["fit"].copy()
-    if p["template"] in ("phoenix","deviant") and p["config"].get("wheel_source", "native") == "native":
-        fit.setdefault("brake_scale", NATIVE_BRAKE_SCALE)
-    if p["template"] in ("phoenix","deviant") and p["config"].get("wheel_source", "imported") == "native":
-        # Also correct resources built before the compiler applied this at import.
-        fit["orient_right_wheels"] = True
-    else:
-        # A previous native-wheel Auto Import must not rotate imported geometry.
-        fit.pop("orient_right_wheels", None)
-        if p["config"].get("wheel_source") == "imported":
-            fit.pop("brake_scale", None)
+    fit = catalog_fit(p["fit"])
+    if p["config"].get("wheel_source") == "imported":
+        # Retained components are fitted at the individual source wheel hubs.
+        fit.pop("brake_scale", None)
     return fit
 
 

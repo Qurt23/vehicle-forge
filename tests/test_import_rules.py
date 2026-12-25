@@ -24,20 +24,49 @@ class ImportRules(unittest.TestCase):
         p = sample().p
         for mode in ("auto", "compatibility", "manual"):
             p["config"]["import_mode"] = mode
-            self.assertEqual(project.effective_fit(p)["brake_scale"], .4)
-            self.assertTrue(project.effective_fit(p)["orient_right_wheels"])
+            self.assertNotIn("brake_scale", project.effective_fit(p))
+            self.assertNotIn("orient_right_wheels", project.effective_fit(p))
             self.assertEqual(p["fit"], {})
         p["fit"]["brake_scale"] = .65
         self.assertEqual(project.effective_fit(p)["brake_scale"], .65)
         p["fit"].clear()
-        p["fit"]["orient_right_wheels"] = False
-        self.assertTrue(project.effective_fit(p)["orient_right_wheels"])
-        p["fit"]["orient_right_wheels"] = True
+        for value in (False, True):
+            p["fit"]["orient_right_wheels"] = value
+            self.assertNotIn("orient_right_wheels", project.effective_fit(p))
+            self.assertIs(p["fit"]["orient_right_wheels"], value)
         p["config"]["wheel_source"] = "imported"
         self.assertNotIn("orient_right_wheels", project.effective_fit(p))
         self.assertNotIn("brake_scale", project.effective_fit(p))
         del p["config"]["wheel_source"]
         self.assertNotIn("orient_right_wheels", project.effective_fit(p))
+
+    def test_donor_catalog_replaces_legacy_auto_scale_without_editing_project(self):
+        from donor_profiles import PINS
+        from main import Studio
+        from unittest.mock import Mock
+        from vehicle_fit import NATIVE_BRAKE_SCALE
+        for donor in PINS:
+            with self.subTest(donor=donor):
+                a = sample()
+                a.p["template"] = donor
+                a.p["config"]["seat_preview"] = {}
+                apply_verified(a.p,a.doc,b"")
+                fit = a.p["fit"]
+                self.assertNotIn("brake_scale", fit)
+                self.assertNotIn("orient_right_wheels", fit)
+                fit["brake_scale"] = NATIVE_BRAKE_SCALE
+                self.assertNotIn("brake_scale", project.effective_fit(a.p))
+                self.assertEqual(fit["brake_scale"], NATIVE_BRAKE_SCALE)
+                fit["brake_scale"] = .65
+                self.assertEqual(project.effective_fit(a.p)["brake_scale"], .65)
+                before = dict(fit)
+                ui = SimpleNamespace(p=a.p,brakes=Mock())
+                Studio.fit_brakes(ui)
+                self.assertEqual(fit,{k:v for k,v in before.items() if k != "brake_scale"})
+                ui.brakes.setText.assert_called_once_with("Brake scale: inherited")
+                a.p["config"]["wheel_source"] = "imported"
+                with self.assertRaisesRegex(ValueError,"native wheels"):
+                    Studio.fit_brakes(ui)
 
     def test_visual_cleanup_is_phoenix_only(self):
         from main import Studio

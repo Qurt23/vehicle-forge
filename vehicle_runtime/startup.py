@@ -89,6 +89,7 @@ def _assemble(out, profile, rows, *, replacement=None):
     packages=[]
     imported_wheels={row["modelId"]:row["importedWheelAssembly"] for row in entries
                      if "importedWheelAssembly" in row}
+    donor_wheels={row["modelId"] for row in entries if row.get("donorWheelCatalog")==1}
     resources=[]
     catalog=Path(env["catalog"]).read_bytes()
     from donor_profiles import package_profile,check_inputs
@@ -153,6 +154,8 @@ def _assemble(out, profile, rows, *, replacement=None):
         if measuring:
             continue
         arguments=dict(donor=donor,imported_wheels={name:imported_wheels[name]} if name in imported_wheels else {},localized=localized,years=years,handling=handling & {name},layouts=layouts,filters=filters,classes=classes,vehicle_info=info,own_body=True,early_info=linked,paint_rgb=rgb)
+        if name in donor_wheels:
+            arguments["donor_wheels"]={name}
         single=extend(stock,name,**arguments)
         if hashlib.sha256(single).hexdigest()!=row["startupBody"]:
             # Older installed packages retain their original verified metadata.
@@ -170,7 +173,7 @@ def _assemble(out, profile, rows, *, replacement=None):
     space = {"models": len(packages)}
     try:
         body=stock if not packages else extend(
-            stock, packages[0][0], donor=donors, imported_wheels=imported_wheels,
+            stock, packages[0][0], donor=donors, imported_wheels=imported_wheels, donor_wheels=donor_wheels,
             localized=localized, years=years, handling=handling, layouts=layouts,
             filters=filters, own_body=True, early_info=packages[0][2],
             _packages=packages, classes=classes, space=space)

@@ -175,10 +175,8 @@ def main(*,vehicle=None):
                     target = args.model_id + suffix
                     fragment.rename_vehicle(original, target)
                     name = target + ".zft"
-                if config.get("wheel_source", "imported") == "native" or (
-                        assembly and not {"rims","tyres"}.issubset(assembly.components)):
-                    from vehicle_fit import orient_right_wheels
-                    fragment.v=bytearray(orient_right_wheels(fragment.v))
+                # Keep the donor's original wheel frames. The native wheel
+                # catalog already determines which side each attachment faces.
                 if assembly:
                     from wheel_assembly import retained_brake_scales
                     from vehicle_fit import fit_leaf_scales

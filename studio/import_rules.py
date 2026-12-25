@@ -3,7 +3,7 @@ import reference_data
 from collections import Counter
 import re
 import numpy as np
-from project import NATIVE_BRAKE_SCALE, effective_fit, LOCAL, load, plan, preflight
+from project import effective_fit, LOCAL, load, plan, preflight
 from fit_scene import inspect_scene
 from viewport import array
 
@@ -29,10 +29,9 @@ def apply_verified(p, doc, blob):
         return []
     from startup_family import ATTACHMENTS
     changes = []
-    for key,value in (("brake_scale",NATIVE_BRAKE_SCALE),("orient_right_wheels",True),("omit_visuals",list(ATTACHMENTS))):
-        if key not in fit:
-            fit[key]=value
-            changes.append(key)
+    if "omit_visuals" not in fit:
+        fit["omit_visuals"]=list(ATTACHMENTS)
+        changes.append("omit_visuals")
     if "seat_preview" not in cfg and not cfg.get("apply_seat_anchors"):
         seats=inspect_scene(doc,blob,cfg)["seats"]
         if seats:

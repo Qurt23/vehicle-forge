@@ -294,6 +294,24 @@ class WheelAssembly(unittest.TestCase):
             self.assertAlmostEqual(discs["brakedisc_"+c],factor)
             self.assertAlmostEqual(calipers["caliper_"+c],factor)
 
+    def test_partial_rolling_set_uses_catalog_brakes_and_measured_clearance(self):
+        from vehicle_fit import uses_donor_rolling_parts
+        from wheel_assembly import retained_brake_scales, WheelPlan
+        self.assertTrue(uses_donor_rolling_parts(None))
+        self.assertFalse(uses_donor_rolling_parts(["tyres","rims"]))
+        bones, samples, radii = [], {}, {}
+        for i,c in enumerate(sorted(CORNERS)):
+            bones.append(dict(name="wheel_"+c,index=i,pivot=np.zeros(3)))
+            samples[i]=(np.array([[0,0,r] for r in (.2,.25,.39,.4)]),None)
+            radii[c]=(.4,.25) if c[1]=="f" else (.3,.2)
+        for imported,ratio in (("rims",.8),("tyres",.75)):
+            plan = WheelPlan((imported,"calipers"),{},radii)
+            self.assertTrue(uses_donor_rolling_parts(plan.components))
+            scales = retained_brake_scales(plan,1.,samples,bones)
+            self.assertEqual(set(scales),{"brakedisc_"+c for c in CORNERS})
+            for c in CORNERS:
+                self.assertAlmostEqual(scales["brakedisc_"+c],1. if c[1]=="f" else ratio)
+
     def test_discovered_group_and_conflict_rejection(self):
         groups = {hash32(k):{i,hash32("null")} for i,k in enumerate(sorted(FAMILIES),10)}
         families=wheel_choices(groups)

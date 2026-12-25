@@ -88,6 +88,11 @@ a new identifier. Neither input mode installs a replacement over a stock model.
 4. In **Wheels & Suspension > Wheel Source**, choose **Use imported wheels** for four
    separate wheel roots or **Use donor wheels** for the complete native assembly.
    Donor mode excludes the source wheels and associated hub and brake meshes.
+   Each new donor-wheel package carries the donor's wheel dimensions under
+   the add-on's own identity. The compiler verifies the original wheel frames
+   on every tier. Recompiling ignores the old right-side socket flip and
+   the automatic brake scale of 0.4. Other saved scales remain explicit overrides. **Fit Brakes
+   to Wheels** restores the donor dimensions.
    Compatibility recovery requires donor wheels. Enable source guides to see hub
    positions and estimated dimensions. Final donor parts appear in the game.
 

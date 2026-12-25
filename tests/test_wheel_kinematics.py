@@ -99,15 +99,19 @@ class WheelFrames(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError,"spin ownership"):
                     verify_kinematics(f,ref,plan)
                 bindings[0,rotor] = "wheel"
-                f.v = bytearray(orient_right_wheels(f.v))
                 native = verify_kinematics(f,ref,None)["corners"]
                 for c in CORNERS:
                     self.assertEqual(native[c]["forwardSign"],imported[c]["forwardSign"])
                     self.assertEqual(imported[c]["forwardSign"],-1)
                     self.assertEqual(imported[c]["disc"],imported[c]["wheel"])
                     self.assertNotEqual(native[c]["disc"],native[c]["wheel"])
-                with self.assertRaisesRegex(ValueError,"socket scale"):
-                    verify_kinematics(f,ref,plan)
+                # A legacy right-side socket flip is also invalid for donor
+                # rims. The catalog handles outward orientation on both axles.
+                f.v = bytearray(orient_right_wheels(f.v))
+                for selection in (None, plan, plan._replace(components=("tyres",))):
+                    with self.assertRaisesRegex(ValueError,"socket scale"):
+                        verify_kinematics(f,ref,selection)
+                f.v = bytearray(before)
                 # Change only a runtime quaternion, leaving local and inverse
                 # bind matrices consistent with one another.
                 i = native["rf"]["wheel"]

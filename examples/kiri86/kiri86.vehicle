@@ -156,8 +156,6 @@
       "lights_roof_offr_bar_med_mnt_x1",
       "lights_roof_offr_bar_xsml_mnt_x2"
     ],
-    "brake_scale": 0.4,
-    "orient_right_wheels": true,
     "private_handling_info": true,
     "handling_overrides": {
       "fEngineInertia": 0.3

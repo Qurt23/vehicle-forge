@@ -373,10 +373,13 @@ def verify_native_wheels(writer, assembly, reference, scale, grid):
 
 def retained_brake_scales(assembly, radial_scale, samples, skeleton):
     """Fit only retained socket attachments. Source rotors stay on the rolling joint."""
-    from vehicle_fit import NATIVE_BRAKE_SCALE
+    from vehicle_fit import NATIVE_BRAKE_SCALE, uses_donor_rolling_parts
     keep = {"brakediscs","calipers"} - set(assembly.components)
     if not keep:
         return {}
+    # A partial rim/tyre replacement still has its native wheel catalog.
+    # Only reduce those brakes for measured clearance at the same corner.
+    base = 1. if uses_donor_rolling_parts(assembly.components) else NATIVE_BRAKE_SCALE
     bones = {b["name"]:b for b in skeleton}
     scales = {}
     for corner in sorted(CORNERS):
@@ -399,7 +402,7 @@ def retained_brake_scales(assembly, radial_scale, samples, skeleton):
             ratios.append(rim*radial_scale/lip)
         if not ratios or not all(np.isfinite(v) and v>0 for v in ratios):
             raise ValueError(f"Unusable brake clearance at {corner}")
-        factor = min(1.,NATIVE_BRAKE_SCALE*float(min(ratios)))
+        factor = min(1.,base*float(min(ratios)))
         for family in keep:
             scales[family[:-1]+"_"+corner] = factor
         guard = "brakedisc_guard_"+corner

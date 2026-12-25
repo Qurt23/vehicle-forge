@@ -63,7 +63,7 @@ Selectors name unique mesh instances. Omitting `primitive` assigns all surface p
 
 | Dependency | Deviant requirements |
 | --- | --- |
-| Skeleton and wheels | All three tiers share 290 joints. Use named wheel mounts with about 3.087 m between axles, native wheels, right-wheel orientation and the default 0.4 brake scale. Verify steering wheel motion and suspension. |
+| Skeleton and wheels | All three tiers share 290 joints. Use named wheel mounts with about 3.087 m between axles, native wheels, unaltered wheel sockets and the original brake dimensions from the donor catalog. Verify steering wheel motion and suspension. |
 | Doors and lids | Bind to `door_dside_f`, `door_pside_f`, `bonnet_mesh` and `boot_mesh`. Preserve the droop parents and the bonnet mesh's approximately 0.00617-unit offset from its pivot. |
 | Seating | By default inherit donor seating. Opt-in front seat and steering target translation uses the selected donor hierarchy. Driver anchor and steering target displacements were measured in-game on a Deviant add-on. Arbitrary layouts, passenger animation, native yaw and exact grip remain unverified. |
 | Collision and windows | Retain the 53 groups and 54 collision children. Front door children are 42 and 45. Six pane children cover the rear sides (33, 34), windshields (35, 36) and front sides (44, 47). Fit the shell to those shapes. Collision is inherited. |

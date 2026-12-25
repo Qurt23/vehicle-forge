@@ -379,6 +379,16 @@ def check_package(path,model,*,wheel_source=None):
     if "wheelRenderJoints" in manifest:
         check(components is not None and isinstance(render_joints,dict),
               "Visual wheel joints require an imported assembly")
+    if "donorWheelCatalog" in manifest:
+        from startup_component import verify_wheel_catalog
+        from vehicle_fit import uses_donor_rolling_parts
+        flag=manifest["donorWheelCatalog"]
+        check(type(flag) is int and flag==1 and uses_donor_rolling_parts(components),
+              "Invalid donor wheel catalog")
+        if components is None:
+            check(wheel_source in (None,"native"),"Conflicting donor wheel mode")
+            wheel_source="native"
+        verify_wheel_catalog((path/"startup.body").read_bytes(),model)
     revision=manifest.get("meshletJointRevision")
     check(revision in (None,1),"Unsupported meshlet joint encoding")
     panels=manifest.get("panelSections",{})
