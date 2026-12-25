@@ -66,92 +66,7 @@ def _probe(bind, inverse, scale, frame):
                 contactForwardProjection=float(contact @ forward))
 
 
-def _drive_signs(centres):
-    """Signed local spin for forward travel on the native four-wheel rig.
-
-    Measured wheel steps relative to the stationary carrier have opposite
-    signs across an axle. Derive side from the mount positions, independent
-    of authoring axes, spoke count, handedness of the mesh, or joint order.
-    """
-    frame = _frame(centres)
-    right = frame[0]
-    signs = {}
-    for axle in ("f", "r"):
-        pair = ("l" + axle, "r" + axle)
-        centre = sum(centres[c] for c in pair) / 2
-        for c in pair:
-            offset = (centres[c] - centre) @ right
-            if abs(offset) < 1e-5:
-                raise ValueError("Degenerate wheel track")
-            signs[c] = 1 if offset > 0 else -1
-    return frame, signs
-
-
-def _rolling_basis(basis, frame, sign):
-    """Orient the spindle, preserving the longitudinal phase and handedness."""
-    right, forward, _ = frame
-    if (not np.allclose(basis @ basis.T, np.eye(3), atol=1e-5)
-            or np.linalg.det(basis) <= 0 or abs(basis[0] @ right) < math.sqrt(.5)):
-        raise ValueError("Unsupported native wheel spindle frame")
-    if (basis[0] @ right) * sign < 0:
-        return basis
-    # Change the rolling axis in the joint's rotation, not by scaling
-    # geometry. Preserve the in-plane axis nearest longitudinal.
-    target = basis.copy()
-    keep = 1 + int(np.argmax(np.abs(basis[1:] @ forward)))
-    target[[0, 3-keep]] *= -1
-    return target
-
-
-def rolling_frames(bones):
-    by_name = {bone["name"]: bone for bone in bones}
-    mounts = {c: np.asarray(by_name["wheel_" + c]["bind_matrix"], dtype=float).reshape(4,4)
-              for c in CORNERS}
-    frame, signs = _drive_signs({c: m[3,:3] for c, m in mounts.items()})
-    return {c: _rolling_basis(m[:3,:3], frame, signs[c]) for c, m in mounts.items()}
-
-
-def align_rolling_joints(fragment, bones):
-    """Change only the native spin leaves. Rebuild both binds and any pose cache."""
-    from joint_pose import rotate_leaf
-    by_name = {bone["name"]: bone for bone in bones}
-    for c, target in rolling_frames(bones).items():
-        name = "wheel_" + c
-        basis = np.asarray(by_name[name]["bind_matrix"]).reshape(4,4)[:3,:3]
-        if not np.array_equal(target, basis):
-            rotate_leaf(fragment, bones, name, target)
-
-
-def verify_rolling_pose(fragment, layout, world, inverse):
-    """Check all stored representations after packaging, including the late fit pass."""
-    from vehicle_scene import affine
-    f = fragment
-    sk = f.ptr(f.draw + 24)
-    descriptors, local = f.ptr(sk + 40), f.ptr(sk + 56)
-    cache = f.ptr(f.ptr(160) + 32) if struct.unpack_from("<Q", f.v, 160)[0] else None
-    ids = {n: i for i,(n,_,_) in enumerate(layout)}
-    mounts = {c: ids["wheel_" + c] for c in CORNERS}
-    frame, signs = _drive_signs({c: world[i,3,:3] for c,i in mounts.items()})
-    for c, i in mounts.items():
-        descriptor = descriptors + 80*i
-        scale = np.array(struct.unpack_from("<3f", f.v, descriptor+32))
-        if not np.array_equal(scale, np.ones(3)):
-            raise ValueError(f"{c}: wheel spin requires a rigid joint, not socket scaling")
-        pose = np.frombuffer(f.v, "<f4", 16, local + 64*i).reshape(4,4)
-        checks = [(descriptor, pose)]
-        if cache is not None:
-            checks.append((cache + 48*i + 32, world[i]))
-        for at, expected in checks:
-            rotation = struct.unpack_from("<4f", f.v, at)
-            basis = np.asarray(affine({"rotation": rotation})).T[:3,:3]
-            if not np.allclose(basis, expected[:3,:3], rtol=0, atol=1e-5):
-                raise ValueError(f"{c}: inconsistent wheel rotation descriptor")
-        probe = _probe(world[i], inverse[i], scale, frame)
-        if probe["localAxis"] != 0 or probe["forwardSign"] != signs[c]:
-            raise ValueError(f"{c}: wheel spins against native travel")
-
-
-def verify_kinematics(fragment, reference, assembly, *, rolling=False):
+def verify_kinematics(fragment, reference, assembly):
     """Compare the final serialized native joints with their donor, per tier."""
     f = fragment
     sk = f.ptr(f.draw + 24)
@@ -196,8 +111,7 @@ def verify_kinematics(fragment, reference, assembly, *, rolling=False):
             i = parents[i]
 
     centres = {c:world[stock["wheel_"+c]["index"],3,:3] for c in CORNERS}
-    frame, signs = _drive_signs(centres)
-    targets = rolling_frames(bones) if rolling else {}
+    frame = _frame(centres)
     rows = {}
     for c in sorted(CORNERS):
         wheel, caliper = "wheel_"+c, "caliper_"+c
@@ -212,21 +126,12 @@ def verify_kinematics(fragment, reference, assembly, *, rolling=False):
             ancestor = parents[ancestor]
         scale = scales[w]
         original = np.asarray(bones[w]["bind_matrix"]).reshape(4,4)
-        if rolling:
-            target = original.copy()
-            target[:3,:3] = targets[c]
-            if not np.allclose(target, world[w], rtol=0, atol=1e-5) or not np.array_equal(scale, np.ones(3)):
-                raise ValueError(f"{c}: wheel joint differs from its rolling frame")
-        elif not np.allclose(original,world[w],rtol=0,atol=1e-5):
+        if not np.allclose(original,world[w],rtol=0,atol=1e-5):
             if assembly and {"rims","tyres"} <= set(assembly.components):
                 raise ValueError(f"{c}: native socket scale or rotation leaked into a full wheel replacement")
             if not np.allclose(np.diag(np.r_[scale,1.]) @ original,world[w],rtol=0,atol=1e-5):
                 raise ValueError(f"{c}: wheel frame or pivot differs from the native donor")
         check = _probe(world[w],inverse[w],scale,frame)
-        check["nativeForwardStepSign"] = signs[c]
-        check["travelAligned"] = check["forwardSign"] == signs[c]
-        if rolling and not check["travelAligned"]:
-            raise ValueError(f"{c}: native wheel step rolls backwards")
         parts = (assembly.diagnostics[c]["primitives"] if assembly else ())
         for part in parts:
             key = part["node"],part["primitive"]

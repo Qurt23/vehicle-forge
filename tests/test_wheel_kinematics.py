@@ -26,79 +26,6 @@ class WheelFrames(unittest.TestCase):
                         for c in CORNERS}
         self.frame = _frame(self.centres)
 
-    def test_signed_native_steps_drive_both_sides_in_the_same_direction(self):
-        from wheel_kinematics import _drive_signs, _rolling_basis
-        # A non-axis-aligned vehicle and a right socket already facing inward.
-        # These are attachment transforms, independent of vertex mirroring.
-        yaw = rotation(2, .47)
-        centres = {key: yaw @ value + [4, -5, .2] for key, value in self.centres.items()}
-        frame, signs = _drive_signs(centres)
-        for corner in CORNERS:
-            raw = yaw.T
-            if corner == "rr":
-                raw = rotation(1, np.pi) @ raw
-            target = _rolling_basis(raw, frame, signs[corner])
-            self.assertAlmostEqual(np.linalg.det(target), 1.)
-            np.testing.assert_array_equal(_rolling_basis(target, frame, signs[corner]), target)
-            if corner != "rf":
-                np.testing.assert_array_equal(raw, target)
-            # Replay signed *local* steps measured on opposite native spindles.
-            # Compare a model-space tread point after the new inverse bind.
-            for direction in (1, -1):
-                step = direction * (.03 if corner.startswith("r") else -.03)
-                motion = target.T @ rotation(0, step).T @ target
-                _, forward, up = frame
-                self.assertGreater((up @ motion) @ forward * direction, 0)
-                self.assertLess((-up @ motion) @ forward * direction, 0)
-                if corner == "rf":
-                    stale = raw.T @ rotation(0, step).T @ raw
-                    self.assertLess((up @ stale) @ forward * direction, 0)
-        with self.assertRaisesRegex(ValueError, "spindle"):
-            _rolling_basis(np.diag([-1, 1, 1]), self.frame, 1)
-
-    def test_rolling_pose_serializes_without_moving_wheels_or_other_joints(self):
-        from reference_data import extract
-        from reference_fragment import ReferenceFragment
-        from wheel_kinematics import align_rolling_joints, verify_rolling_pose
-        from native_preflight import verify_pose
-        folder = os.getenv("FORGE_TEST_PHOENIX_DIR")
-        if not folder:
-            self.skipTest("set FORGE_TEST_PHOENIX_DIR for native rolling frame tests")
-        for donor in ("phoenix", "deviant"):
-            if donor == "deviant" and not (Path(folder)/"deviant.zft").exists():
-                continue
-            for suffix in ("", "_hi", "_mid"):
-                path = Path(folder)/(donor+suffix+".zft")
-                f = ReferenceFragment(path)
-                ref = extract(path)
-                bones = ref["drawable"]["skeleton"]
-                layout = [(b["name"], b["parent"] if b["parent"] is not None else 65535, None)
-                          for b in bones]
-                parents = [b[1] for b in layout]
-                sk = f.ptr(f.draw + 24)
-                def pose():
-                    local, inv = (np.frombuffer(f.v, "<f4", 16*len(bones), f.ptr(sk+field))
-                                  .reshape(-1,4,4)[:,:,:3] for field in (56, 48))
-                    return verify_pose(parents, local, inv), inv
-                old = pose()[0]
-                with self.assertRaisesRegex(ValueError, "against native travel"):
-                    verify_rolling_pose(f, layout, *pose())
-                align_rolling_joints(f, bones)
-                once = bytes(f.v)
-                align_rolling_joints(f, bones)
-                self.assertEqual(bytes(f.v), once)
-                verify_rolling_pose(f, layout, *pose())
-                result = verify_kinematics(f, ref, None, rolling=True)
-                self.assertTrue(all(c["travelAligned"] for c in result["corners"].values()))
-                new = pose()[0]
-                np.testing.assert_allclose(new[:,3,:], old[:,3,:], atol=1e-6)
-                others = [b["index"] for b in bones if b["name"] not in {"wheel_rf", "wheel_rr"}]
-                np.testing.assert_allclose(new[others], old[others], atol=1e-6)
-                i = result["corners"]["rf"]["wheel"]
-                struct.pack_into("<4f", f.v, f.ptr(sk+40) + 80*i, 0, 0, 0, 1)
-                with self.assertRaisesRegex(ValueError, "rotation descriptor"):
-                    verify_rolling_pose(f, layout, *pose())
-
     def test_paired_socket_signs_and_authored_rotation_are_distinct(self):
         for c,pivot in self.centres.items():
             scale = np.array([-1,1,-1] if c.startswith("r") else [1,1,1])
@@ -123,6 +50,15 @@ class WheelFrames(unittest.TestCase):
             _probe(bind,np.eye(4)[:,:3],np.ones(3),self.frame)
         with self.assertRaisesRegex(ValueError,"rotation frame"):
             _probe(bind,inv,np.array([-1,1,1]),self.frame)
+
+    def test_reject_experimental_spindle_rotation_before_install(self):
+        from native_preflight import check_package
+        from tempfile import TemporaryDirectory
+        with TemporaryDirectory() as root:
+            directory = Path(root)
+            (directory/"package.json").write_text('{"wheelSpinRevision":1}', encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "wheel joint rotation"):
+                check_package(directory, "fixture")
 
     def test_native_tiers_and_imported_brake_owners(self):
         from reference_data import extract

@@ -146,7 +146,7 @@ def check_wheel_sections(names, source, components=None):
         raise ValueError("Invalid wheel source")
 
 
-def inspect_fragment(raw, *, panel_sections=None, donor="phoenix", retained_tier=None, lamp_levels=None, wheel_source=None, meshlet_revision=None, spin_revision=None, components=None, steering_expected=False, package_levels=None):
+def inspect_fragment(raw, *, panel_sections=None, donor="phoenix", retained_tier=None, lamp_levels=None, wheel_source=None, meshlet_revision=None, components=None, steering_expected=False, package_levels=None):
     from panels import JOINTS, alignment, mapping, read_groups, section_owners
     from position_buffer import position_bounds
     from reference_fragment import FragmentView
@@ -186,9 +186,6 @@ def inspect_fragment(raw, *, panel_sections=None, donor="phoenix", retained_tier
     world=verify_pose([row[1] for row in layout],*pose)
     if wheel_source is not None or package_levels is not None:
         check_axle_links(layout,world)
-    if spin_revision is not None:
-        from wheel_kinematics import verify_rolling_pose
-        verify_rolling_pose(FragmentView(v,p), layout, world, pose[1])
     if panel_sections is not None:
         skeleton=[dict(index=i,name=name,parent=parent if i else None,pivot=world[i,3,:3])
                   for i,(name,parent,_) in enumerate(layout)]
@@ -331,6 +328,8 @@ def check_handling(path,model):
     import json
     from handling_info import validate_binding,inspect_private
     manifest=json.loads((path/"package.json").read_text(encoding="utf-8-sig"))
+    check("wheelSpinRevision" not in manifest,
+          "Obsolete experimental wheel joint rotation. Recompile from the editable project.")
     from donor_profiles import package_profile
     donor=package_profile(manifest)
     private=manifest.get("privateHandlingInfo",False)
@@ -362,8 +361,6 @@ def check_package(path,model,*,wheel_source=None):
         components=validate_components(manifest["importedWheelAssembly"])
         check(wheel_source in (None,"imported"),"Conflicting imported wheel assembly")
         wheel_source="imported"
-    spin=manifest.get("wheelSpinRevision")
-    check(spin is None or (type(spin) is int and spin == 1),"Unsupported wheel spin revision")
     revision=manifest.get("meshletJointRevision")
     check(revision in (None,1),"Unsupported meshlet joint encoding")
     panels=manifest.get("panelSections",{})
@@ -379,7 +376,7 @@ def check_package(path,model,*,wheel_source=None):
     for name in names:
         try:
             layout,pose=inspect_fragment((path/name).read_bytes(),panel_sections=panels.get(name),lamp_levels=lamp_levels,wheel_source=wheel_source,
-                donor=manifest.get("donor","phoenix"),meshlet_revision=revision,spin_revision=spin,components=components,
+                donor=manifest.get("donor","phoenix"),meshlet_revision=revision,components=components,
                 steering_expected=manifest.get("steeringBound",False), package_levels=package_levels,
                 retained_tier=name[len(model):-4] if manifest.get("retainDonorWindows") else None)
             check(all(level==lamp_levels[0] for level in lamp_levels),
