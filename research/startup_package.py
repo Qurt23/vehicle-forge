@@ -79,7 +79,7 @@ def build(source,archive,model,info=None,catalog=None,*,fit=None,donor="phoenix"
                 section=fit_brakes(section,fit["brake_scale"])
             if "exclude_box" in fit:
                 section=exclude_sections(section,fit["exclude_box"],fit["expected_sections"])
-            if fit.get("orient_right_wheels",False) and not assembly:
+            if fit.get("orient_right_wheels",False) and not assembly and "wheelSpinRevision" not in imported:
                 from vehicle_fit import orient_right_wheels
                 section=orient_right_wheels(section)
             if fit.get("seat_group_offsets") or fit.get("steering_target") is not None:
@@ -126,6 +126,8 @@ def build(source,archive,model,info=None,catalog=None,*,fit=None,donor="phoenix"
     if imported:
         if imported.get("occupantFit",{}).get("primitives"):
             manifest["steeringBound"]=True
+        if "wheelSpinRevision" in imported:
+            manifest["wheelSpinRevision"] = imported["wheelSpinRevision"]
         if "meshletJointRevision" in imported:
             manifest["meshletJointRevision"]=imported["meshletJointRevision"]
         if imported.get("reference","Phoenix").lower()!=donor:

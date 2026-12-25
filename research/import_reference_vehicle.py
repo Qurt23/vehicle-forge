@@ -173,8 +173,11 @@ def main(*,vehicle=None):
                     target = args.model_id + suffix
                     fragment.rename_vehicle(original, target)
                     name = target + ".zft"
-                if config.get("wheel_source", "imported") == "native" or (
-                        assembly and not {"rims","tyres"}.issubset(assembly.components)):
+                if config.get("wheels"):
+                    from wheel_kinematics import align_rolling_joints
+                    align_rolling_joints(fragment, bones)
+                    manifest["wheelSpinRevision"] = 1
+                elif config.get("wheel_source", "imported") == "native":
                     from vehicle_fit import orient_right_wheels
                     fragment.v=bytearray(orient_right_wheels(fragment.v))
                 if assembly:
@@ -185,7 +188,7 @@ def main(*,vehicle=None):
                         fragment.v=bytearray(fit_leaf_scales(fragment.v,scales))
                 if config.get("wheels"):
                     from wheel_kinematics import verify_kinematics
-                    report.data["tiers"][tier]["wheelKinematics"]=verify_kinematics(fragment,reference,assembly)
+                    report.data["tiers"][tier]["wheelKinematics"]=verify_kinematics(fragment,reference,assembly,rolling=True)
                 payload=fragment.finish()
                 (out/name).write_bytes(payload)
                 manifest["tiers"][name]={"bytes":len(payload),"geometries":count,
