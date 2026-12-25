@@ -27,11 +27,12 @@ def description(key):
 
 
 def preferred(rows):
+    from .runners import supports_startup
     # A configured game is more useful than an unbound but complete pair.
     ranks = {k: i for i, k in enumerate(versions()) if k.startswith("vodka-")}
     candidates = [(bool(s["error"]), ranks[s["profile_id"]], key)
                   for key, s in rows.items() if s.get("profile_id") in ranks
-                  and s["abi"] == 1 and s["pairing_status"] == "verified"
+                  and supports_startup(s) and s["pairing_status"] == "verified"
                   and s["dependency_status"] == "available"
                   and (not s["error"] or s["game"] == "unconfigured")]
     return min(candidates)[2] if candidates else None
@@ -89,11 +90,12 @@ def folder_candidates(folder):
 def preferred_in_folder(rows, manual=None):
     """Prefer a verified family/version, preserving explicit target intent."""
     order={key:i for i,key in enumerate(versions())}
+    from .runners import supports_startup
     def rank(item):
         key,row=item
         profile=row.get("profile_id")
         return (bool(manual and profile!=manual),
-                not (row.get("abi")==1 and row.get("pairing_status")=="verified"
+                not (supports_startup(row) and row.get("pairing_status")=="verified"
                      and row.get("dependency_status") in ("available","no-profile")),
                 order.get(profile,len(order)),bool(row.get("error")),key)
     return min(rows.items(),key=rank)[0] if rows else None

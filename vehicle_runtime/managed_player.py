@@ -1,7 +1,7 @@
 """Materialize reviewed local player files outside a selected stock installation.
 
-The stock executables remain ABI 0. No patching, copying or running the selected
-files. Only the private executable may receive a new path-specific approval.
+Stock executables retain ABI 0. Only isolated, verified copies can receive
+a path-specific approval, with a separate scope for the original VFS route.
 """
 import json
 from pathlib import Path
@@ -159,7 +159,13 @@ def check_binding(root, data):
     stock = Path(data["originalRunner"])
     target = check_source(stock, data["managedSourceSha256"])
     exe = folder_for(root.parent.name) / (RUNNER_PROFILES[target][1] + ".exe")
-    if data.get("sourceBuild"):
+    if data.get("originalVfs"):
+        from . import stock_player
+        if (data.get("sourceBuild") or Path(data["executable"]) != exe or
+                not stock_player.eligible(target, data["managedSourceSha256"]) or
+                not player.exact(exe, data["managedSourceSha256"])):
+            raise ValueError("The original player binding changed. Check the selected installation.")
+    elif data.get("sourceBuild"):
         from .source_player import matches
         if (Path(data["executable"]) != exe or not matches(exe, data["sourceBuild"], target)
                 or not player.exact(exe, data["sourceBuild"])):
@@ -170,7 +176,7 @@ def check_binding(root, data):
     return target
 
 
-def prepare(key, stock, fingerprint, *, consent, progress, cancelled, source_build=None, component=None):
+def prepare(key, stock, fingerprint, *, consent, progress, cancelled, source_build=None, component=None, original_vfs=False):
     from project import load, save
     from . import runners, library
     from .reference_host import idle
@@ -195,6 +201,10 @@ def prepare(key, stock, fingerprint, *, consent, progress, cancelled, source_bui
     player.regular(folder.parent)
     folder.parent.mkdir(parents=True, exist_ok=True)
     host = folder / (RUNNER_PROFILES[target][1] + ".exe")
+    if original_vfs:
+        from . import stock_player
+        if component or source_build or not stock_player.eligible(target, fingerprint):
+            raise ValueError("Choose one supported original player.")
     if component is not None:
         from . import player_component
         if source_build is not None:
@@ -202,7 +212,7 @@ def prepare(key, stock, fingerprint, *, consent, progress, cancelled, source_bui
         receipt = player_component.prepare(stock, fingerprint, component, consent=consent,
                                            progress=progress, cancelled=cancelled)
         source_build = receipt["host"]
-    sha = source_build or host_hash(target)
+    sha = fingerprint if original_vfs else source_build or host_hash(target)
     built = target if source_build else None
     if built:
         from . import source_player
@@ -216,13 +226,16 @@ def prepare(key, stock, fingerprint, *, consent, progress, cancelled, source_bui
             stage = Path(tmp) / "Player"
             stage.mkdir()
             try:
-                if built:
+                if original_vfs:
+                    stock_player.materialize(stock, target, stage, progress, cancelled)
+                elif built:
                     source_player.copy_build(target, sha, stage, cancelled)
                 else:
                     unpack(target, archive(target), stage, cancelled)
             except zipfile.BadZipFile as exc:
                 raise ValueError("Damaged player support archive. Restore the complete Studio folder.") from exc
-            player.inspect_host(stage / host.name, sha, built=built)
+            if not original_vfs:
+                player.inspect_host(stage / host.name, sha, built=built)
             _cancel(cancelled)
             with library.locked():
                 idle({"process": host.name})
@@ -249,10 +262,17 @@ def prepare(key, stock, fingerprint, *, consent, progress, cancelled, source_bui
     # authorized it. Recheck it and use the exact same activation gate on retry.
     updated = dict(before, executable=str(host), originalRunner=str(stock),
                    managedSourceSha256=fingerprint)
-    if built:
+    if original_vfs:
+        updated["originalVfs"] = True
+    elif built:
         updated["sourceBuild"] = sha
     check_binding(root, updated)
-    player.activate(host, sha, consent=True, progress=progress, cancelled=cancelled, source=stock.parent, built=built)
+    if original_vfs:
+        idle({"process": host.name})
+        _cancel(cancelled)
+        stock_player.authorize(host, target, consent=consent)
+    else:
+        player.activate(host, sha, consent=True, progress=progress, cancelled=cancelled, source=stock.parent, built=built)
     with library.locked():
         _cancel(cancelled)
         player.regular(record)
@@ -260,8 +280,13 @@ def prepare(key, stock, fingerprint, *, consent, progress, cancelled, source_bui
                 (player.digest(config) if config.exists() else None) != old_config):
             raise ValueError("Profile changed during setup. Select the folder again.")
         check_binding(root, updated)
-        player.inspect_host(host, sha, built=built)
-        if not player.approval(host, sha) or not all(
+        if original_vfs:
+            stock_player.verify(host, target)
+            authorized = stock_player.approved(host, target)
+        else:
+            player.inspect_host(host, sha, built=built)
+            authorized = player.approval(host, sha)
+        if not authorized or not all(
                 player.exact(folder / name, digest) for name, digest in player.UPSTREAM_097.items()):
             raise ValueError("Private player verification failed. Check the original installation and retry.")
         # A session binds absolute archive and provider paths. Never launch

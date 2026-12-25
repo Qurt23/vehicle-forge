@@ -97,6 +97,82 @@ class ManagedPlayer(unittest.TestCase):
         managed.prepare(self.key, self.stock, self.sha, **(options | kw))
         return runners.executable(self.key)
 
+    def test_original_player_respects_clean_launch_and_isolates_provider_paths(self):
+        from vehicle_runtime.stock_player import launch_environment
+        for key in ("VISE_DISABLE_BOOTSTRAP", "VISE_XINPUT_NO_BOOTSTRAP", "LARP_NO_MODS"):
+            with self.assertRaisesRegex(ValueError, "Clean Launch"):
+                launch_environment({key: "1"})
+        inherited = dict(VISE_NOTIFY_ONLY="1", VISE_STARTUP_RESOURCES="stale",
+                         VEHICLE_FORGE_STARTUP_ARCHIVE="wrong", LARP_MODS_DIR="foreign",
+                         LARP_PIPELINE_CACHE_DIR="stale", LARP_HDR_AUTO="1", LARP_UNFOCUSED_FPS="30")
+        self.assertEqual(launch_environment(inherited), {"LARP_HDR_AUTO": "1", "LARP_UNFOCUSED_FPS": "30"})
+
+    def original_candidate(self):
+        from vehicle_runtime import stock_player
+        source = self.inputs()
+        folder = source / "shader-replace"
+        folder.mkdir()
+        (folder / "test.dxil").write_bytes(b"sample")
+        target = "vodka-0.9.0"
+        inputs = stock_player._runtime(self.stock, target)
+        spec = dict(shaderFiles=[], agilityFiles={}, agilityPackage="fixture")
+        for p in (patch.dict(stock_player.PINS, {target: (self.sha, stock_player._fingerprint(inputs))}),
+                  patch.object(stock_player, "requirements", return_value=spec)):
+            p.start()
+            self.addCleanup(p.stop)
+        return source
+
+    def test_original_vfs_separate_consent_and_no_abi_or_source_build(self):
+        from vehicle_runtime import stock_player
+        source = self.original_candidate()
+        before = snapshot(source)
+        row = runners.inspect(self.key, display=True)
+        self.assertTrue(row["prepare_original"])
+        self.assertFalse(runners.supports_startup(row))
+        with self.assertRaises(PermissionError):
+            self.prepare(original_vfs=True, consent=False)
+        with patch.object(managed, "unpack", side_effect=AssertionError("unexpected player package")):
+            host = self.prepare(original_vfs=True)
+        self.assertNotEqual(self.stock, host)
+        self.assertEqual(self.stock.read_bytes(), host.read_bytes())
+        self.assertEqual(before, snapshot(source))
+        self.assertFalse((host.parent / "plugins/own.asi").exists())
+        self.assertIsNone(player.approval(host, self.sha))
+        self.assertTrue(stock_player.approved(host, "vodka-0.9.0"))
+        self.assertFalse(stock_player.approved(self.stock, "vodka-0.9.0"))
+        self.assertEqual(runners.add(self.stock), self.key)
+        row = runners.inspect(self.key, display=True)
+        self.assertEqual((row["abi"], row["pairing_status"]), (0, "verified"))
+        self.assertTrue(runners.supports_startup(row))
+        self.assertFalse(row["startup_archive_overlay"])
+        with self.assertRaisesRegex(ValueError, "No modded game environment"):
+            runners.require(self.key)
+        (host.parent / "plugins/unexpected.asi").write_bytes(pe("extra"))
+        with self.assertRaisesRegex(ValueError, "exact official"):
+            runners.inspect(self.key)
+
+    def test_changed_original_files_reject_new_pair(self):
+        self.original_candidate()
+        (self.stock.parent / "shader-replace/test.dxil").write_bytes(b"different")
+        self.assertFalse(runners.inspect(self.key, display=True)["prepare_original"])
+        with self.assertRaisesRegex(ValueError, "runtime files changed"):
+            self.prepare(original_vfs=True)
+        self.assertEqual(runners.executable(self.key), self.stock)
+
+    def test_original_vfs_rejects_different_scope_and_local_runtime_change(self):
+        from vehicle_runtime import stock_player
+        self.original_candidate()
+        host = self.prepare(original_vfs=True)
+        approval = stock_player.approval_path(host)
+        record = load(approval)
+        save(approval, dict(record, startupAbi=1))
+        with self.assertRaisesRegex(ValueError, "pairing"):
+            runners.inspect(self.key)
+        save(approval, record)
+        (host.parent / "shader-replace/test.dxil").write_bytes(b"different")
+        with self.assertRaisesRegex(ValueError, "runtime files changed"):
+            runners.inspect(self.key)
+
     def test_existing_stock_profiles_become_private_and_reselect_without_duplicates(self):
         for target in ("vodka-0.9.0", "lmb-0.8.1"):
             with self.subTest(target=target):

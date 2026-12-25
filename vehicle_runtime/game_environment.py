@@ -54,7 +54,7 @@ def plan(home,key,*,replace=False):
         check_workspace(Path(info["original_path"]), workspace_paths.root(home))
     overlay=info.get("startup_archive_overlay",False)
     destination=destination_for(home,key,title.parent,overlay=overlay)
-    if key==runners.REFERENCE or info["abi"]!=1 or info["pairing_status"]!="verified":
+    if key==runners.REFERENCE or not runners.supports_startup(info) or info["pairing_status"]!="verified":
         raise ValueError("Select a verified adapted runner and complete VISE setup first.")
     if info["dependency_status"] not in ("available","no-profile"):
         raise ValueError("Select a complete installation from your runner provider.")

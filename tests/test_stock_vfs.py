@@ -120,3 +120,24 @@ class OriginalStreamTests(unittest.TestCase):
                         [line.replace("rawIdx=11", "rawIdx=10") for line in records]):
             with self.assertRaises(ValueError):
                 vfs.observed_slots(altered, folder, self.keys)
+
+    def test_atomic_refresh_reuse_removal_and_unmanaged_files(self):
+        def prepare():
+            return vfs.prepare_launch(self.root, self.provider, self.index)
+
+        self.assertTrue(prepare())
+        with patch.object(vfs, "stage_layer", side_effect=AssertionError("unnecessary copy")):
+            self.assertFalse(prepare())
+        self.provider = self.root / "reduced"
+        self.source(["model_b"], ["model_b"])
+        with patch("project.save", side_effect=OSError("interrupted")):
+            with self.assertRaises(OSError):
+                prepare()
+        self.assertTrue((self.layer / "stream/addon/model_a.zft").exists())
+        self.assertTrue(prepare())
+        self.assertFalse((self.layer / "stream/addon/model_a.zft").exists())
+        foreign = self.layer / "my_file.zft"
+        foreign.write_bytes(b"keep")
+        with self.assertRaisesRegex(ValueError, "changed"):
+            prepare()
+        self.assertEqual(foreign.read_bytes(), b"keep")

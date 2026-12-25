@@ -243,7 +243,17 @@ def launch(key=runners.REFERENCE, *, wait=False, options=None):
         if (expected and index.get("handlingRevision")!=2) or index.get("handling",{})!=expected or (expected and
                 index.get("handlingDigest")!=hashlib.sha256((provider/"sdk_addons/vehiclehandling.zmt").read_bytes()).hexdigest()):
             raise ValueError("Handling catalog changed or missing. Rebuild startup before launch.")
+        from .stock_player import SCOPE
+        direct = cfg.get("transport") == SCOPE
         env=os.environ.copy()
+        if direct:
+            from .stock_vfs import prepare_launch
+            if (not runners.inspect(key).get("original_vfs")
+                    or not verified_snapshot(provider, index, cfg)):
+                raise ValueError("Original runner snapshot changed. Prepare it again before Play.")
+            from .stock_player import launch_environment
+            env = launch_environment(env)
+            prepare_launch(runners.executable(key).parent, provider, index)
         env.update(cfg["environment"])
         if key!=runners.REFERENCE:
             from .runner_storage import identity, reuse, startup_options
@@ -262,7 +272,7 @@ def launch(key=runners.REFERENCE, *, wait=False, options=None):
             env["LOCALAPPDATA"]=str(runtime_home.parent)
         if key!=runners.REFERENCE:
             env.pop("LARP_MODS_DIR",None)
-        if rows:
+        if rows and not direct:
             env["VISE_PRIVATE_STARTUP_ADDONS"]="1"
             env["VISE_VEHICLE_LABELS"]=str(provider/"vehicles.lang")
             env["VISE_STARTUP_RESOURCES"]=str(provider/"resources.tsv")
@@ -272,9 +282,13 @@ def launch(key=runners.REFERENCE, *, wait=False, options=None):
         logs=root/"logs"
         check=logs/"studio-session.check"
         check.write_text("\n".join(stock_ids(HOME)+[r["modelHash"] for r in rows])+"\n",encoding="ascii")
-        env["VEHICLE_SDK_WORLD_CONTROL"]=str(check)
-        env["VEHICLE_SDK_LOAD_GATE"]=str(logs/"studio-session.disabled")
-        env["VISE_PRIVATE_EARLY_INFO"]="1"
+        if direct:
+            from .stock_player import runtime_paths
+            runtime_paths(runners.executable(key), env)
+        else:
+            env["VEHICLE_SDK_WORLD_CONTROL"]=str(check)
+            env["VEHICLE_SDK_LOAD_GATE"]=str(logs/"studio-session.disabled")
+            env["VISE_PRIVATE_EARLY_INFO"]="1"
         log = session_log_path(base, root)
         log.parent.mkdir(parents=True,exist_ok=True)
         with log.open("wb") as stream:

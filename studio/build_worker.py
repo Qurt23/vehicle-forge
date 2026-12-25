@@ -67,7 +67,7 @@ def review_install(work, key, source, model, owner=None):
         conflict = runners.target_conflict(key, info)
         if conflict:
             raise ValueError(conflict)
-        if not info["abi"] or info["missing"] or info["game"]=="unknown":
+        if not runners.supports_startup(info) or info["missing"] or info["game"]=="unknown":
             raise ValueError(info["error"])
     if (base/"multi-host.json").exists():
         reference_host.idle(project.load(base/"multi-host.json"))
@@ -137,7 +137,7 @@ def run(work):
                     print(unavailable_status(str(exc)), flush=True)
             if action=="remove" and key != runners.REFERENCE:
                 info=runners.inspect(key)
-                if not info["abi"] or info["missing"] or info["game"]=="unknown":
+                if not runners.supports_startup(info) or info["missing"] or info["game"]=="unknown":
                     raise ValueError(info["error"])
             if (base/"multi-host.json").exists():
                 reference_host.idle(project.load(base/"multi-host.json"))

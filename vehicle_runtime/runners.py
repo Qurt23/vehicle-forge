@@ -117,6 +117,11 @@ def staged_match(path, fingerprint, target):
     return None
 
 
+def supports_startup(info):
+    """Report a distinct verified method without ever upgrading the host ABI."""
+    return bool(info and (info.get("abi") == 1 or info.get("original_vfs")))
+
+
 def target_error(target, info):
     """Build intent never supplies identity or authorizes a path."""
     if not target:
@@ -135,7 +140,7 @@ def target_error(target, info):
         if not info.get("support_available"):
             return "This original runner cannot start installed vehicles. Choose another compatible installation or work offline."
         return "Choose Check and prepare to set up a private player for this installation."
-    if not info.get("abi"):
+    if not supports_startup(info):
         return f"{target} needs the ABI-1 integration. Select a compatible adapted installation."
     if info.get("pairing_status") != "verified":
         return f"{target} identified. Restore its approved component set in Runner setup before continuing."
@@ -256,12 +261,15 @@ def inspect(key, *, display=False):
     root=directory(key)
     path=executable(key)
     fingerprint=digest(path)
+    from . import stock_player
     private = False
+    original_vfs = False
     original = None
     if key != REFERENCE:
         binding = load(root/"runner.json")
         if "managedSourceSha256" in binding and path != Path(binding["originalRunner"]):
             managed_player.check_binding(root, binding)
+            original_vfs = bool(binding.get("originalVfs"))
             original = binding["originalRunner"]
             private = True
     stock_target = managed_player.identify(path, fingerprint) if not private else None
@@ -287,6 +295,13 @@ def inspect(key, *, display=False):
     # Resolve once from trusted evidence, independently of display names and file version metadata.
     profile_id = spec.profile_id if spec else local["runner"] if local else eligible
     pair,missing=component_pair(fingerprint,{name:path.parent/name for name in COMPONENTS},path)
+    if original_vfs:
+        # The approved original program and VISE are scoped to this private
+        # directory. Neither the global host table nor ABI-1 policies change.
+        if abi or local or not stock_player.approved(path, profile_id):
+            raise ValueError("Confirm the original VISE pairing for this private player.")
+        stock_player.verify(path, profile_id)
+        pair, missing = stock_player.UPSTREAM_097, []
     if eligible and not local:
         # Only for display until the user approves the precise host and set.
         from .player import UPSTREAM_097
@@ -295,7 +310,7 @@ def inspect(key, *, display=False):
     config=root/"multi-host.json"
     game="unconfigured"
     error=""
-    if not abi:
+    if not abi and not original_vfs:
         error="No verified synchronous startup adapter for this executable"
     elif missing:
         error="Missing or incompatible components: "+", ".join(missing)
@@ -352,7 +367,14 @@ def inspect(key, *, display=False):
                 for field,folder in (("LARP_DATA_DIR","data"),("LARP_CACHE_DIR","cache")):
                     if Path(cfg["environment"][field]).resolve()!=base/folder:
                         error="Profile data and cache must be isolated"
-            if not cfg["environment"].get("VISE_NOTIFY_ONLY"):
+            if original_vfs:
+                if (cfg.get("transport") != stock_player.SCOPE or not cfg.get("sharedGameSource")
+                        or overlay or set(cfg["environment"]) != {"LARP_DATA_DIR", "LARP_CACHE_DIR"}):
+                    raise ValueError("Expected a protected game view for this original runner.")
+                from .game_environment import destination_for
+                if title.parent != destination_for(HOME, key, source):
+                    raise ValueError("The original runner is bound to another game view.")
+            elif cfg.get("transport") == stock_player.SCOPE or not cfg["environment"].get("VISE_NOTIFY_ONLY"):
                 error="Startup bridge disabled"
     except (OSError, ValueError, KeyError, TypeError, IndexError) as exc:
         if not display:
@@ -368,7 +390,9 @@ def inspect(key, *, display=False):
     if not error or display:
         from .runner_dependencies import requirements, runtime_errors, recovery_message
         runner = profile_id if profile_id != "larp-city" else None
-        if runner:
+        if original_vfs:
+            dependency_status = "available"  # Exact original inventory verified above.
+        elif runner:
             revision = RUNNER_PROFILES[runner][0]
             try:
                 runtime_spec = requirements(runner, revision)
@@ -387,14 +411,17 @@ def inspect(key, *, display=False):
                 error = runtime_recovery
         elif recognized:
             dependency_status = "no-profile"
-    pairing_status = "not-authorized" if not abi else "mismatch" if missing else "verified"
+    pairing_status = "not-authorized" if not (abi or original_vfs) else "mismatch" if missing else "verified"
     if stock_target:
         original = str(path)
     support_available = bool(stock_target and (managed_player.archive(stock_target).is_file()
                                                or (managed_player.folder_for(key) / (RUNNER_PROFILES[stock_target][1] + ".exe")).is_file()))
     source_build = source_cached = False
     component = None
-    if stock_target:
+    direct = stock_player.available(path, stock_target, fingerprint)
+    if direct:
+        support_available = True
+    elif stock_target:
         from .source_player import possible, pointer
         from .player_component import available
         source_cached = pointer(stock_target).is_file()
@@ -405,6 +432,7 @@ def inspect(key, *, display=False):
         source_build = ((source_cached and not managed_player.archive(stock_target).is_file())
                         or (developer and not support_available and possible(stock_target)))
     return dict(stock_target=stock_target,private_player=private,original_path=original,
+        original_vfs=original_vfs, prepare_original=direct,
         source_build=source_build,source_cached=source_cached,
         runner_component=component.archive if component else None,
         support_available=support_available,
@@ -413,17 +441,18 @@ def inspect(key, *, display=False):
         recognized=recognized,pairing_status=pairing_status,
         dependency_status=dependency_status,runtime_missing=runtime_missing,runtime_recovery=runtime_recovery,
         sha256=fingerprint,version=spec.version if spec else RUNNER_PROFILES[profile_id][2] if profile_id else "unknown",
-        capabilities=list(spec.capabilities) if spec else ["profile", "package-v1", "startup-v1"] if local else [],
-        packages=list(spec.packages) if spec else [1] if local else [],
-        limitations=("Verified player cache. Separate review required." if source_build and source_cached
+        capabilities=["profile", "package-v1", "original-vfs"] if original_vfs else list(spec.capabilities) if spec else ["profile", "package-v1", "startup-v1"] if local else [],
+        packages=[1] if original_vfs else list(spec.packages) if spec else [1] if local else [],
+        limitations=("Private game view requires Windows hardlinks on the game drive." if direct or original_vfs
+                     else "Verified player cache. Separate review required." if source_build and source_cached
                      else "Isolated local compilation and separate review required." if source_build
                      else "Missing startup notification and private archive redirection." if stock_target and not support_available
                      else "Uses a separate Vehicle Forge folder. Original installation stays unchanged." if stock_target or private
                      else spec.limitations if spec else "Local native evaluation only" if local else "Unreviewed executable"),
         player_eligible=bool(eligible and (not local or local["scope"]=="upstream-097-player")),
-        provider="Original VISE 0.9.7" if eligible and (not local or local.get("scope")=="upstream-097-player") else
+        provider="Original VISE 0.9.7" if original_vfs or eligible and (not local or local.get("scope")=="upstream-097-player") else
             "Approved diagnostic profile" if local else "Existing installation",
-        runtime="Optional diagnostics off" if eligible and (not local or local.get("scope")=="upstream-097-player") else
+        runtime="Optional diagnostics off" if original_vfs or eligible and (not local or local.get("scope")=="upstream-097-player") else
             "missing or incompatible" if "plugins/vehicle_runtime.asi" in missing else pair.get("plugins/vehicle_runtime.asi","")[:12],
         vise="missing or incompatible" if any("vise" in f or "xinput" in f for f in missing) else pair.get("vise_core.dll","")[:12])
 
@@ -496,7 +525,7 @@ def configure(key, title, *, shared_game_source=None, overlay_archive=None, sess
     from .startup import original
     from metadata_append import BASE_SHA
     info=inspect(key)
-    if key==REFERENCE or not info["abi"] or info["missing"]:
+    if key==REFERENCE or not supports_startup(info) or info["missing"]:
         raise ValueError("Select an experimental adapter with the verified VISE components")
     home=directory(key)
     config=home/"multi-host.json"
@@ -534,7 +563,10 @@ def configure(key, title, *, shared_game_source=None, overlay_archive=None, sess
         raise ValueError("Unsafe mount path")
     for path in (base/"logs",base/"cache",(base/provider).parent):
         path.mkdir(parents=True,exist_ok=True)
-    env=dict(VISE_NOTIFY_ONLY="1",VISE_PRIVATE_EARLY_FRAGMENTS="1")
+    direct = info.get("original_vfs")
+    if direct and not shared_game_source:
+        raise ValueError("Use the protected game view for this original runner.")
+    env={} if direct else dict(VISE_NOTIFY_ONLY="1",VISE_PRIVATE_EARLY_FRAGMENTS="1")
     env.update(LARP_CACHE_DIR=str(base/"cache"),LARP_DATA_DIR=str(base/"data"))
     cfg=dict(root=str(base),process=Path(info["path"]).name,privateArchive=str(pack),
              arguments=["run",str(title),"--execute","--","-skipToIIS"],
@@ -549,4 +581,7 @@ def configure(key, title, *, shared_game_source=None, overlay_archive=None, sess
             from .game_environment import validate_view
             validate_view(source,title.parent)
         cfg["sharedGameSource"]=str(source)
+    if direct:
+        from .stock_player import SCOPE
+        cfg["transport"] = SCOPE
     save(config,cfg)

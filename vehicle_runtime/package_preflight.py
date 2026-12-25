@@ -30,8 +30,8 @@ def inspect_package(source, base, expected, stock, profile=None):
     seen, resources = {}, dict.fromkeys(stock, "original vehicle")
     update = False
     if profile:
-        if not profile["abi"] or profile["game"] not in ("unconfigured", runners.BUILD):
-            errors.append("Incompatible ABI or title. Select a verified ABI-1 profile for "+runners.BUILD)
+        if not runners.supports_startup(profile) or profile["game"] not in ("unconfigured", runners.BUILD):
+            errors.append("Incompatible ABI or title. Select a verified player profile for "+runners.BUILD)
         if profile["missing"]:
             errors.append("Repair runner components: "+", ".join(profile["missing"]))
         if 1 not in profile["packages"]:

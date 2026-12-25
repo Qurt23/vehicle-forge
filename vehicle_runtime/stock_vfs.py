@@ -28,7 +28,7 @@ def stream_keys(models, handling):
     keys = {}
     seen = set()
     for model in models:
-        if not re.fullmatch(r"[a-z0-9_]+", model):
+        if not re.fullmatch(r"[a-z][a-z0-9_]{1,47}", model):
             raise ValueError("Invalid vehicle identifier")
         files = [model + suffix + ".zft" for suffix in ("", "_hi", "_mid")]
         files.append(model + "_vehicleinfostr.zmt")
@@ -143,3 +143,50 @@ def observed_slots(lines, folder: Path, expected):
     if set(slots) != set(expected):
         raise ValueError("Incomplete VISE stream registrations")
     return slots
+
+
+def _inventory(layer):
+    files = {}
+    for path, relative, info in scan(layer, Path(".")):
+        if info is not None:
+            if path.stat().st_nlink != 1 or path.suffix not in (".meta", ".zft", ".zmt", ""):
+                raise ValueError("Unexpected file in private VFS layer")
+            files[relative.as_posix()] = digest(path)
+    return files
+
+
+def prepare_launch(folder, provider, index):
+    """Reuse or exchange a complete owned layer while the caller holds the lock."""
+    from contextlib import ExitStack
+    from project import save
+    layer = folder / "mods"
+    receipt = folder / "forge-layer.json"
+    ordinary_path(layer, missing=True)
+    ordinary_path(receipt, missing=True)
+    if layer.exists() != receipt.exists():
+        raise ValueError("Incomplete or unmanaged mods folder. Restore the private runner profile.")
+    plan = _plan(provider, index)
+    expected = {name: index["stagedFiles"][src] for name, src in plan.items()}
+    replacing = receipt.exists()
+    if replacing:
+        if receipt.stat().st_nlink != 1 or receipt.stat().st_size > 1024 * 1024:
+            raise ValueError("Invalid VFS inventory")
+        current = _inventory(layer)
+        if current != load(receipt):
+            raise ValueError("The private mods folder changed. Preserve other mods separately.")
+        if current == expected:
+            return False
+    with tempfile.TemporaryDirectory(dir=folder, prefix=".exchange-") as tmp:
+        pending, previous = Path(tmp) / "new", Path(tmp) / "old"
+        actual = stage_layer(provider, pending, body=index["body"], revisions=index["revisions"])
+        if actual != expected:
+            raise ValueError("Startup inputs changed during preparation")
+        with ExitStack() as transaction:
+            if replacing:
+                layer.rename(previous)
+                transaction.callback(previous.rename, layer)
+            pending.rename(layer)
+            transaction.callback(layer.rename, pending)
+            save(receipt, expected)
+            transaction.pop_all()
+    return True

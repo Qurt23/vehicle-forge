@@ -1,5 +1,6 @@
 """Present the runner inspection results without changing the launch gate."""
 from vehicle_runtime.compatibility import BUILD
+from vehicle_runtime.runners import supports_startup
 
 
 def player_runtime_blocked(info):
@@ -12,6 +13,9 @@ def needs_player_setup(info):
 
 
 def setup_blocker(info):
+    if info.get("prepare_original"):
+        return ("Studio can use your original runner in a private folder with VISE. "
+                "The game drive needs hardlink support and 4.5 GiB of free space.")
     if info.get("stock_target"):
         if info.get("source_build"):
             if info.get("source_cached"):
@@ -30,7 +34,7 @@ def setup_blocker(info):
     if player_runtime_blocked(info):
         return ("Studio could not verify the local runner files. Select a complete installation. "
                 "Downloading VISE cannot repair these files.")
-    if not info.get("abi"):
+    if not supports_startup(info):
         return ("This runner lacks verified add-on startup support. Select an existing adapted runner "
                 "with startup support. Installing VISE alone cannot add this capability.")
     if info["pairing_status"] != "verified":
@@ -64,7 +68,7 @@ def format_status(info):
         return "\n".join(lines)
     pending = needs_player_setup(info)
     blocked = player_runtime_blocked(info)
-    if game == "unconfigured" and abi and not pending and not blocked:
+    if game == "unconfigured" and supports_startup(info) and not pending and not blocked:
         actions.append("Open Runner Setup and prepare the modded game environment.")
     elif game == "unavailable":
         actions.append("Check the configured modded game environment and profile.")
@@ -75,6 +79,8 @@ def format_status(info):
         startup = "Unknown · host fingerprint is unrecognized"
     elif info.get("player_eligible") and not abi:
         startup = "Adapted runner · activation pending"
+    elif info.get("original_vfs"):
+        startup = "Original runner · protected game folder and VISE streaming"
     elif not abi:
         startup = "ABI 0 · synchronous startup unavailable"
         actions.append(setup_blocker(info))
@@ -120,7 +126,7 @@ def format_status(info):
         lines.append("Native add-on readiness · Blocked by local runner files")
     elif pending and info["error"] == "No verified synchronous startup adapter for this executable":
         lines.append("Native add-on readiness · Blocked until VISE setup is complete")
-    elif info["error"] or pending or not abi:
+    elif info["error"] or pending or not supports_startup(info):
         lines.append("Native add-on readiness · Blocked")
         if info["error"] and info["error"] != info["runtime_recovery"]:
             lines.append("Reason · " + info["error"])
@@ -128,7 +134,7 @@ def format_status(info):
                         "No isolated native game profile",
                         "Unknown game executable. Startup disabled",
                         info["runtime_recovery"]}
-        if abi and not pending and (not actions or (info["error"] not in known_errors and
+        if supports_startup(info) and not pending and (not actions or (info["error"] not in known_errors and
                             not info["error"].startswith("Missing or incompatible components:"))):
             actions.append("Check the isolated runner profile and setup instructions in docs/BUILD.md.")
     else:

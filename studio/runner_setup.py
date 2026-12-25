@@ -128,7 +128,7 @@ def matching_components(info, rows):
 
 def task_for(info, bound):
     """Order fixes by dependency. A display result never authorizes launch."""
-    if not info or not info["abi"]:
+    if not runners.supports_startup(info):
         return "source"
     if info["pairing_status"] != "verified":
         return "repair"
@@ -458,7 +458,7 @@ class RunnerSetup(QDialog):
         if row.get("stock_target") or needs_player_setup(row):
             self.prepare_player(row)
             return
-        if not row.get("abi") or row["pairing_status"] != "verified" or row["dependency_status"] in ("missing","unavailable"):
+        if not runners.supports_startup(row) or row["pairing_status"] != "verified" or row["dependency_status"] in ("missing","unavailable"):
             self.unavailable(setup_blocker(row) + " Offline editing remains available.")
             return
         self.auto_pending=True
@@ -570,6 +570,7 @@ class RunnerSetup(QDialog):
         key = self.key
         target = row.get("stock_target")
         self.goto(SELECT)
+        direct = bool(row.get("prepare_original"))
         archive = row.get("runner_component")
         pin = player_component.available(target) if archive else None
         if archive and (not pin or pin.archive != archive or build):
@@ -590,6 +591,13 @@ class RunnerSetup(QDialog):
                 host = pin.host if pin else (build["host"] if build else managed_player.host_hash(target))
                 details = (f"Original: {path}\nSHA-256 {sha}\nPrivate player: {folder}\n"
                            f"SHA-256 {host}\n")
+                if direct:
+                    message = ("Studio will copy your original runner into its own folder and set up VISE. "
+                               "Allow 500 MiB for the player, 4.5 GiB on a game drive with hardlinks, "
+                               "plus saves and installed vehicles. Missing Direct3D files may require a "
+                               "33.4 MiB download from Microsoft. Your original installation stays unchanged.")
+                    details = (f"Original: {path}\nSHA-256 {sha}\nPrivate copy: {folder}\n"
+                               "The original program stays byte-identical. No compiler is required.\n")
                 if pin:
                     message = ("Studio will verify a separate player and set up VISE. Allow 150 MiB "
                                "plus your matching saves. Your original installation stays unchanged.")
@@ -630,6 +638,8 @@ class RunnerSetup(QDialog):
                     options["source_build"] = build["host"]
                 if archive:
                     options["component"] = archive
+                if direct:
+                    options["original_vfs"] = True
                 managed_player.prepare(key, path, sha, **options)
             else:
                 player.activate(path, sha, **options)
@@ -706,8 +716,8 @@ class RunnerSetup(QDialog):
         row = self.rows.get(self.key)
         profile = row["profile_id"] if row else None
         different = bool(row and profile and self.manual and self.manual!=profile)
-        conflict = bool(different and row["abi"])
-        known = bool(row and row["abi"] and row["recognized"])
+        conflict = bool(different and runners.supports_startup(row))
+        known = runners.supports_startup(row) and row["recognized"]
         binding = ""
         if self.key:
             cfg = runners.directory(self.key)/"multi-host.json"
@@ -720,7 +730,8 @@ class RunnerSetup(QDialog):
         self.environment_error = deployment_error(self.folder) if not binding and not self.data_error else ""
         target=self.manual or profile
         self.needs_overlay=False
-        if not binding and not self.data_error and self.folder and target in RUNNER_PROFILES and target!="larp-city":
+        if (not binding and not self.data_error and self.folder and target in RUNNER_PROFILES
+                and target!="larp-city" and not (row and row.get("original_vfs"))):
             try:
                 self.needs_overlay=bool(self.environment_error or
                     Path(self.folder).stat().st_dev!=workspace_paths.root(self.home).stat().st_dev)
@@ -768,7 +779,7 @@ class RunnerSetup(QDialog):
         if row and self.page==SELECT and (not known or conflict):
             matches = [(r["sha256"] != row["sha256"], bool(r["error"]), k)
                        for k,r in self.rows.items() if k != self.key
-                       and r["abi"] == 1 and r["pairing_status"] == "verified"
+                       and runners.supports_startup(r) and r["pairing_status"] == "verified"
                        and (r["profile_id"] == self.manual if self.manual else r["sha256"] == row["sha256"])]
             if matches:
                 self.pair_key = min(matches)[2]
