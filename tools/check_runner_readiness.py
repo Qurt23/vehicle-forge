@@ -10,7 +10,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(ROOT))
 
 from tools.check_bundle import verify
-from vehicle_runtime import compatibility, player, source_player
+from vehicle_runtime import compatibility, player, player_component, source_player
 from vehicle_runtime.runner_selection import executable_architecture
 
 
@@ -28,16 +28,18 @@ def check_executable(path, expected):
         missing.append("startup-v1")
     if "archive-overlay-v1" not in manifest.capabilities:
         missing.append("archive-overlay-v1")
+    pin = player_component.review(expected)
+    public = bool(pin and pin.url)
     return dict(profile=expected, executable=path.name, sha256=sha, startupAbi=abi,
                 missing=missing, needsPrivateHost=bool(missing and expected in player.HOSTS.values()),
-                preparation="automatic-source-build" if source_player.RECIPES[expected][0]
-                else "authorized-local-source-required", recipe=source_player.recipe(expected))
+                publicComponent=public, preparation="verified-download" if public else "no-public-package",
+                recipe=source_player.recipe(expected))
 
 
 def check(archive, vodka, lmb):
     files = verify(archive)
     with zipfile.ZipFile(archive) as source:
-        for module in ("compatibility", "player", "managed_player", "source_player", "runner_selection",
+        for module in ("compatibility", "player", "managed_player", "source_player", "player_component", "runner_selection",
                        "runner_dependencies", "local_pairing"):
             rel = "vehicle_runtime/" + module + ".py"
             if source.read("vehicle-forge-main/" + rel) != (ROOT / rel).read_bytes():
@@ -50,7 +52,7 @@ def check(archive, vodka, lmb):
     return dict(files=files, sourceSha256=player.digest(archive), runners=inputs,
                 vise=dict(url=player.URL, bytes=player.SIZE, sha256=player.PIN,
                           components=sorted(player.UPSTREAM_097)),
-                preflight="blocked" if any(r["missing"] for r in inputs) else "requires-native-validation")
+                preflight="blocked" if any(r["missing"] and not r["publicComponent"] for r in inputs) else "requires-native-validation")
 
 
 def main():

@@ -60,7 +60,26 @@ class RunnerSetupTests(unittest.TestCase):
             dialog.advance()
             prepare.assert_called_once_with(self.rows[key])
 
-    def test_source_ready_from_clean_zip_offers_preparation_but_keeps_abi_zero(self):
+    def test_precompiled_choice_uses_one_pairing_prompt_and_no_build(self):
+        from vehicle_runtime import player_component
+        target = "vodka-0.9.0"
+        pin = player_component.review(target)
+        key = self.install("0.9.0", stock_target=target, support_available=True,
+                           runner_component=pin.archive, abi=0, pairing_status="not-authorized",
+                           dependency_status="missing", game="unconfigured")
+        dialog = self.dialog()
+        dialog.select(key)
+        self.assertIn("verify", dialog.hint.text())
+        with (patch.object(player_component, "available", return_value=pin),
+              patch.object(dialog, "prepare_source") as build,
+              patch.object(QMessageBox, "exec", return_value=QMessageBox.Cancel) as ask):
+            dialog.advance()
+            ask.assert_called_once()
+            build.assert_not_called()
+            self.assertIsNone(dialog.worker)
+            self.assertFalse(dialog.ready)
+
+    def test_developer_build_offers_preparation_but_keeps_abi_zero(self):
         key = self.install("0.8.1", profile_id="lmb-0.8.1", stock_target="lmb-0.8.1",
                            support_available=False, source_build=True, source_cached=False, abi=0,
                            pairing_status="not-authorized", dependency_status="missing", game="unconfigured")

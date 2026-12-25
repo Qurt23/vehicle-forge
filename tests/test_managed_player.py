@@ -10,7 +10,7 @@ from unittest.mock import patch
 import zipfile
 
 from project import load, save
-from vehicle_runtime import (launcher_link, library, managed_player as managed, player,
+from vehicle_runtime import (launcher_link, library, managed_player as managed, player, player_component,
                              runner_dependencies, runner_selection, runner_storage, runners, source_player)
 
 
@@ -222,12 +222,109 @@ class ManagedPlayer(unittest.TestCase):
                     self.assertEqual(settings, session / "lmb.toml")
                     self.assertEqual(settings.read_bytes(), (source / "lmb.toml").read_bytes())
 
+    def component_fixture(self, target="lmb-0.8.1", remote=False):
+        root = self.inputs(target)
+        path = self.offline / player_component.filename(target)
+        managed.archive(target).rename(self.root / (target + ".held"))
+        host = pe("reviewed " + target) + b" ".join(source_player.MARKERS)
+        revision, binary, _ = managed.RUNNER_PROFILES[target]
+        manifest = json.dumps(dict(schema=1, revision=revision, agilityPackage="fixture",
+                                   shaderSha256={})).encode()
+        with zipfile.ZipFile(path, "x") as z:
+            z.writestr(binary + ".exe", host)
+            z.writestr(managed.MANIFEST, manifest)
+            if remote:
+                for name in player_component.NOTICES:
+                    z.writestr(name, "fixture")
+        pin = player_component.Pin(source_player.recipe(target), sha256(host).hexdigest(),
+                                   sha256(manifest).hexdigest(), player.digest(path), path.stat().st_size,
+                                   notices=remote, url="https://example.invalid/player" if remote else "",
+                                   corresponding_source="https://example.invalid/src" if remote else "")
+        active = patch.dict(player_component.CATALOG, {target: pin})
+        active.start()
+        self.addCleanup(active.stop)
+        return root, path, pin
+
+    def test_precompiled_choice_never_builds_or_mutates_either_original(self):
+        for target in ("lmb-0.8.1", "vodka-0.9.0"):
+            root, path, pin = self.component_fixture(target)
+            before = snapshot(root)
+            with (patch.object(source_player, "_environment", side_effect=AssertionError),
+                  patch.object(source_player, "stage_sources", side_effect=AssertionError),
+                  patch.object(player, "_windows_download", side_effect=AssertionError)):
+                info = runners.inspect(self.key, display=True)
+                self.assertEqual(info["runner_component"], pin.archive)
+                self.assertFalse(info["source_build"])
+                with self.assertRaises(PermissionError):
+                    self.prepare(component=pin.archive, consent=False)
+                with self.assertRaises(ValueError):
+                    self.prepare(component="0" * 64)
+                self.assertFalse(source_player.pointer(target).exists())
+                exe = self.prepare(component=pin.archive)
+                path.rename(self.root / path.name)
+                self.assertEqual(source_player.cached(target)["host"], pin.host)
+                self.assertEqual(snapshot(root), before)
+                self.assertEqual(player.approval(exe, pin.host)["componentSha256"], player.UPSTREAM_097)
+                self.assertEqual(runners.inspect(self.key, display=True)["abi"], 1)
+                self.assertFalse(source_player.inputs().exists())
+                with patch.dict(player_component.CATALOG, {}, clear=True):
+                    self.assertIsNone(player.approval(exe, pin.host))
+                    with self.assertRaisesRegex(ValueError, "out of date"):
+                        source_player.cached(target)
+
+    def test_remote_requires_corresponding_source_and_reuses_cache(self):
+        from dataclasses import replace
+        target = "vodka-0.9.0"
+        root, path, pin = self.component_fixture(target, remote=True)
+        data = path.read_bytes()
+        path.rename(self.root / path.name)
+        for invalid in (replace(pin, notices=False), replace(pin, corresponding_source=""),
+                        replace(pin, url="http://example.invalid/"), replace(pin, recipe="old")):
+            with patch.dict(player_component.CATALOG, {target: invalid}):
+                self.assertIsNone(player_component.available(target))
+        def download(dest, stop, *, url, limit):
+            self.assertEqual((url, limit), (pin.url, len(data)))
+            dest.write_bytes(data)
+        with (patch.object(player, "_windows_download", side_effect=download) as fetch,
+              patch.object(source_player, "_compile", side_effect=AssertionError)):
+            for _ in range(2):
+                result = player_component.prepare(self.stock, self.sha, pin.archive, consent=True,
+                                                  progress=lambda _: None, cancelled=lambda: False)
+                self.assertEqual(result["host"], pin.host)
+                self.assertEqual(runners.executable(self.key), self.stock)
+            fetch.assert_called_once()
+
+    def test_component_damage_or_interrupted_publication_never_activates(self):
+        from dataclasses import replace
+        target = "lmb-0.8.1"
+        root, path, pin = self.component_fixture(target)
+        before = snapshot(root)
+        receipt = source_player.pointer(target)
+        with self.assertRaises(InterruptedError):
+            self.prepare(component=pin.archive, cancelled=receipt.exists)
+        self.assertFalse(receipt.exists())
+        self.assertFalse(source_player._cache(target).exists())
+        with zipfile.ZipFile(path, "a") as z:
+            z.writestr("plugins/extra.asi", pe("hidden"))
+        with self.assertRaisesRegex(ValueError, "verification failed"):
+            self.prepare(component=pin.archive)
+        bad = replace(pin, archive=player.digest(path), size=path.stat().st_size)
+        with patch.dict(player_component.CATALOG, {target: bad}):
+            with self.assertRaisesRegex(ValueError, "Unexpected"):
+                self.prepare(component=bad.archive)
+        self.assertFalse(receipt.exists())
+        self.assertEqual(snapshot(root), before)
+        self.assertEqual(runners.executable(self.key), self.stock)
+
     def test_source_compilation_and_approval_are_independent(self):
         target = "lmb-0.8.1"
         source = self.inputs(target)
         before = snapshot(source)
         managed.archive(target).rename(self.root / "held")
         row = runners.inspect(self.key, display=True)
+        self.assertFalse(row["source_build"])
+        with patch.dict(os.environ, VEHICLE_FORGE_DEVELOPER_BUILD="1"):
+            row = runners.inspect(self.key, display=True)
         self.assertTrue(row["source_build"])
         self.assertFalse(row["source_cached"])
         self.assertEqual(row["abi"], 0)

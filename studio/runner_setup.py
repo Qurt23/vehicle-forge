@@ -565,11 +565,16 @@ class RunnerSetup(QDialog):
 
     def prepare_player(self, row, build=None):
         import threading
-        from vehicle_runtime import managed_player, player
+        from vehicle_runtime import managed_player, player, player_component
         path, sha = Path(row["path"]), row["sha256"]
         key = self.key
         target = row.get("stock_target")
         self.goto(SELECT)
+        archive = row.get("runner_component")
+        pin = player_component.available(target) if archive else None
+        if archive and (not pin or pin.archive != archive or build):
+            self.unavailable("Player availability changed. Rescan the original folder.")
+            return
         if target or not approval(path, sha):
             question = QMessageBox(self)
             if target:
@@ -582,12 +587,24 @@ class RunnerSetup(QDialog):
                 message = ("Studio uses verified local files in a separate folder. Your original installation "
                            "stays unchanged. No build tools are needed. Allow 100 MiB plus a private copy of "
                            "matching saves. Play through Studio or the prepared profile.")
+                host = pin.host if pin else (build["host"] if build else managed_player.host_hash(target))
                 details = (f"Original: {path}\nSHA-256 {sha}\nPrivate player: {folder}\n"
-                           f"SHA-256 {build['host'] if build else managed_player.host_hash(target)}\n")
+                           f"SHA-256 {host}\n")
+                if pin:
+                    message = ("Studio will verify a separate player and set up VISE. Allow 150 MiB "
+                               "plus your matching saves. Your original installation stays unchanged.")
+                    if pin.url:
+                        message += f" Missing player files will be downloaded ({pin.size / 1024**2:.1f} MiB)."
+                    from vehicle_runtime.source_player import AGILITY
+                    message += " Missing Direct3D files may require a 33.4 MiB download from Microsoft."
+                    details += f"Graphics runtime: {AGILITY}\n"
+                    details += (f"Player package: {pin.url or player_component.filename(target)}\n"
+                                f"SHA-256 {pin.archive}\n")
+                    if pin.corresponding_source:
+                        details += f"Corresponding source: {pin.corresponding_source}\n"
                 if build:
-                    message = ("Approve this local build with the six original VISE files? "
-                               "The source and startup bridge passed static checks. Gameplay still needs testing. "
-                               "The original installation remains unchanged.\n\nHost SHA-256\n" + build["host"])
+                    message = ("Allow this verified player with the six original VISE files? "
+                               "Your original installation stays unchanged.")
                     details += f"Recipe {build['recipe']}\nRuntime inventory {build['manifest']}\n"
             else:
                 question.setWindowTitle("Allow VISE for this runner?")
@@ -611,6 +628,8 @@ class RunnerSetup(QDialog):
             if target:
                 if build:
                     options["source_build"] = build["host"]
+                if archive:
+                    options["component"] = archive
                 managed_player.prepare(key, path, sha, **options)
             else:
                 player.activate(path, sha, **options)
@@ -797,7 +816,7 @@ class RunnerSetup(QDialog):
             if row:
                 status = ("Build target mismatch" if conflict and profile else
                           "Check local runner files" if player_runtime_blocked(row) else
-                          "Local build cached" if row.get("source_build") and row.get("source_cached") else
+                          "Saved player available" if row.get("source_build") and row.get("source_cached") else
                           "Local build available" if row.get("source_build") else
                           "Private player available" if row.get("support_available") else
                           "Offline editing only" if row.get("stock_target") else

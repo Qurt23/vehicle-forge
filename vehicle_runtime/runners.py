@@ -131,7 +131,7 @@ def target_error(target, info):
                 "Choose a matching installation or explicitly use the detected version.")
     if info.get("stock_target"):
         if info.get("source_build"):
-            return "Choose Check and prepare to review the local build and its VISE pairing."
+            return "Choose Check and prepare to review the player and its VISE pairing."
         if not info.get("support_available"):
             return "This original runner cannot start installed vehicles. Choose another compatible installation or work offline."
         return "Choose Check and prepare to set up a private player for this installation."
@@ -393,13 +393,20 @@ def inspect(key, *, display=False):
     support_available = bool(stock_target and (managed_player.archive(stock_target).is_file()
                                                or (managed_player.folder_for(key) / (RUNNER_PROFILES[stock_target][1] + ".exe")).is_file()))
     source_build = source_cached = False
+    component = None
     if stock_target:
         from .source_player import possible, pointer
+        from .player_component import available
         source_cached = pointer(stock_target).is_file()
-        source_build = possible(stock_target) and (not support_available or
-            (source_cached and not managed_player.archive(stock_target).is_file()))
+        if not source_cached and not support_available:
+            component = available(stock_target)
+            support_available = component is not None
+        developer = os.environ.get("VEHICLE_FORGE_DEVELOPER_BUILD") == "1"
+        source_build = ((source_cached and not managed_player.archive(stock_target).is_file())
+                        or (developer and not support_available and possible(stock_target)))
     return dict(stock_target=stock_target,private_player=private,original_path=original,
         source_build=source_build,source_cached=source_cached,
+        runner_component=component.archive if component else None,
         support_available=support_available,
         name="LARP City" if name=="Series-X reference" else name,abi=abi,game=game,path=str(path),missing=missing,error=error,
         profile_id=profile_id, startup_archive_overlay=bool(local and local.get("startupArchiveOverlay")==1),
@@ -408,7 +415,8 @@ def inspect(key, *, display=False):
         sha256=fingerprint,version=spec.version if spec else RUNNER_PROFILES[profile_id][2] if profile_id else "unknown",
         capabilities=list(spec.capabilities) if spec else ["profile", "package-v1", "startup-v1"] if local else [],
         packages=list(spec.packages) if spec else [1] if local else [],
-        limitations=("Isolated local compilation and separate review required." if source_build
+        limitations=("Verified player cache. Separate review required." if source_build and source_cached
+                     else "Isolated local compilation and separate review required." if source_build
                      else "Missing startup notification and private archive redirection." if stock_target and not support_available
                      else "Uses a separate Vehicle Forge folder. Original installation stays unchanged." if stock_target or private
                      else spec.limitations if spec else "Local native evaluation only" if local else "Unreviewed executable"),

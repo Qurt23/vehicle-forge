@@ -279,6 +279,11 @@ def _receipt(record, target):
             or not all(isinstance(data.get(k), str) and len(data[k]) == 64
                        and all(c in "0123456789abcdef" for c in data[k]) for k in ("host", "manifest"))):
         raise ValueError("The local build record does not match this recipe.")
+    if "component" in data:
+        from .player_component import review
+        pin = review(target)
+        if not pin or (pin.archive, pin.host, pin.manifest) != (data["component"], data["host"], data["manifest"]):
+            raise ValueError("This player package is out of date. Recheck the original folder in Runner setup.")
     return data
 
 
@@ -314,14 +319,18 @@ def cached(target, expected=None):
     return record
 
 
-def copy_build(target, expected, folder, stop):
-    cached(target, expected)
+def runtime_names(target):
     revision, binary, _ = RUNNER_PROFILES[target]
     spec = requirements(target, revision)
     names = [binary + ".exe", MANIFEST]
     names.extend("D3D12/" + n for n in spec["agilityFiles"])
     names.extend("shader-replace/" + n for n in spec["shaderFiles"])
-    for name in names:
+    return names
+
+
+def copy_build(target, expected, folder, stop):
+    cached(target, expected)
+    for name in runtime_names(target):
         _cancel(stop)
         src = _cache(target) / name
         player.regular(src)
@@ -329,12 +338,12 @@ def copy_build(target, expected, folder, stop):
         path.parent.mkdir(parents=True, exist_ok=True)
         with src.open("rb") as input_file, path.open("xb") as out:
             shutil.copyfileobj(input_file, out)
-    player.inspect_host(folder / (binary + ".exe"), expected, built=target)
+    player.inspect_host(folder / (RUNNER_PROFILES[target][1] + ".exe"), expected, built=target)
 
 
 def prepare(stock, fingerprint, *, consent, install, progress, cancelled):
     """Stage an unapproved host only. No profile change, game access or host launch."""
-    from . import managed_player, library, runners
+    from . import managed_player, runners
     import workspace_paths
     if not consent:
         raise PermissionError("Confirm the source preparation and downloads first.")
@@ -350,9 +359,8 @@ def prepare(stock, fingerprint, *, consent, install, progress, cancelled):
         raise ValueError("Reviewed source unavailable. No installation was changed.")
     dest = _cache(target)
     player.regular(dest)
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    pointer_file.parent.mkdir(parents=True, exist_ok=True)
-    if shutil.disk_usage(dest.parent).free < 4 * 1024**3:
+    home().mkdir(exist_ok=True, parents=True)
+    if shutil.disk_usage(home()).free < 4 * 1024**3:
         raise ValueError("Free at least 4 GiB on the local drive before preparing this runner.")
     # Short build path for native build systems with legacy MAX_PATH handling.
     with tempfile.TemporaryDirectory(dir=home(), prefix="src-") as tmp:
@@ -367,19 +375,39 @@ def prepare(stock, fingerprint, *, consent, install, progress, cancelled):
         _cancel(cancelled)
         progress("Checking the new executable, Direct3D and shader files…")
         record = collect(root, result, target)
-        pending = root / "build.json"
-        pending.write_text(json.dumps(record), encoding="utf-8")
-        with library.locked():
-            _cancel(cancelled)
-            managed_player.check_source(stock, fingerprint)
-            if pointer_file.exists():
-                return cached(target)
-            if dest.exists():
-                raise ValueError("Unrecognized runner build folder. Check the local cache before retrying.")
-            result.rename(dest)
+        return install_cache(stock, fingerprint, root, record, cancelled)
+
+
+def install_cache(stock, fingerprint, root, record, cancelled):
+    """Commit a complete unapproved inventory or restore the original state."""
+    from . import managed_player, library
+    target = record["target"]
+    result = root / "Player"
+    pending = root / "build.json"
+    pending.write_text(json.dumps(record), encoding="utf-8")
+    _receipt(pending, target)
+    dest, receipt = _cache(target), pointer(target)
+    with library.locked():
+        _cancel(cancelled)
+        if managed_player.check_source(stock, fingerprint) != target:
+            raise ValueError("The original installation changed. Select it again.")
+        player.regular(receipt)
+        player.regular(dest)
+        if receipt.exists():
+            return cached(target, record["host"])
+        if dest.exists():
+            raise ValueError("Unrecognized runner build folder. Check the local cache before retrying.")
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        receipt.parent.mkdir(parents=True, exist_ok=True)
+        result.rename(dest)
+        try:
+            pending.rename(receipt)
             try:
-                pending.rename(pointer_file)
+                _cancel(cancelled)
+                return cached(target, record["host"])
             except BaseException:
-                dest.rename(result)
+                receipt.rename(pending)
                 raise
-            return cached(target)
+        except BaseException:
+            dest.rename(result)
+            raise

@@ -1,6 +1,6 @@
 """Materialize reviewed local player files outside a selected stock installation.
 
-The stock executables remain ABI 0. No fetching, patching or running the selected
+The stock executables remain ABI 0. No patching, copying or running the selected
 files. Only the private executable may receive a new path-specific approval.
 """
 import json
@@ -170,7 +170,7 @@ def check_binding(root, data):
     return target
 
 
-def prepare(key, stock, fingerprint, *, consent, progress, cancelled, source_build=None):
+def prepare(key, stock, fingerprint, *, consent, progress, cancelled, source_build=None, component=None):
     from project import load, save
     from . import runners, library
     from .reference_host import idle
@@ -195,6 +195,13 @@ def prepare(key, stock, fingerprint, *, consent, progress, cancelled, source_bui
     player.regular(folder.parent)
     folder.parent.mkdir(parents=True, exist_ok=True)
     host = folder / (RUNNER_PROFILES[target][1] + ".exe")
+    if component is not None:
+        from . import player_component
+        if source_build is not None:
+            raise ValueError("Choose only one player source.")
+        receipt = player_component.prepare(stock, fingerprint, component, consent=consent,
+                                           progress=progress, cancelled=cancelled)
+        source_build = receipt["host"]
     sha = source_build or host_hash(target)
     built = target if source_build else None
     if built:

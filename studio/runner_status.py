@@ -15,13 +15,16 @@ def setup_blocker(info):
     if info.get("stock_target"):
         if info.get("source_build"):
             if info.get("source_cached"):
-                return "Studio can verify and reuse a previous local build. The original installation stays unchanged."
+                return "Studio can verify and reuse your saved player. The original installation stays unchanged."
             return ("Studio can build a separate player from verified source. This may require several GiB "
                     "of compiler tools. Review the requirements before starting.")
         if not info.get("support_available", True):
-            return ("The reviewed source for this version is unavailable online. Use an authorized local "
-                    + info["stock_target"] + "-source.zip or a prepared installation. You can edit projects offline. "
+            return ("Studio recognises this version, but no verified player package is available. "
+                    "Select a previously prepared installation or close setup to edit projects offline. "
                     "Your original files are unchanged.")
+        if info.get("runner_component"):
+            return ("Studio will verify the matching player and set it up separately with VISE. "
+                    "Your original installation stays unchanged.")
         return ("Vehicle Forge can prepare a private player from local support files. "
                 "The original installation stays unchanged.")
     if player_runtime_blocked(info):
