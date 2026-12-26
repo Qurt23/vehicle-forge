@@ -48,6 +48,19 @@ class LauncherLink(unittest.TestCase):
         self.enterContext(patch.object(runners, "target_conflict", return_value=None))
         return info
 
+    def test_experimental_shortcuts_are_rejected_on_creation_and_use(self):
+        from vehicle_runtime.stock_player import LAYERED_SCOPE
+        info = self.managed("vodka-0.9.0")
+        info["layered_vfs"] = True
+        cfg = self.base / "multi-host.json"
+        save(cfg, dict(load(cfg), transport=LAYERED_SCOPE))
+        with patch.object(reference_host, "launch_prepared") as launch:
+            with self.assertRaisesRegex(ValueError, "Play is blocked"):
+                link.managed_play(self.key, "old-binding")
+            with self.assertRaisesRegex(ValueError, "Play is blocked"):
+                link.save_play_shortcut(self.key, self.root)
+            launch.assert_not_called()
+
     def test_shortcut_rechecks_profile_and_reloads_live_settings(self):
         info = self.managed("vodka-0.9.0")
         _, binding = link.managed_binding(self.key)

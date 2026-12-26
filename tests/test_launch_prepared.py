@@ -8,6 +8,21 @@ from vehicle_runtime.package_status import revision
 
 class LaunchPrepared(unittest.TestCase):
     @patch("vehicle_runtime.platform_support.IS_WINDOWS", True)
+    def test_experimental_transport_cannot_start_a_process_or_touch_the_view(self):
+        from vehicle_runtime.stock_player import LAYERED_SCOPE
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            save(base / "multi-host.json", dict(transport=LAYERED_SCOPE))
+            with (patch.object(host.runners, "require", return_value=base),
+                  patch.object(host, "prepare_startup"), patch.object(host, "idle") as idle,
+                  patch.object(host.subprocess, "Popen") as spawn):
+                for entry in (host.launch_prepared, host.launch):
+                    with self.assertRaisesRegex(ValueError, "Play is blocked.*0.9.7"):
+                        entry("profile")
+                idle.assert_not_called()
+                spawn.assert_not_called()
+
+    @patch("vehicle_runtime.platform_support.IS_WINDOWS", True)
     def test_stage_only_when_pending_and_reject_running(self):
         with tempfile.TemporaryDirectory() as tmp:
             base=Path(tmp)

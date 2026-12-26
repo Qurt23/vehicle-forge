@@ -18,6 +18,7 @@ from project import load
 from resource_dialog import EXPORT_REQUIRED, Work
 from runner_status import format_status, needs_player_setup, player_runtime_blocked, setup_blocker
 from vehicle_runtime import library, runners
+from vehicle_runtime.stock_player import LAYERED_NOTICE
 from vehicle_runtime.platform_support import open_path, require_windows_runner
 from vehicle_runtime.local_pairing import approval, RUNNER_PROFILES
 from vehicle_runtime.runner_selection import (versions, description, preferred, version_hint,
@@ -679,8 +680,7 @@ class RunnerSetup(QDialog):
                     else:
                         choice = QCheckBox("VISE 0.9.10 (experimental)", question)
                         choice.setObjectName("layeredVfs")
-                        choice.setToolTip("Choose this only if you lack a readable startup file. "
-                                          "Review and approve the separate VISE pairing before setup.")
+                        choice.setToolTip(LAYERED_NOTICE)
                         question.setCheckBox(choice)
                 except ERRORS as exc:
                     self.unavailable("Check the saved runner profile and rescan. " + str(exc))
@@ -698,11 +698,11 @@ class RunnerSetup(QDialog):
                 if target and direct:
                     question.setText(f"Allow original VISE {version} for {runner_name}?")
                     if use_layered:
-                        note = ("Experimental pairing without a META/XML export. Add-ons may fail to load.")
+                        note = "Experimental preparation without a META/XML export. " + LAYERED_NOTICE
                     else:
                         note = "VISE 0.9.7 needs a readable startup META/XML file or a verified export."
                         if choice is not None:
-                            note += " Without one, try 0.9.10 below."
+                            note += " The experimental option below is for preparation only."
                     if row.get("required_layered") is not None:
                         note += f" This separate profile uses only VISE {version}."
                     note += "\n\n"
@@ -927,7 +927,7 @@ class RunnerSetup(QDialog):
         self.alternate.setVisible(alternate)
         self.resource_alternate.setVisible(bool(alternate and self.data_error))
         self.switch_shared.setVisible(self.page==READY and bool(binding and known) and not direct)
-        self.shortcut.setVisible(bool(direct and self.ready and binding and self.page in (SELECT, READY)))
+        self.shortcut.setVisible(bool(direct and not self.layered and self.ready and binding and self.page in (SELECT, READY)))
         self.resource_controls.setVisible(self.page==DATA)
         self.details.setVisible(self.automatic)
         self.details.setText(format_status(row)+"\n"+row["limitations"] if row else "No verified installation selected.")
@@ -936,7 +936,7 @@ class RunnerSetup(QDialog):
         values = []
         release = description(profile) if profile else "Version unverified"
         if self.layered:
-            release = release.partition(" ·")[0] + " · Original VISE 0.9.10 (experimental, no export)"
+            release = release.partition(" ·")[0] + " · Original VISE 0.9.10 (experimental, preparation only)"
         elif row and row.get("provider") == "Original VISE 0.9.7":
             release = release.partition(" ·")[0] + " · Original VISE 0.9.7 (no diagnostics)"
         if self.page==SELECT:
@@ -1028,7 +1028,7 @@ class RunnerSetup(QDialog):
                 warning = str(exc)
                 self.finish.setEnabled(False)
             values = [("Runner",release),("Executable",row["path"]),("Location",str(Path(row["path"]).parent)),
-                      ("Game build",row["game"]),("Integration","Verified runtime"),
+                      ("Game build",row["game"]),("Integration","Preparation only" if self.layered else "Verified runtime"),
                       ("Vehicles",count)]
         if self.automatic and self.page==SELECT:
             if not row:
@@ -1050,6 +1050,8 @@ class RunnerSetup(QDialog):
                 (row.get("stock_target") and not (row.get("support_available") or row.get("source_build"))) or
                 (not row.get("stock_target") and (player_runtime_blocked(row) or (not known and not needs_player_setup(row))))):
             title = "Choose another folder"
+        if self.layered and self.page in (SELECT, READY) and not warning:
+            warning = LAYERED_NOTICE
         self.hint.setText(hint)
         self.progress_panel.setVisible(self.page==PREPARE)
         if self.page==PREPARE:

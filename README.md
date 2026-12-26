@@ -36,7 +36,7 @@ Turn a vehicle model into an editable project, preview it in Studio and install 
 1. Download the [GitHub main source ZIP](https://github.com/zexrox/vehicle-forge/archive/refs/heads/main.zip) using **Code → Download ZIP**. This link returns the previous version until the update is published.
 2. Extract the complete archive to a new local folder.
 3. Double-click [**VehicleForge.exe**](docs/WINDOWS_ENTRY.md). Allow about 102 MiB for eight editor libraries on Python 3.12 and 11 MiB for private Python if missing. Verified files can be reused [offline](docs/GETTING_STARTED.md#offline-recovery).
-4. In **Runner setup**, choose the [original runner folder](docs/RUNNER_PROFILES.md). Keep **VISE 0.9.7** for a readable startup META/XML file or an authorized export. Without an export, a fresh profile offers [**VISE 0.9.10 (experimental)**](docs/GETTING_STARTED.md#choose-a-vise-version) for a verified `common.rpf` from build 1.0.2.1. Review the pairing and select the original game folder. The [included image encoder](compiler/prebuilt/NOTICES.md) needs no developer tools.
+4. In **Runner setup**, choose the [original runner folder](docs/RUNNER_PROFILES.md). For Play, keep **VISE 0.9.7** and provide readable authorized startup data or a [verified META/XML export](docs/GETTING_STARTED.md#runner-recognized-add-ons-unavailable). Review the pairing and select the original game folder. The [included image encoder](compiler/prebuilt/NOTICES.md) needs no developer tools.
 5. Drop a supported vehicle archive or model into Studio. Review the vehicle and save your project.
 6. Choose **Compile & Install** and check the destination. After installation, select **Launch Game**. Load a save and use F4 to find the vehicle in the spawner.
 
@@ -52,11 +52,11 @@ Use a complete original Windows x64 installation and your authorized title 1.0.2
 | VODKA 0.9.0 | Standard x64 executable. Four add-ons alongside 327 originals. Leave the installer lock in place. |
 | Other profiles | Existing approved profiles stay separate. Previous VODKA 0.8.1 sessions used a different setup. PascalVODKA remains experimental. |
 
-The gameplay results above apply to VISE 0.9.7. The experimental mode still needs in-game validation on both runners. Studio keeps existing profiles on their selected version.
+**VISE 0.9.10 is for preparation only.** Both runners completed [setup without a manual XML export](docs/ORIGINAL_RUNNERS.md#evidence-and-limits) on clean Windows 11 installations. Both crashed during game initialization on the test PC. Studio blocks Play and Play shortcuts for these profiles. To play, select a separate 0.9.7 profile. Existing profiles keep their version.
 
 ### Play with Studio closed
 
-In **Runner setup**, choose **Save Play shortcut…** for your prepared installation. Keep the extracted folder and use the new shortcut after closing Studio. The original launcher’s Play button still starts the ordinary installation. Deleting the shortcut undoes the link. See [Play settings, updates and earlier launcher profiles](docs/PERSISTENT_PLAY.md).
+In **Runner setup**, choose **Save Play shortcut…** for your prepared 0.9.7 profile. Keep the extracted folder and use the new shortcut after closing Studio. The original launcher’s Play button still starts the ordinary installation. Deleting the shortcut undoes the link. See [Play settings, updates and earlier launcher profiles](docs/PERSISTENT_PLAY.md).
 
 ## In Studio and in game
 

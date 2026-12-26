@@ -16,6 +16,11 @@ from .runner_dependencies import requirements
 
 SCOPE = "original-vfs-097"
 LAYERED_SCOPE = "original-vfs-0910"
+# Both verified runners crashed during Game Init after registering all streams.
+# Keep isolated preparation available without treating it as a playable profile.
+LAYERED_NOTICE = ("Play is blocked because VISE 0.9.10 crashed during game startup. "
+                  "You can prepare packages here. For Play, use a separate VISE 0.9.7 "
+                  "profile with readable original startup data or an authorized export.")
 UPSTREAM_0910 = player.UPSTREAM_0910
 _LMB_FILES = ("msvcp140.dll", "SDL3.dll", "vcruntime140.dll", "vcruntime140_1.dll")
 _LMB_DIRS = ("dlss", "fsr", "legal", "presets", "streamline", "xess")

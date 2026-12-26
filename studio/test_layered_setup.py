@@ -66,6 +66,8 @@ class LayeredSetupTests(unittest.TestCase):
                     for enabled in (False, True, opt_in):
                         choice.setChecked(enabled)
                         self.assertIn("0.9.10" if enabled else "0.9.7", box.text())
+                        self.assertIn("Play is blocked" if enabled else "preparation only",
+                                      box.informativeText())
                         self.assertIn(player.LAYERED_URL if enabled else player.URL, box.detailedText())
                         self.assertIn(player.LAYERED_PIN if enabled else player.PIN, box.detailedText())
                         self.assertNotIn(player.PIN if enabled else player.LAYERED_PIN, box.detailedText())
@@ -212,6 +214,18 @@ class LayeredSetupTests(unittest.TestCase):
                 self.assertIsNone(dialog.worker)
                 self.assertEqual(self.host.runner_key, key)
                 self.assertEqual(current.read_bytes(), before)
+
+    def test_experimental_launch_warns_before_starting_any_job(self):
+        from build_console import BuildConsole
+        for target in ("vodka-0.9.0", "lmb-0.8.1"):
+            key = self.install(target, private=True, layered=True)
+            window = Mock(proc=None, runner_key=key)
+            with (patch.object(runners, "require"), patch.object(runners, "target_conflict", return_value=None),
+                  patch.object(QMessageBox, "warning") as warn):
+                BuildConsole.start_job(window, "launch")
+                warn.assert_called_once_with(window, "Launch Game", stock_player.LAYERED_NOTICE)
+                window.console.setCurrentIndex.assert_not_called()
+                window.runner_dialog.assert_not_called()
 
     def test_reuse_verified_alternate_does_not_repeat_pairing(self):
         key = self.install("vodka-0.9.0", private=True)

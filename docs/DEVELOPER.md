@@ -2,7 +2,7 @@
 
 Studio, source conversion, native linking and package state live here. Start with the [Windows build guide](BUILD.md). Open Kiri ’86 and validate the project. The [Studio guide](WORKSPACE.md) describes the expected result. The default player uses original VISE 0.9.7. Vise Forge and optional diagnostics have separate development and approval workflows.
 
-The [experimental 0.9.10 path](ARCHITECTURE.md#startup-data) uses a separate approved profile. Both original-runner modes use the included encoder and need no development tools. When changing startup handling, check [pairing isolation](../tests/test_layered_player.py), [patch ownership and rollback](../tests/test_layered_vfs.py) and [profile switching](../studio/test_layered_setup.py). Recheck generated instructions with the pinned parser before testing native loading. Keep developer tools and diagnostic plugins out of ordinary setup.
+The [experimental 0.9.10 path](ARCHITECTURE.md#startup-data) uses a separate approved profile for preparation only. Keep Play and shortcuts blocked after the [two native startup failures](ORIGINAL_RUNNERS.md#evidence-and-limits). Both original-runner modes use the included encoder and need no development tools. When changing startup handling, check [pairing isolation](../tests/test_layered_player.py), [patch ownership and rollback](../tests/test_layered_vfs.py) and [profile switching](../studio/test_layered_setup.py). Recheck generated instructions with the pinned parser before testing native loading. Keep developer tools and diagnostic plugins out of ordinary setup.
 
 ## Small test-driven change
 

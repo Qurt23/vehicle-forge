@@ -409,8 +409,9 @@ def managed_binding(key):
     # Revisions, graphics settings, saves and arguments are deliberately read at play time.
     data = [key, target, info["sha256"], str(info["original_path"]), info["path"],
             cfg["sharedGameSource"], cfg["privateArchive"], cfg["root"]]
-    if info.get("layered_vfs"):
-        data.append(scope)
+    if scope == LAYERED_SCOPE:
+        from .stock_player import LAYERED_NOTICE
+        raise ValueError(LAYERED_NOTICE)
     return target, hashlib.sha256(json.dumps(data).encode()).hexdigest()
 
 

@@ -11,7 +11,7 @@
 
 The default on both verified builds is a separate, byte-identical copy with [pre-staged game files](ORIGINAL_RUNNERS.md). Original VISE 0.9.7 mounts the resources. Both previously reached 331 definitions with 327 unchanged originals and 20 resource registrations. No extra player package, code patch, developer toolchain or Startup ABI-1 is required. With 0.9.7 a protected startup file needs a [verified export or provider](RESOURCES.md#protected-startup-file) for both runners. The complete setup and [Play shortcut](PERSISTENT_PLAY.md) remain subject to final acceptance.
 
-**VISE 0.9.10 (experimental)** is an opt-in alternative for a separate fresh profile on those same two original builds. It requires the exact verified `common.rpf` for game build 1.0.2.1. The game opens its own startup document and Studio supplies handling and streaming changes through the official VISE patch mechanism. No manual META/XML export is required. The gameplay counts above apply only to 0.9.7. Native acceptance of 0.9.10 remains open.
+**VISE 0.9.10 (experimental)** supports preparation, compilation and package installation in a separate profile. On clean Windows 11 installations both runners completed setup with the verified 1.0.2.1 `common.rpf` and no manual META/XML export. Both [crashed during game initialization](ORIGINAL_RUNNERS.md#evidence-and-limits) on the test PC. Play and Play shortcuts are blocked for 0.9.10. Select 0.9.7 for gameplay.
 
 Keep existing installations. All evidence below is scoped to the stated profiles and versions. See the [startup contracts](RUNNER_CONTRACT.md) for the developer fallback.
 

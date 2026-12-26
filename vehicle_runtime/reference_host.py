@@ -244,6 +244,9 @@ def launch(key=runners.REFERENCE, *, wait=False, options=None):
     require_windows_runner()
     base=runners.require(key)
     cfg=load(base/"multi-host.json")
+    from .stock_player import SCOPE, LAYERED_SCOPE, LAYERED_NOTICE
+    if cfg.get("transport") == LAYERED_SCOPE:
+        raise ValueError(LAYERED_NOTICE)
     root=Path(cfg["root"]).resolve(strict=True)
     provider=root/cfg["provider"]
     with locked():
@@ -264,8 +267,7 @@ def launch(key=runners.REFERENCE, *, wait=False, options=None):
         if (expected and index.get("handlingRevision")!=2) or index.get("handling",{})!=expected or (expected and
                 index.get("handlingDigest")!=hashlib.sha256((provider/"sdk_addons/vehiclehandling.zmt").read_bytes()).hexdigest()):
             raise ValueError("Handling catalog changed or missing. Rebuild startup before launch.")
-        from .stock_player import SCOPE, LAYERED_SCOPE
-        direct = cfg.get("transport") in (SCOPE, LAYERED_SCOPE)
+        direct = cfg.get("transport") == SCOPE
         env=os.environ.copy()
         if direct:
             # Serialized with other Studio launches and profile-specific Play shortcuts.

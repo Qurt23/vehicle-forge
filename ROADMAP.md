@@ -6,7 +6,7 @@ Vehicle Forge owns Studio, conversion, package preparation and profile checks. O
 
 Keep native audio as the default. Measure [optional calculated engine sound](docs/ENGINE_SOUND.md) and isolation separately before claiming gameplay support.
 
-Validate both original runners on clean Windows and in-game with the final ZIP. The [default 0.9.7 path](docs/RESOURCES.md#protected-startup-file) needs readable startup data. For [experimental 0.9.10](docs/ORIGINAL_RUNNERS.md#evidence-and-limits), check startup without an export, independent handling, retention of all 327 original identities and update/removal across restarts. The earlier six-vehicle VODKA confirmation and offline parser checks cover separate configurations.
+Verify the final ZIP on both original runners with [VISE 0.9.7 and authorized startup data](docs/RESOURCES.md#protected-startup-file). Keep [experimental 0.9.10](docs/ORIGINAL_RUNNERS.md#evidence-and-limits) limited to preparation, compilation and installation. Resolve the game initialization crashes before reconsidering Play. Require native evidence for the startup document, independent handling, retention of all 327 original identities and update/removal across restarts.
 
 ## Available today
 

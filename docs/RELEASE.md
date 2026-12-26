@@ -6,7 +6,7 @@
 
 The historical reader and adapted-host results below describe different builds. The included encoder handles images. The default **VISE 0.9.7** setup requires a [readable authorized original](RESOURCES.md#protected-startup-file) if the startup file is protected. The tester confirmed all six VODKA test configurations together on `84a5749`. Optional [synthesized sound](ENGINE_SOUND.md) requires separate developer testing and is disabled by default.
 
-**VISE 0.9.10 (experimental)** offers a [separate profile](GETTING_STARTED.md#choose-a-vise-version) without a manual export for the verified 1.0.2.1 archive. All [seven offline parser cases](ORIGINAL_RUNNERS.md#evidence-and-limits) passed. Keep clean setup, managed launch, in-game registration and vehicle behavior open until verified on each original runner with the candidate ZIP.
+**VISE 0.9.10 (experimental, preparation only).** Revision `7655905` completed first-time preparation on clean Windows 11 installations for both original runners without a manual XML export. [Seven offline parser cases](ORIGINAL_RUNNERS.md#evidence-and-limits) passed. Both native runs crashed during game initialization after 30 stream registrations. Play and Play shortcuts are blocked for 0.9.10. Use a separately approved 0.9.7 profile with verified original startup data for gameplay.
 
 ## Source distribution review
 

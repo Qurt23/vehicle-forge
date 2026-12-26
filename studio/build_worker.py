@@ -41,7 +41,12 @@ def prepare_installed(key):
         reference_host.prepare_startup(key, verify=True)
     except Exception as exc:
         raise ValueError("Library saved. Game startup needs attention. Close the game and retry startup. "+str(exc)) from exc
-    print("Installed vehicles verified. Ready to launch.")
+    from vehicle_runtime.stock_player import LAYERED_SCOPE, LAYERED_NOTICE
+    cfg = project.load(runners.directory(key)/"multi-host.json")
+    if cfg.get("transport") == LAYERED_SCOPE:
+        print("Installed vehicles verified.", LAYERED_NOTICE)
+    else:
+        print("Installed vehicles verified. Ready to launch.")
 
 
 def review_install(work, key, source, model, owner=None):
@@ -90,7 +95,8 @@ def review_install(work, key, source, model, owner=None):
         except (ValueError, KeyError, OSError, RuntimeError) as exc:
             print("Installed. Launcher link unavailable:", exc, "Use Launch Game in Studio.")
     elif key != runners.REFERENCE and info.get("original_vfs"):
-        print("Use Launch Game or choose Save Play shortcut in Runner setup to play with Studio closed.")
+        if not info.get("layered_vfs"):
+            print("Use Launch Game or choose Save Play shortcut in Runner setup to play with Studio closed.")
     elif key != runners.REFERENCE and not link and (base/"multi-host.json").is_file():
         try:
             print("Standalone Play:", launcher_link.standalone(key))

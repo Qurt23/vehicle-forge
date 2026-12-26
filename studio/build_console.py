@@ -112,8 +112,13 @@ class BuildConsole:
                                          details=str(exc), error=True, recovery=self.runner_dialog, action="Runner setup")
                     return
                 runners.require(self.runner_key)
-                if runners.target_conflict(self.runner_key,runners.inspect(self.runner_key,display=True)):
+                info = runners.inspect(self.runner_key, display=True)
+                if runners.target_conflict(self.runner_key, info):
                     return
+            if action == "launch" and info.get("layered_vfs") is True:
+                from vehicle_runtime.stock_player import LAYERED_NOTICE
+                QMessageBox.warning(self, "Launch Game", LAYERED_NOTICE)
+                return
         if not self.proc and action in ("compile","install"):
             from system_page import offer_compiler
             if not offer_compiler(self):

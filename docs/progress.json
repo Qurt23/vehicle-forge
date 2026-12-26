@@ -1861,7 +1861,7 @@
           "state": "in_development",
           "native_required": true,
           "evidence": {
-            "summary": "VISE 0.9.7 needs readable startup data. The six-vehicle VODKA 0.9.0 run on 84a5749 received group confirmation. The separate 0.9.10 profile uses the verified 1.0.2.1 archive without a manual export. Seven offline parser cases passed. Clean setup and 0.9.10 gameplay on both runners remain open.",
+            "summary": "Play defaults to VISE 0.9.7 with authorized startup data. The six-vehicle VODKA run on 84a5749 received group confirmation. With 7655905 both runners completed clean Windows 11 setup without XML export on 0.9.10, then crashed in separate native tests. Play and shortcuts are blocked for 0.9.10.",
             "files": [
               "docs/RUNNER_CONTRACT.md",
               "tools/check_runner_readiness.py",

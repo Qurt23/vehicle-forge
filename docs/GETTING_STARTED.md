@@ -25,19 +25,19 @@ Choose **Work offline** to open the library, import models, edit projects and sa
 
 When you first prepare a supported original VODKA 0.9.0 or standard LMB 0.8.1 installation, choose the version **before** selecting game files.
 
-- **VISE 0.9.7 (default)** — Leave the checkbox unchecked if you have a readable startup META/XML file or an authorized export.
-- **VISE 0.9.10 (experimental)** — Check this option in a separate fresh profile to try setup without a manual export. Studio verifies the original `common.rpf` for build 1.0.2.1. The game opens its own startup document. Studio supplies only the changes through the official VISE patch mechanism. Native gameplay in this mode remains unverified.
+- **VISE 0.9.7 (default for Play)** — Leave the checkbox unchecked. Supply the readable original startup META/XML file or an authorized export.
+- **VISE 0.9.10 (experimental)** — A separate profile can prepare game data, compile and install packages without a manual export. Studio verifies the original `common.rpf` for build 1.0.2.1. [Both runners crashed during game initialization](ORIGINAL_RUNNERS.md#evidence-and-limits). Play and Play shortcuts are blocked.
 
 Review the version and approve the pairing. Existing profiles keep their version.
 
 Already using a private player? In **Runner setup → Advanced options**, choose **Separate VISE 0.9.10 profile (experimental)…** or **Separate VISE 0.9.7 profile…** to open or create the other profile for the same installation. This option also appears under **Original game files** if a required resource is missing. A new profile needs its own pairing approval. Check the destination before installing vehicles.
 
-Use **Launch Game** or the [saved profile shortcut](PERSISTENT_PLAY.md) for add-ons. The original launcher’s **Play** button starts the ordinary installation.
+With 0.9.7, use **Launch Game** or the [saved profile shortcut](PERSISTENT_PLAY.md) for add-ons. The original launcher’s **Play** button starts the ordinary installation.
 
 ## Runner recognized, add-ons unavailable
 
 - With **0.9.7**, a protected startup file in `common.rpf` requires a separate authorized export. Choose **Select META/XML file…** and select your own authorized `ccs_core_vehicle_nonrpf.meta` or equivalent XML export for build 1.0.2.1. You can also select a provider ZIP or use [GameData/Exports](RESOURCES.md#protected-startup-file). Studio verifies the file and keeps a copy in your workspace. The Studio ZIP does not contain game data. If you have no export, you can still edit offline.
-- If **0.9.10** cannot verify `common.rpf`, check the game folder and build. Keep your files intact. You can still use a separate 0.9.7 profile with verified startup data.
+- If **0.9.10** cannot verify `common.rpf`, check the game folder and build. For Play, switch to a separate 0.9.7 profile with verified startup data and install your packages there.
 - Standard LMB 0.8.1 can be selected before its first run. You do not need to create `lmb.toml` to prepare the player or launch it. Loading a game without existing settings still needs confirmation on a gaming PC.
 
 A runner version and a successful vehicle compilation do not establish add-on support. Open **Runner setup** and check the selected executable.
