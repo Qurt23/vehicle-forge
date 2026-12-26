@@ -256,6 +256,8 @@ class RunnerSetup(QDialog):
         self.choosing_resources = False
         self.accept_version = button(layout,"Use detected version",self.accept_detected)
         self.use_pair = button(layout,"Use verified installation",self.select_pair)
+        self.shortcut = button(layout, "Save Play shortcut…", self.save_shortcut)
+        self.shortcut.setToolTip("Start this installation with add-ons while Studio is closed. Original Play stays unchanged.")
         self.more = button(layout,"Advanced options",self.toggle)
 
         self.more.setObjectName("more")
@@ -812,7 +814,9 @@ class RunnerSetup(QDialog):
                                (runners.directory(self.key)/"Backups/latest.json").is_file())
             control.setVisible(visible)
         self.manual_binding.setVisible(self.page==PREPARE and self.task=="bind")
-        self.switch_shared.setVisible(self.page==READY and bool(binding and known))
+        direct = bool(row and row.get("original_vfs"))
+        self.switch_shared.setVisible(self.page==READY and bool(binding and known) and not direct)
+        self.shortcut.setVisible(bool(direct and self.ready and binding and self.page in (SELECT, READY)))
         self.resource_controls.setVisible(self.page==DATA)
         self.details.setVisible(self.automatic)
         self.details.setText(format_status(row)+"\n"+row["limitations"] if row else "No verified installation selected.")
@@ -1248,7 +1252,7 @@ class RunnerSetup(QDialog):
     def set_busy(self, message):
         self.progress_panel.setVisible(bool(message) or self.page==PREPARE)
         self.scroll.widget().setEnabled(not message)
-        for control in (self.skip,self.next,self.finish,self.back,self.change,self.active):
+        for control in (self.skip,self.next,self.finish,self.back,self.change,self.active,self.shortcut):
             control.setEnabled(not message)
         if message:
             self.show_operation(message)
@@ -1266,6 +1270,32 @@ class RunnerSetup(QDialog):
             event.ignore()
         else:
             super().closeEvent(event)
+
+    def save_shortcut(self):
+        if self.worker:
+            return
+        from PySide6.QtCore import QStandardPaths
+        from vehicle_runtime.launcher_link import save_play_shortcut
+        key = self.key
+        folder = QFileDialog.getExistingDirectory(self, "Save Play shortcut for this runner",
+                    QStandardPaths.writableLocation(QStandardPaths.DesktopLocation))
+        if not folder:
+            return
+        self.set_busy("Checking this installation and creating the Play shortcut…")
+        self.worker = Work(self, lambda: save_play_shortcut(key, Path(folder)))
+        self.worker.finished.connect(self.shortcut_finished)
+        self.worker.start()
+
+    def shortcut_finished(self):
+        worker, self.worker = self.worker, None
+        worker.deleteLater()
+        self.set_busy("")
+        if worker.error:
+            QMessageBox.warning(self, "Play shortcut", str(worker.error).splitlines()[0])
+        else:
+            QMessageBox.information(self, "Play shortcut saved",
+                f"{worker.result}\n\nDouble-click to play with Studio closed. Keep the extracted folder. "
+                "Delete the shortcut to remove it. Your launcher is unchanged.")
 
     def manage(self, action):
         key=self.key

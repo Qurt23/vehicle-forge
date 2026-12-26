@@ -31,7 +31,7 @@ def idle(profile):
                    and not (helper and len(row) > 1 and row[1] == str(helper))]
         if not matches:
             return
-    raise ValueError(f"Close the test host first: {profile['process']} is already running. "
+    raise ValueError(f"Close the running game first. {profile['process']} is already running. "
                      "Exit the game and press Play again.")
 
 from . import runners
@@ -252,6 +252,8 @@ def launch(key=runners.REFERENCE, *, wait=False, options=None):
         direct = cfg.get("transport") == SCOPE
         env=os.environ.copy()
         if direct:
+            # Serialized with other Studio launches and profile-specific Play shortcuts.
+            idle({"process": "larp.exe" if cfg["process"].casefold() == "vodka.exe" else "vodka.exe"})
             from .stock_vfs import prepare_launch
             if (not runners.inspect(key).get("original_vfs")
                     or not verified_snapshot(provider, index, cfg)):

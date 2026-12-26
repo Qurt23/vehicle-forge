@@ -391,6 +391,92 @@ def checked_options(options, root=None):
     return tuple(options)
 
 
+def managed_binding(key):
+    """Bind the shortcut to the installation and title, independent of Studio selection."""
+    platform_support.require_windows_runner()
+    import hashlib
+    from .stock_player import SCOPE, eligible
+    if key == runners.REFERENCE or key not in runners.profiles():
+        raise ValueError("This runner profile is no longer available. Open Runner setup.")
+    info = runners.inspect(key)
+    base = runners.directory(key)
+    cfg = load(base/"multi-host.json")
+    target = info["profile_id"]
+    if (not info.get("original_vfs") or info["abi"] or info["error"] or cfg.get("transport") != SCOPE
+            or not eligible(target, info["sha256"]) or runners.target_conflict(key, info)):
+        raise ValueError("Prepare this original runner in Studio before creating a Play shortcut.")
+    # Revisions, graphics settings, saves and arguments are deliberately read at play time.
+    data = [key, target, info["sha256"], str(info["original_path"]), info["path"],
+            cfg["sharedGameSource"], cfg["privateArchive"], cfg["root"]]
+    return target, hashlib.sha256(json.dumps(data).encode()).hexdigest()
+
+
+def managed_play(key, binding):
+    from . import reference_host
+    if managed_binding(key)[1] != binding:
+        raise ValueError("This shortcut belongs to a different installation. Create it again in Runner setup.")
+    return reference_host.launch_prepared(key, wait=True)
+
+
+def save_play_shortcut(key, folder):
+    """Write a new Windows Shell link. Never alter a launcher setting or existing shortcut."""
+    from launch_site import child_options
+    from .managed_player import installation
+    target, binding = managed_binding(key)
+    folder = Path(folder)
+    ordinary_path(folder)
+    base = runners.directory(key)
+    cfg = load(base/"multi-host.json")
+    original_host = stock_path(runners.executable(key))
+    if not original_host or not folder.is_dir() or not folder.is_absolute():
+        raise ValueError("Select an existing folder for the shortcut.")
+    protected = [installation(original_host), Path(cfg["sharedGameSource"]),
+                 Path(cfg["privateArchive"]).parent, runners.executable(key).parent]
+    if any(folder.resolve().is_relative_to(p.resolve()) for p in protected):
+        raise ValueError("Choose a shortcut folder outside the game and runner installations.")
+    label = {"vodka-0.9.0":"VODKA 0.9.0", "lmb-0.8.1":"LARP More Better 0.8.1"}[target]
+    dest = folder / f"Play {label} - Vehicle Forge ({key[:6]}).lnk"
+    ordinary_path(dest, missing=True)
+    if dest.exists():
+        raise ValueError("This shortcut already exists. Move it or choose another folder.")
+    python = Path(sys.executable).with_name("pythonw.exe")
+    script = ROOT / "studio/launcher_play.py"
+    if not python.is_file() or not script.is_file():
+        raise ValueError("Reopen Vehicle Forge from the extracted folder to repair this shortcut.")
+    args = subprocess.list2cmdline(["-I", "-B", "-X", "utf8", str(script), *child_options(), "--managed", key, binding])
+    # Pass paths as data, including Unicode, spaces, quotes and parentheses.
+    command = """
+$ErrorActionPreference = 'Stop'
+$shell = New-Object -ComObject WScript.Shell
+$link = $shell.CreateShortcut($env:VF_LINK)
+$link.TargetPath = $env:VF_PROGRAM
+$link.Arguments = $env:VF_OPTIONS
+$link.WorkingDirectory = $env:VF_ROOT
+$link.IconLocation = $env:VF_ICON
+$link.Description = $env:VF_LABEL
+$link.Save()
+$read = $shell.CreateShortcut($env:VF_LINK)
+if ($read.TargetPath -ne $env:VF_PROGRAM -or $read.Arguments -cne $env:VF_OPTIONS -or
+    $read.WorkingDirectory -ne $env:VF_ROOT) { throw 'Shortcut verification failed' }
+"""
+    system = Path(os.environ["SystemRoot"])/"System32/WindowsPowerShell/v1.0/powershell.exe"
+    with tempfile.TemporaryDirectory(dir=folder) as temp:
+        stage = Path(temp)/"Play.lnk"
+        env = dict(os.environ, VF_PROGRAM=str(python), VF_LINK=str(stage), VF_ROOT=str(ROOT),
+                   VF_LABEL=f"Play {label} with installed Vehicle Forge add-ons",
+                   VF_ICON=str(ROOT/"assets/branding/app.ico"), VF_OPTIONS=args)
+        result = subprocess.run([str(system), "-NoProfile", "-NonInteractive", "-Command", command],
+                                env=env, creationflags=platform_support.no_window_flags(),
+                                capture_output=True, timeout=30)
+        if result.returncode or not stage.is_file():
+            raise ValueError("Windows could not create the shortcut. Use Launch Game in Studio.")
+        ordinary_path(stage)
+        if managed_binding(key) != (target, binding):
+            raise ValueError("Runner changed during setup. Select it again.")
+        stage.rename(dest)  # Windows rename refuses an existing destination.
+    return dest
+
+
 def play(key, title=None, *options):
     platform_support.require_windows_runner()
     from . import reference_host

@@ -142,7 +142,7 @@ def target_error(target, info):
             return "This original runner cannot start installed vehicles. Choose another compatible installation or work offline."
         return "Choose Check and prepare to set up a private player for this installation."
     if not supports_startup(info):
-        return f"{target} needs the ABI-1 integration. Select a compatible adapted installation."
+        return f"{target} cannot start installed vehicles here. Select a supported original installation."
     if info.get("pairing_status") != "verified":
         return f"{target} identified. Restore its approved component set in Runner setup before continuing."
     return ""

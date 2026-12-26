@@ -13,6 +13,11 @@ if __name__ == "__main__":
         configure_site()
         import project
         from vehicle_runtime.launcher_link import play
+        if sys.argv[1:2] == ["--managed"]:
+            from vehicle_runtime.launcher_link import managed_play
+            if len(sys.argv) != 4:
+                raise ValueError("Create a new Play shortcut in Runner setup.")
+            raise SystemExit(managed_play(*sys.argv[2:]))
         options = [base64.b64decode(arg[1:], validate=True).decode("utf8") for arg in sys.argv[3:]]
         raise SystemExit(play(*sys.argv[1:3], *options))
     except Exception as exc:

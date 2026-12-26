@@ -38,6 +38,58 @@ class LauncherLink(unittest.TestCase):
         save(self.path, {"paths": dict(larpExe=str(self.stock),gameDir=str(self.game),
               dataDir=str(self.root/"data"),cacheDir=str(self.root/"cache")), "custom": True})
 
+    def managed(self, target):
+        from vehicle_runtime.stock_player import PINS, SCOPE
+        info = dict(original_vfs=True, abi=0, sha256=PINS[target][0], error="", profile_id=target,
+                    path=str(self.host), original_path=str(self.stock))
+        save(self.base/"multi-host.json", dict(transport=SCOPE, root=str(self.base),
+             sharedGameSource=str(self.game), privateArchive=str(self.base/"packs.rpf")))
+        self.enterContext(patch.object(runners, "inspect", return_value=info))
+        self.enterContext(patch.object(runners, "target_conflict", return_value=None))
+        return info
+
+    def test_shortcut_rechecks_profile_and_reloads_live_settings(self):
+        info = self.managed("vodka-0.9.0")
+        _, binding = link.managed_binding(self.key)
+        original = self.path.read_bytes()
+        with patch.object(reference_host, "launch_prepared", return_value=0) as launch:
+            self.assertEqual(link.managed_play(self.key, binding), 0)
+            launch.assert_called_once_with(self.key, wait=True)
+            info["original_path"] += ".moved"
+            with self.assertRaisesRegex(ValueError, "different installation"):
+                link.managed_play(self.key, binding)
+            info.update(abi=1)
+            with self.assertRaisesRegex(ValueError, "original runner"):
+                link.managed_play(self.key, binding)
+            launch.assert_called_once()
+        self.assertEqual(self.path.read_bytes(), original)
+
+    @unittest.skipUnless(os.name == "nt", "Windows shell integration")
+    def test_managed_shortcuts_verified_by_windows_without_reconfiguring_play(self):
+        original = self.path.read_bytes()
+        dest = self.root/"München (Test) & Files"
+        dest.mkdir()
+        original_host = self.root/"unmodified"/"vodka.exe"
+        original_host.parent.mkdir()
+        original_host.touch()
+        player = self.root/"private"/"Player"/"vodka.exe"
+        with patch.object(link,"stock_path",return_value=original_host), \
+                patch.object(runners,"executable",return_value=player), \
+                patch.object(link, "build_entry", side_effect=AssertionError("compiler called")):
+            for target in ("vodka-0.9.0", "lmb-0.8.1"):
+                self.managed(target)
+                with self.assertRaisesRegex(ValueError,"outside"):
+                    link.save_play_shortcut(self.key, self.game)
+                file = link.save_play_shortcut(self.key, dest)
+                self.assertEqual(file.suffix, ".lnk")
+                self.assertGreater(file.stat().st_size, 0)
+                data = file.read_bytes()
+                with self.assertRaisesRegex(ValueError, "already exists"):
+                    link.save_play_shortcut(self.key, dest)
+                self.assertEqual(file.read_bytes(), data)
+        self.assertEqual(len(list(dest.iterdir())), 2)
+        self.assertEqual(self.path.read_bytes(), original)
+
     @unittest.skipUnless(os.name == "nt", "Windows launcher")
     def test_lmb_background_probes_return_without_dialog(self):
         import subprocess
