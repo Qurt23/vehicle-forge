@@ -4,6 +4,7 @@ import os
 import hashlib
 import tempfile
 import stat
+from contextlib import contextmanager
 
 import workspace_paths
 from project import digest
@@ -56,7 +57,7 @@ def plan(home,key,*,replace=False):
     overlay=info.get("startup_archive_overlay",False)
     destination=destination_for(home,key,title.parent,overlay=overlay)
     if key==runners.REFERENCE or not runners.supports_startup(info) or info["pairing_status"]!="verified":
-        raise ValueError("Select a verified adapted runner and complete VISE setup first.")
+        raise ValueError("Select a supported runner and complete VISE setup first.")
     if info["dependency_status"] not in ("available","no-profile"):
         raise ValueError("Select a complete installation from your runner provider.")
     if (runners.directory(key)/"multi-host.json").exists() and not replace:
@@ -66,7 +67,11 @@ def plan(home,key,*,replace=False):
         from .filesystem import require_shared_game_volume
         require_shared_game_volume(title.parent)
     original({"archive":str(title.parent/"packs.rpf")})
-    list(scan(title.parent,Path("."))) # Reject linked directories at the source.
+    entries = list(scan(title.parent, Path(".")))  # Reject linked source directories.
+    if info.get("original_vfs"):
+        check_link_inputs(entries)
+        if destination.exists():
+            validate_session(title.parent, destination)
     return title,destination,0 if destination.exists() else (title.parent/"packs.rpf").stat().st_size
 
 
@@ -97,6 +102,80 @@ def validate_view(source,view):
     return [src for src,rel,info in expected if info is not None]
 
 
+def check_link_inputs(entries):
+    # Unlinking a Windows read-only file can require changing attributes
+    # shared by all its names. Never clear a source attribute for cleanup.
+    for src, rel, info in entries:
+        if info and rel != Path("packs.rpf") and not src.stat().st_mode & stat.S_IWRITE:
+            raise ValueError(f"{rel} is read-only. Choose a compatible game folder that supports temporary links.")
+
+
+def validate_session(source, view):
+    """Idle profiles need only a private archive. Also accept verified links from an older session."""
+    source, view = Path(source), Path(view)
+    library.ordinary_path(view)
+    if view.is_relative_to(source) or source.is_relative_to(view):
+        raise ValueError("The private startup directory must be outside original GameData")
+    runners.isolated_archive(view/"packs.rpf", source/"packs.rpf")
+    entries = list(scan(source, Path(".")))
+    check_link_inputs(entries)
+    inventory = {rel: (src, info) for src, rel, info in entries}
+    for path, rel, info in scan(view, Path(".")):
+        if rel == Path("packs.rpf"):
+            continue
+        if rel not in inventory:
+            raise ValueError(f"Unexpected game view entry {rel}. Keep personal files outside the managed profile.")
+        src, original_info = inventory[rel]
+        if (info is None) != (original_info is None) or (info is not None and not path.samefile(src)):
+            raise ValueError(f"Game view entry changed. Check the original game folder and profile for {rel}.")
+    return [src for src, _, info in entries if info is not None]
+
+
+@contextmanager
+def session_links(source, view):
+    """Only call with all source handles locked. Never recurse or change attributes on cleanup."""
+    source, view = Path(source), Path(view)
+    links = []
+    directories = []
+    validate_session(source, view)
+    try:
+        for src, rel, info in scan(source, Path(".")):
+            if rel in (Path("."), Path("packs.rpf")):
+                continue
+            dst = view/rel
+            library.ordinary_path(dst, missing=True)
+            if info is None:
+                dst.mkdir(exist_ok=True)
+                directories.append(dst)
+            else:
+                if not dst.exists():
+                    os.link(src, dst)
+                elif not dst.samefile(src):
+                    raise ValueError(f"Unexpected file in game view {rel}")
+                links.append((dst, src))
+        validate_view(source, view)
+        yield
+    finally:
+        problems = []
+        for dst, src in reversed(links):
+            try:
+                library.ordinary_path(dst)
+                if dst.samefile(src) and not src.is_relative_to(view):
+                    dst.unlink()
+                else:
+                    problems.append(dst)
+            except (OSError, ValueError):
+                problems.append(dst)
+        for directory in reversed(directories):
+            try:
+                library.ordinary_path(directory)
+                directory.rmdir()
+            except (OSError, ValueError):
+                problems.append(directory)
+        if problems:
+            raise ValueError(f"Close the game and check the managed view. Could not detach {problems[0]}.")
+
+
 def validate_overlay(source,view):
     """Guard all original inputs and validate the single private startup archive."""
     source,view=Path(source),Path(view)
@@ -113,8 +192,10 @@ def prepare(home,key,progress=lambda message: None, *, replace=False):
     require_windows_runner()
     with library.locked():
         title,destination,required=plan(home,key,replace=replace)
-        overlay=runners.inspect(key,display=True).get("startup_archive_overlay",False)
-        validate=validate_overlay if overlay else validate_view
+        profile = runners.inspect(key, display=True)
+        overlay = profile.get("startup_archive_overlay", False)
+        direct = profile.get("original_vfs", False)
+        validate = validate_overlay if overlay else validate_session if direct else validate_view
         ensure_idle(key)
         config=runners.directory(key)/"multi-host.json"
         if config.exists() and not replace:
@@ -130,7 +211,7 @@ def prepare(home,key,progress=lambda message: None, *, replace=False):
             stage=Path(tempfile.mkdtemp(prefix=".prepare-",dir=destination.parent))
             created=[]
             try:
-                inventory=([(title.parent/"packs.rpf",Path("packs.rpf"),True)] if overlay
+                inventory=([(title.parent/"packs.rpf",Path("packs.rpf"),True)] if overlay or direct
                            else list(scan(title.parent,Path("."))))
                 for src,rel,info in inventory:
                     dst=stage/rel
@@ -140,8 +221,9 @@ def prepare(home,key,progress=lambda message: None, *, replace=False):
                             created.append(dst)
                     elif rel==Path("packs.rpf"):
                         progress("Copying and verifying the private startup archive")
-                        copy_verified(src,dst)
+                        # The stage is newly created. Include even an interrupted partial copy in rollback.
                         created.append(dst)
+                        copy_verified(src,dst)
                     else:
                         progress("Referencing "+str(rel))
                         os.link(src,dst)
@@ -185,6 +267,8 @@ def prepare(home,key,progress=lambda message: None, *, replace=False):
         try:
             if overlay:
                 runners.configure(key,title,shared_game_source=title.parent,overlay_archive=archive,session=session)
+            elif direct:
+                runners.configure(key, title, shared_game_source=title.parent, session_view=destination)
             else:
                 runners.configure(key,destination/title.name,shared_game_source=title.parent)
         except BaseException:

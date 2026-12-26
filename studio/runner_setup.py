@@ -1033,6 +1033,8 @@ class RunnerSetup(QDialog):
                 raise ValueError(f"Need {required/1024**3:.2f} GiB, only {available/1024**3:.2f} GiB available. Free space at the planned modded environment location or select another workspace.")
             overlay=self.rows[key].get("startup_archive_overlay",False)
             storage_note=("Only the private packs.rpf is copied into the workspace. All other game files are read directly from the original directory." if overlay else
+                          "Only packs.rpf is copied. The other files are linked under read protection during play."
+                          if self.rows[key].get("original_vfs") else
                           "Only packs.rpf is copied. The existing runner uses shared file references on the game volume.")
             if QMessageBox.question(self,"Prepare modded game environment",
                     f"Use your authorized original game files at {title.parent}?\n"

@@ -35,6 +35,87 @@ class GameEnvironmentTests(unittest.TestCase):
             stub.start()
             self.addCleanup(stub.stop)
 
+    def prepare_stock(self):
+        runners.inspect.return_value.update(abi=0, original_vfs=True)
+        env.prepare(self.home, self.key)
+        self.assertEqual(list(self.dest.iterdir()), [self.dest/"packs.rpf"])
+        self.assertEqual(runners.configure.call_args.kwargs["session_view"], self.dest)
+        self.assertFalse((self.dest/"packs.rpf").samefile(self.source/"packs.rpf"))
+
+    @unittest.skipUnless(os.name == "nt", "Windows protected title links")
+    def test_original_profile_links_have_no_unguarded_lifetime(self):
+        from vehicle_runtime.shared_game import shared_file_handles
+        (self.source/"data").mkdir()
+        personal = self.source/"data/settings.ini"
+        personal.write_bytes(b"untouched")
+        untouched = personal.stat().st_file_attributes
+        self.prepare_stock()
+        paths = env.validate_session(self.source, self.dest)
+        with shared_file_handles(paths):
+            with env.session_links(self.source, self.dest):
+                self.assertTrue(personal.samefile(self.dest/"data/settings.ini"))
+                with self.assertRaises(OSError):
+                    with (self.dest/"data/settings.ini").open("r+b"):
+                        self.fail("Shared file opened for writing")
+                with (self.dest/"packs.rpf").open("r+b") as output:
+                    output.write(b"X")
+            self.assertEqual(list(self.dest.iterdir()), [self.dest/"packs.rpf"])
+        self.assertEqual(personal.read_bytes(), b"untouched")
+        self.assertEqual(personal.stat().st_file_attributes, untouched)
+        self.assertEqual(digest(self.source/"packs.rpf"), self.before["packs.rpf"])
+
+    def test_original_profile_interrupt_and_refuse_foreign_files(self):
+        self.prepare_stock()
+        link = os.link
+        def fail(src, dest):
+            if dest.name == "levels.rpf":
+                raise OSError("interrupted")
+            link(src, dest)
+        with patch.object(env.os, "link", side_effect=fail), self.assertRaisesRegex(OSError, "interrupted"):
+            with env.session_links(self.source, self.dest):
+                self.fail("Should not launch")
+        self.assertEqual(list(self.dest.iterdir()), [self.dest/"packs.rpf"])
+        foreign = self.dest/"data.bin"
+        foreign.write_bytes(b"mine")
+        with self.assertRaisesRegex(ValueError, "changed"):
+            env.validate_session(self.source, self.dest)
+        self.assertEqual(foreign.read_bytes(), b"mine")
+        self.assertEqual(self.before, {p.name:digest(p) for p in self.source.iterdir()})
+
+    @unittest.skipUnless(os.name == "nt", "Windows game supervisor")
+    def test_original_profile_supervisor_removes_links_after_child_exit(self):
+        import subprocess
+        import sys
+        from vehicle_runtime.shared_game import launch_shared
+        from vehicle_runtime.stock_player import SCOPE
+        self.prepare_stock()
+        (self.home/"logs").mkdir()
+        marker = self.home/"protected"
+        cfg = dict(transport=SCOPE, arguments=["run", str(self.dest/"game_scarlett_master.exe")])
+        script = ("from pathlib import Path\n"
+                  f"p=Path({str(self.dest/'levels.rpf')!r})\n"
+                  "assert p.is_file()\n"
+                  "try: p.open('r+b').close()\n"
+                  f"except PermissionError: Path({str(marker)!r}).touch()\n")
+        with (self.home/"logs/guard.log").open("wb") as stream:
+            child = launch_shared(cfg, self.source, [sys.executable, "-c", script],
+                                  cwd=self.home, env=os.environ.copy(), creationflags=subprocess.CREATE_NO_WINDOW,
+                                  stdout=stream, stderr=subprocess.STDOUT)
+        self.assertEqual(child.supervisor.wait(timeout=12), 0)
+        self.assertTrue(marker.exists(), (self.home/"logs/guard.log").read_text(errors="replace"))
+        self.assertEqual(list(self.dest.iterdir()), [self.dest/"packs.rpf"])
+        self.assertEqual(self.before, {p.name:digest(p) for p in self.source.iterdir()})
+
+    def test_partial_archive_copy_is_removed_without_touching_originals(self):
+        def partial(src, dst):
+            dst.write_bytes(b"partial")
+            raise OSError("no space")
+        with patch.object(env, "copy_verified", side_effect=partial), self.assertRaisesRegex(OSError, "no space"):
+            env.prepare(self.home,self.key)
+        self.assertFalse(self.dest.exists())
+        self.assertFalse(list(self.dest.parent.glob(".prepare-*")))
+        self.assertEqual(self.before, {p.name:digest(p) for p in self.source.iterdir()})
+
     def test_copy_and_reuse(self):
         _,_,size=env.plan(self.home,self.key)
         self.assertEqual(size,(self.source/"packs.rpf").stat().st_size)

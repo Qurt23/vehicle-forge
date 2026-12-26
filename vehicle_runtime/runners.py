@@ -329,8 +329,17 @@ def inspect(key, *, display=False):
                 raise ValueError("Profile executable mismatch")
             if args[:1]!=["run"] or len(args)<2:
                 raise ValueError("Unsupported game invocation")
-            title=Path(args[1]).resolve(strict=True)
-            game=BUILD if digest(title)==TITLE else "unknown"
+            # A stock profile has no writable aliases to original game files while idle.
+            if original_vfs:
+                title = Path(args[1])
+                from .library import ordinary_path
+                ordinary_path(title, missing=True)
+                source_title = Path(cfg["sharedGameSource"]) / title.name
+                ordinary_path(source_title)
+            else:
+                title = Path(args[1]).resolve(strict=True)
+                source_title = title
+            game=BUILD if digest(source_title)==TITLE else "unknown"
             if game!=BUILD:
                 error="Unknown game executable. Startup disabled"
             overlay=cfg.get("archiveOverlay")
@@ -354,6 +363,9 @@ def inspect(key, *, display=False):
                         if archive.parent not in expected:
                             raise ValueError("Private startup archive is outside a registered workspace")
                         validate_overlay(source,archive.parent)
+                    elif original_vfs:
+                        from .game_environment import validate_session
+                        validate_session(source, title.parent)
                     else:
                         validate_view(source,title.parent)
                 elif overlay:
@@ -524,14 +536,14 @@ def update_host(key, replacement):
             raise
 
 
-def configure(key, title, *, shared_game_source=None, overlay_archive=None, session=None):
+def configure(key, title, *, shared_game_source=None, overlay_archive=None, session=None, session_view=None):
     """Bind an isolated test copy. Only a later explicit stage can write to it."""
     platform_support.require_windows_runner()
     from .startup import original
     from metadata_append import BASE_SHA
     info=inspect(key)
     if key==REFERENCE or not supports_startup(info) or info["missing"]:
-        raise ValueError("Select an experimental adapter with the verified VISE components")
+        raise ValueError("Select a compatible runner with the verified VISE components")
     home=directory(key)
     config=home/"multi-host.json"
     if config.exists():
@@ -540,6 +552,13 @@ def configure(key, title, *, shared_game_source=None, overlay_archive=None, sess
     if digest(title)!=TITLE:
         raise ValueError("Choose the supported title executable in the isolated copy")
     source_archive=Path(environment(HOME)["archive"]).resolve(strict=True)
+    if session_view is not None:
+        from .game_environment import destination_for, validate_session
+        if (not info.get("original_vfs") or overlay_archive is not None or not shared_game_source
+                or title.parent != source_archive.parent or session_view != destination_for(HOME, key, title.parent)):
+            raise ValueError("Choose the verified game directory for this profile.")
+        validate_session(title.parent, session_view)
+        title = session_view/title.name
     if overlay_archive is not None:
         if not info.get("startup_archive_overlay") or shared_game_source is None or title.parent!=source_archive.parent:
             raise ValueError("Choose a verified startup overlay runner and its original game files")
@@ -582,7 +601,7 @@ def configure(key, title, *, shared_game_source=None, overlay_archive=None, sess
             raise ValueError("Original game files do not match the prepared title")
         if overlay_archive is not None:
             cfg["archiveOverlay"]="startup-v1"
-        else:
+        elif session_view is None:
             from .game_environment import validate_view
             validate_view(source,title.parent)
         cfg["sharedGameSource"]=str(source)

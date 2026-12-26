@@ -62,19 +62,23 @@ def guard_job():
     return active
 
 
-def supervise(source,view,command,status,overlay=False):
+def supervise(source,view,command,status,overlay=False,temporary=False):
     require_windows_runner()
     import sys
     import time
     from .game_environment import validate_view,validate_overlay
-    validate=validate_overlay if overlay else validate_view
+    from .game_environment import validate_session, session_links
+    validate = validate_overlay if overlay else validate_session if temporary else validate_view
     from project import save
     published=False
     try:
         active=guard_job()
         paths=validate(source,view)
-        with shared_file_handles(paths) as startup:
-            validate(source,view)
+        with shared_file_handles(paths) as startup, ExitStack() as session:
+            if set(validate(source, view)) != set(paths):
+                raise ValueError("The game files changed while starting. Close other game tools and retry.")
+            if temporary:
+                session.enter_context(session_links(source, view))
             child=subprocess.Popen(command,startupinfo=startup,close_fds=True,
                                    creationflags=no_window_flags(),stdout=sys.stdout,stderr=subprocess.STDOUT)
             save(status,{"pid":child.pid})
@@ -97,7 +101,12 @@ def launch_shared(config,source,command,**kwargs):
     from .game_environment import validate_view,validate_overlay
     overlay=config.get("archiveOverlay")=="startup-v1"
     view=Path(config["privateArchive"]).parent if overlay else Path(config["arguments"][1]).parent
-    (validate_overlay if overlay else validate_view)(source,view)
+    from .game_environment import validate_session
+    from .stock_player import SCOPE
+    temporary = config.get("transport") == SCOPE
+    if temporary and overlay:
+        raise ValueError("The original runner cannot use an archive overlay.")
+    (validate_overlay if overlay else validate_session if temporary else validate_view)(source,view)
     # The guard is independent of the short-lived Studio build worker.
     folder=Path(kwargs["cwd"])/"logs"
     # Reserve a private directory, not an empty status file. On Windows,
@@ -105,12 +114,12 @@ def launch_shared(config,source,command,**kwargs):
     with tempfile.TemporaryDirectory(prefix="game-guard-",dir=folder) as handshake:
         status=Path(handshake)/"status.json"
         root=Path(__file__).resolve().parents[1]
-        args=[str(source),str(view),command,str(status),overlay]
+        args=[str(source),str(view),command,str(status),overlay,temporary]
         bootstrap=("import sys,json;from pathlib import Path;"
                    "sys.path[:0]=[sys.argv[1],sys.argv[1]+'/studio',sys.argv[1]+'/compiler'];"
                    "sys.path[:0]=sys.argv[3:];"
                    "from vehicle_runtime.shared_game import supervise;"
-                   "s,v,c,p,o=json.loads(sys.argv[2]);supervise(Path(s),Path(v),c,Path(p),o)")
+                   "s,v,c,p,o,t=json.loads(sys.argv[2]);supervise(Path(s),Path(v),c,Path(p),o,t)")
         guard=subprocess.Popen([sys.executable,"-I","-B","-c",bootstrap,str(root),json.dumps(args), *([sys._forge_site] if hasattr(sys, "_forge_site") else [])],
                                **kwargs)
         try:
