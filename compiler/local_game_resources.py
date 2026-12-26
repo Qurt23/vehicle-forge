@@ -6,6 +6,8 @@ import stat
 
 
 ARCHIVES = ("common.rpf", "levels.rpf", "packs.rpf", "data.rpf")
+STARTUP_CONSENT_REQUIRED = ("Confirm authorized resource processing before reading the protected "
+                            "stock startup META/XML, or select an existing authorized file.")
 
 
 def file_stamp(path):
@@ -161,7 +163,7 @@ class LocalGameResources:
                 data=stock_entry(stream)
         except ProtectedArchive:
             if authorized_protected_read is not True:
-                raise ValueError("Confirm authorized resource processing before reading the protected stock startup META/XML, or select an existing authorized file.")
+                raise ValueError(STARTUP_CONSENT_REQUIRED)
             from native_changeset import prepare_protected_changeset
             path=Path(prepare_protected_changeset(self.title))
             data=validated_changeset(path)

@@ -136,11 +136,16 @@ class BuildConsole:
                 root=workspace_paths.root(HOME)/"Jobs"
                 root.mkdir(exist_ok=True)
             self.work = Path(tempfile.mkdtemp(dir=root))
+            # The GUI outlives a cancelled compiler process on Windows.
+            self._scratch = (tempfile.TemporaryDirectory(dir=self.work, prefix="scratch-")
+                             if action in ("compile", "install") else None)
         except (OSError,ValueError) as exc:
             self.say(str(exc),"error")
             self.activity.failed("Build folder unavailable",exc,self.settings_dialog,"Settings")
             return
-        save(self.work/"job.json", dict(action=action, data=data, runner=self.runner_key, owner=key_for(self.path) if action=="install" else None))
+        save(self.work/"job.json", dict(action=action, data=data, runner=self.runner_key,
+            scratch=Path(self._scratch.name).name if self._scratch else None,
+            owner=key_for(self.path) if action=="install" else None))
         self.output = self.work/"build.log"
         self.action = action
         self.launch_pid = None
@@ -165,6 +170,8 @@ class BuildConsole:
                     stdout=log, stderr=subprocess.STDOUT,
                     env=dict(os.environ, PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8"))
         except OSError as exc:
+            if self._scratch:
+                self._scratch.cleanup()
             self.overall.setValue(0)
             self.say("Worker failed to start: " + str(exc), "error")
             self.stage_label.setText("Start failed")
@@ -329,6 +336,14 @@ class BuildConsole:
             ("Failed (exit %s)" % code, "error") if code else ("Succeeded", "success"))
         if not self.total:
             self.total = 1
+        try:
+            if self._scratch:
+                self._scratch.cleanup()
+            if level == "success":
+                from build_storage import keep_latest_log
+                self.output = keep_latest_log(self.work, self.action)
+        except (OSError, ValueError) as exc:
+            self.say("Could not finish temporary file cleanup: " + str(exc), "warning")
         self.set_steps(self.total if level == "success" else max(0, self.steps-1))
         summary = TITLES[self.action] + " · " + status
         if self.action == "launch" and level == "success":

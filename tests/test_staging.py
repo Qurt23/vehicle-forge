@@ -85,6 +85,28 @@ class StartupStaging(unittest.TestCase):
         self.assertEqual(project.load(self.profile)["lastBody"], hashlib.sha256(b"new").hexdigest())
         self.assert_clean()
 
+    def test_repeated_snapshot_reuses_verified_rollback_without_sharing(self):
+        def generate(folder, _base):
+            (folder/"startup.deflate").write_bytes(self.new)
+            project.save(folder/"index.json", dict(stagedFiles={
+                "startup.deflate": project.digest(folder/"startup.deflate")}))
+            return hashlib.sha256(b"new").hexdigest()
+        self.compile.side_effect = generate
+        reference_host.stage()
+        backup = reference_host.stage()
+        identity = (backup/"provider/startup.deflate").stat().st_ino
+        count = len(list(self.home.glob("restore-*")))
+        with patch.object(reference_host, "same_volume", return_value=False):
+            self.assertEqual(reference_host.stage(), backup)
+        self.assertEqual(count, len(list(self.home.glob("restore-*"))))
+        self.assertEqual((backup/"provider/startup.deflate").stat().st_ino, identity)
+        self.assertFalse((backup/"provider/startup.deflate").samefile(self.provider/"startup.deflate"))
+        # A modified rollback remains untouched and cannot be adopted.
+        (backup/"provider/startup.deflate").write_bytes(b"edited")
+        self.assertNotEqual(reference_host.stage(), backup)
+        self.assertEqual((backup/"provider/startup.deflate").read_bytes(), b"edited")
+        self.assert_clean()
+
     def test_compile_failure_discards_partial_output(self):
         def fail(work, base):
             self.build(work, base)

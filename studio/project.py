@@ -382,7 +382,7 @@ def native_build_inputs(donor="phoenix", *, retained=False):
     return paths
 
 
-def compile_project(p):
+def compile_project(p, *, scratch=None):
     paths=native_build_inputs(p.get("template","phoenix"),
                               retained=p.get("config",{}).get("retain_donor_windows",False))
     build_events.stage("Project validation")
@@ -395,12 +395,17 @@ def compile_project(p):
             print("Corrected reversed vehicle direction from four measured wheel positions and labels.",flush=True)
         else:
             raise ValueError("Wheel labels contradict assigned corners. Check vehicle orientation and wheel roots.")
-    import import_reference_vehicle, startup_package
+    from build_storage import compile_once
+    native = compile_once(p, paths, _compile_native, scratch=scratch)
+    if not build_events.on_stage: print("100  "+str(native),flush=True)
+    return native
+
+
+def _compile_native(p, paths, tmp, raw):
+    import import_reference_vehicle
     src=Path(p["source"]).resolve()
     model=p["model"]
-    tmp=Path(tempfile.mkdtemp(prefix=model+"-",dir=package_storage.builds(HOME,write=True)))
     save(tmp/"config.json",p["config"])
-    raw=tmp/"resources"
     build_events.stage("Source geometry and material analysis")
     if not build_events.on_stage: print("25  Building geometry, materials and three native LODs",flush=True)
     saved=sys.argv
@@ -420,12 +425,16 @@ def compile_project(p):
         print("Inherited collision · static drawable bounds only. Verify contacts in game.")
         for tier, offsets in envelope.items():
             print(tier, describe(offsets))
+    # Keep the diagnostic reports and pose inputs, not a second set of LODs
+    # or the disposable image and encoder intermediates.
+    reports = tmp/"resources"
+    reports.mkdir()
+    for report in raw.glob("*.json"):
+        report.rename(reports/report.name)
     from occupant_pose import record_build
     record_build(p,tmp)
     print("Structural checks passed — primary skeleton, bind transforms, rigid geometry and three LODs.")
     print("Runtime status — Experimental. Gameplay and assembled components require a separate native test.")
-    if not build_events.on_stage: print("100  "+str(tmp/"native"),flush=True)
-    return tmp/"native"
 
 def effective_fit(p):
     """Apply verified wheel profile defaults even for projects saved before Auto Import."""

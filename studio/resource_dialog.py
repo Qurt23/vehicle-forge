@@ -16,6 +16,15 @@ def provider_port():
     return port if port.isascii() and port.isdecimal() and len(port)<=5 and 1<=int(port)<=65535 else None
 
 
+EXPORT_REQUIRED = ("The startup file in common.rpf is protected. Select your authorized "
+                   "ccs_core_vehicle_nonrpf.meta or equivalent XML export.")
+
+
+def export_only():
+    from tools.setup_sources import image_only
+    return not provider_port() and image_only()
+
+
 def authorization_control(parent, layout):
     from PySide6.QtWidgets import QCheckBox
     box = QCheckBox("Allow local processing of protected game files")
@@ -23,11 +32,11 @@ def authorization_control(parent, layout):
     note = QLabel("Confirm only if you have the necessary rights for the selected folder. "
                   "Leave unchecked to use clear files or an authorized export." +
                   (f" This includes the configured local provider on port {provider_port()}." if provider_port() else ""))
-    from tools.setup_sources import image_only
-    if not provider_port() and image_only():
+    if export_only():
         box.setEnabled(False)
-        note.setText("The included encoder handles textures. Use clear game files or select your authorized "
-                     "ccs_core_vehicle_nonrpf.meta or XML export below.")
+        box.hide()
+        note.setText("This version reads clear game files. Protected startup data requires a separate "
+                     "authorized META/XML export.")
     note.setWordWrap(True)
     layout.addWidget(note)
     parent.permission_scope = None
@@ -98,6 +107,14 @@ def scan_resources(directory,name,vise="",*,authorized_provider_port=None,
         row["changeset"]=manual
         notes.append("Selected startup META/XML verified and cached in the workspace.")
     notes.extend(resources.reuse_selected_originals(row, prior))
+    # A verified export can satisfy the scan even when the archive itself is protected.
+    from local_game_resources import STARTUP_CONSENT_REQUIRED
+    protected = f"Could not prepare the stock startup META/XML: {STARTUP_CONSENT_REQUIRED}"
+    if protected in notes:
+        if row.get("changeset"):
+            notes.remove(protected)
+        elif export_only():
+            notes[notes.index(protected)] = EXPORT_REQUIRED
     notes.extend(resources.diagnostics(row))
     if not row.get("title"):
         return row, notes + ["Profile unchanged. Offline editing remains available."]

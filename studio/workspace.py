@@ -862,6 +862,11 @@ class Workspace:
             current=Path(state["locations"].get(state["active"],HOME))
             unavailable=True
         layout.addRow("Active workspace",text(str(current)))
+        if not unavailable:
+            from storage_review import show_review
+            review = button(layout, "Review storage…", lambda: show_review(d, HOME))
+            review.setObjectName("reviewStorage")
+            review.setEnabled(not self.proc)
         reset=button(advanced,"Reset Studio configuration…",lambda:self.recovery_dialog(d))
         reset.setObjectName("remove")
         advanced.addRow(text("Review the scope before resetting. Your source models stay in place."))

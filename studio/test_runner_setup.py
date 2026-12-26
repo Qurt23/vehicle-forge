@@ -441,6 +441,34 @@ class RunnerSetupTests(unittest.TestCase):
                 d.advance()
                 prepare.assert_called_once_with(d.requested_folder)
 
+    def test_protected_startup_offers_export_instead_of_repeating_scan(self):
+        from unittest.mock import Mock
+        key=self.install()
+        d=self.dialog()
+        d.select(key)
+        d.goto(setup.DATA)
+        d.requested_folder=str(self.root)
+        d.authorization.setEnabled(False)
+        d.worker=Mock(error="",result=({"title":"game.exe","catalog":"catalog"},[setup.EXPORT_REQUIRED]))
+        d.original_prepared()
+        self.assertIn("ccs_core_vehicle_nonrpf.meta",d.warning.text())
+        self.assertEqual(d.next.text(),"Select META/XML file…")
+        self.assertTrue(d.next.isEnabled())
+        self.assertTrue(d.resource_manual.isHidden())
+        with patch.object(setup.QFileDialog,"getOpenFileName",return_value=("","")) as pick, \
+                patch.object(d,"prepare_original") as prepare:
+            d.next.click()
+            pick.assert_called_once()
+            prepare.assert_not_called()
+            self.assertTrue(d.needs_export())
+            pick.return_value=("verified.xml","")
+            d.next.click()
+            prepare.assert_called_once_with(d.requested_folder,manual="verified.xml")
+        d.choose_resource_source()
+        self.assertFalse(d.needs_export())
+        self.assertFalse(d.resource_manual.isHidden())
+        self.assertEqual(d.next.text(),"Use clear files only")
+
     def test_launcher_reference_requires_same_executable(self):
         key = self.install()
         row = self.rows[key]

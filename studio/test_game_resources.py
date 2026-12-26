@@ -61,6 +61,38 @@ class Profiles(unittest.TestCase):
         self.assertEqual(Path(row["changeset"]),cached)
         self.assertTrue(any("Reused a verified workspace" in n for n in notes))
 
+    def test_protected_startup_recovery_matches_available_controls(self):
+        from resource_dialog import EXPORT_REQUIRED, scan_resources
+        from local_game_resources import STARTUP_CONSENT_REQUIRED
+        self.xml.unlink()
+        with patch("local_game_resources.LocalGameResources.changeset",
+                   side_effect=ValueError(STARTUP_CONSENT_REQUIRED)), \
+                patch("resource_dialog.prepare"), patch("resource_dialog.provider_port",return_value=None), \
+                patch("tools.setup_sources.image_only",return_value=True) as image_only:
+            row,notes=scan_resources(self.root,"Default")
+            self.assertFalse(row.get("changeset"))
+            self.assertIn(EXPORT_REQUIRED,notes)
+            self.assertNotIn(STARTUP_CONSENT_REQUIRED," ".join(notes))
+            image_only.return_value=False
+            _,notes=scan_resources(self.root,"Default")
+            self.assertNotIn(EXPORT_REQUIRED,notes)
+            self.assertIn(STARTUP_CONSENT_REQUIRED," ".join(notes))
+            image_only.return_value=True
+            with patch("resource_dialog.provider_port",return_value="1234"):
+                _,notes=scan_resources(self.root,"Default")
+                self.assertIn(STARTUP_CONSENT_REQUIRED," ".join(notes))
+            self.xml.write_bytes(bytes(1594))
+            with patch("local_game_resources.LocalGameResources.cached_changeset",return_value=None):
+                # The verified export is outside the root of the actual scan.
+                game=self.root/"game"
+                game.mkdir()
+                self.title.rename(game/self.title.name)
+                self.cat.rename(game/self.cat.name)
+                row,notes=scan_resources(game,"Default",manual_changeset=self.xml)
+                self.assertTrue(row["changeset"])
+                self.assertNotIn(EXPORT_REQUIRED,notes)
+                self.assertNotIn(STARTUP_CONSENT_REQUIRED," ".join(notes))
+
     def test_reuses_full_catalog_cached_from_provider(self):
         from provider_inputs import materialize
         catalog=materialize(self.cat.read_bytes(),res.digest(self.cat),".pso")

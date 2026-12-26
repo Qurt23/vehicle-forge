@@ -15,7 +15,7 @@ import game_resources
 import reference_data
 import workspace_paths
 from project import load
-from resource_dialog import Work
+from resource_dialog import EXPORT_REQUIRED, Work
 from runner_status import format_status, needs_player_setup, player_runtime_blocked, setup_blocker
 from vehicle_runtime import library, runners
 from vehicle_runtime.platform_support import open_path, require_windows_runner
@@ -865,7 +865,7 @@ class RunnerSetup(QDialog):
             values = [("Runner", release), ("Original game files",selected or "No folder selected"),
                       ("Modded game environment",binding or ("Unavailable on this filesystem" if self.environment_error else "Will be prepared automatically"))]
             self.resource_choose.setVisible(bool(selected))
-            self.resource_manual.setVisible(bool(selected))
+            self.resource_manual.setVisible(bool(selected) and not self.needs_export())
             self.resource_details.setVisible(bool(self.resource_notes))
             if self.choosing_resources:
                 hint = "Check the selected game folder and choose how to prepare its resources."
@@ -875,7 +875,8 @@ class RunnerSetup(QDialog):
                     if self.authorization.isEnabled() else
                     "For protected inputs, select an existing authorized META/XML file.")
             elif self.data_error:
-                title = "Retry" if self.requested_folder else "Select original game files…"
+                title = "Select META/XML file…" if self.needs_export() else (
+                    "Retry" if self.requested_folder else "Select original game files…")
                 self.resource_status.setText(self.resource_result or
                     ("Select the original game directory to prepare its required resources." if not selected
                      else "Required resources need attention. Retry or select an existing META/XML file."))
@@ -944,6 +945,10 @@ class RunnerSetup(QDialog):
             QTimer.singleShot(0,self.fit)
 
 
+    def needs_export(self):
+        return bool(self.requested_folder and self.data_error == EXPORT_REQUIRED
+                    and not self.choosing_resources)
+
     def advance(self):
         if self.page==SELECT:
             if self.key not in self.rows:
@@ -951,7 +956,9 @@ class RunnerSetup(QDialog):
                 return
             self.browse_folder() if self.next.text()=="Choose another folder" else self.begin_setup()
         elif self.page==DATA:
-            if self.choosing_resources or self.data_error:
+            if self.needs_export():
+                self.choose_manual_xml()
+            elif self.choosing_resources or self.data_error:
                 if self.requested_folder:
                     self.clear_requested = True
                     self.prepare_original(self.requested_folder)
@@ -1214,6 +1221,8 @@ class RunnerSetup(QDialog):
             if not matches or "Preparation failed. Profile unchanged." in notes or error or not folder or Path(folder).resolve()!=Path(self.requested_folder):
                 if not row.get("title"):
                     self.data_error="No compatible game executable found. Select the folder containing the supported original game files."
+                elif not row.get("changeset") and EXPORT_REQUIRED in notes:
+                    self.data_error=EXPORT_REQUIRED
                 elif not row.get("changeset"):
                     reason=next((n for n in notes if n.startswith("Could not prepare the stock startup META/XML:")),"Startup META/XML could not be verified.")
                     self.data_error=reason.splitlines()[0]+" Retry or select an existing verified file."
@@ -1224,8 +1233,11 @@ class RunnerSetup(QDialog):
                     self.data_error=error or "Required resources could not be verified. Check resource diagnostics and retry."
             else:
                 self.folder,self.data_error=folder,""
-        self.resource_result=("Preparation failed — Retry or select an existing file." if self.data_error
-                              else "Resources ready ✓")
+        if self.needs_export():
+            self.resource_result="Offline editing remains available."
+        else:
+            self.resource_result=("Preparation failed — Retry or select an existing file." if self.data_error
+                                  else "Resources ready ✓")
         self.select(self.key)
         self.resume_setup()
 

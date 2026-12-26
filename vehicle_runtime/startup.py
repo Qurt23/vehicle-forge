@@ -216,6 +216,11 @@ def _assemble(out, profile, rows, *, replacement=None):
     xml=base.replace(b"</fileList>",b"\n".join(declarations)+b"</fileList>")
     if len(ET.fromstring(xml).find("fileList"))!=7+3*len(packages):raise ValueError("Wrong declaration count")
     # No package or startup output until the whole mixed set validates.
+    from .package_storage import require_space
+    required = sum(src.stat().st_size for src, _ in staged.values())
+    require_space(out if out.exists() else out.parent,
+                  required + len(packed) + len(labels_data) + len(catalog_data or b"") + len(xml) + 1024**2,
+                  "startup vehicle resources")
     target=out/"sdk_addons"
     target.mkdir(parents=True)
     for filename,(src,digest_expected) in staged.items():

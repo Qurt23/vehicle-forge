@@ -42,8 +42,19 @@ def home():
     return Path(os.environ["LOCALAPPDATA"]) / "VehicleForge"
 
 
+def workspace():
+    import workspace_paths
+    return workspace_paths.cache_root(home())
+
+
 def inputs():
-    return home() / "RunnerSources"
+    return workspace() / "RunnerSources"
+
+
+def _input_roots():
+    # A previous local download is still usable after selecting another
+    # workspace, but never direct a new download to the previous drive.
+    return dict.fromkeys((inputs(), home() / "RunnerSources", player.OFFLINE))
 
 
 def source_name(target):
@@ -54,7 +65,7 @@ def possible(target):
     if target not in RECIPES:
         return False
     return bool(RECIPES[target][0] or pointer(target).is_file()
-                or any((root / source_name(target)).is_file() for root in (inputs(), player.OFFLINE)))
+                or any((root / source_name(target)).is_file() for root in _input_roots()))
 
 
 def recipe(target):
@@ -104,7 +115,8 @@ def _obtain(name, url, consume, progress, stop):
     source = inputs() / name
     player.regular(source)
     _cancel(stop)
-    for path in (source, player.OFFLINE / name):
+    for folder in _input_roots():
+        path = folder / name
         if path.is_file():
             player.regular(path)
             if path.stat().st_size > LIMIT:
@@ -300,7 +312,12 @@ def matches(exe, fingerprint, target):
 
 
 def _cache(target):
-    return home() / "RunnerBuilds" / recipe(target)
+    relative = Path("RunnerBuilds") / recipe(target)
+    current = workspace() / relative
+    legacy = home() / relative
+    if not current.exists() and pointer(target).is_file() and legacy.is_dir():
+        return legacy  # cached() still verifies the local receipt and every file.
+    return current
 
 
 def cached(target, expected=None):
@@ -359,11 +376,11 @@ def prepare(stock, fingerprint, *, consent, install, progress, cancelled):
         raise ValueError("Reviewed source unavailable. No installation was changed.")
     dest = _cache(target)
     player.regular(dest)
-    home().mkdir(exist_ok=True, parents=True)
-    if shutil.disk_usage(home()).free < 4 * 1024**3:
-        raise ValueError("Free at least 4 GiB on the local drive before preparing this runner.")
-    # Short build path for native build systems with legacy MAX_PATH handling.
-    with tempfile.TemporaryDirectory(dir=home(), prefix="src-") as tmp:
+    scratch = workspace()
+    scratch.mkdir(exist_ok=True, parents=True)
+    from .package_storage import require_space
+    require_space(scratch, 4 * 1024**3, "local runner build")
+    with tempfile.TemporaryDirectory(dir=scratch, prefix="src-") as tmp:
         root = Path(tmp)
         result = root / "Player"
         result.mkdir()
@@ -383,11 +400,14 @@ def install_cache(stock, fingerprint, root, record, cancelled):
     from . import managed_player, library
     target = record["target"]
     result = root / "Player"
-    pending = root / "build.json"
-    pending.write_text(json.dumps(record), encoding="utf-8")
-    _receipt(pending, target)
     dest, receipt = _cache(target), pointer(target)
-    with library.locked():
+    # The small trust record stays local. Both atomic renames must be
+    # on their own destination volumes, including an external workspace.
+    home().mkdir(parents=True, exist_ok=True)
+    with library.locked(), tempfile.TemporaryDirectory(dir=home(), prefix=".receipt-") as temp:
+        pending = Path(temp) / "build.json"
+        pending.write_text(json.dumps(record), encoding="utf-8")
+        _receipt(pending, target)
         _cancel(cancelled)
         if managed_player.check_source(stock, fingerprint) != target:
             raise ValueError("The original installation changed. Select it again.")

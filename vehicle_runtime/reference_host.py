@@ -60,25 +60,30 @@ def stage(key=runners.REFERENCE):
         checksum=compile_set(work,base)
         refresh(base)
         idle(cfg)
-        backup=Path(tempfile.mkdtemp(dir=workspace_paths.root(HOME),prefix="restore-"))
-        # Rename live VFS directories only on the runner volume. Keep the
-        # durable restore copy on the workspace volume, verified before swap.
-        rollback=backup/"provider"
-        if target.exists() and not same_volume(target,backup):
-            from .package_storage import scan, copy_verified
-            for src,rel,info in scan(target,Path("provider")):
-                if info is None:
-                    (backup/rel).mkdir()
-                else:
-                    copy_verified(src,backup/rel)
-            rollback=target.parent/(".previous-"+backup.name)
+        from . import restore_storage
         with archive.open("r+b") as f, ExitStack() as transaction:
             f.seek(ENTRY)
             previous=f.read(STORED)
             if len(previous)!=STORED or hashlib.sha256(zlib.decompress(previous)).hexdigest()!=cfg["lastBody"]:
                 raise ValueError("Unknown private host state")
-            (backup/"previous.deflate").write_bytes(previous)
-            (backup/"profile.json").write_bytes(previous_profile)
+            workspace = workspace_paths.root(HOME)
+            cross = target.exists() and not same_volume(target, workspace)
+            backup, reused = restore_storage.reserve(workspace, target, previous, previous_profile, cross)
+            rollback = backup/"provider"
+            if not reused:
+                if cross:
+                    from .package_storage import scan, copy_verified
+                    for src,rel,info in scan(target,Path("provider")):
+                        if info is None:
+                            (backup/rel).mkdir()
+                        else:
+                            copy_verified(src,backup/rel)
+                (backup/"previous.deflate").write_bytes(previous)
+                (backup/"profile.json").write_bytes(previous_profile)
+            if cross or reused:
+                # The existing snapshot remains immutable, even during rollback.
+                import uuid
+                rollback = target.parent/(".previous-" + uuid.uuid4().hex)
             new=(work/"startup.deflate").read_bytes()
             if len(new)!=STORED:raise ValueError("Invalid startup resource size")
 
@@ -123,7 +128,8 @@ def stage(key=runners.REFERENCE):
             save(path,dict(cfg,lastBody=checksum))
             transaction.pop_all()
             if rollback.parent != backup and rollback.exists():
-                shutil.rmtree(rollback,ignore_errors=True)
+                if not reused or restore_storage.equivalent(rollback, backup/"provider"):
+                    shutil.rmtree(rollback,ignore_errors=True)
     return backup
 
 if __name__=="__main__":print(stage())

@@ -53,7 +53,7 @@ def inventory(home):
             yield item, Path("Builds")/item.name
     for item in current.iterdir():
         if item.name in ("References","GameData","Compression","Jobs","Thumbnails","Recovery",
-                         "Logs","Compiler","VISE","reference-v1.json","error.log","build.log") or (
+                         "Logs","Compiler","VISE","RunnerSources","RunnerBuilds","reference-v1.json","error.log","build.log") or (
                 item.name.startswith("restore-") and (item/"previous.deflate").is_file()):
             yield item, Path(item.name)
     # Migrate completed downloads only. Never copy or load a Python installation
@@ -96,9 +96,25 @@ def inventory(home):
             continue
         packages.check_folder(store)
         for entry in store.iterdir():
+            if entry.name == ".history":
+                library.ordinary_path(entry)
+                for saved in entry.iterdir():
+                    _check_history(saved)
+                continue
             if entry.name.startswith(".") or not (entry/"package.json").is_file():
                 raise ValueError("Resolve pending backups or incomplete installed packages before migration.")
         yield store, Path("Builds")/STORE/packages.profile(base)[1]
+
+
+def _check_history(folder):
+    from vehicle_runtime.package_status import revision
+    library.ordinary_path(folder)
+    if not re.fullmatch("[0-9a-f]{64}", folder.name):
+        raise ValueError("Check incomplete update backups before migration.")
+    row = library.check_build(folder)
+    library.package_inventory(folder, row)
+    if revision(row) != folder.name:
+        raise ValueError("Previous package revision mismatch. Check backups before migration.")
 
 
 STORE = ".vf-installed-"
@@ -275,6 +291,9 @@ def remap(stage, target, files, mappings, *, write=None, protected=()):
                 copy_verified(thumb(original), thumb(target/rel))
         if file.name == "package.json" and rel.parts[0] == "Builds" and (
                 file.parent.name == "native" or rel.parts[1].startswith(STORE)):
+            if rel.parts[1].startswith(STORE) and file.parent.parent.name == ".history":
+                _check_history(file.parent)
+                continue
             row = library.check_build(file.parent)
             if rel.parts[1].startswith(STORE) and row["modelId"] != file.parent.name:
                 raise ValueError("Package identity mismatch")
@@ -292,7 +311,11 @@ def remap(stage, target, files, mappings, *, write=None, protected=()):
                     if project_library.fingerprint(before) != project_library.fingerprint(after):
                         raise ValueError("Conflicting reference indexes")
                 else:
-                    copy_verified(before, after)
+                    if stage == target:
+                        copy_verified(before, after)
+                    else:
+                        # Only rename our own verified staging copy. Keep the original index.
+                        before.rename(after)
         write(profiles, data)
 
 
@@ -455,6 +478,10 @@ def open_workspace(home, target, state, marker, confirm):
         packages.check_folder(folder)
         for package in folder.iterdir():
             library.ordinary_path(package)
+            if package.name == ".history":
+                for saved in package.iterdir():
+                    _check_history(saved)
+                continue
             if library.check_build(package)["modelId"] != package.name:
                 raise ValueError("Check installed package " + package.name)
 

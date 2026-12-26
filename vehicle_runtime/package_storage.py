@@ -55,6 +55,16 @@ def location(home):
     return Path(data["directory"]) if data else home/"Builds"
 
 
+def require_space(path, required, operation):
+    """Check the actual destination volume, including any staged output."""
+    free = shutil.disk_usage(path).free
+    if free < required:
+        mib = 1024**2
+        raise ValueError(f"Insufficient free space for {operation} in {path}. "
+                         f"Need at least {(required + mib - 1) // mib:,} MiB, "
+                         f"available {free // mib:,} MiB. Free space or change the workspace.")
+
+
 def check_folder(path, *, write=False, required=1):
     if not path.is_absolute() or str(path).startswith("\\\\") or ".." in path.parts:
         raise ValueError("Choose an absolute local package directory.")
@@ -62,8 +72,7 @@ def check_folder(path, *, write=False, required=1):
     if not path.is_dir():
         raise ValueError("Missing compiled package directory: " + str(path))
     if write:
-        if shutil.disk_usage(path).free < required:
-            raise ValueError("Insufficient free space on the compiled package drive.")
+        require_space(path, required, "compiled package storage")
         with tempfile.NamedTemporaryFile(dir=path):
             pass
     return path

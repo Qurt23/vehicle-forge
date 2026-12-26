@@ -43,13 +43,21 @@ Go to **Settings â†’ Workspace**. Type a full local folder path or use **Browseâ
 | Folder | Contents |
 | --- | --- |
 | `Projects` | Saved projects, imported source packages and GTA V conversions |
-| `Builds` | Build output, intermediate files and separate installed sets under `.vf-installed-<id>` |
+| `Builds` | Verified builds, reports and separate installed sets under `.vf-installed-<id>` |
 | `GameData`, `References`, `Compression` | Local resource profiles, prepared inputs, reference data and startup compression cache |
 | `Jobs`, `Logs`, `error.log` | Job files, build and Studio session diagnostics |
 | `Thumbnails`, `Recovery`, `restore-*` | Previews, autosaves and startup rollback copies |
 | `Compiler`, `VISE`, `Studio/wheels` | Verified compiler, VISE cache and editor download archives. Setup checks hashes before reuse. |
 | `RunnerSessions`, `GameEnvironments` | Private player files, per-runner data and compact startup copies. Reconfirm moved executables before use. |
-| `RunnerSources`, `RunnerBuilds`, `ToolBuilds` | Retained legacy directories. Approvals stay bound to the selected executable. |
+| `RunnerSources`, `RunnerBuilds`, `ToolBuilds` | Runner downloads and optional source builds follow the workspace. ToolBuilds is a legacy folder. Approvals remain local and path-bound. |
+
+Use **Preferences > Workspace > Review storage** to inspect file sizes in the selected workspace. Shared files and linked paths are excluded. Compare archives reads matching-size private archives and reports byte-identical copies. Separate runners can write different startup data, so keep both copies. Cross-volume game views stay beside GameData on a compatible hardlink volume and are outside the workspace total.
+
+**Clear cache** lists verified startup compression files and the estimated space they occupy. It requires confirmation and checks the selected workspace and each file again. It leaves shader caches, saves, projects, builds and installed packages alone. Recreating the startup cache takes additional time.
+
+Recompiling unchanged inputs reuses a complete verified build. Changing the source, external textures, settings, donor data or compiler can create another version. Successful builds keep the final native resources, placement data and reports. The compiler discards intermediate LODs and texture conversions. The installed copy is independent. A real update keeps a verified previous version for recovery. Estimates for a new build include temporary working space. Actual requirements vary with texture resolution and geometry.
+
+If interrupted while copying a private startup archive, repeat preparation for the same runner. Studio verifies the recorded file identity and copied bytes before resuming. Unrecognized or changed files are left in place.
 
 The installed Python runtime, its verification archive and the installed editor libraries stay in the per-user Studio installation. This lets you reopen Settings even with the workspace disconnected. Studio never imports Python packages directly from a workspace. Completed library downloads follow **Copy existing data**. Verified previous downloads can seed an empty cache. Old copies remain until you choose to remove them.
 

@@ -89,6 +89,13 @@ class OriginalStreamTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             vfs.stream_keys(["model"], {"other"})
 
+    def test_low_disk_space_fails_before_first_layer_copy(self):
+        with patch("shutil.disk_usage") as space, patch.object(vfs, "copy_verified", side_effect=AssertionError):
+            space.return_value.free = 1
+            with self.assertRaisesRegex(ValueError, "Insufficient free space"):
+                self.stage()
+        self.assertFalse(self.layer.exists())
+
     def test_interrupted_staging_publishes_nothing(self):
         with patch.object(vfs, "copy_verified", side_effect=OSError("interrupted")):
             with self.assertRaises(OSError):

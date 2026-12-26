@@ -227,8 +227,17 @@ def publish(model,source=None,base=None,*,reviewed=None):
                         raise ValueError("Unrecognized installation folder. Keep its files and check the library.")
                     check_package(backup, model)
                     return _restore_interrupted(base, model, backup, target, pending, current)
+                if target.exists() and (target/"package.json").is_file() and check_build(target) == meta:
+                    package_inventory(target, meta)
+                    check_package(target, model)
+                    # A lost or stale startup index must still be repaired.
+                    return refresh(base)
+                from .package_storage import require_space
+                names = [*meta["files"], "package.json", "startup.body"]
+                require_space(folder, sum((source/name).stat().st_size for name in names) + 2**20,
+                              "vehicle installation")
                 pending.mkdir()
-                for key in [*meta["files"],"package.json","startup.body"]:
+                for key in names:
                     shutil.copyfile(source/key,pending/key)
                 copied=check_build(pending)
                 if copied != meta:

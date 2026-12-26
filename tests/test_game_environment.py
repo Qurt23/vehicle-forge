@@ -35,6 +35,42 @@ class GameEnvironmentTests(unittest.TestCase):
             stub.start()
             self.addCleanup(stub.stop)
 
+
+    def interrupted(self):
+        from vehicle_runtime import archive_stage
+        runners.inspect.return_value.update(abi=0,original_vfs=True)
+        folder = archive_stage.folder(self.dest)
+        folder.mkdir(parents=True)
+        src = self.source/"packs.rpf"
+        dst = folder/"packs.rpf"
+        def interrupt(stream, out, length):
+            out.write(stream.read(4))
+            raise InterruptedError
+        with patch.object(archive_stage.shutil, "copyfileobj", interrupt), self.assertRaises(InterruptedError):
+            archive_stage.copy_verified(src, dst)
+        return src, dst
+
+    def test_recover_private_archive_after_process_interruption(self):
+        src, dst = self.interrupted()
+        inode = dst.stat().st_ino
+        self.assertEqual(env.plan(self.home,self.key)[2],src.stat().st_size-4)
+        self.prepare_stock()
+        self.assertEqual((self.dest/"packs.rpf").stat().st_ino, inode)
+        self.assertEqual(digest(src), digest(self.dest/"packs.rpf"))
+        self.assertFalse(list(self.dest.parent.glob(".prepare-*")))
+
+    def test_resume_rejects_modified_prefix_and_unknown_contents(self):
+        src, dst = self.interrupted()
+        dst.write_bytes(b"oops")
+        with self.assertRaisesRegex(ValueError, "differs"):
+            env.prepare(self.home, self.key)
+        self.assertEqual(dst.read_bytes(), b"oops")
+        (dst.parent/"personal.txt").write_bytes(b"keep")
+        with self.assertRaisesRegex(ValueError, "changed preparation"):
+            env.prepare(self.home, self.key)
+        self.assertEqual((dst.parent/"personal.txt").read_bytes(), b"keep")
+        self.assertEqual(digest(src), self.before["packs.rpf"])
+
     def prepare_stock(self):
         runners.inspect.return_value.update(abi=0, original_vfs=True)
         env.prepare(self.home, self.key)
@@ -250,6 +286,44 @@ class GameEnvironmentTests(unittest.TestCase):
         env.prepare(self.home,self.key,replace=True)
         self.assertNotEqual(existing.read_bytes(),before)
         self.assertEqual(next(self.profile.glob("multi-host.before-shared-*.json")).read_bytes(),before)
+
+    def test_unbound_empty_session_requires_full_space_and_private_copy(self):
+        runners.inspect.return_value.update(abi=0,original_vfs=True)
+        self.dest.mkdir(parents=True)
+        _,target,needed=env.plan(self.home,self.key)
+        self.assertEqual(target,self.dest)
+        self.assertEqual(needed,(self.source/"packs.rpf").stat().st_size)
+        self.prepare_stock()
+        self.assertEqual(digest(self.dest/"packs.rpf"),self.before["packs.rpf"])
+        self.assertFalse(list(self.dest.parent.glob(".prepare-*")))
+
+    def test_empty_session_rechecks_ownership_after_copy(self):
+        runners.inspect.return_value.update(abi=0,original_vfs=True)
+        self.dest.mkdir(parents=True)
+        original_copy=env.copy_verified
+        other=self.dest/"packs.rpf"
+        def added_during_copy(src,dst):
+            original_copy(src,dst)
+            other.write_bytes(b"added by another process")
+        with patch.object(env,"copy_verified",side_effect=added_during_copy):
+            with self.assertRaisesRegex(ValueError,"changed during preparation"):
+                env.prepare(self.home,self.key)
+        self.assertEqual(other.read_bytes(),b"added by another process")
+        self.assertFalse((self.profile/"multi-host.json").exists())
+        self.assertFalse(list(self.dest.parent.glob(".prepare-*")))
+        self.assertEqual(digest(self.source/"packs.rpf"),self.before["packs.rpf"])
+
+    def test_unbound_directory_with_unrelated_contents_is_not_repaired(self):
+        runners.inspect.return_value.update(abi=0,original_vfs=True)
+        self.dest.mkdir(parents=True)
+        keep=self.dest/"notes.txt"
+        keep.write_bytes(b"keep")
+        with patch.object(env,"copy_verified",side_effect=AssertionError):
+            with self.assertRaisesRegex(ValueError,"incomplete"):
+                env.prepare(self.home,self.key)
+        self.assertEqual(keep.read_bytes(),b"keep")
+        self.assertFalse((self.dest/"packs.rpf").exists())
+        self.assertFalse((self.profile/"multi-host.json").exists())
 
     def test_recover_copy_after_binding_failure(self):
         with patch.object(runners,"configure",side_effect=ValueError("binding failed")):

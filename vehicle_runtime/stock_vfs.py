@@ -94,6 +94,10 @@ def stage_layer(provider: Path, destination: Path, *, body, revisions):
             or actual != index["stagedFiles"]):
         raise ValueError("Stale or changed startup snapshot")
     plan = _plan(provider, index)
+    # Both native discovery paths use independent files. Count each destination.
+    from .package_storage import require_space
+    require_space(destination.parent, sum((provider/src).stat().st_size for src in plan.values()) + 1024**2,
+                  "private VFS preparation")
     with tempfile.TemporaryDirectory(dir=destination.parent, prefix=".vfs-") as tmp:
         layer = Path(tmp) / "mods"
         layer.mkdir()

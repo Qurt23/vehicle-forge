@@ -9,7 +9,9 @@ from contextlib import contextmanager
 import workspace_paths
 from project import digest
 from . import runners, library
-from .package_storage import scan, check_folder, copy_verified
+from .package_storage import scan, check_folder
+from . import archive_stage
+from .archive_stage import copy_verified
 from .reference_host import idle
 from .platform_support import require_windows_runner
 from .startup import original
@@ -47,6 +49,12 @@ def destination_for(home,key,source,*,overlay=False):
     return destination
 
 
+def _empty_session_directory(path):
+    # Only an unbound, ordinary, completely empty directory can be reused.
+    library.ordinary_path(path)
+    return path.is_dir() and not any(path.iterdir())
+
+
 def plan(home,key,*,replace=False):
     title=source_title(home)
     runners.directory(key)
@@ -71,7 +79,13 @@ def plan(home,key,*,replace=False):
     if info.get("original_vfs"):
         check_link_inputs(entries)
         if destination.exists():
+            if not (destination/"packs.rpf").exists():
+                if not (runners.directory(key)/"multi-host.json").exists() and _empty_session_directory(destination):
+                    return title,destination,archive_stage.remaining(title.parent/"packs.rpf", destination)
+                raise ValueError("The managed game folder is incomplete. Check the existing profile and its files before retrying.")
             validate_session(title.parent, destination)
+    if not destination.exists() and (overlay or info.get("original_vfs")):
+        return title,destination,archive_stage.remaining(title.parent/"packs.rpf", destination)
     return title,destination,0 if destination.exists() else (title.parent/"packs.rpf").stat().st_size
 
 
@@ -207,8 +221,21 @@ def prepare(home,key,progress=lambda message: None, *, replace=False):
         library.ordinary_path(destination.parent,missing=True)
         destination.parent.mkdir(exist_ok=True)
         check_folder(destination.parent,write=True,required=required)
-        if not destination.exists():
-            stage=Path(tempfile.mkdtemp(prefix=".prepare-",dir=destination.parent))
+        fill_empty = bool(direct and destination.exists() and not config.exists()
+                          and not (destination/"packs.rpf").exists())
+        if fill_empty or not destination.exists():
+            compact = overlay or direct
+            resumed = False
+            if compact:
+                stage = archive_stage.folder(destination)
+                resumed = stage.exists()
+                if resumed:
+                    archive_stage.remaining(title.parent/"packs.rpf", destination)
+                    progress("Checking interrupted private archive before resuming")
+                else:
+                    stage.mkdir()
+            else:
+                stage=Path(tempfile.mkdtemp(prefix=".prepare-",dir=destination.parent))
             created=[]
             try:
                 inventory=([(title.parent/"packs.rpf",Path("packs.rpf"),True)] if overlay or direct
@@ -230,8 +257,19 @@ def prepare(home,key,progress=lambda message: None, *, replace=False):
                         created.append(dst)
                 validate(title.parent,stage)
                 ensure_idle(key)
-                stage.rename(destination)
+                if fill_empty:
+                    # Recheck after the copy. Windows rename refuses to replace a file
+                    # that appears between this check and the move.
+                    if config.exists() or not _empty_session_directory(destination):
+                        raise ValueError("The managed game folder changed during preparation. Check its contents and retry.")
+                    (stage/"packs.rpf").rename(destination/"packs.rpf")
+                    stage.rmdir()
+                else:
+                    stage.rename(destination)
             except BaseException:
+                if resumed:
+                    # Never discard a recovered file if its provenance or bytes changed.
+                    raise
                 # Do not chmod shared files or recurse through user paths on cleanup.
                 for path in reversed(created):
                     try:
@@ -243,6 +281,9 @@ def prepare(home,key,progress=lambda message: None, *, replace=False):
                 except OSError:
                     pass
                 raise
+            finally:
+                if compact and not stage.exists():
+                    archive_stage.marker(stage).unlink(missing_ok=True)
         validate(title.parent,destination)
         archive=destination/"packs.rpf"
         original({"archive":str(archive)})

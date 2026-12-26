@@ -67,6 +67,8 @@ def backup(base, model, expected):
     destination = history/expected
     library.ordinary_path(destination, missing=True)
     if not destination.exists():
+        from .package_storage import require_space
+        require_space(history, sum((source/name).stat().st_size for name in names) + 2**20, "update backup")
         with tempfile.TemporaryDirectory(dir=history) as stage:
             pending = Path(stage)/model
             pending.mkdir()

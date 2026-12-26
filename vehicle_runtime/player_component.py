@@ -158,10 +158,11 @@ def prepare(stock, fingerprint, expected, *, consent, progress, cancelled):
         raise ValueError("The player version changed. Select the original installation again.")
     if source.pointer(target).is_file():
         return source.cached(target, pin.host)
-    source.home().mkdir(parents=True, exist_ok=True)
-    if shutil.disk_usage(source.home()).free < pin.size + 96 * 1024**2:
+    scratch = source.workspace()
+    scratch.mkdir(parents=True, exist_ok=True)
+    if shutil.disk_usage(scratch).free < pin.size + 96 * 1024**2:
         raise ValueError("Free some space on the local drive and retry player setup.")
-    with tempfile.TemporaryDirectory(dir=source.home(), prefix="component-") as tmp:
+    with tempfile.TemporaryDirectory(dir=scratch, prefix="component-") as tmp:
         root = Path(tmp)
         path = player.OFFLINE / filename(target)
         player.regular(path)

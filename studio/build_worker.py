@@ -76,7 +76,7 @@ def review_install(work, key, source, model, owner=None):
         reference_host.idle(project.load(base/"multi-host.json"))
     (work/"commit").touch(exist_ok=False)
     build_events.stage("Installation")
-    if current and ".recovery" not in report["revisions"]:
+    if current and current != report["revisions"][".incoming"] and ".recovery" not in report["revisions"]:
         print("Kept previous package:",studio_history.backup(base,model,current))
     library.publish(model,source,base,reviewed=report["revisions"])
     try:
@@ -167,7 +167,11 @@ def run(work):
         elif action in ("compile", "install"):
             if action == "install":
                 project.environment(project.HOME)
-            path = project.compile_project(data)
+            name = job.get("scratch") or ""
+            scratch = work/name if re.fullmatch("scratch-[a-z0-9_]+", name) else None
+            if scratch:
+                library.ordinary_path(scratch)
+            path = project.compile_project(data, scratch=scratch)
             stage("Package validation")
             print("Package:", path)
             if action == "install":

@@ -105,7 +105,12 @@ def materialize(stock, target, stage, progress, cancelled):
     from . import managed_player, player_component
     from .stock_vfs import VFS_OPTIONS
     progress("Verifying original program and graphics files…")
-    for name, source in _inputs(stock, target).items():
+    from .package_storage import require_space
+    files = _inputs(stock, target)
+    # Private runtime plus extraction room for graphics libraries and VISE.
+    require_space(stage, sum(path.stat().st_size for path in files.values()) + 128 * 1024**2,
+                  "private runner setup")
+    for name, source in files.items():
         managed_player._cancel(cancelled)
         dest = stage / name
         dest.parent.mkdir(parents=True, exist_ok=True)
