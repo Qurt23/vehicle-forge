@@ -62,7 +62,7 @@ class GraphicalStarter(unittest.TestCase):
             with patch.object(bootstrap,"probe",return_value=False):
                 with self.assertRaisesRegex(ValueError,"load its libraries"):
                     bootstrap.prepare(offline=True)
-            self.assertEqual(list(Path(tmp).glob("studio-*")),[site])
+            self.assertEqual(list(Path(tmp).resolve().glob("studio-*")),[site])
 
     def test_unresponsive_download_offers_recovery_and_enforces_pins(self):
         import tempfile
