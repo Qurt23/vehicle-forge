@@ -1,6 +1,6 @@
 # Windows x64 texture encoder
 
-The single project executable in this source tree is [vehicle-texture-encoder.exe](windows-x64/vehicle-texture-encoder.exe).
+The Windows image encoder in this directory is [vehicle-texture-encoder.exe](windows-x64/vehicle-texture-encoder.exe).
 It converts images only. It contains no VISE runtime, game resources, local permissions or protected game reader.
 Vehicle Forge code is distributed under [GPL-3.0-only](../../LICENSE), without warranty.
 

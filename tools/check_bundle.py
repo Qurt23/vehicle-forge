@@ -1,4 +1,4 @@
-"""Verify the source archive and one pinned image encoder without executing any entry."""
+"""Verify the source archive and the pinned starter and image encoder without executing any entry."""
 from pathlib import Path, PurePosixPath
 import stat
 import hashlib
@@ -16,10 +16,18 @@ BANNED = set((".exe .dll .asi .zip .rar .whl .nupkg .msi .pdb .lib .pyc .pfx .pe
               ".pyd .cab .msix .dylib .key .deb .appx .gltf .meta .bak").split())
 # Reviewed with the pinned encoder. A placeholder file must not satisfy this gate.
 ENCODER_NOTICES = {
-    "compiler/prebuilt/NOTICES.md": "de26ddff10fa99c759d0eb03d2df35efbaac3c971d2603bb72f2241710aad70c",
+    "compiler/prebuilt/NOTICES.md": "239a5f0d223f1d31e82c4e315cf86494d683fb675d82cc7a14bb6c63cb7695f9",
     "compiler/prebuilt/LICENSES.txt": "2412432e6bae731560c80e935df1b78ea907febae3fe5854ec6026fe406fe3b3",
 }
-REQUIRED = {encoder.PACKAGE,"tools/encoder_release.py","tools/build_texture_encoder.py",
+STARTER = "VehicleForge.exe"
+STARTER_SHA256 = "e27e25845309c1674931a5889692db3ab847cb427c46624728d47bf4c24a210c"
+STARTER_INPUTS = {
+    "tools/studio_entry.c": "a7e43b89c994cb65c6e6b837c278f7e3fa3cc09da651c1a38a79279745199e9c",
+    "tools/studio_entry.rc": "4befe22030b11b2c60b0c153cc033c118e4f6dd2f2fcd3669f1729525a5ef77e",
+    "tools/Build-Starter.ps1": "1ce75e5be5dbe660b6f6f9903267becfc2226752f4e321ded619421ca6f57102",
+    "assets/branding/app.ico": "a572ba39c9b9999e788d95c6b6883cda08e4ab42fea590c40a1e1f533b6527f3",
+}
+REQUIRED = {STARTER, *STARTER_INPUTS, encoder.PACKAGE,"tools/encoder_release.py","tools/build_texture_encoder.py",
             *ENCODER_NOTICES,
             "compiler/texture_dictionary/src/bin/vehicle-texture-encoder.rs","studio/gta5_reader.py","studio/gta5_records.py","studio/reader_setup.py",
             "Start Vehicle Forge.cmd","tools/bootstrap.py","tools/setup_sources.py","studio/main.py",
@@ -50,6 +58,7 @@ def check_source(path, header=None):
 def verify(archive):
     seen=set()
     notices_left=set(ENCODER_NOTICES)
+    inputs_left=set(STARTER_INPUTS)
     sources={}
     with zipfile.ZipFile(archive) as z:
         for i in z.infolist():
@@ -78,6 +87,15 @@ def verify(archive):
                 if (i.file_size > 1024**2 or hashlib.sha256(z.read(i).replace(b"\r\n", b"\n")).hexdigest()
                         != ENCODER_NOTICES[relative]):
                     raise ValueError(f"Unreviewed encoder notice {relative}")
+            if relative in STARTER_INPUTS:
+                inputs_left.remove(relative)
+                if i.file_size > 1024**2 or hashlib.sha256(z.read(i)).hexdigest() != STARTER_INPUTS[relative]:
+                    raise ValueError(f"Unverified starter input {relative}")
+            if relative == STARTER:
+                if (i.filename != "vehicle-forge-main/" + STARTER or i.file_size != 27136 or
+                        hashlib.sha256(z.read(i)).hexdigest() != STARTER_SHA256):
+                    raise ValueError("Unverified or misplaced Windows starter")
+                continue
             if relative == encoder.PACKAGE:
                 if (i.filename != "vehicle-forge-main/" + encoder.PACKAGE or
                         i.file_size != encoder.SIZE or
@@ -95,7 +113,7 @@ def verify(archive):
                     sources[item] = hashlib.sha256(z.read(i)).hexdigest()
         if encoder.source_id(sources) != encoder.SOURCE_ID:
             raise ValueError("Vehicle encoder does not match the archived Rust sources")
-        if notices_left or not {n.casefold() for n in REQUIRED} <= seen or z.testzip():
+        if inputs_left or notices_left or not {n.casefold() for n in REQUIRED} <= seen or z.testzip():
             raise ValueError("Incomplete source archive")
     return len(seen)
 

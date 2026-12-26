@@ -17,7 +17,7 @@ class StudioDiscovery(unittest.TestCase):
 class GraphicalStarter(unittest.TestCase):
     def test_shortcut_uses_the_same_command_file(self):
         launcher = Path(__file__).resolve().parents[1]/"Start Vehicle Forge.pyw"
-        with patch("os.startfile") as start:
+        with patch("os.startfile", create=True) as start:
             scope = runpy.run_path(str(launcher))
             start.assert_not_called()
             scope["main"]()

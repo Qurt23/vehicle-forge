@@ -79,7 +79,7 @@ jobs:
         run: |
           git -c core.whitespace=cr-at-eol diff --check HEAD
           if ($LASTEXITCODE) { throw 'Whitespace check failed' }
-          if (git ls-files | Where-Object { $_ -cne 'compiler/prebuilt/windows-x64/vehicle-texture-encoder.exe' } | Select-String '\.(rpf|asi|zft|exe|dll|pso)$|profiles-v1.json') { throw 'Unexpected resource' }
+          if (git ls-files | Where-Object { $_ -cne 'compiler/prebuilt/windows-x64/vehicle-texture-encoder.exe' -and $_ -cne 'VehicleForge.exe' } | Select-String '\.(rpf|asi|zft|exe|dll|pso)$|profiles-v1.json') { throw 'Unexpected resource' }
       - run: python -m pip check
       - run: python -m compileall -q studio compiler research vehicle_runtime
       - run: cmake -S . -B build/runtime -A x64

@@ -5,6 +5,7 @@
 /.venv/
 *.spec
 *.exe
+!/VehicleForge.exe
 !/compiler/prebuilt/windows-x64/vehicle-texture-encoder.exe
 *.dll
 *.pdb

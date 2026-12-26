@@ -2,3 +2,7 @@
 /compiler/texture_dictionary/Cargo.toml text eol=lf
 /compiler/texture_dictionary/Cargo.lock text eol=lf
 /compiler/prebuilt/windows-x64/vehicle-texture-encoder.exe binary
+/VehicleForge.exe binary
+/tools/studio_entry.c text eol=lf
+/tools/studio_entry.rc text eol=lf
+/tools/Build-Starter.ps1 text eol=lf
