@@ -21,18 +21,28 @@ def safe(name):
 
 
 def rar(path, name=None):
-    tar = Path(os.environ["SystemRoot"])/"System32/tar.exe" if os.name=="nt" else Path("/usr/bin/tar")
-    if not tar.is_file():
-        raise ValueError("RAR support unavailable. Extract the mod and select its folder.")
-    cmd = [str(tar), "-tf" if name is None else "-xOf", str(path.resolve())]
+    unavailable = "RAR support unavailable. Extract the mod and select its folder."
+    if os.name == "nt":
+        import ctypes
+        directory = ctypes.create_unicode_buffer(32768)
+        if not 0 < ctypes.windll.kernel32.GetSystemDirectoryW(directory, len(directory)) < len(directory):
+            raise ValueError(unavailable)
+        tar = Path(directory.value)/"tar.exe"
+    else:
+        tar = Path("/usr/bin/tar")
+    if not tar.is_absolute() or not tar.is_file():
+        raise ValueError(unavailable)
+    # Windows tar can lose Unicode paths in argv. Pass the file handle and
+    # keep the child in its system directory, never in the mod workspace.
+    cmd = [str(tar), "-tf" if name is None else "-xOf", "-"]
     if name is not None:
         if any(c in name for c in "*?"):
             raise ValueError("Wildcard in RAR member name")
         # bsdtar matches glob patterns even with shell=False. Match
         # brackets literally in author names and edition labels.
         cmd += ["--", name.replace("[","[[]")]
-    with subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                          creationflags=FLAGS) as proc:
+    with path.open("rb") as archive, subprocess.Popen(
+            cmd, cwd=tar.parent, stdin=archive, stdout=subprocess.PIPE, creationflags=FLAGS) as proc:
         data = proc.stdout.read((LIMIT if name else 4 << 20) + 1)
         if len(data) > (LIMIT if name else 4 << 20):
             proc.kill()

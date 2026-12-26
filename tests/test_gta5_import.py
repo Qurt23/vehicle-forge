@@ -1,10 +1,14 @@
 """Synthetic fixtures only. No external reader or original game inputs needed."""
 import io
+import os
+import subprocess
 import struct
 import tempfile
 import unittest
 import zipfile
+import zlib
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 from gta5_archive import discover, rpf
@@ -13,6 +17,39 @@ from glb_geometry import read_geometry_source
 
 
 class ModImportTests(unittest.TestCase):
+    @unittest.skipUnless(os.name == "nt", "Windows system tar")
+    def test_rar_in_unicode_workspace(self):
+        # Two uncompressed RAR4 members distinguish a literal label from a glob.
+        def header(data):
+            return struct.pack("<H", zlib.crc32(data) & 0xffff) + data
+
+        def member(name, data):
+            return header(struct.pack("<BHHIIBIIBBHI", 0x74, 0x8000, 32+len(name),
+                                      len(data), len(data), 3, zlib.crc32(data), 0,
+                                      20, 0x30, len(name), 0x81a4) + name) + data
+
+        with tempfile.TemporaryDirectory(prefix="Forge [ß] (車) ") as folder:
+            root = Path(folder)
+            mod = root/"Mod (車).rar"
+            mod.write_bytes(bytes.fromhex("526172211a0700")
+                            + header(struct.pack("<BHHHI", 0x73, 0, 13, 0, 0))
+                            + member(b"kit [2]/body.yft", b"first")
+                            + member(b"kit 2/body.yft", b"second")
+                            + header(struct.pack("<BHH", 0x7b, 0x4000, 7)))
+            with patch("project.workspace_paths.root", return_value=root), \
+                    patch("gta5_archive.subprocess.Popen", wraps=subprocess.Popen) as invoked:
+                files = discover(mod)
+            self.assertEqual(files, {"mod (車).rar/kit [2]/body.yft": b"first",
+                                     "mod (車).rar/kit 2/body.yft": b"second"})
+            self.assertFalse(list((root/"Jobs").iterdir()))
+            self.assertEqual(invoked.call_count, 3)
+            for call in invoked.call_args_list:
+                command = call.args[0]
+                system = Path(os.environ["SystemRoot"])/"System32"
+                self.assertEqual(Path(command[0]), system/"tar.exe")
+                self.assertEqual(call.kwargs["cwd"], system)
+                self.assertEqual(command[2], "-")
+
     def test_incomplete_or_other_edition_base_does_not_hide_readable_high(self):
         high=struct.pack("<4sI",b"RSC7",171)+b"geometry"
         for base in (b"partial",struct.pack("<4sI",b"RSC7",162)+b"alternate"):
