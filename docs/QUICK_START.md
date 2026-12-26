@@ -28,17 +28,20 @@ Open **System** in the library if setup needs attention. **Check again** refresh
 
 Close the game. In **Runner setup**, choose **Select runner folder…**. Select the original LARP More Better 0.8.1 folder containing `bin` or the VODKA 0.9.0 folder containing `vodka.exe`. Use **Check and prepare** for a saved installation. Leave the installer lock in place.
 
-Choose **Check and prepare**. Review the separate player and VISE pairing. If Studio reports **Offline editing only**, check the version and folder against the [compatibility table](RUNNER_PROFILES.md). Keep your original installer lock. You can still edit and save projects.
+In the pairing prompt, leave **VISE 0.9.10 (experimental)** unchecked to use **0.9.7** with readable startup data or a verified export. If you have neither, you can check the box on a fresh profile to try setup without an export. Review the selected version and approve that pairing. To keep an existing profile and try the other version, [open a separate profile](GETTING_STARTED.md#choose-a-vise-version). If you see **Offline editing only**, check the [compatibility table](RUNNER_PROFILES.md).
 
 ![Connect your game showing Work offline and Select runner folder](screens/connect.png)
 
 *Studio remembers the selected installation. Use **Change runner folder** to switch.*
 
-Studio checks existing files, its cache and the offline VISE archive before offering the official 15.3 MiB VISE 0.9.7 download under the pairing consent. No version selection or compiler is required. Expect a verified core, proxy, menu, filesystem plugin and two matching game profiles. If interrupted, check the connection and use **Retry download**. A conflicting file requires a clean, complete installation. Keep existing plugins and backups intact.
+Studio first checks local files and the cache. If needed, it downloads the approved bundle (15.3 MiB for 0.9.7 or 17.0 MiB for 0.9.10) and verifies all six files. No compiler is required. If interrupted, check the connection and use **Retry download**. Keep existing plugins and backups intact.
 
 ## 4. Select original game files
 
-If asked, choose **Select original game files…** and select your supported game directory. Choose **Use clear files only** for readable inputs. For protected inputs, use **Select existing META/XML file…** and select your authorized `ccs_core_vehicle_nonrpf.meta` or matching XML export. If the scan already found a protected startup file, **Select META/XML file…** opens the same file picker. You can also select an ordinary ZIP containing the export or use the [workspace export folder](RESOURCES.md#protected-startup-file). The image encoder cannot read protected archives. A separately configured compatible reader has its own permission prompt.
+If asked, choose **Select original game files…** and select your supported game directory.
+
+- **0.9.7** — Choose **Use clear files only** for readable inputs. For a protected startup file, choose **Select existing META/XML file…** or **Select META/XML file…** and select your authorized `ccs_core_vehicle_nonrpf.meta`, matching XML export or provider ZIP. You can also use the [workspace export folder](RESOURCES.md#protected-startup-file). A separately configured reader has its own permission prompt.
+- **0.9.10 (experimental)** — Studio checks the original `common.rpf` for build 1.0.2.1. No manual export is required. The game opens its own startup document and VISE applies Studio’s changes. In-game loading still needs validation.
 
 ## 5. Prepare and finish
 
@@ -86,4 +89,4 @@ The images show the local preview on a prepared Windows host. Current captures o
 
 ## Play with Studio closed
 
-Open **Runner setup** for the prepared profile, choose **Save Play shortcut…** and select a folder such as your desktop. Use the named shortcut for that installation. Keep the extracted program folder. See [Play and recovery](PERSISTENT_PLAY.md) for removal, settings and older launcher profiles.
+Open **Runner setup** for the prepared profile, choose **Save Play shortcut…** and select a folder such as your desktop. Use the named shortcut for that installation. Keep the extracted program folder. The original launcher’s **Play** button starts the ordinary installation. See [Play and recovery](PERSISTENT_PLAY.md) for removal, settings and older launcher profiles.

@@ -79,12 +79,16 @@ def authorize_scan(parent, *, require_helper=False):
 
 
 def scan_resources(directory,name,vise="",*,authorized_provider_port=None,
-                   authorized_protected_read=False,manual_changeset=None,progress=lambda message:None,title_hint=None):
+                   authorized_protected_read=False,manual_changeset=None,progress=lambda message:None,title_hint=None,layered=False):
     """One preparation path for the wizard and advanced resource editor."""
     manual=None
+    if manual_changeset and layered:
+        raise ValueError("Select the original VISE 0.9.7 profile to use a startup export.")
     if manual_changeset:
         from provider_inputs import remember_export, selected_export
         manual=str(remember_export(selected_export(manual_changeset)))
+    if layered:
+        title_hint = title_hint or resources.detect_title(directory, require_complete=True)
     previous=resources.read()
     prior=previous["profiles"].get(name,{})
     if manual and previous["active"]==name and prior.get("changeset")==manual and prior.get("directory") and Path(prior["directory"]).resolve()==Path(directory).resolve():
@@ -96,22 +100,27 @@ def scan_resources(directory,name,vise="",*,authorized_provider_port=None,
         else:
             return dict(prior),["Selected startup META/XML verified. Existing resources reused."]
     progress("Detecting game files…")
-    row, notes = resources.discover(
-        directory, authorized_provider_port=authorized_provider_port,
-        authorized_protected_read=authorized_protected_read,progress=progress,title_hint=title_hint)
+    if layered:
+        row, notes = resources.layered_inputs(directory, title_hint, progress)
+    else:
+        row, notes = resources.discover(
+            directory, authorized_provider_port=authorized_provider_port,
+            authorized_protected_read=authorized_protected_read,progress=progress,title_hint=title_hint)
     if manual:
         row["changeset"]=manual
         notes.append("Selected startup META/XML verified and cached in the workspace.")
+    # A previous complete profile for the same title can still serve 0.9.7.
+    # No provider, export inbox or stock XML lookup is needed on first use.
     notes.extend(resources.reuse_selected_originals(row, prior))
     # A verified export can satisfy the scan even when the archive itself is protected.
     from local_game_resources import STARTUP_CONSENT_REQUIRED
     protected = f"Could not prepare the stock startup META/XML: {STARTUP_CONSENT_REQUIRED}"
     if protected in notes:
-        if row.get("changeset"):
+        if row.get("changeset") or layered:
             notes.remove(protected)
         elif export_only():
             notes[notes.index(protected)] = EXPORT_REQUIRED
-    notes.extend(resources.diagnostics(row))
+    notes.extend(resources.diagnostics(row, layered=True) if layered else resources.diagnostics(row))
     if not row.get("title"):
         return row, notes + ["Profile unchanged. Offline editing remains available."]
     if not row.get("vise") and vise:
@@ -121,7 +130,7 @@ def scan_resources(directory,name,vise="",*,authorized_provider_port=None,
         prepare(row["title"], row.get("catalog",""), row.get("changeset",""),
                 profile=row, allow_partial=True,reuse=True,progress=progress)
         notes.append("Prepared three reference tiers and the stock identity index.")
-        if not row.get("catalog") or not row.get("changeset"):
+        if not row.get("catalog") or (not layered and not row.get("changeset")):
             if (prior.get("catalog") and prior.get("changeset")) or (
                     not previous["active"] and resources.has_index(resources.home())):
                 return row, notes + ["Existing profile preserved. Use New to save a partial profile."]

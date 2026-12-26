@@ -9,7 +9,9 @@
 | VODKA 0.8.1 | Reviewed original hash | Earlier gameplay used an adapted build |
 | PascalVODKA | Version dependent | Experimental |
 
-The default on both verified builds is a separate, byte-identical copy with [pre-staged game files](ORIGINAL_RUNNERS.md). Original VISE 0.9.7 mounts the resources. Both previously reached 331 definitions with 327 unchanged originals and 20 resource registrations. No extra player package, code patch, developer toolchain or Startup ABI-1 is required. A protected startup file still needs a [verified export or provider](RESOURCES.md#protected-startup-file) for both runners. The complete setup and [Play shortcut](PERSISTENT_PLAY.md) remain subject to final acceptance.
+The default on both verified builds is a separate, byte-identical copy with [pre-staged game files](ORIGINAL_RUNNERS.md). Original VISE 0.9.7 mounts the resources. Both previously reached 331 definitions with 327 unchanged originals and 20 resource registrations. No extra player package, code patch, developer toolchain or Startup ABI-1 is required. With 0.9.7 a protected startup file needs a [verified export or provider](RESOURCES.md#protected-startup-file) for both runners. The complete setup and [Play shortcut](PERSISTENT_PLAY.md) remain subject to final acceptance.
+
+**VISE 0.9.10 (experimental)** is an opt-in alternative for a separate fresh profile on those same two original builds. It requires the exact verified `common.rpf` for game build 1.0.2.1. The game opens its own startup document and Studio supplies handling and streaming changes through the official VISE patch mechanism. No manual META/XML export is required. The gameplay counts above apply only to 0.9.7. Native acceptance of 0.9.10 remains open.
 
 Keep existing installations. All evidence below is scoped to the stated profiles and versions. See the [startup contracts](RUNNER_CONTRACT.md) for the developer fallback.
 
@@ -21,7 +23,7 @@ Close the game. In **Runner setup**, select the VODKA 0.9.0 folder with `vodka.e
 
 ## Player availability
 
-Use **Check and prepare** for an eligible original. An existing adapted profile has separate compatibility rules. Keep the previous working setup until the new pairing has been checked. The player and original VISE 0.9.7 require one explicit pairing approval. Game file access has its own permission. Studio checks the cache first. A complete matching Direct3D runtime can be reused across player versions. Otherwise Studio obtains the pinned Microsoft package after confirmation. A changed package, executable or inventory stops setup. Restore the matching trusted files or select a working profile. Do not copy approval files.
+Use **Check and prepare** for an eligible original. An existing adapted profile has separate compatibility rules. Keep the previous working setup until the new pairing has been checked. [Choose the VISE version](GETTING_STARTED.md#choose-a-vise-version) and approve the exact pairing. Studio keeps existing profiles on their selected version. Game file access has its own permission. Studio checks the cache first. A complete matching Direct3D runtime can be reused across player versions. Otherwise Studio obtains the pinned Microsoft package after confirmation. A changed package, executable or inventory stops setup. Restore the matching trusted files or select a working profile. Do not copy approval files.
 
 Both adapted packages remain local review pins without public download URLs. The original-player path uses the files in the selected installation. Neither path requires access to the VODKA source repository during normal selection.
 
@@ -75,11 +77,13 @@ The source ZIP excludes private players, launchers, VISE and game files. An appr
 
 ## Player files
 
+The experimental original-runner mode uses [VISE 0.9.10](https://github.com/letilav0/VISE/releases/tag/v0.9.10) with [separate archive and file hashes](../vehicle_runtime/player.py). The hashes below apply to **0.9.7**.
+
 For **both** hosts above, selecting the folder checks the local pairing and existing files. Confirm the exact pairing when asked. Studio reuses a complete set or verified cache, or obtains [the original VISE 0.9.7 Windows x64 bundle](https://github.com/letilav0/VISE/releases/tag/v0.9.7). The sole asset is `VISE-Runner-Bundle-0.9.7-windows-x64.zip`, 16,076,139 bytes. Its SHA-256 matches the release API and upstream checksum list.
 
 `22a939caae53e8982e54e299b98d354dc501dd2632234c28a84c3f2228f204e8`
 
-The cache is `%LOCALAPPDATA%\VehicleForge\VISE\<archive SHA-256>`. These are the six upstream files relative to the selected host, with matching x64 binaries and title profiles. The proxy is the exact original VISE integration build. Never copy a Windows system DLL.
+Studio separates cached bundles by archive SHA-256. These are the six upstream files relative to the selected host, with matching x64 binaries and title profiles. The proxy is the exact original VISE integration build. Never copy a Windows system DLL.
 
 | Relative path | SHA-256 |
 |---|---|

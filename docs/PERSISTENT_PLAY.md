@@ -1,17 +1,17 @@
 # Play installed vehicles with Studio closed
 
-For the two [verified original runners](ORIGINAL_RUNNERS.md), Studio and a saved Play shortcut share the same managed launch path. The original launcher still supplies ordinary Play. Neither launch path edits the original executable.
+For the two [verified original runners](ORIGINAL_RUNNERS.md), use **Launch Game** in Studio or the saved profile shortcut to play with add-ons. The original launcher’s **Play** button starts the ordinary installation. Both original executables stay unchanged.
 
 Studio and direct Play reread matching launcher settings. VODKA Auto uses the primary display and console budget. Explicit launcher arguments retain priority. Private sessions refresh the game settings file when its source changes, preserving divergent local preferences as a backup. Private LMB startup reads a separate copy of the current TOML. Resolve conflicting overrides in LMB before retrying. Do not enable Clean Launch. Launcher-specific plugin loaders and unreviewed graphics extensions are outside the verified contract.
 
 ## Private players created from an original folder
 
-1. Prepare the runner and game files in Studio and use **Compile & Install**.
+1. [Choose a VISE version](GETTING_STARTED.md#choose-a-vise-version) when preparing a fresh profile. Keep 0.9.7 for verified startup data. The separate 0.9.10 option is experimental and needs no manual export. Prepare the game files and use **Compile & Install**.
 2. Select that profile in **Runner setup** and choose **Save Play shortcut…**. Select a writable folder outside the game and runner, for example your desktop.
 3. Close Studio and use **Play … - Vehicle Forge**. The name includes the runner and a profile identifier. Make a separate shortcut for each installation. It stays bound to its original target even if you switch profiles in Studio. Close one game before starting another.
 4. To unlink, delete only the shortcut. If you move the source, change the interpreter, rebind the title or replace a runner, verify the profile in Studio and create another shortcut. An existing file is never silently replaced.
 
-The link uses Windows PowerShell to create a standard Windows shortcut to the prepared Python environment and the local Play script. Keep the extracted folder and private runtime. At launch it rechecks the installation, packages and saved settings. It cannot inherit unsaved arguments or transient environment variables from a launcher that is not running. Windows creation and target readback were tested for both profiles. An end-to-end game session from the new shortcut is pending.
+The link uses Windows PowerShell to create a standard Windows shortcut to the prepared Python environment and the local Play script. Keep the extracted folder and private runtime. At launch it rechecks the installation, packages and saved settings. It cannot inherit unsaved arguments or transient environment variables from a launcher that is not running. Earlier Windows shortcut creation and target checks covered both 0.9.7 profiles. The experimental 0.9.10 path still needs native validation. An end-to-end game session from the new shortcut is pending.
 
 With a matching launcher configuration, Studio copies existing saves into a new private session once. Later saves remain independent. Studio reuses a compatible external cache when available. Data folders inside the original installation stay read-only. Keep the original installation available. An update that changes a verified executable requires a fresh compatibility check.
 
@@ -62,7 +62,7 @@ The tester confirmed spawning, entering, driving and exiting. Logs corroborated 
 
 ## Runtime scope and local issue notes
 
-For new eligible player profiles the provider is [original VISE 0.9.7](RUNNER_PROFILES.md#player-files). The proxy, core, menu, VFS and two profiles match the reviewed release. Its 6,829 native hash/address pairs matched the earlier map and five hook definitions were unchanged. Developer registration checks and JSON snapshots require a separate explicitly approved plugin. A player profile has no such logs.
+The default provider for eligible player profiles is [original VISE 0.9.7](RUNNER_PROFILES.md#player-files). The proxy, core, menu, VFS and two profiles match the reviewed release. Its 6,829 native hash/address pairs matched the earlier map and five hook definitions were unchanged. Developer registration checks and JSON snapshots require a separate explicitly approved plugin. A player profile has no such logs.
 
 | Adapted host with original VISE | Historical evidence | Limits |
 |---|---|---|

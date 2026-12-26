@@ -166,7 +166,10 @@ def run(work):
             print("Source and project checked. Compile to verify serialized dependencies. Gameplay remains unverified.")
         elif action in ("compile", "install"):
             if action == "install":
-                project.environment(project.HOME)
+                if runners.inspect(key, display=True).get("layered_vfs"):
+                    project.environment(project.HOME, layered=True)
+                else:
+                    project.environment(project.HOME)
             name = job.get("scratch") or ""
             scratch = work/name if re.fullmatch("scratch-[a-z0-9_]+", name) else None
             if scratch:

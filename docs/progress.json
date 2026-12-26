@@ -1647,7 +1647,7 @@
           "state": "in_development",
           "native_required": true,
           "evidence": {
-            "summary": "The candidate integrates fixed-body Schafter3 and Itali RSX profiles. Mixed preparation and handling persistence have offline coverage. Native four-donor validation and generalized discovery remain open.",
+            "summary": "Schafter3 and Itali RSX fixed-body fixtures appeared in the six-vehicle VODKA test with VISE 0.9.7. Group confirmation leaves detailed donor checks and generalized discovery open.",
             "files": [
               "ROADMAP.md",
               "studio/import_rules.py",
@@ -1861,7 +1861,7 @@
           "state": "in_development",
           "native_required": true,
           "evidence": {
-            "summary": "Previous original-runner sessions reached gameplay. A protected startup file still needs an authorized export or provider. Indexed recovery and ZIP selection have automated coverage. Full clean Play acceptance remains open.",
+            "summary": "VISE 0.9.7 needs readable startup data. The six-vehicle VODKA 0.9.0 run on 84a5749 received group confirmation. The separate 0.9.10 profile uses the verified 1.0.2.1 archive without a manual export. Seven offline parser cases passed. Clean setup and 0.9.10 gameplay on both runners remain open.",
             "files": [
               "docs/RUNNER_CONTRACT.md",
               "tools/check_runner_readiness.py",
@@ -1874,7 +1874,9 @@
               "vehicle_runtime/stock_player.py",
               "vehicle_runtime/stock_vfs.py",
               "vehicle_runtime/shared_game.py",
-              "docs/RESOURCES.md"
+              "docs/RESOURCES.md",
+              "vehicle_runtime/layered_startup.py",
+              "studio/runner_setup.py"
             ],
             "tests": [
               "tests/test_managed_player.py::test_public_stock_never_installs_without_source_consent",
@@ -1897,7 +1899,12 @@
               "tests/test_game_environment.py::test_original_profile_links_have_no_unguarded_lifetime",
               "tests/test_game_environment.py::test_original_profile_supervisor_removes_links_after_child_exit",
               "studio/test_game_resources.py::test_recover_indexed_stock_requires_unchanged_sources_and_digest",
-              "studio/test_game_resources.py::test_picker_zip_verifies_only_startup_data_and_rejects_bad_export"
+              "studio/test_game_resources.py::test_picker_zip_verifies_only_startup_data_and_rejects_bad_export",
+              "tests/test_layered_player.py::test_isolated_original_profiles_and_no_cross_approval",
+              "tests/test_layered_vfs.py::test_canonical_patch_required_even_when_digest_updated",
+              "tests/test_layered_vfs.py::test_replacement_rollback_and_uninstall",
+              "studio/test_layered_setup.py::test_separate_profiles_keep_fixed_pairings_and_offer_escape_from_missing_xml",
+              "studio/test_layered_setup.py::test_switch_restores_xml_gate_and_keeps_all_stock_checks"
             ],
             "issues": [
               "#7",

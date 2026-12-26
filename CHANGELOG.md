@@ -2,9 +2,10 @@
 
 ## Unreleased · Source Developer Preview
 
-- Add [experimental fixed-body donors](docs/MIXED_DONORS.md) from Qurt23. Keep model-specific handling overrides when reopening projects, reject incompatible seating and validate body, lamp and window ownership across levels of detail. The expanded donor set awaits native testing.
+- Add [experimental fixed-body donors](docs/MIXED_DONORS.md) from Qurt23. Keep model-specific handling overrides when reopening projects, reject incompatible seating and validate body, lamp and window ownership across levels of detail. The six-vehicle VODKA 0.9.0 test with VISE 0.9.7 received a group confirmation. Detailed donor checks remain open.
 
-- Reuse verified startup XML from an unchanged indexed installation and accept an authorized provider ZIP or a workspace export folder. Protected startup data still requires a readable original.
+- Reuse verified startup XML from an unchanged indexed installation and accept an authorized provider ZIP or a workspace export folder. VISE 0.9.7 remains the default and requires readable startup data.
+- Offer [VISE 0.9.10 (experimental)](docs/GETTING_STARTED.md#choose-a-vise-version) in a separately approved profile for the same original runner. The verified 1.0.2.1 archive needs no manual startup export in this mode. Seven offline parser cases passed. In-game verification is pending.
 
 - Studio and the runtime now share their file and identity helpers through vehicle_runtime/core.py. Finished packages can be checked, installed and removed without importing the editor. Existing package and index formats remain compatible.
 - Add optional [engine sound](docs/ENGINE_SOUND.md) synthesis and a separate experimental player. The default installation keeps the native donor audio. In-game telemetry requires a separate developer setup and remains unverified.

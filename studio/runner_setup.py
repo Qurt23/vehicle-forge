@@ -7,7 +7,7 @@ import time
 
 from PySide6.QtCore import Qt, QSignalBlocker, QTimer, Signal, QUrl
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import (QComboBox, QDialog, QFileDialog, QFrame, QGridLayout,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QFileDialog, QFrame, QGridLayout,
     QHBoxLayout, QInputDialog, QLabel, QMessageBox, QProgressBar, QPushButton,
     QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
 
@@ -37,7 +37,7 @@ PREPARATION_TASKS = {
 ERRORS = (OSError, ValueError, KeyError, TypeError, IndexError, subprocess.CalledProcessError)
 
 
-def resources(home):
+def resources(home, *, layered=False):
     """Reuse the active resource profile, including pre-profile reference indexes."""
     folder = ""
     try:
@@ -46,7 +46,7 @@ def resources(home):
         folder = row.get("directory", "")
         if not game_resources.cache_path(home).is_file():
             return folder, "Select your original game folder to prepare resources."
-        env = reference_data.environment(home)
+        env = reference_data.environment(home, layered=True) if layered else reference_data.environment(home)
         reference_data.handling_ready(home)
         archive = Path(env["archive"])
         if not archive.is_file() or len(set(reference_data.stock_ids(home))) != 327:
@@ -243,10 +243,15 @@ class RunnerSetup(QDialog):
         self.resource_status=text("")
         resource_actions.addWidget(self.resource_status)
         from resource_dialog import authorization_control
-        self.authorization = authorization_control(self, resource_actions)
+        self.permission_controls = QWidget()
+        permissions = QVBoxLayout(self.permission_controls)
+        permissions.setContentsMargins(0,0,0,0)
+        resource_actions.addWidget(self.permission_controls)
+        self.authorization = authorization_control(self, permissions)
         self.authorization.toggled.connect(self.resume_authorized)
         self.resource_choose=button(resource_actions,"Select different game folder…",self.choose_original)
         self.resource_manual=button(resource_actions,"Select existing META/XML file…",self.choose_manual_xml)
+        self.resource_alternate = button(resource_actions, "", self.open_alternate)
         self.resource_details=button(resource_actions,"Resource diagnostics",self.show_resource_diagnostics)
         self.resource_controls.hide()
         layout.addWidget(self.resource_controls)
@@ -273,6 +278,9 @@ class RunnerSetup(QDialog):
             control.clicked.connect(lambda _,a=action:self.manage(a))
             self.maintenance[action] = control
             grid.addWidget(control,i//2,i%2)
+        self.alternate = QPushButton()
+        self.alternate.clicked.connect(self.open_alternate)
+        grid.addWidget(self.alternate,3,0,1,2)
         self.switch_shared = QPushButton("Prepare compact modded environment…")
         self.switch_shared.clicked.connect(lambda:self.prepare_environment(replace=True))
         grid.addWidget(self.switch_shared,7,0,1,2)
@@ -319,7 +327,7 @@ class RunnerSetup(QDialog):
         self.combo.currentIndexChanged.connect(self.render)
         if automatic:
             self.combo.activated.connect(self.use_saved)
-        self.folder, self.data_error = resources(home)
+        self.layered = None
         self.select(studio.runner_key,prefer=True)
         if self.ready:
             self.goto(READY)
@@ -371,7 +379,11 @@ class RunnerSetup(QDialog):
                 try:
                     row = self.rows[k] = runners.inspect(k,display=True)
                     version = row["version"] if row["version"] not in row["name"] else ""
-                    name = "  ".join(filter(None,(row["name"],version)))+"  ·  "+runners.label(k)
+                    name = "  ".join(filter(None,(row["name"],version)))
+                    if row.get("original_vfs") or row.get("required_layered") is not None:
+                        layered = row.get("layered_vfs") if row.get("original_vfs") else row["required_layered"]
+                        name += "  ·  VISE 0.9.10 (experimental)" if layered else "  ·  VISE 0.9.7"
+                    name += "  ·  "+runners.label(k)
                 except ERRORS:
                     if k==runners.REFERENCE:
                         name = "Local library · No runner configured"
@@ -445,6 +457,35 @@ class RunnerSetup(QDialog):
             self.render()
             self.begin_setup()
 
+    def open_alternate(self):
+        row = self.rows.get(self.key, {})
+        if self.worker or not row.get("original_vfs") or row["pairing_status"] != "verified":
+            return
+        key = self.key
+        self.set_busy("Checking the original installation for a separate profile…")
+        self.worker = Work(self, lambda: runners.add_alternate(key))
+        self.worker.finished.connect(self.alternate_opened)
+        self.worker.start()
+
+    def alternate_opened(self):
+        worker, self.worker = self.worker, None
+        worker.deleteLater()
+        self.set_busy("")
+        if worker.error:
+            self.render()
+            self.warning.setText("Could not open a separate profile. " + worker.error.splitlines()[0])
+            self.warning.show()
+            self.fit()
+            return
+        self.auto_pending = self.preparation_chain = False
+        self.manual = None
+        self.goto(SELECT)
+        self.select(worker.result)
+        if self.key != worker.result or self.key not in self.rows:
+            self.unavailable("Separate profile unavailable. Reconnect the original installation and rescan.")
+            return
+        self.begin_setup()
+
     def begin_setup(self):
         """Continue only from a deliberate selection, never a speculative rescan."""
         row=self.rows.get(self.key)
@@ -475,7 +516,7 @@ class RunnerSetup(QDialog):
             if candidate:
                 self.requested_folder=str(candidate)
                 from resource_dialog import set_authorization_scope
-                if set_authorization_scope(self, candidate):
+                if self.layered or set_authorization_scope(self, candidate):
                     self.prepare_original(str(candidate))
                     return
                 self.choose_resource_source()
@@ -575,6 +616,7 @@ class RunnerSetup(QDialog):
         target = row.get("stock_target")
         self.goto(SELECT)
         direct = bool(row.get("prepare_original"))
+        layered = False
         archive = row.get("runner_component")
         pin = player_component.available(target) if archive else None
         if archive and (not pin or pin.archive != archive or build):
@@ -588,20 +630,21 @@ class RunnerSetup(QDialog):
                     self.unavailable(setup_blocker(row))
                     return
                 question.setWindowTitle("Prepare a private player?")
-                question.setText("Set up " + description(target).partition(" ·")[0] + " with original VISE 0.9.7?")
+                runner_name = description(target).partition(" ·")[0]
+                question.setText(f"Set up {runner_name} with original VISE 0.9.7?")
                 message = ("Studio uses verified local files in a separate folder. Your original installation "
                            "stays unchanged. No build tools are needed. Allow 100 MiB plus a private copy of "
                            "matching saves. Play through Studio or the prepared profile.")
-                host = pin.host if pin else (build["host"] if build else managed_player.host_hash(target))
-                details = (f"Original: {path}\nSHA-256 {sha}\nPrivate player: {folder}\n"
-                           f"SHA-256 {host}\n")
                 if direct:
-                    message = ("Studio will copy your original runner into its own folder and set up VISE. "
-                               "Allow 500 MiB for the player, 4.5 GiB on a game drive with hardlinks, "
-                               "plus saves and installed vehicles. Missing Direct3D files may require a "
-                               "33.4 MiB download from Microsoft. Your original installation stays unchanged.")
+                    message = ("Studio uses a private copy. The original stays unchanged. "
+                               "Allow 500 MiB for the runner, 4.5 GiB on a game drive with hardlinks, "
+                               "plus saves and vehicles. Missing Direct3D files need 33.4 MiB from Microsoft.")
                     details = (f"Original: {path}\nSHA-256 {sha}\nPrivate copy: {folder}\n"
                                "The original program stays byte-identical. No compiler is required.\n")
+                else:
+                    host = pin.host if pin else (build["host"] if build else managed_player.host_hash(target))
+                    details = (f"Original: {path}\nSHA-256 {sha}\nPrivate player: {folder}\n"
+                               f"SHA-256 {host}\n")
                 if pin:
                     message = ("Studio will verify a separate player and set up VISE. Allow 150 MiB "
                                "plus your matching saves. Your original installation stays unchanged.")
@@ -623,15 +666,61 @@ class RunnerSetup(QDialog):
                 question.setText("Allow original VISE 0.9.7 for this adapted runner? Use a dedicated folder without other plugins.")
                 message = f"{path}\nYour runner stays unchanged. Developer diagnostics stay off."
                 details = f"Host SHA-256 {sha}\n"
-            question.setInformativeText(message + "\nMissing VISE files can be downloaded from GitHub (15.3 MiB).")
-            question.setDetailedText(details + f"{player.URL}\nZIP SHA-256 {player.PIN}\n" +
-                                     "\n".join(f"{k}  {v}" for k,v in player.UPSTREAM_097.items()))
+            # Offer a new pairing only on a fresh, directly supported original.
+            # When a private copy has moved, preserve its recorded VISE version.
+            choice = None
+            if target and direct and not archive and not build:
+                try:
+                    record = load(runners.directory(key) / "runner.json")
+                    if row.get("required_layered") is not None:
+                        layered = row["required_layered"]
+                    elif "managedSourceSha256" in record:
+                        layered = record.get("layeredVfs") is True
+                    else:
+                        choice = QCheckBox("VISE 0.9.10 (experimental)", question)
+                        choice.setObjectName("layeredVfs")
+                        choice.setToolTip("Choose this only if you lack a readable startup file. "
+                                          "Review and approve the separate VISE pairing before setup.")
+                        question.setCheckBox(choice)
+                except ERRORS as exc:
+                    self.unavailable("Check the saved runner profile and rescan. " + str(exc))
+                    return
+
+            def review(use_layered):
+                if use_layered:
+                    from vehicle_runtime import stock_player
+                    version, url, pin_sha, size = "0.9.10", player.LAYERED_URL, player.LAYERED_PIN, player.LAYERED_SIZE
+                    components = stock_player.UPSTREAM_0910
+                else:
+                    version, url, pin_sha, size = "0.9.7", player.URL, player.PIN, player.SIZE
+                    components = player.UPSTREAM_097
+                note = ""
+                if target and direct:
+                    question.setText(f"Allow original VISE {version} for {runner_name}?")
+                    if use_layered:
+                        note = ("Experimental pairing without a META/XML export. Add-ons may fail to load.")
+                    else:
+                        note = "VISE 0.9.7 needs a readable startup META/XML file or a verified export."
+                        if choice is not None:
+                            note += " Without one, try 0.9.10 below."
+                    if row.get("required_layered") is not None:
+                        note += f" This separate profile uses only VISE {version}."
+                    note += "\n\n"
+                question.setInformativeText(note + message +
+                    f"\nMissing VISE files can be downloaded from GitHub ({size / 1024**2:.1f} MiB).")
+                question.setDetailedText(details + f"{url}\nZIP SHA-256 {pin_sha}\n" +
+                                         "\n".join(f"{k}  {v}" for k,v in components.items()))
+            if choice is not None:
+                choice.toggled.connect(review)
+            review(layered)
             question.setStandardButtons(QMessageBox.Yes | QMessageBox.Cancel)
             question.setDefaultButton(QMessageBox.Cancel)
             if question.exec() != QMessageBox.Yes:
                 return
+            if choice is not None:
+                layered = choice.isChecked()
         self.vise_cancel = threading.Event()
-        self.set_busy("Checking VISE 0.9.7…")
+        self.set_busy("Checking VISE 0.9.10…" if layered else "Checking VISE 0.9.7…")
         self.skip.setText("Cancel")
         self.skip.setEnabled(True)
         def install():
@@ -644,6 +733,8 @@ class RunnerSetup(QDialog):
                     options["component"] = archive
                 if direct:
                     options["original_vfs"] = True
+                    if layered:
+                        options["layered"] = True
                 managed_player.prepare(key, path, sha, **options)
             else:
                 player.activate(path, sha, **options)
@@ -716,8 +807,19 @@ class RunnerSetup(QDialog):
             self.grid.addWidget(label,index,1)
         self.card.setVisible(bool(rows))
 
+    def selected_resources(self):
+        return resources(self.home, layered=True) if self.layered else resources(self.home)
+
     def render(self):
         row = self.rows.get(self.key)
+        # Re-evaluate the startup requirements when switching profiles in either direction.
+        layered = bool(row and row.get("layered_vfs") is True)
+        if self.layered != layered:
+            self.layered = layered
+            self.folder, self.data_error = self.selected_resources()
+            self.requested_folder = self.resource_notes = self.resource_result = ""
+            self.choosing_resources = False
+            self.permission_controls.setVisible(not layered)
         profile = row["profile_id"] if row else None
         different = bool(row and profile and self.manual and self.manual!=profile)
         conflict = bool(different and runners.supports_startup(row))
@@ -815,6 +917,15 @@ class RunnerSetup(QDialog):
             control.setVisible(visible)
         self.manual_binding.setVisible(self.page==PREPARE and self.task=="bind")
         direct = bool(row and row.get("original_vfs"))
+        alternate = direct and not conflict and row["pairing_status"] == "verified"
+        caption = ("Separate VISE 0.9.7 profile…" if self.layered else
+                   "Separate VISE 0.9.10 profile (experimental)…")
+        for control in (self.alternate, self.resource_alternate):
+            control.setText(caption)
+            control.setToolTip("Open or create the other VISE profile for this installation. "
+                               "Your current profile stays unchanged.")
+        self.alternate.setVisible(alternate)
+        self.resource_alternate.setVisible(bool(alternate and self.data_error))
         self.switch_shared.setVisible(self.page==READY and bool(binding and known) and not direct)
         self.shortcut.setVisible(bool(direct and self.ready and binding and self.page in (SELECT, READY)))
         self.resource_controls.setVisible(self.page==DATA)
@@ -824,7 +935,9 @@ class RunnerSetup(QDialog):
         title = "Continue"
         values = []
         release = description(profile) if profile else "Version unverified"
-        if row and row.get("provider") == "Original VISE 0.9.7":
+        if self.layered:
+            release = release.partition(" ·")[0] + " · Original VISE 0.9.10 (experimental, no export)"
+        elif row and row.get("provider") == "Original VISE 0.9.7":
             release = release.partition(" ·")[0] + " · Original VISE 0.9.7 (no diagnostics)"
         if self.page==SELECT:
             hint = "Select your runner folder, then continue."
@@ -865,7 +978,7 @@ class RunnerSetup(QDialog):
             values = [("Runner", release), ("Original game files",selected or "No folder selected"),
                       ("Modded game environment",binding or ("Unavailable on this filesystem" if self.environment_error else "Will be prepared automatically"))]
             self.resource_choose.setVisible(bool(selected))
-            self.resource_manual.setVisible(bool(selected) and not self.needs_export())
+            self.resource_manual.setVisible(not self.layered and bool(selected) and not self.needs_export())
             self.resource_details.setVisible(bool(self.resource_notes))
             if self.choosing_resources:
                 hint = "Check the selected game folder and choose how to prepare its resources."
@@ -879,6 +992,7 @@ class RunnerSetup(QDialog):
                     "Retry" if self.requested_folder else "Select original game files…")
                 self.resource_status.setText(self.resource_result or
                     ("Select the original game directory to prepare its required resources." if not selected
+                     else "Check the selected game folder and retry." if self.layered
                      else "Required resources need attention. Retry or select an existing META/XML file."))
                 warning = self.data_error.splitlines()[0] if selected or "reconnect" in self.data_error.casefold() else ""
             else:
@@ -929,6 +1043,9 @@ class RunnerSetup(QDialog):
                 hint = setup_blocker(row) if row.get("stock_target") else "Choose a saved installation or select another folder."
                 title = "Use runner" if self.ready else "Check and prepare"
             self.active.hide()
+        if self.page == SELECT and row and row.get("required_layered") is not None:
+            version = "0.9.10 (experimental)" if row["required_layered"] else "0.9.7"
+            hint = f"Separate profile for VISE {version}. Review its pairing before setup."
         if self.page == SELECT and row and (
                 (row.get("stock_target") and not (row.get("support_available") or row.get("source_build"))) or
                 (not row.get("stock_target") and (player_runtime_blocked(row) or (not known and not needs_player_setup(row))))):
@@ -946,7 +1063,7 @@ class RunnerSetup(QDialog):
 
 
     def needs_export(self):
-        return bool(self.requested_folder and self.data_error == EXPORT_REQUIRED
+        return bool(not self.layered and self.requested_folder and self.data_error == EXPORT_REQUIRED
                     and not self.choosing_resources)
 
     def advance(self):
@@ -1120,7 +1237,7 @@ class RunnerSetup(QDialog):
         from vehicle_runtime.filesystem import require_build_volume
         self.requested_folder=str(Path(folder).resolve())
         from resource_dialog import set_authorization_scope
-        if (not manual and not set_authorization_scope(self, folder)
+        if (not self.layered and not manual and not set_authorization_scope(self, folder)
                 and not getattr(self, "clear_requested", False)):
             self.choose_resource_source()
             return
@@ -1130,7 +1247,7 @@ class RunnerSetup(QDialog):
         self.resource_result=""
         try:
             require_build_volume(workspace_paths.root(self.home))
-            existing,error=resources(self.home)
+            existing,error=self.selected_resources()
             if not manual and not error and Path(existing).resolve()==Path(self.requested_folder):
                 self.folder,self.data_error=existing,""
                 self.resource_result="Existing resources detected. Resources ready ✓"
@@ -1152,6 +1269,10 @@ class RunnerSetup(QDialog):
         except ERRORS as exc:
             self.resource_failure(str(exc),str(exc))
 
+    def failure_hint(self):
+        return ("Preparation failed. Check the original game folder and retry." if self.layered
+                else "Preparation failed — Retry or select an existing file.")
+
     def resource_failure(self,message,details):
         self.choosing_resources = False
         self.progress.setRange(0,len(PREPARATION_TASKS))
@@ -1159,7 +1280,7 @@ class RunnerSetup(QDialog):
         self.set_busy("")
         self.data_error=message
         self.resource_notes=details
-        self.resource_result="Preparation failed — Retry or select an existing file."
+        self.resource_result=self.failure_hint()
         self.render()
 
     def original_detected(self):
@@ -1175,7 +1296,7 @@ class RunnerSetup(QDialog):
             data=game_resources.read(self.home)
             name=data["active"] or "Default"
             vise=data["profiles"].get(name,{}).get("vise","")
-            if manual:
+            if manual or self.layered:
                 auth=(None,False,False)
             else:
                 from resource_dialog import set_authorization_scope
@@ -1186,10 +1307,11 @@ class RunnerSetup(QDialog):
                 return
             port,authorized,_=auth
             folder=self.requested_folder
+            options = {"layered": True} if self.layered else {}
             def prepare():
                 return scan_resources(folder,name,vise,authorized_provider_port=port,
                     authorized_protected_read=authorized,manual_changeset=manual,
-                    progress=self.preparation_progress.emit,title_hint=title)
+                    progress=self.preparation_progress.emit,title_hint=title,**options)
             self.resource_status.setText("Reading game resources…")
             self.set_busy("Reading game resources…")
             self.worker=Work(self,prepare)
@@ -1204,7 +1326,7 @@ class RunnerSetup(QDialog):
         self.progress.setRange(0,len(PREPARATION_TASKS))
         self.completed.show()
         self.set_busy("")
-        folder,error=resources(self.home)
+        folder,error=self.selected_resources()
         if worker.error:
             self.resource_notes=worker.diagnostics
             self.data_error=worker.error.splitlines()[0]
@@ -1221,9 +1343,9 @@ class RunnerSetup(QDialog):
             if not matches or "Preparation failed. Profile unchanged." in notes or error or not folder or Path(folder).resolve()!=Path(self.requested_folder):
                 if not row.get("title"):
                     self.data_error="No compatible game executable found. Select the folder containing the supported original game files."
-                elif not row.get("changeset") and EXPORT_REQUIRED in notes:
+                elif not self.layered and not row.get("changeset") and EXPORT_REQUIRED in notes:
                     self.data_error=EXPORT_REQUIRED
-                elif not row.get("changeset"):
+                elif not self.layered and not row.get("changeset"):
                     reason=next((n for n in notes if n.startswith("Could not prepare the stock startup META/XML:")),"Startup META/XML could not be verified.")
                     self.data_error=reason.splitlines()[0]+" Retry or select an existing verified file."
                 elif not row.get("catalog"):
@@ -1236,13 +1358,13 @@ class RunnerSetup(QDialog):
         if self.needs_export():
             self.resource_result="Offline editing remains available."
         else:
-            self.resource_result=("Preparation failed — Retry or select an existing file." if self.data_error
+            self.resource_result=(self.failure_hint() if self.data_error
                                   else "Resources ready ✓")
         self.select(self.key)
         self.resume_setup()
 
     def refresh_status(self):
-        self.folder, self.data_error = resources(self.home)
+        self.folder, self.data_error = self.selected_resources()
         self.select(self.key)
         if self.ready:
             self.complete(*PREPARATION_TASKS)

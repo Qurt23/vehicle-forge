@@ -14,30 +14,44 @@ The launcher looks for a compatible local environment or standard Windows x64 CP
 |---|---|---|
 | Editor | 107,009,456 bytes of wheels measured for 3.12 plus about 11 MiB for private Python | On the prepared host the Python 3.12 archives and extracted files occupied about 413 MiB, excluding temporary files. Other versions differ. Per-user files. |
 | Prepare the original player | Existing VODKA 0.9.0 or standard LMB 0.8.1 files. Up to 33.4 MiB from Microsoft if the required Direct3D files are missing. | Separate player and preferences. No source download or Build Tools. |
-| Activate the selected player | 16,076,139 bytes for the official VISE 0.9.7 ZIP when absent | Studio verifies the six files and asks for approval for this specific pairing. |
+| Activate the selected player | Official VISE ZIP for the selected version, 16,076,139 bytes for 0.9.7 or 17,798,413 bytes for 0.9.10 | Studio verifies the six files and asks for approval for this specific pairing. |
 | Prepare original resources | User-supplied title 1.0.2.1 and authorization | Allow 4.5 GiB per profile for a private startup archive on a hardlink-capable game volume, plus room for packages, temporary files, backups and caches. [Storage options](WORKSPACE.md) |
 | Texture encoding | Included in the ZIP | 1,390,592 bytes plus a per-user verified copy. No Rust, C++ tools or Windows SDK required. |
 | GTA V conversion | Included with the editor | [Supported inputs](GTA-V.md#local-reader-setup) need no .NET or external reader. |
 
 Choose **Work offline** to open the library, import models, edit projects and save them. To play, choose the [supported installation](RUNNER_PROFILES.md) and original game files. Review the storage plan and confirm the exact pairing. Keep the original folder available.
 
+## Choose a VISE version
+
+When you first prepare a supported original VODKA 0.9.0 or standard LMB 0.8.1 installation, choose the version **before** selecting game files.
+
+- **VISE 0.9.7 (default)** — Leave the checkbox unchecked if you have a readable startup META/XML file or an authorized export.
+- **VISE 0.9.10 (experimental)** — Check this option in a separate fresh profile to try setup without a manual export. Studio verifies the original `common.rpf` for build 1.0.2.1. The game opens its own startup document. Studio supplies only the changes through the official VISE patch mechanism. Native gameplay in this mode remains unverified.
+
+Review the version and approve the pairing. Existing profiles keep their version.
+
+Already using a private player? In **Runner setup → Advanced options**, choose **Separate VISE 0.9.10 profile (experimental)…** or **Separate VISE 0.9.7 profile…** to open or create the other profile for the same installation. This option also appears under **Original game files** if a required resource is missing. A new profile needs its own pairing approval. Check the destination before installing vehicles.
+
+Use **Launch Game** or the [saved profile shortcut](PERSISTENT_PLAY.md) for add-ons. The original launcher’s **Play** button starts the ordinary installation.
+
 ## Runner recognized, add-ons unavailable
 
-- If the startup file in `common.rpf` is protected, the runner folder and game files alone are insufficient. Choose **Select META/XML file…** and select your own authorized `ccs_core_vehicle_nonrpf.meta` or equivalent XML export for build 1.0.2.1. You can also select a provider ZIP or use [GameData/Exports](RESOURCES.md#protected-startup-file). Studio verifies the file and keeps a copy in your workspace. The ZIP does not contain game data. If you have no export, you can still edit offline.
+- With **0.9.7**, a protected startup file in `common.rpf` requires a separate authorized export. Choose **Select META/XML file…** and select your own authorized `ccs_core_vehicle_nonrpf.meta` or equivalent XML export for build 1.0.2.1. You can also select a provider ZIP or use [GameData/Exports](RESOURCES.md#protected-startup-file). Studio verifies the file and keeps a copy in your workspace. The Studio ZIP does not contain game data. If you have no export, you can still edit offline.
+- If **0.9.10** cannot verify `common.rpf`, check the game folder and build. Keep your files intact. You can still use a separate 0.9.7 profile with verified startup data.
 - Standard LMB 0.8.1 can be selected before its first run. You do not need to create `lmb.toml` to prepare the player or launch it. Loading a game without existing settings still needs confirmation on a gaming PC.
 
 A runner version and a successful vehicle compilation do not establish add-on support. Open **Runner setup** and check the selected executable.
 
 - A verified original installation offers **Check and prepare**. Use a local hardlink-capable game drive such as NTFS. An exFAT workspace is separate from the game drive. If the game is on exFAT or a shared VM folder, select an authorized local NTFS installation. Changing the workspace alone cannot add this capability.
 - **Check local runner files** means the selected installation could not be verified. Expand the details to identify missing or changed files. Select a complete supported installation before setting up VISE. Downloading VISE cannot repair the runner.
-- **Activation pending** means Studio recognized an eligible host. Choose **Check and prepare** to review the pairing and verify six original VISE 0.9.7 files. The optional diagnostic plugin is unnecessary.
+- **Activation pending** means Studio recognized an eligible host. Choose **Check and prepare** to review the pairing and verify the six official files for the selected VISE version. The optional diagnostic plugin is unnecessary.
 - An HTTP 403 while an older preview tries to build a runner relates to an earlier setup path. The current [original player](ORIGINAL_RUNNERS.md) uses your installed files. If the VISE download fails, use the recovery instructions below.
 
 ## Offline recovery
 
-You can use your own previously downloaded originals. In File Explorer, create a folder named `Offline` beside **Start Vehicle Forge.cmd**. Put the original `python-3.12.10-embed-amd64.zip`, the eight matching `.whl` files and, if needed, `VISE-Runner-Bundle-0.9.7-windows-x64.zip` directly inside. Keep filenames intact. Retry setup. Studio verifies the pinned files before use and stores them locally. Missing or incorrect files still need a working connection. See the [build guide](BUILD.md) for the version locks.
+You can use your own previously downloaded originals. In File Explorer, create a folder named `Offline` beside **Start Vehicle Forge.cmd**. Put the original `python-3.12.10-embed-amd64.zip`, the eight matching `.whl` files and, if needed, the matching `VISE-Runner-Bundle-0.9.7-windows-x64.zip` or `VISE-Runner-Bundle-0.9.10-windows-x64.zip` directly inside. Keep filenames intact. Retry setup. Studio verifies the pinned files before use and stores them locally. Missing or incorrect files still need a working connection. See the [build guide](BUILD.md) for the version locks.
 
-The [included encoder](../compiler/prebuilt/NOTICES.md) handles images only. For game preparation, use clear resources or select your authorized startup META/XML export. Studio verifies the encoder's source fingerprint, size, SHA-256 and capabilities, then reuses it across extractions. A matching verified previous installation can also be reused. If verification fails, re-extract the original ZIP. Developers can still use **Set up vehicle compiler** with the [local build requirements](BUILD.md).
+The [included encoder](../compiler/prebuilt/NOTICES.md) handles images only. Studio verifies the encoder's source fingerprint, size, SHA-256 and capabilities, then reuses it across extractions. A matching verified previous installation can also be reused. If verification fails, re-extract the original ZIP. Developers can still use **Set up vehicle compiler** with the [local build requirements](BUILD.md).
 
 - With a full cache, start the same command file as usual. On a new offline PC missing inputs require a connection or a verified cache. The setup window offers retry. Interrupted downloads leave previous usable environments available.
 - For advanced recovery, use your own original matching Python archive (`python-3.12.10-embed-amd64.zip`) under `%LOCALAPPDATA%\VehicleForge\Studio` and the eight matching wheels in its `wheels` subfolder. See `studio/windows-runtime-py312.lock` or the corresponding lock for the selected Python. The launcher checks their hashes. Never substitute arbitrary executables or loose DLLs.

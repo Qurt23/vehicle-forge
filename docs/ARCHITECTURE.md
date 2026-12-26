@@ -2,9 +2,12 @@
 
 ### Startup data
 
-The original runner sees a private `packs.rpf` before it reads the vehicle catalogue. The runtime validates all 327 original records and adds private model identities. Official VISE 0.9.7 mounts the registered streams and redirects the two loose common resources. The menu presents those models.
+The original runner sees a private `packs.rpf` before it reads the vehicle catalogue. The runtime validates all 327 original records and adds private model identities. Official VISE mounts the registered streams. The menu presents those models. Each [original-runner profile](ORIGINAL_RUNNERS.md) selects one startup method.
 
-`vehicle_runtime/startup.py` checks the original changeset ID and all seven stock entries against the approved document. It redirects the single handling path to a catalogue extended from `data.rpf` and appends three streaming declarations per vehicle. Catalogue and menu data alone cannot reconstruct the other original entries. The supported VFS path supplies a complete replacement file. A partial replacement would discard existing declarations. The separated [runtime helpers](../vehicle_runtime/core.py) keep package operations independent of Qt and do not implement a protected reader. See [verified inputs](RESOURCES.md#protected-startup-file).
+- **VISE 0.9.7 (default)** — [Startup assembly](../vehicle_runtime/startup.py) checks the original changeset ID and all seven ordered entries against the approved document. It redirects the handling path to a catalogue extended from `data.rpf` when required, then appends three streaming declarations per vehicle. VISE serves the complete file. Catalogue and menu data alone cannot supply the other entries.
+- **VISE 0.9.10 (experimental)** — [Patch generation](../vehicle_runtime/layered_startup.py) checks the title and exact `common.rpf` size and SHA-256 before generating `vehicles.vpatch.json`. The game opens its own document. The instructions target its handling filename by file type when needed and append three fragment entries per vehicle, using the filename to avoid duplicates. Studio supplies no replacement startup XML in this mode.
+
+The [runtime helpers](../vehicle_runtime/core.py) keep package operations independent of Qt. Neither startup method adds a protected reader. See [verified inputs](RESOURCES.md#protected-startup-file) and [parser coverage](ORIGINAL_RUNNERS.md#evidence-and-limits).
 
 ### Source preview
 

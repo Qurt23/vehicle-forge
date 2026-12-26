@@ -17,11 +17,12 @@ def first_run(window):
         return
     try:
         runners.require(window.runner_key)
-        if runners.target_conflict(window.runner_key, runners.inspect(window.runner_key, display=True)):
+        info = runners.inspect(window.runner_key, display=True)
+        if runners.target_conflict(window.runner_key, info):
             raise ValueError("Selected version changed")
         from runner_setup import resources
         from project import HOME
-        if resources(HOME)[1]:
+        if (resources(HOME, layered=True) if info.get("layered_vfs") else resources(HOME))[1]:
             raise ValueError("Missing game files")
     except (OSError, ValueError, TypeError, KeyError):
         setup(window)

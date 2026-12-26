@@ -1,10 +1,12 @@
 # Roadmap
 
-Vehicle Forge owns Studio, conversion, package preparation and profile checks. Original VISE 0.9.7 is the player provider for the two [verified original installations](docs/ORIGINAL_RUNNERS.md) and eligible older profiles. The [Vise Forge fork](https://github.com/zexrox/vise-forge/blob/vise-forge/ROADMAP.md) remains separate. [Open issues](https://github.com/zexrox/vehicle-forge/issues) · [Contributing](CONTRIBUTING.md) · [Evidence](docs/progress/report.md)
+Vehicle Forge owns Studio, conversion, package preparation and profile checks. Original VISE 0.9.7 is the default player provider for the two [verified original installations](docs/ORIGINAL_RUNNERS.md) and eligible older profiles. The [Vise Forge fork](https://github.com/zexrox/vise-forge/blob/vise-forge/ROADMAP.md) remains separate. [Open issues](https://github.com/zexrox/vehicle-forge/issues) · [Contributing](CONTRIBUTING.md) · [Evidence](docs/progress/report.md)
 
 ## Source candidate acceptance
 
-Keep native audio as the default. Measure [optional calculated engine sound](docs/ENGINE_SOUND.md) and isolation separately before claiming gameplay support. Validate the original-runner setup with authorized stock metadata. The [export requirement](docs/RESOURCES.md#protected-startup-file) on protected installations remains an onboarding limitation. The headless runtime helpers do not change this requirement.
+Keep native audio as the default. Measure [optional calculated engine sound](docs/ENGINE_SOUND.md) and isolation separately before claiming gameplay support.
+
+Validate both original runners on clean Windows and in-game with the final ZIP. The [default 0.9.7 path](docs/RESOURCES.md#protected-startup-file) needs readable startup data. For [experimental 0.9.10](docs/ORIGINAL_RUNNERS.md#evidence-and-limits), check startup without an export, independent handling, retention of all 327 original identities and update/removal across restarts. The earlier six-vehicle VODKA confirmation and offline parser checks cover separate configurations.
 
 ## Available today
 

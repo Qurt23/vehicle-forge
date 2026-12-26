@@ -4,7 +4,9 @@
 
 **Local source candidate, publication pending.** See [Quick Start](QUICK_START.md), [build inputs](BUILD.md), [compatibility](RUNNER_PROFILES.md) and [Play evidence](PERSISTENT_PLAY.md). The built-in reader handles supported OPEN vehicle files. Verify the source ZIP and review integration limits and private inputs before publication.
 
-The historical reader and adapted-host results below describe different builds. The included encoder has no protected reader. A clean installation with only a protected common.rpf cannot complete native setup without a [readable authorized original](RESOURCES.md#protected-startup-file). Optional [synthesized sound](ENGINE_SOUND.md) requires separate developer testing and is disabled by default.
+The historical reader and adapted-host results below describe different builds. The included encoder handles images. The default **VISE 0.9.7** setup requires a [readable authorized original](RESOURCES.md#protected-startup-file) if the startup file is protected. The tester confirmed all six VODKA test configurations together on `84a5749`. Optional [synthesized sound](ENGINE_SOUND.md) requires separate developer testing and is disabled by default.
+
+**VISE 0.9.10 (experimental)** offers a [separate profile](GETTING_STARTED.md#choose-a-vise-version) without a manual export for the verified 1.0.2.1 archive. All [seven offline parser cases](ORIGINAL_RUNNERS.md#evidence-and-limits) passed. Keep clean setup, managed launch, in-game registration and vehicle behavior open until verified on each original runner with the candidate ZIP.
 
 ## Source distribution review
 
@@ -26,9 +28,9 @@ The historical console reference profile identifies LARP City. Existing profile 
 
 The new bundled example was imported through Studio, compiled and installed on the isolated VODKA 0.8.1 ABI-1 setup using authorized title 1.0.2.1 resources. Both the original import and configured project compiled successfully. The native startup mounted the five example resources and a separate handling catalog entry. All 331 model hashes (327 stock and four add-ons) were valid before and after the controlled follow-up drive. Spawn, entry, driving, stationary exit, re-entry and environmental headlight projection were observed. One earlier mixed-vehicle session ended with an access violation at `0x2215c35` after driving and an exit input. The controlled follow-up did not reproduce it; its cause is unconfirmed and may be runner-related. Collision stability, wheel animation, multiple concurrent instances, complete native light states and LOD transitions remain unverified. See [the example evaluation](../examples/kiri86/README.md).
 
-## Local preparation
+## Historical local preparation
 
-Select an authorized local title build 1.0.2.1 with matching `common.rpf`, `levels.rpf` and `packs.rpf`. Independent handling also requires the matching `data.rpf`. Build the local helper and confirm authorized processing in **Scan and prepare**. The integrated SixNG code reads and verifies the startup XML directly. The compiler prepares the verified component catalog prefix. Existing authorized XML and indexed exports remain supported. Prepare the external VISE headers and profiles for the native build and use an isolated runner setup. See [resource preparation](RESOURCES.md).
+The earlier integrated-reader trial used a locally built helper, external headers and a separate runner setup. For the current preview follow [resource preparation](RESOURCES.md) and [original runner setup](ORIGINAL_RUNNERS.md). Keep existing authorized XML and indexed exports for the default profile.
 
 ## Contributor checks
 
