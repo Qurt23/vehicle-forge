@@ -14,7 +14,7 @@ The launcher looks for a compatible local environment or standard Windows x64 CP
 |---|---|---|
 | Editor | 107,009,456 bytes of wheels measured for 3.12 plus about 11 MiB for private Python | On the prepared host the Python 3.12 archives and extracted files occupied about 413 MiB, excluding temporary files. Other versions differ. Per-user files. |
 | Prepare the original player | Existing VODKA 0.9.0 or standard LMB 0.8.1 files. Up to 33.4 MiB from Microsoft if the required Direct3D files are missing. | Separate player and preferences. No source download or Build Tools. |
-| Activate the selected player | Vise Forge ZIP, 4,737,108 bytes. Optional official VISE 0.9.7 ZIP, 16,076,139 bytes. | Studio checks the archive and six player files. Only the local fork distribution has been exercised pending publication. |
+| Activate the selected player | Vise Forge ZIP, 4,747,670 bytes. Optional official VISE 0.9.7 ZIP, 16,076,139 bytes. | Studio checks the archive and six player files. Only the local fork distribution has been exercised pending publication. |
 | Prepare original resources | User-supplied title 1.0.2.1 and authorization | Allow 4.5 GiB per profile for a private startup archive on a hardlink-capable game volume, plus room for packages, temporary files, backups and caches. [Storage options](WORKSPACE.md) |
 | Texture encoding | Included in the ZIP | 1,390,592 bytes plus a per-user verified copy. No Rust, C++ tools or Windows SDK required. |
 | GTA V conversion | Included with the editor | [Supported inputs](GTA-V.md#local-reader-setup) need no .NET or external reader. |

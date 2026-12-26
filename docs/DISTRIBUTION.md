@@ -11,6 +11,21 @@ compiler toolchains nor the build steps are required to use these files.
 | [VehicleForge.exe](../VehicleForge.exe) | Starts the adjacent [command file](../Start%20Vehicle%20Forge.cmd) | 27,136 | `e27e25845309c1674931a5889692db3ab847cb427c46624728d47bf4c24a210c` |
 | [vehicle-texture-encoder.exe](../compiler/prebuilt/windows-x64/vehicle-texture-encoder.exe) | Encodes images during vehicle compilation | 1,390,592 | `f9fcaa13195e50a9e0722256927f7535608a5e0baabd805f38f9966b157a2450` |
 
+## Source access for this revision
+
+The source ZIP and Git tree that contain these two files also contain
+the project code, scripts, build definitions, notices and pinned inputs
+for both. Download the entire tree at the revision of the executable.
+In a Git checkout use that commit, including for a historical download.
+For a GitHub download, keep the archive and record the commit before
+switching versions. The current branch can change.
+
+The Windows starter was added on 2026-12-26 in `0451d1c`. The encoder
+was separated from the resource tools on 2026-12-23 in `921b3de`.
+Their build inputs have not changed since those respective revisions.
+See the [source directions beside the encoder](../compiler/prebuilt/windows-x64/README.md)
+and [project license history](../THIRD_PARTY_NOTICES.md).
+
 ## Matching sources and notices
 
 * **Starter** — [C source](../tools/studio_entry.c), [resource definition](../tools/studio_entry.rc),
@@ -35,6 +50,9 @@ compiler toolchains nor the build steps are required to use these files.
   modified sources. The JPEG dependency credits the Independent JPEG Group.
 * OpenRage [source and additional notices](https://github.com/ragetools/openrage/blob/5f5c0d5dd4e38c6938434a289377b9694ededafc/LICENSE-third-party.md)
   are revision-specific. Preserve the manifest's disabled default features.
+  The two locked Git components are [or-io](https://github.com/ragetools/openrage/tree/5f5c0d5dd4e38c6938434a289377b9694ededafc/crates/io/or-io)
+  and [or-io-macros](https://github.com/ragetools/openrage/tree/5f5c0d5dd4e38c6938434a289377b9694ededafc/crates/io/or-io-macros).
+  Cargo uses the repository root at that revision for workspace settings.
   Review a source mirror separately before redistribution. A general dependency
   checkout can contain files outside the selected features.
 * Rust 1.100.0 [library sources](https://github.com/rust-lang/rust/tree/0ef1bc386059596dada8fb65b50425aab2ea637a/library)
@@ -85,7 +103,12 @@ an untrusted download.
   to the object code. Include modification notices, dates, source files, scripts
   and applicable third-party sources. Maintain access even when relying on
   another server. Preserve the precise version, independent of a moving branch.
-  Test access from a clean, unauthenticated environment before distribution.
+  Keep a readable copy of the exact source and its dependencies, including
+  the build scripts, while distributing an executable. Maintain these links
+  beside each binary and restore equivalent free access if a host disappears.
+  Preserve the notices when mirroring. Avoid redistributing unrelated files
+  from dependency trees. No paid download, account or source request is needed
+  for the listed public dependency sources.
 * The starter links without the CRT and imports Windows system DLLs. The
   encoder uses [static CRT linkage](https://doc.rust-lang.org/reference/linkage.html#static-and-dynamic-c-runtimes).
   Its linked release libraries are `libucrt.lib`, `libcmt.lib` and
@@ -98,8 +121,20 @@ an untrusted download.
   attribution and restrictions. For [VS Community 2026](https://visualstudio.microsoft.com/license-terms/vs2026-ga-community/),
   the [redistributable list](https://learn.microsoft.com/en-us/visualstudio/releases/2026/redistribution)
   does not explicitly identify the two static VC archives in the tools library
-  directory. Confirm rights for this linked output and the GPLv3 System
-  Libraries analysis before redistributing. No legal clearance is asserted.
+  directory. The [deployment guide](https://learn.microsoft.com/en-us/cpp/windows/choosing-a-deployment-method)
+  describes static linking. Verify coverage of the specific linked output
+  with the applicable license. Retain the Windows SDK requirements for
+  linked results, notices, downstream protection and Windows-only use of
+  Microsoft components. No separate .lib or debug runtime is provided.
+  Microsoft runtime portions are copyright Microsoft Corporation.
+* GPLv3 sections 1 and 6 exclude qualifying System Libraries from
+  Corresponding Source. The unmodified Microsoft runtime portions are
+  supplied with the normal compiler and platform development tools to
+  support the Windows ABI and standard interfaces. The project relies on
+  that limited exception for qualifying portions only. It confers no
+  Microsoft redistribution rights. Keep project and dependency source
+  available and free of additional restrictions. If the applicable terms
+  cannot be met together, withhold the affected binary under section 12. No legal clearance is asserted.
 * CPython, Python packages, official VISE, Windows dependencies and optional
   developer tools are obtained separately. Their terms apply independently.
   Keep game files, runners, private projects, caches, approvals, debugging

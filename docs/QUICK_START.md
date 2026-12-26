@@ -34,7 +34,7 @@ Leave **Use Vise Forge (recommended)** selected and confirm the pairing. Existin
 
 *Studio remembers the selected installation. Use **Change runner folder** to switch.*
 
-Studio first checks local files and the cache. If needed, it downloads the approved bundle (4.52 MiB for Vise Forge or 15.3 MiB for official 0.9.7) and verifies all six files. No compiler is required. If interrupted, check the connection and use **Retry download**. Keep existing plugins and backups intact.
+Studio first checks local files and the cache. If needed, it downloads the approved bundle (4.53 MiB for Vise Forge or 15.3 MiB for official 0.9.7) and verifies all six files. No compiler is required. If interrupted, check the connection and use **Retry download**. Keep existing plugins and backups intact.
 
 ## 4. Select original game files
 

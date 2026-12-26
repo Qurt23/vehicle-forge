@@ -1,13 +1,16 @@
 # Third-party review
 
 Vehicle Forge's original code is Copyright © 2026 zexrox and licensed under
-GPL-3.0-only. Earlier revisions retain their MIT license in Git history.
+GPL-3.0-only. The [original MIT text](docs/LEGACY-MIT.txt) is retained for earlier
+revisions through `870e2bc`. Project code changed to GPL-3.0-only on
+2026-12-17 in `afc2e42`. Third-party terms stay with their contributions.
 Vise Forge is independently MIT-licensed.
 The runner patches retain their GPL-3.0-or-later terms and accompanying license.
 
 Vehicle Forge adapts the SixNG contributors' GPL-3.0-only
 `crates/sixng-core/src/{gamecipher,gameexe,rpf9toc}.rs` at revision
-`7010e8840e202ca7aef1c199a819ac41ac6d9cef`. The adapted code in
+`7010e8840e202ca7aef1c199a819ac41ac6d9cef`. Vehicle Forge adapted the reader on 2026-12-17 and revised resource
+access on 2026-12-20. The adapted code in
 `compiler/texture_dictionary/src/` uses the locally supplied, fingerprinted
 title executable and archive to read the single stock startup XML row.
 `compiler/sixng_clear_changeset.py` retains the separate clear-entry path.

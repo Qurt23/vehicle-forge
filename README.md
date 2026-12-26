@@ -16,6 +16,8 @@ Turn a vehicle model into an editable project, preview it in Studio and install 
 
 ![Current Studio showing the Kiri ’86 GLB, component tree, editable identity and build controls](docs/screens/editor.png)
 
+**Windows executable sources** · [VehicleForge.exe](tools/studio_entry.c) · [Texture encoder](compiler/texture_dictionary/src/bin/vehicle-texture-encoder.rs) · [Matching inputs, dependencies, licenses and rebuild instructions](docs/DISTRIBUTION.md). Keep the complete source ZIP with the executables.
+
 ## What you can do
 
 - Drop a GLB or glTF model into the library. Indexed OBJ triangles with explicit normals and UVs can also be imported as geometry only. Inspect geometry, materials and levels of detail (LODs), then adjust the identity, seats, lights, handling and component assignments.
@@ -52,7 +54,7 @@ Use a complete original Windows x64 installation and your authorized title 1.0.2
 | VODKA 0.9.0 | Standard x64 executable. Six add-ons alongside 327 originals. Leave the installer lock in place. |
 | Other profiles | Existing approved profiles stay separate. Previous VODKA 0.8.1 sessions used a different setup. PascalVODKA remains experimental. |
 
-**Local preview.** The separate Vise Forge 0.9.10-forge.1 download (4.52 MiB) has been tested from a local distribution candidate. Public setup needs the matching [fork release](docs/RELEASE.md) first. Existing profiles keep their version. [Official VISE 0.9.7](docs/GETTING_STARTED.md#choose-a-vise-version) still needs readable original startup data or an authorized export.
+**Local preview.** The separate Vise Forge 0.9.10-forge.1 download (4.53 MiB) has been tested from a local distribution candidate. Public setup needs the matching [fork release](docs/RELEASE.md) first. Existing profiles keep their version. [Official VISE 0.9.7](docs/GETTING_STARTED.md#choose-a-vise-version) still needs readable original startup data or an authorized export.
 
 ### Play with Studio closed
 

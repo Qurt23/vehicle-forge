@@ -28,12 +28,12 @@ PIN = "22a939caae53e8982e54e299b98d354dc501dd2632234c28a84c3f2228f204e8"
 SIZE = 16076139
 # The acquisition pin is separate from the path-bound approval for each player.
 FORGE_VERSION = "0.9.10-forge.1"
-FORGE_SOURCE = "71e2af129e82738acc163dd9048aef81bbaba84f"
+FORGE_SOURCE = "1f7a4d34e4e2e1bb75f6b2c38c7ff0ed703a4962"
 FORGE_UPSTREAM = "331c34c436040ece900668ce9da5e3d89cd6210f"
 LAYERED_ASSET = f"Vise-Forge-{FORGE_VERSION}-windows-x64.zip"
 LAYERED_URL = f"https://github.com/zexrox/vise-forge/releases/download/v{FORGE_VERSION}/{LAYERED_ASSET}"
-LAYERED_PIN = "8856f996acc970b974c79a6310bab32a373e4f443cfebde5ba4c30812912bcb8"
-LAYERED_SIZE = 4737108
+LAYERED_PIN = "a4f936528bb2027923a7623fd15d393235e803d95f7556b97283d3f1a3f38efd"
+LAYERED_SIZE = 4747670
 FORGE_0910 = {
     "plugins/vise-menu.asi": "3de0d73f2ad719492d2231ea414b5fae8f878810403d35077d6e6662f0247ef1",
     "plugins/vise-vfs.asi": "9184affdf4bd2584243f56e93aaedf4dea9746460cf06468f4c7e8de4d9eaa8a",
@@ -43,7 +43,9 @@ FORGE_0910 = {
     "xinput1_4.dll": "df1a2b45d6f24e0ad941d335ce9285f0763f9a6d9220a19fcdab23f2463183c4"
 }
 FORGE_NOTICES = ("licenses/VISE.txt", "licenses/vicehook.txt", "licenses/Kerosene.txt",
-                 "licenses/ViseForge.txt", "licenses/DearImGui.txt")
+                 "licenses/ViseForge.txt", "licenses/DearImGui.txt", "licenses/NativePreview.txt",
+                 "licenses/OpenRage.txt", "licenses/ProggyClean.txt", "licenses/Runtime.txt",
+                 "licenses/MicrosoftSTL.txt")
 NOTICES = ("licenses/VISE.txt", "licenses/vicehook.txt", "licenses/Kerosene.txt", "licenses/Luau.txt")
 SCOPE = "upstream-097-player"
 
