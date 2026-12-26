@@ -1,10 +1,18 @@
 """GUI boundary tests. No host configuration or original files required."""
 import io
+import os
 from pathlib import Path
 import tempfile
 import time
 import unittest
 from unittest.mock import patch, Mock
+
+# Discovery imports main as a module, bypassing Studio's normal driver setup.
+# Keep the real viewport on the same renderer as the Windows CI launch check.
+if os.name == "nt" and os.environ.get("GITHUB_ACTIONS") == "true":
+    from preview_backend import configure
+    os.environ.setdefault("QT_OPENGL", "software")
+    configure()
 
 from PySide6.QtCore import QTimer, Qt
 from PySide6.QtWidgets import QApplication, QMessageBox
@@ -243,7 +251,16 @@ f -4/-1/-1 -2/3/1 -1/4/1
         record = dict(folder=".previous-example", history=True, model="example",
                       interrupted=True, revision="a"*64)
         action = next(a for a in ui.menus["Build"].actions() if a.text().startswith("Restore previous vehicle"))
-        with patch("vehicle_runtime.studio_history.saved_packages",return_value=[(label,record)]), \
+        # Check the offline guard without leaving a modal dialog waiting in CI.
+        with patch("vehicle_runtime.platform_support.IS_WINDOWS", False), \
+                patch.object(QMessageBox, "information") as offline, \
+                patch.object(ui, "start_job") as worker:
+            action.trigger()
+            offline.assert_called_once()
+            self.assertIn("require Windows", offline.call_args.args[2])
+            worker.assert_not_called()
+        with patch("vehicle_runtime.platform_support.IS_WINDOWS", True), \
+                patch("vehicle_runtime.studio_history.saved_packages",return_value=[(label,record)]), \
                 patch("workspace.QInputDialog.getItem",return_value=("",False)) as choose, \
                 patch.object(ui,"start_job") as worker:
             action.trigger()
