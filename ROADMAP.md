@@ -2,6 +2,10 @@
 
 Vehicle Forge owns Studio, conversion, package preparation and profile checks. Original VISE 0.9.7 is the player provider for the two [verified original installations](docs/ORIGINAL_RUNNERS.md) and eligible older profiles. The [Vise Forge fork](https://github.com/zexrox/vise-forge/blob/vise-forge/ROADMAP.md) remains separate. [Open issues](https://github.com/zexrox/vehicle-forge/issues) · [Contributing](CONTRIBUTING.md) · [Evidence](docs/progress/report.md)
 
+## Source candidate acceptance
+
+Keep native audio as the default. Measure [optional calculated engine sound](docs/ENGINE_SOUND.md) and isolation separately before claiming gameplay support. Validate the original-runner setup with authorized stock metadata. The [export requirement](docs/RESOURCES.md#protected-startup-file) on protected installations remains an onboarding limitation. The headless runtime helpers do not change this requirement.
+
 ## Available today
 
 The **local source candidate** has a Windows starter and a profile-bound Play shortcut, editor repair, library drop area, automatic VISE preparation for two exact hosts and a verified image encoder with an optional developer build. Public availability awaits approval. GLB/glTF editing and previously converted projects remain usable. [Past acceptance](docs/RELEASE.md) and [runtime sessions](docs/PERSISTENT_PLAY.md) apply only to their recorded builds.

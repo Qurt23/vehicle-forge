@@ -38,7 +38,7 @@ Studio checks existing files, its cache and the offline VISE archive before offe
 
 ## 4. Select original game files
 
-If asked, choose **Select original game files…** and select your supported game directory. Choose **Use clear files only** for readable inputs. For protected inputs, use **Select existing META/XML file…** and select your authorized `ccs_core_vehicle_nonrpf.meta` or matching XML export. If the scan already found a protected startup file, **Select META/XML file…** opens the same file picker. The image encoder cannot read protected archives. A separately configured compatible reader has its own permission prompt.
+If asked, choose **Select original game files…** and select your supported game directory. Choose **Use clear files only** for readable inputs. For protected inputs, use **Select existing META/XML file…** and select your authorized `ccs_core_vehicle_nonrpf.meta` or matching XML export. If the scan already found a protected startup file, **Select META/XML file…** opens the same file picker. You can also select an ordinary ZIP containing the export or use the [workspace export folder](RESOURCES.md#protected-startup-file). The image encoder cannot read protected archives. A separately configured compatible reader has its own permission prompt.
 
 ## 5. Prepare and finish
 

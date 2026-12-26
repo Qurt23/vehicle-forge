@@ -2,6 +2,8 @@
 
 ## Unreleased · Source Developer Preview
 
+- Reuse verified startup XML from an unchanged indexed installation and accept an authorized provider ZIP or a workspace export folder. Protected startup data still requires a readable original.
+
 - Studio and the runtime now share their file and identity helpers through vehicle_runtime/core.py. Finished packages can be checked, installed and removed without importing the editor. Existing package and index formats remain compatible.
 - Add optional [engine sound](docs/ENGINE_SOUND.md) synthesis and a separate experimental player. The default installation keeps the native donor audio. In-game telemetry requires a separate developer setup and remains unverified.
 

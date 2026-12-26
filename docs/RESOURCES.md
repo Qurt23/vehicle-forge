@@ -6,7 +6,7 @@ Vehicle Forge and Vise Forge use local, authorized inputs. Neither repository su
 
 Use **Runner setup** for game installation. You can choose **Work offline** to edit without game resources.
 
-1. Select the compatible runner first. When asked, choose **Select original game files…** and select the authorized directory for your build. Studio identifies the title by its hash without executing it. Review the inline permission before protected processing. A saved approval is scoped to the selection.
+1. Select the compatible runner first. When asked, choose **Select original game files…** and select the authorized directory for your build. Studio identifies the title by its hash without executing it. Select **Use clear files only**. If you have configured a local provider, check the permission scope before allowing access.
 2. Keep the matching packs.rpf and levels.rpf next to the executable. Studio verifies the known archive streams, reconstructs the reference fragments and vehicle information, and prepares the component catalog prefix and stock identity index. Independent handling additionally requires the corresponding data.rpf.
 3. Read the result before compiling. **Partial setup** means the stock references are available but the native startup inputs are incomplete. Offline editing still works. A partial scan leaves an existing complete selection in place. Do not treat a cache entry as proof of native registration.
 4. Only use **Advanced** to resolve ambiguity, choose files available outside the scanned folder or select separate Vise Forge mappings. **Prepare from selected files** validates each supplied original and supports the same partial preparation as the folder scan. For the same title, a rescan of the saved profile revalidates and reuses an existing Advanced selection when the scan has no match for that input. **Save and activate** changes profiles without generating missing files. Keep the editor idle and close the game before switching. Removing a profile never deletes source files or installations.
@@ -21,23 +21,17 @@ Use **Runner setup** for game installation. You can choose **Work offline** to e
 
 Exposed files can be anywhere under the selected folder. Matching by exact size and SHA-256 works with arbitrary provider filenames. For a formatting-only export, use **ccs_core_vehicle_nonrpf.meta** or **ccs_core_vehicle_nonrpf.xml**, including inside a provider ZIP, or select it under **Advanced**. Studio caps these XML reads at 16 KiB, rejects DTDs and XML extensions and compares the complete parsed document to the pinned canonical SHA-256. Provider ZIPs must be ordinary unencrypted exports. Studio never extracts archive paths and never opens encrypted members. Limits are 64 MiB per ZIP, 4096 entries and a 32 MiB read budget for candidate entries per ZIP. Nested archives are unsupported. Verified inputs are cached in GameData/VerifiedInputs outside the checkout.
 
-**Automatic local preparation.** Detection checks the selected title and required archives. Protected processing checks the verified encoder's local resource-reader capability. When necessary **Set up vehicle compiler** builds the helper under `%LOCALAPPDATA%\VehicleForge\Compiler`. Existing compatible clear startup data can be used without this operation. No runner acquisition is involved.
+### Protected startup file
 
-The shared `LocalGameResources` provider reads the supported 1.0.2.1 resources
-on demand: the stock META/XML from common.rpf, the verified component catalog
-prefix from levels.rpf, the three donor fragment tiers and vehicle information
-through the existing measured streams in levels.rpf and packs.rpf, all 327
-stock identities, and the verified handling catalog from data.rpf. It uses
-targeted reads and the existing SixNG TOC and decoding implementation only for
-the known stock changeset. It retains the strict title, archive and decoded
-resource checks. Supported access is limited to these verified resource paths. Phoenix is prepared by default. When a compatible Deviant fit is selected or compiled, Studio automatically prepares its additional verified reference tiers and vehicle information using the same provider. Existing complete donor resources can be reused.
+The included encoder converts images only. The source preview can read verified clear inputs. It cannot open a protected startup document by itself. Building the image encoder or changing runners does not grant access.
 
-The integrated protected reader requires Windows x64, AVX2, the matching
-1.0.2.1 title executable and the exact supported common.rpf fingerprint.
-An independently verified clear archive or an authorized existing META/XML
-file remains available under Advanced if protected reading cannot work.
-The runner version is independent of the title build. No game executable is
-launched during resource preparation.
+1. Ask your authorized provider for the unmodified `common:/changesets/ccs_core_vehicle_nonrpf.meta` for title 1.0.2.1. An existing equivalent XML or an ordinary ZIP containing the export works too. Do not select a generated add-on changeset.
+2. Choose **Select META/XML file…** once. Alternatively, place the authorized file in `GameData/Exports` inside your chosen workspace before scanning. This folder accepts `ccs_core_vehicle_nonrpf.meta`, `ccs_core_vehicle_nonrpf.xml`, `000012290.xml` and provider ZIPs. Leave the game directory untouched.
+3. Studio verifies the complete document, caches it and reuses it on subsequent scans. If a previously prepared stock copy is still indexed for this title, Studio can recover it after rechecking the file digest and original snapshot. A changed archive invalidates an archive-bound copy. A provider is contacted only with explicit permission.
+
+If no readable original is available, offline editing and partial preparation remain available. Native installation and Play stay blocked. Neither the pre-staged vehicle definitions nor the component catalog supplies the original seven startup declarations. [Startup data flow](ARCHITECTURE.md#startup-data) explains the distinction.
+
+The shared `LocalGameResources` provider uses measured streams for the reference fragments, component pools, vehicle information, the 327 original identities and handling. Compatible additional donor tiers are prepared on demand. No game executable is launched during resource preparation.
 
 Generated inputs and provenance records are stored in the workspace
 `GameData/VerifiedInputs` directory, with prepared vehicle references in
@@ -64,24 +58,8 @@ Run **Scan and prepare**. If the stock XML is still needed, Studio checks
 XML using the normal stock checks before caching it. Advanced remains available.
 Studio detects sixng.exe in SIXNG_HOME, PATH or the default Cargo bin directory
 for setup guidance. Reading existing output works without the executable.
-SixNG's separate CLI performs an archive-scoped TOC export. The integrated
-Vehicle Forge helper reads only the verified changeset.
-
-For the SixNG route, use Windows x64, the matching Xbox Series 1.0.2.1 title
-executable and its original `common.rpf`. The external export requires
-authorization to process the protected entries covered by the tool's
-archive-wide operation. When that access is available through an authorized
-setup, use SixNG's archive-scoped `toc-extract` workflow for `common` and
-keep the output in a local directory outside the source checkout. When access
-is limited to the required entry, obtain that entry from an authorized provider
-and use **Advanced** to select the loose XML.
-
-The expected indexed output includes
-`toc_files/common/000012290.xml`, row 173 at offset `0x12290`, and has
-1,590 bytes. The SDK accepted the retained SixNG output into an empty cache
-and verified its SHA-256. The locally inspected CLI reports version 0.44.1.
-The integrated reader reproduced the pinned original fingerprint from local GameData.
-See the read-only export section below for the expected SHA-256.
+The source ZIP does not run an external extractor. An existing indexed export contains
+`toc_files/common/000012290.xml`, row 173, with 1,590 bytes. Its contents must match the verified original. See the read-only export section below for the expected SHA-256.
 
 ### Optional local stock provider
 

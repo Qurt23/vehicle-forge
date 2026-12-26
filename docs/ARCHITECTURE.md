@@ -1,5 +1,11 @@
 # Data flow
 
+### Startup data
+
+The original runner sees a private `packs.rpf` before it reads the vehicle catalogue. The runtime validates all 327 original records and adds private model identities. Official VISE 0.9.7 mounts the registered streams and redirects the two loose common resources. The menu presents those models.
+
+`vehicle_runtime/startup.py` checks the original changeset ID and all seven stock entries against the approved document. It redirects the single handling path to a catalogue extended from `data.rpf` and appends three streaming declarations per vehicle. Catalogue and menu data alone cannot reconstruct the other original entries. The supported VFS path supplies a complete replacement file. A partial replacement would discard existing declarations. The separated [runtime helpers](../vehicle_runtime/core.py) keep package operations independent of Qt and do not implement a protected reader. See [verified inputs](RESOURCES.md#protected-startup-file).
+
 ### Source preview
 
 [VehicleForge.exe](WINDOWS_ENTRY.md) opens the setup command file. That file and `tools/bootstrap.py` verify the interpreter and locked wheels independently of Qt's runner setup. Editor, external Play and compilation workers need the same private import path. `studio/launch_site.py` forwards that path when supplied. `tools/setup_sources.py` caches a verified encoder by source and target. `tools/reader_policy.py` keeps the optional external reader disabled. The independent Python reader handles the supported OPEN GTA V layouts directly.

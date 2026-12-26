@@ -1298,12 +1298,16 @@
           "state": "not_implemented",
           "native_required": true,
           "evidence": {
-            "summary": "Roadmap goal; donor behavior does not prove custom audio.",
+            "summary": "The optional standalone synthesizer calculates sound from engine parameters. Native engine authoring, imported recordings and in-game audio acceptance remain open.",
             "files": [
-              "ROADMAP.md"
+              "ROADMAP.md",
+              "docs/ENGINE_SOUND.md",
+              "engine_sound/design.py"
             ],
             "tests": [],
-            "issues": []
+            "issues": [
+              "#40"
+            ]
           }
         },
         {
@@ -1853,7 +1857,7 @@
           "state": "in_development",
           "native_required": true,
           "evidence": {
-            "summary": "Both original executables reached gameplay using a pre-staged private catalogue and normal VISE streaming. Exact final ZIP installation, restart and Play acceptance remain open.",
+            "summary": "Previous original-runner sessions reached gameplay. A protected startup file still needs an authorized export or provider. Indexed recovery and ZIP selection have automated coverage. Full clean Play acceptance remains open.",
             "files": [
               "docs/RUNNER_CONTRACT.md",
               "tools/check_runner_readiness.py",
@@ -1865,7 +1869,8 @@
               "docs/ORIGINAL_RUNNERS.md",
               "vehicle_runtime/stock_player.py",
               "vehicle_runtime/stock_vfs.py",
-              "vehicle_runtime/shared_game.py"
+              "vehicle_runtime/shared_game.py",
+              "docs/RESOURCES.md"
             ],
             "tests": [
               "tests/test_managed_player.py::test_public_stock_never_installs_without_source_consent",
@@ -1886,7 +1891,9 @@
               "tests/test_managed_player.py::test_original_vfs_separate_consent_and_no_abi_or_source_build",
               "tests/test_managed_player.py::test_original_vfs_rejects_different_scope_and_local_runtime_change",
               "tests/test_game_environment.py::test_original_profile_links_have_no_unguarded_lifetime",
-              "tests/test_game_environment.py::test_original_profile_supervisor_removes_links_after_child_exit"
+              "tests/test_game_environment.py::test_original_profile_supervisor_removes_links_after_child_exit",
+              "studio/test_game_resources.py::test_recover_indexed_stock_requires_unchanged_sources_and_digest",
+              "studio/test_game_resources.py::test_picker_zip_verifies_only_startup_data_and_rejects_bad_export"
             ],
             "issues": [
               "#7",
@@ -2211,22 +2218,25 @@
           "state": "in_development",
           "native_required": false,
           "evidence": {
-            "summary": "Studio offers reviewed recovery of an intact previous package after interruption, even without an existing history folder. A separate install-only workflow without the SDK remains unverified.",
+            "summary": "Studio offers reviewed recovery of an intact previous package after interruption, even without an existing history folder. A separate install-only workflow without the SDK remains unverified. Package operations work without Studio imports in isolated tests. This does not establish a separate supported player distribution.",
             "files": [
               "ROADMAP.md",
               "docs/WORKSPACE.md",
               "vehicle_runtime/studio_history.py",
-              "vehicle_runtime/library.py"
+              "vehicle_runtime/library.py",
+              "vehicle_runtime/core.py"
             ],
             "tests": [
               "tests/test_studio_history.py::test_reinstall_keeps_project_only_for_identical_profile_and_revision",
               "tests/test_package_preflight.py::test_restore_after_replacement_preserves_current_even_when_index_write_fails",
               "tests/test_package_preflight.py::test_restore_interrupted_between_renames_requires_its_own_review",
               "tests/test_package_preflight.py::test_interrupted_restore_rejects_foreign_files_and_changes_since_review",
-              "studio/test_desktop_ux.py::test_restore_menu_keeps_interrupted_selection_and_requires_review"
+              "studio/test_desktop_ux.py::test_restore_menu_keeps_interrupted_selection_and_requires_review",
+              "tests/test_runtime_core.py::test_runtime_installs_and_removes_without_studio"
             ],
             "issues": [
-              "#18"
+              "#18",
+              "#39"
             ]
           }
         },

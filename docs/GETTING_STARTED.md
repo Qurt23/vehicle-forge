@@ -23,7 +23,7 @@ Choose **Work offline** to open the library, import models, edit projects and sa
 
 ## Runner recognized, add-ons unavailable
 
-- If the startup file in `common.rpf` is protected, the runner folder and game files alone are insufficient. Choose **Select META/XML file…** and select your own authorized `ccs_core_vehicle_nonrpf.meta` or equivalent XML export for build 1.0.2.1. Studio verifies the file and keeps a copy in your workspace. The ZIP does not contain game data. If you have no export, you can still edit offline.
+- If the startup file in `common.rpf` is protected, the runner folder and game files alone are insufficient. Choose **Select META/XML file…** and select your own authorized `ccs_core_vehicle_nonrpf.meta` or equivalent XML export for build 1.0.2.1. You can also select a provider ZIP or use [GameData/Exports](RESOURCES.md#protected-startup-file). Studio verifies the file and keeps a copy in your workspace. The ZIP does not contain game data. If you have no export, you can still edit offline.
 - Standard LMB 0.8.1 can be selected before its first run. You do not need to create `lmb.toml` to prepare the player or launch it. Loading a game without existing settings still needs confirmation on a gaming PC.
 
 A runner version and a successful vehicle compilation do not establish add-on support. Open **Runner setup** and check the selected executable.

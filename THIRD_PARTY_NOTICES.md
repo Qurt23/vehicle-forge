@@ -24,7 +24,7 @@ their other license options. The locked NumPy, Pillow, PyOpenGL, mmh3,
 zstandard and zopfli dependencies report permissive terms in their distribution
 metadata. Preserve upstream copyright and license notices in the separate local installations.
 
-The adapted meshlet encoder retains the [OpenRage MIT notice](compiler/OpenRage-LICENSE.txt). Rust pins or-io through compiler/texture_dictionary/Cargo.toml and Cargo.lock. The sole proposed project binary is the Windows x64 image encoder. See [source links and build instructions](compiler/prebuilt/NOTICES.md) and [dependency notices](compiler/prebuilt/LICENSES.txt). All other build outputs remain excluded.
+The adapted meshlet encoder retains the [OpenRage MIT notice](compiler/OpenRage-LICENSE.txt). Rust pins or-io through compiler/texture_dictionary/Cargo.toml and Cargo.lock. The proposed project binaries are the Windows x64 image encoder and the [Windows starter](docs/WINDOWS_ENTRY.md). See [source links and build instructions](compiler/prebuilt/NOTICES.md) and [dependency notices](compiler/prebuilt/LICENSES.txt). All other build outputs remain excluded.
 
 Studio references [CPython](https://www.python.org/), PyPI and official Rust and Microsoft installers. Their own notices and terms apply. Original [VISE 0.9.7](https://github.com/letilav0/VISE/releases/tag/v0.9.7) is obtained directly by the user workflow. Keep its original archive and VISE, vicehook, Kerosene and Luau notices. No upstream binaries or installers are included in this repository.
 
