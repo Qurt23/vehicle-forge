@@ -29,6 +29,9 @@ def snapshot(folder):
 
 class ManagedPlayer(unittest.TestCase):
     def setUp(self):
+        # Exercise the synthetic Windows contract on either CI host. The platform
+        # rejection path has independent tests in test_runner_platform/build_preflight.
+        self.enterContext(patch("vehicle_runtime.platform_support.IS_WINDOWS", True))
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name).resolve()

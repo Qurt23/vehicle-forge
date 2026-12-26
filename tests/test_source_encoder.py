@@ -15,6 +15,9 @@ from vehicle_runtime import player
 
 class IncludedEncoderTests(unittest.TestCase):
     def setUp(self):
+        # Exercise the synthetic Windows contract on either CI host. The platform
+        # rejection path has independent tests in test_runner_platform/build_preflight.
+        self.enterContext(patch("vehicle_runtime.platform_support.IS_WINDOWS", True))
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name).resolve()
