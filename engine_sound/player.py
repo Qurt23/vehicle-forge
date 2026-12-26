@@ -2,6 +2,7 @@
 the game. Several cars can be given; only the one that is driven is heard."""
 import ctypes as c
 from ctypes import wintypes as w
+from collections import deque
 from pathlib import Path
 import time
 
@@ -28,8 +29,62 @@ def parse(line, now, model):
     return Row(game, speed, rpm if on else 0.0, on, float(fields[5]), fields[6] == "1")
 
 
+class Menu:
+    """Keeps the sound off for as long as the pause menu may be open.
+
+    The VISE headers document no call that tells whether the menu is open: is_clock_paused is the clock of the game world, and
+    _GET_PAUSE_STATE_FLAGS has neither a signature nor a meaning there. The game timer may go on behind the menu. So the menu
+    counts as open after Escape, after a lost focus and when a moving car stands still in the data, and it stays open until
+    the car does something that needs a driver at the controls. In doubt there is silence."""
+
+    def __init__(self):
+        self.open, self.rows, self.absent = False, deque(), None
+
+    def suspect(self):
+        self.open = True
+        self.rows.clear()
+
+    def seat(self, game, present):
+        """Getting into a car is proof: it takes a second and cannot be done from a menu."""
+        if present:
+            if self.absent is not None and game - self.absent >= 1000:
+                self.open = False
+                self.rows.clear()
+            self.absent = None
+        elif self.absent is None or game < self.absent:
+            self.absent = game
+
+    def step(self, row):
+        """Feed one row of the driven car, None if there is none."""
+        rows = self.rows
+        if row is None or rows and not 0 <= row.ms - rows[-1].ms <= 250:
+            rows.clear()
+        if row is None or rows and row.ms == rows[-1].ms:
+            return
+        rows.append(row)
+        while rows[-1].ms - rows[0].ms > 600:
+            rows.popleft()
+        if not self.open:
+            # In recorded drives two rows of a moving car were never equal.
+            last = list(rows)[-3:]
+            if len(last) == 3 and row.on and row.speed > 3 and all((old.speed, old.rpm) == (row.speed, row.rpm) for old in last):
+                self.suspect()
+            return
+        span, first = row.ms - rows[0].ms, rows[0]
+        started = any(not old.on for old in rows) and row.on
+        pulls = span >= 400 and row.speed - first.speed >= 0.0072 * span and row.rpm - first.rpm >= 100       # 2 m/s2
+        # Behind a menu the throttle key moves a selection and the car loses speed or stands still.
+        held = span >= 500 and all(old.throttle > 0.3 for old in rows) and row.speed > max(3, first.speed)
+        keyed = list(rows)[-6:]
+        revs = (len(keyed) == 6 and all(old.throttle > 0.3 for old in keyed) and row.rpm - keyed[0].rpm >= 300 and row.speed >= keyed[0].speed
+                and all(new.rpm >= old.rpm for old, new in zip(keyed, keyed[1:])))
+        if started or row.on and first.on and (pulls or held or revs):
+            self.open = False
+            rows.clear()
+
+
 class Gate:
-    """Silence at once when the game loses focus, pauses or changes the car. Sound returns after two fresh ticks and 160 ms."""
+    """Silence at once when the game loses focus, stops or changes the car. Sound returns after two fresh ticks and 160 ms."""
 
     def __init__(self):
         self.game, self.moved, self.resume, self.ticks, self.open = None, 0, 0, 0, False
@@ -140,6 +195,41 @@ class Car:
         return self.engine.step(**self.control.block())
 
 
+class Session:
+    """Decides for every moment what is heard. Whenever it is silence, the queued sound is thrown away."""
+
+    def __init__(self, cars, output):
+        self.cars, self.output = cars, output
+        self.gate, self.menu, self.playing, self.sounding = Gate(), Menu(), None, False
+
+    def step(self, now, line, focused, escape):
+        """Returns the seconds to wait before the next call."""
+        car, row = next(((car, row) for car in self.cars if (row := parse(line, now, car.model))), (None, None))
+        fields = line.split(",")
+        if len(fields) == 8 and fields[1].isdigit():
+            self.menu.seat(int(fields[1]), any(car.model == fields[3] for car in self.cars))
+        self.menu.step(row)
+        if escape or not focused:
+            self.menu.suspect()
+        if car is not self.playing:
+            self.gate.close(now)
+        if not self.gate.step(now, row, not self.menu.open and car is self.playing):
+            self.stop()
+            self.playing = car
+            return 0.008
+        if not self.output.ready():
+            return 0.002
+        self.output.write(car.block(row))
+        self.sounding = True
+        return 0
+
+    def stop(self):
+        if self.sounding:
+            self.output.stop()
+            self.playing.reset()
+        self.sounding = False
+
+
 def run(pid, folder, sounds):
     """Play until the game process ends. Returns the number of blocks and dropouts."""
     kernel, user = c.WinDLL("kernel32", use_last_error=True), c.WinDLL("user32")
@@ -154,8 +244,7 @@ def run(pid, folder, sounds):
     if not process:
         kernel.CloseHandle(mutex)
         raise RuntimeError("There is no such game process")
-    cars, log, gate, playing, output = [Car(sound) for sound in sounds], Log(folder, pid), Gate(), None, None
-    sounding = False
+    cars, log, output = [Car(sound) for sound in sounds], Log(folder, pid), None
     c.WinDLL("winmm").timeBeginPeriod(1)
     try:
         c.WinDLL("avrt").AvSetMmThreadCharacteristicsW("Pro Audio", c.byref(w.DWORD()))      # the game keeps every core busy
@@ -163,25 +252,15 @@ def run(pid, folder, sounds):
         pass
     try:
         output = Output()
+        session = Session(cars, output)
         while kernel.WaitForSingleObject(process, 0) == 258:
             now, owner = kernel.GetTickCount64(), w.DWORD()
             user.GetWindowThreadProcessId(user.GetForegroundWindow(), c.byref(owner))
-            allowed = owner.value == pid and not user.GetAsyncKeyState(0x1B) & 0x8000
-            line = log.line(now)
-            car, row = next(((car, row) for car in cars if (row := parse(line, now, car.model))), (None, None))
-            if car is not playing:
-                gate.close(now)
-            if not gate.step(now, row, allowed and car is playing):
-                if sounding:
-                    output.stop()
-                    playing.reset()
-                playing, sounding = car, False
-                time.sleep(0.008)
-            elif output.ready():
-                output.write(car.block(row))
-                sounding = True
-            else:
-                time.sleep(0.002)
+            escape = user.GetAsyncKeyState(0x1B) & 0x8001            # held now, or tapped since the last look
+            wait = session.step(now, log.line(now), owner.value == pid, bool(escape))
+            if wait:
+                time.sleep(wait)
+        session.stop()
         return output.blocks, output.dropouts
     finally:
         if output:

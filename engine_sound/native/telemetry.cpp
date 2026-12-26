@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Read-only telemetry for engine_sound/player.py. Every 45 ms or slower one row about the car of the local player:
 // wall ms, game ms, km/h, model, engine running, throttle key, brake key, rpm. Nothing in the game is changed.
+// The pause menu is not reported: the VISE headers document no call for it, and an undocumented one is not guessed at.
+// The player infers it, see Menu in engine_sound/player.py.
 // VEHICLE_FORGE_ENGINE_TELEMETRY names a folder with cars.txt, one "<16-digit model hash> <model>" per line.
 #include <vise_game.hpp>
 #include <Windows.h>

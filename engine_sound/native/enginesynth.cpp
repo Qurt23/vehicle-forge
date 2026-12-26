@@ -76,7 +76,6 @@ struct Pipe {                                // two travelling waves, amplitude-
     }
     static float safe(double x) { return (float)std::clamp(x, -2.5 * P0, 2.5 * P0); }       // far beyond any real wave, stops a runaway
     void write(double nearIn, double farIn) { w = (w + 1) & (N - 1); f[w] = safe(nearIn); b[w] = safe(farIn); }
-    void clear() { std::fill(f.begin(), f.end(), 0.f); std::fill(b.begin(), b.end(), 0.f); of = ob = lf.y = lb.y = 0; }
 };
 // The pipes carry Riemann variables, not pressure: x = 7 P0 ((p / P0)^(1/7) - 1). For small waves x is the acoustic
 // pressure, for deep vacuum behind a closed throttle p stays positive and mass is kept.
@@ -162,9 +161,12 @@ struct Engine {
     double meter[9]{}, cyl0[6]{}; std::vector<float> trace; double dbg[1]{}, knock = 0, over = 0; double torque = 0;
 
     explicit Engine(const Params& q) : p(q) {
-        n = (int)p.cylinders; for (auto& l : line) l.assign(LN, 0.f); for (auto& l : fdn) l.assign(4096, 0.f);
-        configure(q); reset();
+        for (auto& l : line) l.assign(LN, 0.f); for (auto& l : fdn) l.assign(4096, 0.f);
+        configure(q); env = .04;
+        for (int i = 0; i < MAXCYL; i++) { double a = phase(i), V = a < p.evo || a > p.ivc ? volume(180) : volume(a); c[i].T = 330; c[i].m = P0 * V / (R * 330);     // closed cylinders hold a full charge at rest
+            c[i].last = a; c[i].air = p.runner_len * PI * p.runner_d * p.runner_d / 4 * P0 / (R * 315); }
     }
+    void reset() { *this = Engine(Params(p)); }     // a new engine with the same parameters, so no filter, delay or counter can be forgotten
     void configure(const Params& q) { for (auto& k : c) k.V = 0;        // live parameter change: no clicks because only delays, gains and filters move
         p = q; n = (int)p.cylinders; crank_r = p.stroke / 2; Ap = PI * p.bore * p.bore / 4; Vd = Ap * p.stroke; Vc = Vd / (p.compression - 1);
         pos[0][0] = -p.tail_x; pos[1][0] = p.tail_x; pos[0][1] = pos[1][1] = p.tail_y; pos[2][1] = p.intake_y; pos[3][1] = p.engine_y;
@@ -196,16 +198,6 @@ struct Engine {
             post[b].set(p.pipe_len * k, ct, p.wall_db * p.pipe_len, p.wall_hz * .7); post[b].steep = p.steepness * .7; post[b].turb = p.wave_loss;
             muf[b].set(p.muf_len * k, ct, p.muf_absorb_db, p.muf_hz * 1.6); tail[b].set(p.tail_len * k, ct, .3, 12000); snk[b].set(p.snorkel_len * k, 345, .3, 12000);
         }
-    }
-    void reset() {
-        env = .04; th = 0; ripple = tbar = load = heat = boost = thr = gap = film = pull2 = whine = chainph = xf = over = tb = dumpE = block_prev = valveE = 0; first = true; placed = false; rng = Rng();
-        for (int i = 0; i < MAXCYL; i++) { c[i] = Cylinder(); c[i].T = 330; ex[i].clear(); in[i].clear(); double a = phase(i), V = a < p.evo || a > p.ivc ? volume(180) : volume(a); c[i].m = P0 * V / (R * 330);     // closed cylinders hold a full charge at rest
-            c[i].last = phase(i); c[i].air = p.runner_len * PI * p.runner_d * p.runner_d / 4 * P0 / (R * 315); }
-        for (int b = 0; b < 2; b++) { mid[b].clear(); post[b].clear(); muf[b].clear(); tail[b].clear(); snk[b].clear(); plen[b] = P0; u0[b] = s0[b] = U[b] = 0; openL[b].y = openS[b].y = muflp[b].y = 0; }
-        for (auto& m : modes) m.y1 = m.y2 = 0; for (auto& m : clunk) m.y1 = m.y2 = 0; for (auto& a : cab) for (auto& m : a) m.y1 = m.y2 = 0;
-        for (auto& l : line) std::fill(l.begin(), l.end(), 0.f); for (auto& l : fdn) std::fill(l.begin(), l.end(), 0.f);
-        std::memset(hist, 0, sizeof hist); for (auto& d : dc) d.y = 0; for (auto& a : cf) for (auto& x : a) x.y = 0; for (auto& f : fd) f.y = 0;
-        temperatures();
     }
     double phase(int i) const { double a = th - p.fire_deg[i]; return a < 0 ? a + 720 : a >= 720 ? a - 720 : a; }
     double volume(double deg) const {
@@ -255,8 +247,9 @@ struct Engine {
             in[i].write(pr - in[i].ob + inoise + fix, pi_ - in[i].of + fix);
             mdot_plen[b] -= mt; dbg[0] += mt;
             // burn
-            double sp = 720 - p.spark_deg, dur = p.burn_deg * (1.35 - .35 * std::min(1., load * 1.6)), x = a >= sp ? a - sp : a + p.spark_deg;
-            if (k.last < sp && a >= sp) {       // spark: how much of the charge burns in this cycle
+            auto since = [&](double at) { double y = at + p.spark_deg; return y >= 720 ? y - 720 : y; };      // degrees after the spark, 0 to 720
+            double dur = p.burn_deg * (1.35 - .35 * std::min(1., load * 1.6)), x = since(a);
+            if (x < since(k.last)) {            // the count started again: spark, how much of the charge burns in this cycle
                 double cov = p.cov_idle + (p.cov_load - p.cov_idle) * std::min(1., load * 2);
                 k.trapped = k.fresh; double f = k.fresh / std::max(k.m, 1e-9);
                 bool cut = in_.fuel < .5 || rng.u() > in_.spark;

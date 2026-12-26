@@ -6,6 +6,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+import unittest.mock
 import zipfile
 
 import numpy as np
@@ -13,8 +14,8 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from engine_sound import __main__ as command
 from engine_sound.control import DT, Control, Row, Upshift
-from engine_sound.design import LAYOUTS, LEVELS, SCHEMA, create, draft, hold, inspect, load, loudness, read_engine
-from engine_sound.player import FROZEN_MS, Gate, Log, parse
+from engine_sound.design import ASSUMED, LAYOUTS, LEVELS, SCHEMA, check, create, draft, hold, inspect, load, loudness, read_engine, torque_ratio
+from engine_sound.player import FROZEN_MS, Gate, Log, Session, parse
 from engine_sound.synth import BLOCK, RATE, Engine, library_path
 
 FOUR = dict(cylinders=4, layout="inline", displacement_l=1.6, redline_rpm=7600, torque_nm=149, idle_rpm=850,
@@ -45,6 +46,9 @@ class EngineData(unittest.TestCase):
         self.assertEqual(engine["layout"], "v")
         self.assertEqual(estimated, ["layout", "aspiration", "engine_position", "idle_rpm"])
         self.assertEqual(read_engine(FOUR)[1], [])
+        self.assertIn("boost_bar", read_engine({**FOUR, "aspiration": "turbocharged"})[1])
+        self.assertNotIn("boost_bar", read_engine({**FOUR, "aspiration": "turbocharged", "boost_bar": 0.8})[1])
+        self.assertEqual(draft("test_car", FOUR)["estimated"], list(ASSUMED))
 
     def test_bad_data_is_refused(self):
         for change in (dict(cylinders=7), dict(cylinders=4.0), dict(cylinders=True), dict(redline_rpm="fast"), dict(redline_rpm=float("nan")),
@@ -61,22 +65,69 @@ class EngineData(unittest.TestCase):
                 self.assertEqual(sum(gaps[i % len(gaps)] for i in range(count)), 720)
                 self.assertEqual(len(banks), count)
 
+    def test_every_layout_makes_a_valid_file(self):
+        for count, layout in LAYOUTS:
+            for extra in ({}, dict(aspiration="turbocharged", exhaust="race", engine_position="rear")):
+                with self.subTest(count=count, layout=layout, **extra):
+                    check(draft("test_car", dict(cylinders=count, layout=layout, displacement_l=0.5 * count, redline_rpm=7000, **extra)))
+
     def test_sound_file_round_trip_and_tampering(self):
         with tempfile.TemporaryDirectory() as folder:
-            path, sound = Path(folder) / "car.json", draft("test_car", FOUR)
+            path, sound = Path(folder) / "car.json", json.loads(json.dumps(draft("test_car", FOUR)))
             path.write_text(json.dumps(sound), "utf-8")
-            self.assertEqual(load(path), json.loads(json.dumps(sound)))
-            for keys, value in ((("schema",), "other/1"), (("model",), "other_car"), (("physics", "bore"), 9), (("physics", "unknown"), 1),
-                                (("rpm_map",), [[1, 1]]), (("transmission", "gears"), [1, 2]), (("listener",), [0, 0]),
-                                (("engine", "banks"), [0, 9, 0, 0]), (("limiter", "hz"), None), (("start",), {})):
+            self.assertEqual(load(path), sound)
+
+            def refused(text, *names):
+                path.write_text(text, "utf-8")
+                with self.subTest(names), self.assertRaises(ValueError) as caught:
+                    load(path)
+                self.assertIn("car.json", str(caught.exception))
+
+            def changed(keys, value):
                 broken = copy.deepcopy(sound)
                 place = broken
                 for key in keys[:-1]:
                     place = place[key]
                 place[keys[-1]] = value
-                path.write_text(json.dumps(broken), "utf-8")
-                with self.subTest(keys), self.assertRaises(ValueError):
-                    load(path)
+                refused(json.dumps(broken), keys, value)
+
+            for keys, value in (
+                    (("schema",), "other/1"), (("model",), "other_car"), (("model",), 5), (("model_hash",), None), (("extra",), 1),
+                    (("engine", "cylinders"), 4.0), (("engine", "cylinders"), [4]), (("engine", "layout"), "v"), (("engine", "layout"), []), (("engine", "exhaust"), ""),
+                    (("engine", "banks"), [0, 9, 0, 0]), (("engine", "idle_rpm"), None), (("engine", "redline_rpm"), 0),
+                    (("engine", "aspiration"), "turbocharged"), (("engine", "boost_bar"), 0.5), (("physics", "bore"), 9),
+                    (("physics", "unknown"), 1), (("physics", "turbo"), 1.0), (("physics", "spark_deg"), -1), (("physics", "bore"), True),
+                    (("transmission", "wheel_radius_m"), 0), (("transmission", "final_drive"), 0), (("transmission", "shift_ms"), -5),
+                    (("transmission", "gears"), []), (("transmission", "gears"), [1, 2]), (("transmission", "gears"), [2, 0]),
+                    (("transmission", "gears"), 3), (("transmission", "gears"), ["3", "2"]), (("transmission",), []),
+                    (("start", "flare_s"), 0), (("start", "catch_s"), 0), (("start", "crank_rpm"), "fast"), (("start",), {}),
+                    (("limiter", "hz"), None), (("limiter", "depth"), 2), (("limiter", "drop_rpm"), 10 ** 400), (("limiter",), None),
+                    (("listener",), [0, 0]), (("listener",), [0, 0, 0, "left"]), (("rpm_map",), []), (("rpm_map",), [[1, 1]]),
+                    (("rpm_map",), [[300, 300], [950], [7200, 7600]]), (("rpm_map",), [[300, 300, 1], [950, 850], [7200, 7600]]),
+                    (("rpm_map",), [[300, 300], [300, 850], [7200, 7600]]), (("rpm_map",), [[300, 300], None, [7200, 7600]])):
+                changed(keys, value)
+            for section in ("engine", "physics", "transmission", "start", "limiter"):
+                for name in sound[section]:
+                    broken = copy.deepcopy(sound)
+                    del broken[section][name]
+                    refused(json.dumps(broken), section, name)
+            for name in set(sound) - {"estimated"}:
+                refused(json.dumps({key: value for key, value in sound.items() if key != name}), name)
+            for number in ("NaN", "Infinity"):
+                refused(json.dumps(sound).replace('"wheel_radius_m": ', '"wheel_radius_m": %s, "x": ' % number), number)
+                refused(json.dumps(sound).replace('"idle_rpm": 850.0', '"idle_rpm": %s' % number), number)
+            for text in ("", "[]", "{", "null"):
+                refused(text, text)
+
+    def test_a_bad_file_never_reaches_the_synthesis(self):
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stderr(io.StringIO()) as errors:
+            path = Path(folder) / "car.json"
+            sound = draft("test_car", FOUR)
+            sound["transmission"]["wheel_radius_m"] = 0
+            path.write_text(json.dumps(sound), "utf-8")
+            with unittest.mock.patch("engine_sound.synth.library", side_effect=AssertionError("native code was reached")):
+                self.assertEqual(command.main(["preview", str(path), str(Path(folder) / "out.wav")]), 1)
+        self.assertIn("transmission.wheel_radius_m", errors.getvalue())
 
     def test_project_and_archive(self):
         project = dict(model="test_car", config=dict(engine=FOUR))
@@ -188,6 +239,123 @@ class Playback(unittest.TestCase):
             self.assertEqual(log.line(2000), "second")
 
 
+class Game:
+    """A made-up game beside the real session: a clock, one telemetry row every 60 ms and a recording output."""
+
+    class Output:
+        def __init__(self):
+            self.queue = self.written = self.cleared = 0
+
+        def ready(self):
+            return self.queue < 5
+
+        def write(self, samples):
+            self.queue += 1
+            self.written += 1
+
+        def stop(self):
+            self.queue = 0
+            self.cleared += 1
+
+    class Car:
+        def __init__(self, model):
+            self.model, self.resets = model, 0
+
+        def block(self, row):
+            return None
+
+        def reset(self):
+            self.resets += 1
+
+    def __init__(self, seated=True):
+        self.output, self.cars = self.Output(), [self.Car("test_car"), self.Car("other_car")]
+        self.session, self.now, self.line = Session(self.cars, self.output), 100000, ""
+        if seated:
+            self.play(600, 60, 3000)
+
+    def play(self, ms, speed, rpm, model="test_car", on=True, key=False, focused=True, escape=False, clock=True, rows=True):
+        """Run for some time. speed and rpm are numbers or functions of the seconds. Returns the blocks that were played."""
+        written, start = self.output.written, self.now
+        while self.now < start + ms:
+            if (self.now - 100000) % 60 == 0 and rows:
+                t = (self.now - start) / 1000
+                v, r = (x(t) if callable(x) else x + 0.01 * (self.now // 60 % 7) for x in (speed, rpm))
+                game = self.now if clock else 100000
+                self.line = f"{self.now},{game},{v:.3f},{model},{on:d},{key:d},0,{r if on else 0:.1f}"
+            if self.now % 10 == 0:
+                self.output.queue = max(0, self.output.queue - 1)
+            self.session.step(self.now, self.line, focused, escape)
+            self.now += 5
+        return self.output.written - written
+
+
+class PauseMenu(unittest.TestCase):
+    """There is no documented call for the menu, so silence must last until the driver is proven to be back."""
+
+    def open_menu(self):
+        game = Game()
+        self.assertGreater(game.output.written, 20)
+        self.assertEqual(game.play(60, 60, 3000, escape=True), 0)
+        self.assertEqual(game.output.queue, 0)
+        return game
+
+    def test_escape_released_and_the_timer_goes_on_behind_a_frozen_game(self):
+        game = self.open_menu()
+        self.assertEqual(game.play(20000, lambda t: 60.0, lambda t: 3000.0), 0)
+
+    def test_escape_released_and_the_car_rolls_on_behind_the_menu(self):
+        game = self.open_menu()
+        self.assertEqual(game.play(8000, lambda t: 60 - 5 * t, lambda t: 3000 - 200 * t), 0)
+        self.assertEqual(game.play(5000, lambda t: 0.0, lambda t: 950.0 + 8 * (int(t * 16) % 3)), 0)
+
+    def test_moving_through_the_menu_with_the_throttle_key_is_not_driving(self):
+        game = self.open_menu()
+        for _ in range(5):
+            self.assertEqual(game.play(300, lambda t: 40 - t, lambda t: 2500 - 100 * t, key=True), 0)
+            self.assertEqual(game.play(300, lambda t: 39 - t, lambda t: 2450 - 100 * t), 0)
+        self.assertEqual(game.play(3000, lambda t: 38 - t, lambda t: 2400 - 100 * t, key=True), 0)
+        self.assertEqual(game.play(3000, lambda t: 35.0, lambda t: 2100.0, key=True), 0)
+
+    def test_sound_returns_when_the_car_is_driven_again(self):
+        game = self.open_menu()
+        game.play(3000, lambda t: 60.0, lambda t: 3000.0)
+        self.assertGreater(game.play(1500, lambda t: 60 + 12 * t, lambda t: 3000 + 600 * t), 50)      # any control
+        game = self.open_menu()
+        self.assertGreater(game.play(1500, lambda t: 200 + t, lambda t: 6000 + 30 * t, key=True), 50)       # hardly faster near top speed
+        game = self.open_menu()
+        game.play(3000, lambda t: 0.0, lambda t: 950.0)
+        self.assertGreater(game.play(1500, lambda t: 0.0, lambda t: 950 + 2500 * t, key=True), 50)      # revving on the spot
+
+    def test_menu_opened_without_escape_is_seen_while_the_car_moves(self):
+        game = Game()
+        game.play(300, lambda t: 60.0, lambda t: 3000.0)
+        self.assertEqual(game.play(5000, lambda t: 60.0, lambda t: 3000.0), 0)
+
+    def test_engine_start_and_getting_in_end_the_doubt(self):
+        game = self.open_menu()
+        game.play(2000, 0, 0, on=False)
+        self.assertGreater(game.play(1000, 0, 950), 20)
+        game = Game(seated=False)
+        self.assertEqual(game.play(3000, 0, 0, model="-", on=False, focused=False), 0)      # the player is started from another window
+        self.assertEqual(game.play(3000, 0, 0, model="-", on=False), 0)
+        self.assertGreater(game.play(1000, 0, 0, on=False), 20)                             # so the starter can be heard
+
+    def test_queue_is_cleared_whenever_sound_ends(self):
+        for name, change in dict(focus=dict(focused=False), escape=dict(escape=True), car=dict(model="other_car"), left=dict(model="-"),
+                                 log=dict(rows=False), timer=dict(clock=False)).items():
+            with self.subTest(name):
+                game = Game()
+                game.play(200, 60, 3000, **change)
+                self.assertGreaterEqual(game.output.cleared, 1)
+                self.assertGreaterEqual(game.cars[0].resets, 1)
+                if name != "car":
+                    self.assertEqual(game.output.queue, 0)
+                    self.assertEqual(game.play(1000, 60, 3000, **change), 0)
+        game = Game()
+        game.session.stop()                     # the game has ended
+        self.assertEqual((game.output.queue, game.output.cleared), (0, 1))
+
+
 @needs_library
 class Synthesis(unittest.TestCase):
     @classmethod
@@ -211,10 +379,42 @@ class Synthesis(unittest.TestCase):
             distance = abs(hertz / half - np.rint(hertz / half)) * half
             self.assertGreater(power[near & (distance < 3)].sum(), 0.6 * power[near].sum())
 
-    def test_stated_torque_is_reached(self):
-        engine = Engine(self.sound)
-        hold(engine, 0.72 * FOUR["redline_rpm"], 1.0)
-        self.assertAlmostEqual(engine.state["torque"] / FOUR["torque_nm"], 1.1, delta=0.12)
+    def test_stated_torque_is_reached_by_the_finished_sound(self):
+        self.assertAlmostEqual(torque_ratio(Engine(self.sound)), 1, delta=0.12)
+        weaker = copy.deepcopy(self.sound)
+        weaker["physics"]["burn_eff"] *= 0.7
+        self.assertTrue(any("Nm" in reason for reason in inspect(weaker)))
+
+    def test_every_layout_fires_at_zero_degrees_too(self):
+        for count, layout in LAYOUTS:
+            engine = Engine(draft("test_car", dict(cylinders=count, layout=layout, displacement_l=0.45 * count, redline_rpm=7200)))
+            torque = {}
+            for degrees in (0, 0.5, 22):
+                engine.set(spark_deg=degrees)
+                hold(engine, 4000, 1.0, 100)
+                torque[degrees] = engine.state["torque"]
+            with self.subTest(count=count, layout=layout, torque=torque):
+                self.assertGreater(torque[0], 0.75 * torque[22])       # later spark, a little less torque, but no misfire
+                self.assertLess(torque[0], torque[22])
+                self.assertAlmostEqual(torque[0] / torque[0.5], 1, delta=0.03)
+
+    def test_reset_leaves_nothing_behind(self):
+        turbo = draft("test_car", {**EIGHT, "aspiration": "turbocharged", "torque_nm": 800, "exhaust": "race"})
+        for sound in (self.sound, turbo):
+            def drive_once(engine):
+                out = [engine.step(250, 0, False, starter=True) for _ in range(20)]
+                out += [engine.step(6500, 1, True, cut=float(i == 60), knock=float(i == 60)) for i in range(120)]
+                out += [engine.step(6400 - 20 * i, 0, True) for i in range(60)]
+                return np.concatenate(out + [engine.step(3000, 0.5, True, interior=True) for _ in range(20)])
+            engine = Engine(sound)
+            first = drive_once(engine)
+            state = engine.state
+            with self.subTest(turbo=sound is turbo):
+                for _ in range(2):
+                    engine.reset()
+                    np.testing.assert_array_equal(drive_once(engine), first)
+                    self.assertEqual(engine.state, state)
+                np.testing.assert_array_equal(drive_once(Engine(sound)), first)
 
     def test_silence_when_off_and_finite_at_the_edges(self):
         engine = Engine(self.sound)
@@ -226,7 +426,7 @@ class Synthesis(unittest.TestCase):
             self.assertLessEqual(abs(samples).max(), 1)
 
     def test_impossible_torque_is_refused(self):
-        with self.assertRaisesRegex(ValueError, "cannot reach"):
+        with self.assertRaisesRegex(ValueError, "the model reaches"):
             create("test_car", {**FOUR, "torque_nm": 400})
 
     def test_faster_than_real_time(self):

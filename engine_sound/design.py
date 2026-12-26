@@ -39,6 +39,13 @@ POSITIONS = {
 EXHAUSTS = {"road": (1.5, 1.0, 0.8, 0.1), "sport": (1.0, 0.0, 1.0, 0.5), "race": (0.35, 0.0, 1.25, 1.0)}
 NUMBERS = dict(displacement_l=(0.6, 9), redline_rpm=(4000, 10500), idle_rpm=(450, 1600), torque_nm=(50, 1600), boost_bar=(0.1, 2.8))
 FIELDS = {"cylinders", "layout", "aspiration", "engine_position", "exhaust", *NUMBERS}
+# Parts of a sound file that never come from the engine data: they are borrowed from the template or follow from the red line.
+ASSUMED = ("transmission", "limiter", "start", "rpm_map")
+SECTIONS = dict(
+    transmission=dict(shift_ms=(20, 1000), cut=(0, 1), downshift_blip=(0, 1), blip_ms=(10, 1000), final_drive=(1, 10), wheel_radius_m=(0.15, 0.7)),
+    limiter=dict(hz=(1, 60), depth=(0, 1), drop_rpm=(0, 1000)),
+    start=dict(crank_rpm=(80, 600), flare_rpm=(500, 4000), flare_s=(0.1, 10), catch_s=(0.05, 1)))
+LISTENER = ((-20, 20), (-30, 30), (0, 10), (-360, 360))         # metres right, forward and up from the middle of the car, degrees
 
 
 def read_engine(data):
@@ -60,18 +67,22 @@ def read_engine(data):
         if data.get(name) is None:
             raise ValueError(f"engine.{name} is required")
     cylinders = data["cylinders"]
-    layout = data.get("layout") or ("inline" if cylinders in (3, 4, 5, 6) else "v")
-    if type(cylinders) is not int or (cylinders, layout) not in LAYOUTS:
+    layout = data.get("layout")
+    if layout is None:
+        layout = "inline" if cylinders in (3, 4, 5, 6) else "v"
+    if type(cylinders) is not int or not isinstance(layout, str) or (cylinders, layout) not in LAYOUTS:
         raise ValueError("Unsupported engine layout; available: " + ", ".join(f"{kind} {count}" for count, kind in LAYOUTS))
     choices = dict(aspiration=("naturally_aspirated", "turbocharged"), engine_position=tuple(POSITIONS), exhaust=tuple(EXHAUSTS))
     for name, allowed in choices.items():
-        values[name] = data.get(name) or allowed[0]
+        values[name] = allowed[0] if data.get(name) is None else data[name]
         if values[name] not in allowed:
             raise ValueError(f"engine.{name}: expected one of " + ", ".join(allowed))
     turbo, litres, red = values["aspiration"] == "turbocharged", values["displacement_l"], values["redline_rpm"]
     if values.get("boost_bar") and not turbo:
         raise ValueError("engine.boost_bar needs a turbocharged engine")
     estimated = [name for name in ("layout", "aspiration", "engine_position", "exhaust", "torque_nm", "idle_rpm") if data.get(name) is None]
+    if turbo and data.get("boost_bar") is None:
+        estimated.append("boost_bar")
     values.setdefault("torque_nm", litres * (150 if turbo else 105))
     values.setdefault("idle_rpm", float(np.clip(1150 - 45 * cylinders + 0.03 * (red - 6500), 620, 1050)))
     if turbo:
@@ -123,7 +134,7 @@ def draft(model, data):
     q.update(POSITIONS[engine["engine_position"]])
     idle = engine["idle_rpm"]
     return dict(
-        schema=SCHEMA, model=model, model_hash="%016x" % mmh3.hash64(model.encode(), signed=False)[0], estimated=estimated,
+        schema=SCHEMA, model=model, model_hash="%016x" % mmh3.hash64(model.encode(), signed=False)[0], estimated=[*estimated, *ASSUMED],
         engine=dict(engine, firing_order=order, firing_intervals_deg=gaps, banks=banks),
         transmission=base["transmission"], limiter=base["limiter"], listener=[0.6, -7.0, 1.7, -3.0],
         start=dict(crank_rpm=round(float(np.interp(count, (3, 8, 12), (270, 220, 200)))), flare_rpm=round(idle + 550), flare_s=1.8, catch_s=0.21),
@@ -178,17 +189,14 @@ def find_idle(engine, q):
 
 
 def find_torque(engine, q):
-    """Gas torque 10 % above the stated torque; the difference is friction and pumps."""
-    spec, name = engine.sound["engine"], "turbo" if q["turbo"] else "burn_eff"
-    want = 1.1 * spec["torque_nm"]
+    """Boost or combustion efficiency for the stated torque."""
+    name = "turbo" if q["turbo"] else "burn_eff"
     for _ in range(6):
-        hold(engine, (0.55 if q["turbo"] else 0.72) * spec["redline_rpm"], 1.0, 120)
-        ratio = want / max(engine.state["torque"], 1.0)
+        ratio = 1 / max(torque_ratio(engine), 1e-3)
         if abs(ratio - 1) < 0.03:
             break
         q[name] = limited(name, (1 + q["turbo"]) * ratio - 1 if q["turbo"] else q["burn_eff"] * ratio)
         engine.set(**{name: q[name]})
-    return ratio
 
 
 def even_out(engine, q, tries=44):
@@ -235,9 +243,19 @@ def find_loudness(engine, q):
     return now
 
 
+def torque_ratio(engine):
+    """Gas torque at full throttle against the wanted value, 10 % above the stated torque: the difference is friction and pumps."""
+    spec = engine.sound["engine"]
+    hold(engine, (0.55 if spec["aspiration"] == "turbocharged" else 0.72) * spec["redline_rpm"], 1.0, 120)
+    return engine.state["torque"] / (1.1 * spec["torque_nm"])
+
+
 def inspect(sound):
     """Reasons why a sound must not be used. An empty list means that it passed."""
     engine, spec, reasons, last = Engine(sound), sound["engine"], [], None
+    ratio = torque_ratio(engine)
+    if not 0.87 < ratio < 1.15:
+        reasons.append(f"the model reaches {ratio * spec['torque_nm']:.0f} Nm, not {spec['torque_nm']:.0f} Nm, with this displacement and red line")
     for part in (0.3, 0.5, 0.7, 0.85, 1.0):
         rpm = part * spec["redline_rpm"]
         samples = hold(engine, rpm, 1.0, 90, 25)
@@ -258,47 +276,82 @@ def create(model, data):
     sound = draft(model, data)
     engine, q = Engine(sound), sound["physics"]
     find_idle(engine, q)
-    ratio = find_torque(engine, q)
+    find_torque(engine, q)
     even_out(engine, q)
+    find_torque(engine, q)              # other pipe lengths, other torque
     find_idle(engine, q)
     levels = find_loudness(engine, q)
     sound["physics"] = {name: float(f"{value:.5g}") for name, value in q.items()}
     sound["levels_lufs"] = {name: round(value, 1) for name, value in levels.items()}
-    if not 0.85 < ratio < 1.15:
-        raise ValueError(f"The model cannot reach {data.get('torque_nm', 0):.0f} Nm with this displacement and red line")
-    reasons = inspect(sound)
+    check(sound)
+    reasons = inspect(sound)            # the finished sound, with the rounded numbers of the file
     if reasons:
         raise ValueError("The sound did not pass its check: " + "; ".join(reasons))
     return sound
 
 
-def load(path):
-    """Read a sound file and check everything that reaches native code."""
-    sound = json.loads(Path(path).read_text("utf-8"))
+def in_range(value, low, high):
+    return type(value) in (int, float) and low <= value <= high         # also false for nan and infinity
+
+
+def check_numbers(name, values, ranges):
+    if not isinstance(values, dict) or set(values) != set(ranges):
+        raise ValueError(f"{name}: expected exactly the fields " + ", ".join(sorted(ranges)))
+    for key, (low, high) in ranges.items():
+        if not in_range(values[key], low, high):
+            raise ValueError(f"{name}.{key}: expected a number from {low:g} to {high:g}")
+
+
+def check(sound):
+    """Raise ValueError unless every value is present, of the right type and inside its physical range."""
     if not isinstance(sound, dict) or sound.get("schema") != SCHEMA:
-        raise ValueError(f"{Path(path).name}: not an engine sound of this version")
+        raise ValueError("not an engine sound of this version")
+    needed = {"schema", "model", "model_hash", "engine", "physics", "listener", "rpm_map", *SECTIONS}
+    if needed - set(sound) or set(sound) - needed - {"estimated", "levels_lufs"}:
+        raise ValueError("missing or unknown sections: " + ", ".join(sorted(needed ^ (set(sound) - {"estimated", "levels_lufs"}))))
+    model, engine = sound["model"], sound["engine"]
+    if not isinstance(model, str) or not re.fullmatch("[a-z][a-z0-9_]{1,47}", model):
+        raise ValueError("model: expected a vehicle ID")
+    if sound["model_hash"] != "%016x" % mmh3.hash64(model.encode(), signed=False)[0]:
+        raise ValueError("model_hash: does not belong to the model")
+    if not isinstance(engine, dict):
+        raise ValueError("engine: expected an object")
+    turbo = engine.get("aspiration") == "turbocharged"
+    fields = (FIELDS if turbo else FIELDS - {"boost_bar"}) | {"firing_order", "firing_intervals_deg", "banks"}
+    if set(engine) != fields or None in engine.values():
+        raise ValueError("engine: expected exactly the fields " + ", ".join(sorted(fields)))
+    read_engine({name: engine[name] for name in FIELDS & fields})
+    if [engine[name] for name in ("firing_order", "firing_intervals_deg", "banks")] != list(LAYOUTS[engine["cylinders"], engine["layout"]]):
+        raise ValueError("engine: firing order, intervals or banks do not belong to this layout")
+    check_numbers("physics", sound["physics"], {name: (low, high) for name, (_, low, high) in DEFAULTS.items()})
+    if (sound["physics"]["turbo"] > 0) != turbo:
+        raise ValueError("physics.turbo: does not agree with engine.aspiration")
+    transmission = sound["transmission"]
+    if not isinstance(transmission, dict) or "gears" not in transmission:
+        raise ValueError("transmission.gears: required")
+    gears = transmission["gears"]
+    if not isinstance(gears, list) or not 1 <= len(gears) <= 12 or not all(in_range(ratio, 0.2, 8) for ratio in gears):
+        raise ValueError("transmission.gears: expected 1 to 12 ratios from 0.2 to 8")
+    if any(after >= before for before, after in zip(gears, gears[1:])):
+        raise ValueError("transmission.gears: every ratio must be smaller than the one before")
+    check_numbers("transmission", {name: value for name, value in transmission.items() if name != "gears"}, SECTIONS["transmission"])
+    check_numbers("limiter", sound["limiter"], SECTIONS["limiter"])
+    check_numbers("start", sound["start"], SECTIONS["start"])
+    listener, points = sound["listener"], sound["rpm_map"]
+    if not isinstance(listener, list) or len(listener) != 4 or not all(in_range(v, *limits) for v, limits in zip(listener, LISTENER)):
+        raise ValueError("listener: expected x, y, z in metres and an angle in degrees")
+    if (not isinstance(points, list) or len(points) != 3
+            or not all(isinstance(point, list) and len(point) == 2 and all(in_range(v, 0, 20000) for v in point) for point in points)
+            or any(after[0] <= before[0] or after[1] <= before[1] for before, after in zip(points, points[1:]))):
+        raise ValueError("rpm_map: expected three rising pairs of game RPM and engine RPM")
+
+
+def load(path):
+    """Read a sound file. Nothing reaches native code or the player unless every value passed its check."""
+    path = Path(path)
     try:
-        engine, model = sound["engine"], sound["model"]
-        count = engine["cylinders"]
-        read_engine({name: engine[name] for name in FIELDS & set(engine)})
-        if sound["model_hash"] != "%016x" % mmh3.hash64(model.encode(), signed=False)[0] or not re.fullmatch("[a-z][a-z0-9_]{1,47}", model):
-            raise ValueError("model name and hash disagree")
-        if (engine["firing_order"], engine["firing_intervals_deg"], engine["banks"]) != tuple(LAYOUTS[count, engine["layout"]]):
-            raise ValueError("unexpected firing order")
-        check_physics(sound["physics"])
-        base = json.loads((TEMPLATES / "v10.json").read_text("utf-8"))
-        for name, keys in dict(limiter=set(base["limiter"]), transmission=set(base["transmission"]), start={"crank_rpm", "flare_rpm", "flare_s", "catch_s"}).items():
-            if set(sound[name]) != keys:
-                raise ValueError(f"{name}: expected " + ", ".join(sorted(keys)))
-        numbers = [*sound["listener"], *sound["start"].values(), *(v for pair in sound["rpm_map"] for v in pair), *sound["limiter"].values(),
-                   *sound["transmission"]["gears"], *(v for k, v in sound["transmission"].items() if k != "gears")]
-        if not all(type(v) in (int, float) and math.isfinite(v) for v in numbers) or len(sound["listener"]) != 4:
-            raise ValueError("a number is missing or not finite")
-        points = sound["rpm_map"]
-        if len(points) != 3 or any(b[0] <= a[0] or b[1] <= a[1] for a, b in zip(points, points[1:])):
-            raise ValueError("rpm_map must rise")
-        if min(sound["transmission"]["gears"]) <= 0 or sorted(sound["transmission"]["gears"], reverse=True) != sound["transmission"]["gears"]:
-            raise ValueError("gear ratios must fall")
-    except (KeyError, TypeError, AttributeError) as error:
-        raise ValueError(f"{Path(path).name}: incomplete engine sound ({error})") from None
+        sound = json.loads(path.read_text("utf-8"))
+        check(sound)
+    except ValueError as error:                     # also broken JSON and broken UTF-8
+        raise ValueError(f"{path.name}: {error}") from None
     return sound
