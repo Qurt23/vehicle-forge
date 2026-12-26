@@ -158,6 +158,7 @@ def executable(key):
         cfg=load(root/"multi-host.json")
         return Path(cfg["root"])/"bin"/cfg["process"]
     data = load(root/"runner.json")
+    required_layered(key, data)
     path = Path(data["executable"])
     if "managedSourceSha256" in data and (path.parent != managed_player.folder_for(key) or not path.exists()):
         original = Path(data["originalRunner"])
@@ -225,6 +226,12 @@ def add(path):
                 return key
             continue
         saved = load(directory(key)/"runner.json")
+        if "alternateOf" in saved:
+            # Selecting the original folder still opens its primary profile.
+            if "managedSourceSha256" in saved and Path(saved["executable"]).resolve() == path:
+                required_layered(key, saved)
+                return key
+            continue
         if Path(saved["executable"]).resolve() == path:
             return key
         if saved.get("managedSourceSha256") and Path(saved["originalRunner"]) == path:
@@ -242,6 +249,93 @@ def add(path):
     else:
         save(root/"runner.json",dict(version=1,executable=str(path)))
     return key
+
+def _alternate_key(primary, original, layered):
+    # Do not change the path-derived key, approvals or shortcuts of older profiles.
+    identity = f"original-vfs-alternate\0{primary}\0{str(original).casefold()}\0{int(layered)}"
+    return hashlib.sha256(identity.encode("utf-8")).hexdigest()[:24]
+
+
+def required_layered(key, record):
+    """A secondary profile fixes the requested mode, never the permission to use it."""
+    if "alternateOf" not in record and "requiredLayered" not in record:
+        return None
+    primary = record.get("alternateOf")
+    mode = record.get("requiredLayered")
+    bound = "managedSourceSha256" in record
+    original = Path(record["originalRunner"] if bound else record["executable"])
+    if (not isinstance(primary, str) or not re.fullmatch("[a-f0-9]{24}", primary)
+            or primary == key or not original.is_absolute() or not isinstance(mode, bool)
+            or key != _alternate_key(primary, original, mode)
+            or (bound and (record.get("originalVfs") is not True or record.get("layeredVfs", False) is not mode))
+            or (not bound and set(record) - {"version", "executable", "alternateOf", "requiredLayered", "label"})):
+        raise ValueError("Invalid alternate runner profile. Check the original installation.")
+    return mode
+
+
+def _verified_original(key, record):
+    """Verify a bound player even if its game setup still needs an XML export."""
+    from . import stock_player
+    if record.get("originalVfs") is not True or "managedSourceSha256" not in record:
+        raise ValueError("Prepare a verified original runner before adding another VISE profile.")
+    required_layered(key, record)
+    target = managed_player.check_binding(directory(key), record)
+    host = Path(record["executable"])
+    layered = record.get("layeredVfs") is True
+    if not stock_player.approved(host, target, layered=layered):
+        raise ValueError("Confirm the existing original runner pairing first.")
+    stock_player.verify(host, target, layered=layered)
+    return Path(record["originalRunner"]), layered
+
+
+def add_alternate(key):
+    """Select the other VISE profile. Never copy a player, session, library or approval."""
+    import tempfile
+    from . import library, player, stock_player
+    platform_support.require_windows_runner()
+    if key == REFERENCE:
+        raise ValueError("Select a prepared original runner.")
+    with library.locked():
+        record = directory(key) / "runner.json"
+        player.regular(record)
+        current = load(record)
+        original, layered = _verified_original(key, current)
+        target = managed_player.check_source(original, current["managedSourceSha256"])
+        if not stock_player.available(original, target, current["managedSourceSha256"]):
+            raise ValueError("Select the complete matching original runner folder.")
+        primary = current.get("alternateOf")
+        other = primary or _alternate_key(key, original, not layered)
+        root = directory(other)
+        active_file, inactive = root / "runner.json", root / "inactive.json"
+        for path in (active_file, inactive):
+            player.regular(path)
+        if active_file.exists() and inactive.exists():
+            raise ValueError("Conflicting runner profiles. Check the profile folder.")
+        if active_file.exists() or inactive.exists():
+            saved = load(active_file if active_file.exists() else inactive)
+            if saved.get("alternateOf") != (None if primary else key):
+                raise ValueError("This runner folder belongs to a different profile.")
+            if "managedSourceSha256" in saved:
+                source, mode = _verified_original(other, saved)
+            else:
+                source, mode = Path(saved["executable"]), required_layered(other, saved)
+            if source != original or mode is None or mode is layered:
+                raise ValueError("Expected the same installation with the other VISE version.")
+            if inactive.exists():
+                inactive.rename(active_file)
+            return other
+        if primary or root.parent.exists() or managed_player.folder_for(other).exists():
+            raise ValueError("Missing or incomplete profile. Check the existing player folders.")
+        # Publish only a selection, using a fresh sibling so a failed save leaves
+        # neither a partial profile nor a newly authorised executable.
+        with tempfile.TemporaryDirectory(dir=root.parent.parent) as tmp:
+            pending = Path(tmp) / other
+            (pending / root.name).mkdir(parents=True)
+            save(pending / root.name / "runner.json",
+                 dict(version=1, executable=str(original), alternateOf=key, requiredLayered=not layered))
+            pending.rename(root.parent)
+        return other
+
 
 def detect(*, auto_select=True):
     if not platform_support.IS_WINDOWS:
@@ -267,12 +361,16 @@ def inspect(key, *, display=False):
     from . import stock_player
     private = False
     original_vfs = False
+    layered = False
     original = None
+    required = None
     if key != REFERENCE:
         binding = load(root/"runner.json")
+        required = required_layered(key, binding)
         if "managedSourceSha256" in binding and path != Path(binding["originalRunner"]):
             managed_player.check_binding(root, binding)
             original_vfs = bool(binding.get("originalVfs"))
+            layered = original_vfs and binding.get("layeredVfs") is True
             original = binding["originalRunner"]
             private = True
     stock_target = managed_player.identify(path, fingerprint) if not private else None
@@ -301,10 +399,11 @@ def inspect(key, *, display=False):
     if original_vfs:
         # The approved original program and VISE are scoped to this private
         # directory. Neither the global host table nor ABI-1 policies change.
-        if abi or local or not stock_player.approved(path, profile_id):
+        policy = {"layered": True} if layered else {}
+        if abi or local or not stock_player.approved(path, profile_id, **policy):
             raise ValueError("Confirm the original VISE pairing for this private player.")
-        stock_player.verify(path, profile_id)
-        pair, missing = stock_player.UPSTREAM_097, []
+        stock_player.verify(path, profile_id, **policy)
+        pair, missing = stock_player._components(layered), []
     if eligible and not local:
         # Only for display until the user approves the precise host and set.
         from .player import UPSTREAM_097
@@ -348,10 +447,11 @@ def inspect(key, *, display=False):
             if not overlay and title.parent!=Path(cfg["privateArchive"]).resolve().parent:
                 error="Title and private archive directories differ"
             if key!=REFERENCE:
-                archive=isolated_archive(cfg["privateArchive"],environment(HOME)["archive"])
+                game_inputs = environment(HOME, layered=True) if layered else environment(HOME)
+                archive=isolated_archive(cfg["privateArchive"],game_inputs["archive"])
                 if cfg.get("sharedGameSource"):
                     source=Path(cfg["sharedGameSource"]).resolve(strict=True)
-                    if source!=Path(environment(HOME)["archive"]).resolve().parent:
+                    if source!=Path(game_inputs["archive"]).resolve().parent:
                         raise ValueError("The modded game environment belongs to different original game files")
                     from .game_environment import validate_view,validate_overlay
                     if overlay:
@@ -383,13 +483,14 @@ def inspect(key, *, display=False):
                     if Path(cfg["environment"][field]).resolve()!=base/folder:
                         error="Profile data and cache must be isolated"
             if original_vfs:
-                if (cfg.get("transport") != stock_player.SCOPE or not cfg.get("sharedGameSource")
+                expected_scope = stock_player.LAYERED_SCOPE if layered else stock_player.SCOPE
+                if (cfg.get("transport") != expected_scope or not cfg.get("sharedGameSource")
                         or overlay or set(cfg["environment"]) != {"LARP_DATA_DIR", "LARP_CACHE_DIR"}):
                     raise ValueError("Expected a protected game view for this original runner.")
                 from .game_environment import destination_for
                 if title.parent != destination_for(HOME, key, source):
                     raise ValueError("The original runner is bound to another game view.")
-            elif cfg.get("transport") == stock_player.SCOPE or not cfg["environment"].get("VISE_NOTIFY_ONLY"):
+            elif cfg.get("transport") in (stock_player.SCOPE, stock_player.LAYERED_SCOPE) or not cfg["environment"].get("VISE_NOTIFY_ONLY"):
                 error="Startup bridge disabled"
     except (OSError, ValueError, KeyError, TypeError, IndexError) as exc:
         if not display:
@@ -434,6 +535,8 @@ def inspect(key, *, display=False):
     source_build = source_cached = False
     component = None
     direct = stock_player.available(path, stock_target, fingerprint)
+    if required is not None and not private and not direct:
+        raise ValueError("This alternate profile requires the complete original runner installation.")
     if direct:
         support_available = True
     elif stock_target:
@@ -447,7 +550,8 @@ def inspect(key, *, display=False):
         source_build = ((source_cached and not managed_player.archive(stock_target).is_file())
                         or (developer and not support_available and possible(stock_target)))
     return dict(stock_target=stock_target,private_player=private,original_path=original,
-        original_vfs=original_vfs, prepare_original=direct,
+        original_vfs=original_vfs, layered_vfs=layered, prepare_original=direct,
+        required_layered=None if private else required,
         source_build=source_build,source_cached=source_cached,
         runner_component=component.archive if component else None,
         support_available=support_available,
@@ -465,7 +569,7 @@ def inspect(key, *, display=False):
                      else "Uses a separate Vehicle Forge folder. Original installation stays unchanged." if stock_target or private
                      else spec.limitations if spec else "Local native evaluation only" if local else "Unreviewed executable"),
         player_eligible=bool(eligible and (not local or local["scope"]=="upstream-097-player")),
-        provider="Original VISE 0.9.7" if original_vfs or eligible and (not local or local.get("scope")=="upstream-097-player") else
+        provider="Original VISE 0.9.10" if layered else "Original VISE 0.9.7" if original_vfs or eligible and (not local or local.get("scope")=="upstream-097-player") else
             "Approved diagnostic profile" if local else "Existing installation",
         runtime="Optional diagnostics off" if original_vfs or eligible and (not local or local.get("scope")=="upstream-097-player") else
             "missing or incompatible" if "plugins/vehicle_runtime.asi" in missing else pair.get("plugins/vehicle_runtime.asi","")[:12],
@@ -551,7 +655,8 @@ def configure(key, title, *, shared_game_source=None, overlay_archive=None, sess
     title=Path(title).resolve(strict=True)
     if digest(title)!=TITLE:
         raise ValueError("Choose the supported title executable in the isolated copy")
-    source_archive=Path(environment(HOME)["archive"]).resolve(strict=True)
+    game_inputs = environment(HOME, layered=True) if info.get("layered_vfs") else environment(HOME)
+    source_archive=Path(game_inputs["archive"]).resolve(strict=True)
     if session_view is not None:
         from .game_environment import destination_for, validate_session
         if (not info.get("original_vfs") or overlay_archive is not None or not shared_game_source
@@ -597,7 +702,7 @@ def configure(key, title, *, shared_game_source=None, overlay_archive=None, sess
              provider=provider,lastBody=BASE_SHA,environment=env)
     if shared_game_source is not None:
         source=Path(shared_game_source).resolve(strict=True)
-        if source!=Path(environment(HOME)["archive"]).resolve().parent:
+        if source!=source_archive.parent:
             raise ValueError("Original game files do not match the prepared title")
         if overlay_archive is not None:
             cfg["archiveOverlay"]="startup-v1"
@@ -606,6 +711,6 @@ def configure(key, title, *, shared_game_source=None, overlay_archive=None, sess
             validate_view(source,title.parent)
         cfg["sharedGameSource"]=str(source)
     if direct:
-        from .stock_player import SCOPE
-        cfg["transport"] = SCOPE
+        from .stock_player import SCOPE, LAYERED_SCOPE
+        cfg["transport"] = LAYERED_SCOPE if info.get("layered_vfs") else SCOPE
     save(config,cfg)

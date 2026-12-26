@@ -41,6 +41,11 @@ def same_volume(source, destination):
     return source.stat().st_dev == destination.stat().st_dev
 
 
+def game_inputs(cfg):
+    from .stock_player import LAYERED_SCOPE
+    return environment(HOME, layered=True) if cfg.get("transport") == LAYERED_SCOPE else environment(HOME)
+
+
 def stage(key=runners.REFERENCE):
     require_windows_runner()
     base=runners.require(key)
@@ -49,7 +54,7 @@ def stage(key=runners.REFERENCE):
     previous_profile=path.read_bytes()
     root=Path(cfg["root"]).resolve(strict=True)
     target=(root/cfg["provider"]).resolve()
-    archive=runners.isolated_archive(cfg["privateArchive"],environment(HOME)["archive"])
+    archive=runners.isolated_archive(cfg["privateArchive"],game_inputs(cfg)["archive"])
     if not target.is_relative_to(root/"data") or target.name!="vise_addons":
         raise ValueError("Unsafe startup resource provider path")
     with locked(), ExitStack() as staging:
@@ -142,8 +147,13 @@ def verified_snapshot(provider, index, cfg):
     if index.get("platePolicy") != PLATE_POLICY:
         return False
     files = index.get("stagedFiles")
-    required = {"startup.deflate","resources.tsv","vehicles.lang",
-                "changesets/ccs_core_vehicle_nonrpf.meta"}
+    from .stock_player import LAYERED_SCOPE
+    from .stock_vfs import CHANGESET
+    from .layered_startup import PATCH
+    layered = cfg.get("transport") == LAYERED_SCOPE
+    if index.get("layeredVfs", False) is not layered:
+        return False
+    required = {"startup.deflate","resources.tsv","vehicles.lang", PATCH if layered else CHANGESET}
     if not isinstance(files,dict) or not required.issubset(files):
         return False
     actual = {p.relative_to(provider).as_posix() for p in provider.rglob("*")
@@ -155,7 +165,7 @@ def verified_snapshot(provider, index, cfg):
         ordinary_path(file)
         if digest(file)!=files[relative]:
             return False
-    archive = runners.isolated_archive(cfg["privateArchive"],environment(HOME)["archive"])
+    archive = runners.isolated_archive(cfg["privateArchive"],game_inputs(cfg)["archive"])
     with archive.open("rb") as stream:
         stream.seek(ENTRY)
         return hashlib.sha256(zlib.decompress(stream.read(STORED))).hexdigest()==cfg["lastBody"]
@@ -254,8 +264,8 @@ def launch(key=runners.REFERENCE, *, wait=False, options=None):
         if (expected and index.get("handlingRevision")!=2) or index.get("handling",{})!=expected or (expected and
                 index.get("handlingDigest")!=hashlib.sha256((provider/"sdk_addons/vehiclehandling.zmt").read_bytes()).hexdigest()):
             raise ValueError("Handling catalog changed or missing. Rebuild startup before launch.")
-        from .stock_player import SCOPE
-        direct = cfg.get("transport") == SCOPE
+        from .stock_player import SCOPE, LAYERED_SCOPE
+        direct = cfg.get("transport") in (SCOPE, LAYERED_SCOPE)
         env=os.environ.copy()
         if direct:
             # Serialized with other Studio launches and profile-specific Play shortcuts.
@@ -272,7 +282,7 @@ def launch(key=runners.REFERENCE, *, wait=False, options=None):
             from .runner_storage import identity, reuse, startup_options
             startup_options(identity(runners.executable(key)), env)
             live = []
-            provider = reuse(runners.executable(key), Path(environment(HOME)["archive"]).resolve().parent,
+            provider = reuse(runners.executable(key), Path(game_inputs(cfg)["archive"]).resolve().parent,
                              env, idle, provider, external=options is not None, play_options=live)
             if live:
                 options = tuple(live)

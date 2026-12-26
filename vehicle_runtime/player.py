@@ -26,6 +26,19 @@ URL = "https://github.com/letilav0/VISE/releases/download/v0.9.7/" + ASSET
 # Matches both the release API asset digest and upstream SHA256SUMS.txt.
 PIN = "22a939caae53e8982e54e299b98d354dc501dd2632234c28a84c3f2228f204e8"
 SIZE = 16076139
+# Separate, opt-in original-runner tests. Never upgrade an existing installation.
+LAYERED_ASSET = "VISE-Runner-Bundle-0.9.10-windows-x64.zip"
+LAYERED_URL = "https://github.com/letilav0/VISE/releases/download/v0.9.10/" + LAYERED_ASSET
+LAYERED_PIN = "41347f3544e188437c1a8f82ca8f8cfaa033301bb4f0f22086ae75ad530d2468"
+LAYERED_SIZE = 17798413
+UPSTREAM_0910 = {
+    "profiles/1.0.2.1.json": "4716aff968e8541f5920d983673c901961a6a1db96353110e928ff70d6bdfa22",
+    "profiles/natives.1.0.2.1.json": "2ae5631f14f1c71ba3309ec6371226841128af288c10c6068c3819b2e24e15fd",
+    "vise_core.dll": "1f0f980ab49d5ff4bcabae4640a5522fea93af3e78b51cf9c56e7c9fad50cbee",
+    "xinput1_4.dll": "3839e56216721ff74a2bb3bf916cc10f41640c7556aa20e382651d76c5fcfc0d",
+    "plugins/vise-menu.asi": "61d6b8cd92233d3a0fa5c0df314060b3967b78f0b09688d0c9565819ff94343d",
+    "plugins/vise-vfs.asi": "f79bbc2c4c04c555ec394720377b57ebf7e9b81daddf8f1fe0f46d919325b9e8",
+}
 NOTICES = ("licenses/VISE.txt", "licenses/vicehook.txt", "licenses/Kerosene.txt", "licenses/Luau.txt")
 SCOPE = "upstream-097-player"
 
@@ -73,9 +86,9 @@ def check_entries(z, *, root=ASSET[:-4]):
 OFFLINE = Path(__file__).resolve().parents[1] / "Offline"
 
 
-def cache_base():
+def cache_base(*, layered=False):
     from compiler.workspace_paths import cache_root
-    return cache_root(Path(os.environ["LOCALAPPDATA"]) / "VehicleForge") / "VISE" / PIN
+    return cache_root(Path(os.environ["LOCALAPPDATA"]) / "VehicleForge") / "VISE" / (LAYERED_PIN if layered else PIN)
 
 
 def _save_response(response, file, cancelled, limit=None):
@@ -123,62 +136,75 @@ def _windows_download(file, cancelled, *, url=None, limit=None):
                 proc.kill()
 
 
-def fetch(progress, cancelled):
-    cache = cache_base()
+def _bundle(layered):
+    if not isinstance(layered, bool):
+        raise ValueError("Invalid VISE selection.")
+    if layered:
+        return "0.9.10", LAYERED_ASSET, LAYERED_URL, LAYERED_PIN, LAYERED_SIZE, UPSTREAM_0910
+    return "0.9.7", ASSET, URL, PIN, SIZE, UPSTREAM_097
+
+
+def fetch(progress, cancelled, *, layered=False):
+    version, asset, url, pin, size, _ = _bundle(layered)
+    cache = cache_base(layered=True) if layered else cache_base()
     regular(cache)
     cache.mkdir(parents=True, exist_ok=True)
-    target = cache / ASSET
+    target = cache / asset
     if cancelled():
         raise InterruptedError("Setup cancelled. Your profile is unchanged.")
-    if exact(target, PIN):
+    if exact(target, pin):
         return target
-    local = OFFLINE / ASSET
-    if local.is_file() and local.stat().st_size == SIZE and exact(local, PIN):
-        progress("Verifying the local VISE 0.9.7 archive…")
+    local = OFFLINE / asset
+    if local.is_file() and local.stat().st_size == size and exact(local, pin):
+        progress(f"Verifying the local VISE {version} archive…")
         with tempfile.TemporaryDirectory(dir=cache) as tmp:
-            file = Path(tmp) / ASSET
+            file = Path(tmp) / asset
             shutil.copyfile(local, file)
             if cancelled():
                 raise InterruptedError("Setup cancelled. Your profile is unchanged.")
-            if not exact(file, PIN):
+            if not exact(file, pin):
                 raise ValueError("The VISE archive changed. Check the original ZIP and retry.")
             os.replace(file, target)
         return target
-    progress("Downloading VISE 0.9.7 from GitHub (15.3 MiB)…")
+    progress(f"Downloading VISE {version} from GitHub ({size / 1024**2:.1f} MiB)…")
     with tempfile.TemporaryDirectory(dir=cache) as tmp:
-        file = Path(tmp) / ASSET
+        file = Path(tmp) / asset
         try:
-            with urllib.request.urlopen(URL, timeout=30) as response:
+            with urllib.request.urlopen(url, timeout=30) as response:
                 if not response.url.startswith("https://"):
                     raise ValueError("Secure download unavailable.")
-                _save_response(response, file, cancelled)
+                _save_response(response, file, cancelled, size)
         except urllib.error.URLError as exc:
             if os.name != "nt" or not isinstance(exc.reason, ssl.SSLCertVerificationError):
                 raise
             progress("Checking the GitHub certificate with Windows…")
-            _windows_download(file, cancelled)
+            if layered:
+                _windows_download(file, cancelled, url=url, limit=size)
+            else:
+                _windows_download(file, cancelled)
         if cancelled():
             raise InterruptedError("Setup cancelled. Your profile is unchanged.")
-        if file.stat().st_size != SIZE or not exact(file, PIN):
+        if file.stat().st_size != size or not exact(file, pin):
             raise ValueError("The VISE download failed verification. Retry download.")
         os.replace(file, target)
     return target
 
 
-def extract(source, stage):
-    if not exact(source, PIN):
+def extract(source, stage, *, layered=False):
+    _, asset, _, pin, _, components = _bundle(layered)
+    if not exact(source, pin):
         raise ValueError("The cached VISE archive failed verification.")
     with zipfile.ZipFile(source) as z:
-        check_entries(z)
-        for key in (*UPSTREAM_097, *NOTICES):
-            item = z.getinfo(ASSET[:-4] + "/" + key)
+        check_entries(z, root=asset[:-4])
+        for key in (*components, *NOTICES):
+            item = z.getinfo(asset[:-4] + "/" + key)
             if item.file_size > 16 * 1024 * 1024:
                 raise ValueError("Unexpected component size.")
             dest = stage / key
             dest.parent.mkdir(exist_ok=True, parents=True)
             with z.open(item) as src, dest.open("xb") as dst:
                 shutil.copyfileobj(src, dst)
-            if key in UPSTREAM_097 and not exact(dest, UPSTREAM_097[key]):
+            if key in components and not exact(dest, components[key]):
                 raise ValueError("The VISE file set is incompatible.")
 
 

@@ -102,8 +102,8 @@ def launch_shared(config,source,command,**kwargs):
     overlay=config.get("archiveOverlay")=="startup-v1"
     view=Path(config["privateArchive"]).parent if overlay else Path(config["arguments"][1]).parent
     from .game_environment import validate_session
-    from .stock_player import SCOPE
-    temporary = config.get("transport") == SCOPE
+    from .stock_player import SCOPE, LAYERED_SCOPE
+    temporary = config.get("transport") in (SCOPE, LAYERED_SCOPE)
     if temporary and overlay:
         raise ValueError("The original runner cannot use an archive overlay.")
     (validate_overlay if overlay else validate_session if temporary else validate_view)(source,view)

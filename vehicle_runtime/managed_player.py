@@ -159,6 +159,8 @@ def check_binding(root, data):
     stock = Path(data["originalRunner"])
     target = check_source(stock, data["managedSourceSha256"])
     exe = folder_for(root.parent.name) / (RUNNER_PROFILES[target][1] + ".exe")
+    if "layeredVfs" in data and (data["layeredVfs"] is not True or data.get("originalVfs") is not True):
+        raise ValueError("Invalid original player mode. Choose a separate profile.")
     if data.get("originalVfs"):
         from . import stock_player
         if (data.get("sourceBuild") or Path(data["executable"]) != exe or
@@ -176,7 +178,8 @@ def check_binding(root, data):
     return target
 
 
-def prepare(key, stock, fingerprint, *, consent, progress, cancelled, source_build=None, component=None, original_vfs=False):
+def prepare(key, stock, fingerprint, *, consent, progress, cancelled, source_build=None,
+            component=None, original_vfs=False, layered=False):
     from .platform_support import require_windows_runner
     require_windows_runner()
     from .core import load, save
@@ -185,12 +188,25 @@ def prepare(key, stock, fingerprint, *, consent, progress, cancelled, source_bui
     import workspace_paths
     if not consent:
         raise PermissionError("Confirm the private player and VISE pairing first.")
+    if not isinstance(layered, bool) or (layered and (
+            original_vfs is not True or component is not None or source_build is not None)):
+        raise ValueError("Layered VFS requires a separate original player profile.")
     target = check_source(stock, fingerprint)
     check_workspace(stock, workspace_paths.root(runners.HOME))
     root = runners.directory(key)
     record = root / "runner.json"
     player.regular(record)
     before = load(record)
+    required = runners.required_layered(key, before)
+    if required is not None and (original_vfs is not True or layered is not required):
+        raise ValueError("This profile is bound to another VISE version. Choose a separate profile.")
+    # A missing or relocated Player directory is not permission to change
+    # a profile's original VISE selection, even when the host hash matches.
+    bound = "managedSourceSha256" in before or "layeredVfs" in before or before.get("originalVfs")
+    if bound and (before.get("layeredVfs", False) is not layered
+                  or (layered and before.get("originalVfs") is not True)):
+        raise ValueError("This profile uses another VISE version. Choose a separate profile.")
+    selection = {"layered": True} if layered else {}
     folder = folder_for(key)
     config = root / "multi-host.json"
     previous = Path(before["executable"])
@@ -229,7 +245,7 @@ def prepare(key, stock, fingerprint, *, consent, progress, cancelled, source_bui
             stage.mkdir()
             try:
                 if original_vfs:
-                    stock_player.materialize(stock, target, stage, progress, cancelled)
+                    stock_player.materialize(stock, target, stage, progress, cancelled, **selection)
                 elif built:
                     source_player.copy_build(target, sha, stage, cancelled)
                 else:
@@ -266,13 +282,15 @@ def prepare(key, stock, fingerprint, *, consent, progress, cancelled, source_bui
                    managedSourceSha256=fingerprint)
     if original_vfs:
         updated["originalVfs"] = True
+        if layered:
+            updated["layeredVfs"] = True
     elif built:
         updated["sourceBuild"] = sha
     check_binding(root, updated)
     if original_vfs:
         idle({"process": host.name})
         _cancel(cancelled)
-        stock_player.authorize(host, target, consent=consent)
+        stock_player.authorize(host, target, consent=consent, **selection)
     else:
         player.activate(host, sha, consent=True, progress=progress, cancelled=cancelled, source=stock.parent, built=built)
     with library.locked():
@@ -283,13 +301,13 @@ def prepare(key, stock, fingerprint, *, consent, progress, cancelled, source_bui
             raise ValueError("Profile changed during setup. Select the folder again.")
         check_binding(root, updated)
         if original_vfs:
-            stock_player.verify(host, target)
-            authorized = stock_player.approved(host, target)
+            stock_player.verify(host, target, **selection)
+            authorized = stock_player.approved(host, target, **selection)
         else:
             player.inspect_host(host, sha, built=built)
             authorized = player.approval(host, sha)
-        if not authorized or not all(
-                player.exact(folder / name, digest) for name, digest in player.UPSTREAM_097.items()):
+        components = stock_player.UPSTREAM_0910 if layered else player.UPSTREAM_097
+        if not authorized or not all(player.exact(folder / name, digest) for name, digest in components.items()):
             raise ValueError("Private player verification failed. Check the original installation and retry.")
         # A session binds absolute archive and provider paths. Never launch
         # through a previous workspace after acknowledging a new player.

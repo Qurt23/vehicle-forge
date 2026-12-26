@@ -357,7 +357,25 @@ def reuse_selected_originals(row, previous):
     return notes
 
 
-def diagnostics(row):
+def layered_inputs(directory, title, progress):
+    """Prepare a pinned game directly. Never ask an export service in this mode."""
+    from local_game_resources import LocalGameResources
+    from vehicle_runtime.layered_startup import verify_source
+    root = Path(directory).resolve(strict=True)
+    title = Path(title).resolve(strict=True)
+    if not root.is_dir() or not title.is_relative_to(root):
+        raise ValueError("Select the original folder containing the supported game.")
+    progress("Checking the original game version…")
+    verify_source(title)
+    reader = LocalGameResources(title)
+    for archive in ("levels.rpf", "packs.rpf", "data.rpf"):
+        reader.archive(archive)
+    progress("Preparing the vehicle catalog…")
+    catalog, note = reader.catalog()
+    return {"directory": str(root), "title": str(title), "catalog": str(catalog)}, [note]
+
+
+def diagnostics(row, *, layered=False):
     from vehicle_runtime.compatibility import TITLE, COMPONENTS
     from reference_data import catalog_checksums, validated_changeset
     messages = []
@@ -387,14 +405,16 @@ def diagnostics(row):
             messages.append(f"Startup XML: {exc}")
         else:
             changeset_ready=True
-    else:
+    elif not layered:
         messages.append("Missing original startup XML")
     if catalog_ready:
         messages.append("Verified the component catalog input.")
     else:
         messages.append("For native compilation, supply the authorized 458,752-byte catalog prefix from levels.rpf "
                         "or the complete 581,576-byte baseline PSO as a readable file or in an unencrypted provider ZIP.")
-    if changeset_ready:
+    if layered:
+        messages.append("Game version verified for VISE startup additions. No separate export needed.")
+    elif changeset_ready:
         messages.append("Verified the original ccs_core_vehicle_nonrpf.meta.")
     else:
         messages.append("For installation and native startup, supply the authorized 1,590-byte export of "
@@ -406,7 +426,7 @@ def diagnostics(row):
                 check(Path(row["vise"])/Path(name).name, (expected,), name)
     else:
         messages.append("Vise Forge profiles optional for offline editing.")
-    if not catalog_ready or not changeset_ready:
+    if not catalog_ready or (not layered and not changeset_ready):
         messages.append("Ask your authorized resource provider for the missing originals and rescan the original game files. "
                         "Advanced can select original files outside the scanned folder.")
     return messages

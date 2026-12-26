@@ -15,6 +15,8 @@ from .package_storage import scan, copy_verified
 from .runner_dependencies import requirements
 
 SCOPE = "original-vfs-097"
+LAYERED_SCOPE = "original-vfs-0910"
+UPSTREAM_0910 = player.UPSTREAM_0910
 _LMB_FILES = ("msvcp140.dll", "SDL3.dll", "vcruntime140.dll", "vcruntime140_1.dll")
 _LMB_DIRS = ("dlss", "fsr", "legal", "presets", "streamline", "xess")
 
@@ -63,31 +65,43 @@ def _inputs(exe, target):
     return files
 
 
-def _policy(exe, target):
-    return dict(schema=1, scope=SCOPE, titleBuild=BUILD, runner=target, startupAbi=0,
+def _components(layered):
+    if not isinstance(layered, bool):
+        raise ValueError("Invalid original player mode.")
+    return UPSTREAM_0910 if layered else UPSTREAM_097
+
+
+def _policy(exe, target, *, layered=False):
+    return dict(schema=1, scope=LAYERED_SCOPE if layered else SCOPE,
+                titleBuild=BUILD, runner=target, startupAbi=0,
                 path=str(exe.resolve()), hostSha256=PINS[target][0], runtime=PINS[target][1],
-                componentSha256=UPSTREAM_097)
+                componentSha256=_components(layered))
 
 
-def approved(exe, target):
+def approved(exe, target, *, layered=False):
     from .core import load
     path = approval_path(exe)
     player.regular(path)
-    return path.is_file() and path.stat().st_size <= 32768 and load(path) == _policy(exe, target)
+    return path.is_file() and path.stat().st_size <= 32768 and load(path) == _policy(exe, target, layered=layered)
 
 
-def verify(exe, target):
-    """Check stock files against their own inventory, never an adapted build's."""
+def _vfs_options(layered):
     from .stock_vfs import VFS_OPTIONS
+    return VFS_OPTIONS + ("enable_xml_patches=true\n" if layered else "")
+
+
+def verify(exe, target, *, layered=False):
+    """Check stock files against their own inventory, never an adapted build's."""
+    components = _components(layered)
     folder = exe.parent
     files = _inputs(exe, target)
     spec = requirements(target, RUNNER_PROFILES[target][0])
     for name, value in spec["agilityFiles"].items():
         if not player.exact(folder / "D3D12" / name, value):
             raise ValueError("Check Direct3D in the private runner folder.")
-    if player.conflicts(folder) or any(not player.exact(folder / f, h) for f, h in UPSTREAM_097.items()):
+    if player.conflicts(folder) or any(not player.exact(folder / f, h) for f, h in components.items()):
         raise ValueError("The private runner needs the exact official VISE component set.")
-    expected = set(files) | set(UPSTREAM_097) | {"D3D12/" + n for n in spec["agilityFiles"]}
+    expected = set(files) | set(components) | {"D3D12/" + n for n in spec["agilityFiles"]}
     for item in folder.iterdir():
         if item.name == "mods":
             continue  # Validated separately against the current startup catalog on every launch.
@@ -97,13 +111,14 @@ def verify(exe, target):
                 raise ValueError("Unexpected component in the private runner folder: " + path.name)
     ini = folder / "vise-vfs.ini"
     player.regular(ini)
-    if ini.read_text(encoding="ascii") != VFS_OPTIONS or (folder / "vise.ini").exists():
+    if ini.read_text(encoding="ascii") != _vfs_options(layered) or (folder / "vise.ini").exists():
         raise ValueError("Unexpected VISE configuration. Restore the private runner profile.")
 
 
-def materialize(stock, target, stage, progress, cancelled):
+def materialize(stock, target, stage, progress, cancelled, *, layered=False):
     from . import managed_player, player_component
-    from .stock_vfs import VFS_OPTIONS
+    if not isinstance(layered, bool):
+        raise ValueError("Invalid original player mode.")
     progress("Verifying original program and graphics files…")
     from .package_storage import require_space
     files = _inputs(stock, target)
@@ -117,25 +132,27 @@ def materialize(stock, target, stage, progress, cancelled):
         copy_verified(source, dest)
     spec = requirements(target, RUNNER_PROFILES[target][0])
     player_component._graphics(stock, stage, spec, progress, cancelled)
-    player.extract(player.fetch(progress, cancelled), stage)
-    (stage / "vise-vfs.ini").write_text(VFS_OPTIONS, encoding="ascii")
-    verify(stage / stock.name, target)
+    selection = {"layered": True} if layered else {}
+    player.extract(player.fetch(progress, cancelled, **selection), stage, **selection)
+    (stage / "vise-vfs.ini").write_text(_vfs_options(layered), encoding="ascii")
+    verify(stage / stock.name, target, **selection)
 
 
-def authorize(exe, target, *, consent):
+def authorize(exe, target, *, consent, layered=False):
     from .managed_player import folder_for
     if not consent or exe.parent != folder_for(exe.parent.parent.parent.name):
         raise PermissionError("Confirm this exact private runner copy and VISE pairing.")
-    verify(exe, target)
+    selection = {"layered": layered} if layered is not False else {}
+    verify(exe, target, **selection)
     path = approval_path(exe)
     player.regular(path)
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
             pending = Path(tmp) / "approval.json"
-            pending.write_text(json.dumps(_policy(exe, target)), encoding="utf-8")
+            pending.write_text(json.dumps(_policy(exe, target, **selection)), encoding="utf-8")
             pending.rename(path)
-    if not approved(exe, target):
+    if not approved(exe, target, **selection):
         raise ValueError("This folder already has a different approval. Choose a separate profile.")
 
 

@@ -395,19 +395,22 @@ def managed_binding(key):
     """Bind the shortcut to the installation and title, independent of Studio selection."""
     platform_support.require_windows_runner()
     import hashlib
-    from .stock_player import SCOPE, eligible
+    from .stock_player import SCOPE, LAYERED_SCOPE, eligible
     if key == runners.REFERENCE or key not in runners.profiles():
         raise ValueError("This runner profile is no longer available. Open Runner setup.")
     info = runners.inspect(key)
     base = runners.directory(key)
     cfg = load(base/"multi-host.json")
     target = info["profile_id"]
-    if (not info.get("original_vfs") or info["abi"] or info["error"] or cfg.get("transport") != SCOPE
+    scope = LAYERED_SCOPE if info.get("layered_vfs") else SCOPE
+    if (not info.get("original_vfs") or info["abi"] or info["error"] or cfg.get("transport") != scope
             or not eligible(target, info["sha256"]) or runners.target_conflict(key, info)):
         raise ValueError("Prepare this original runner in Studio before creating a Play shortcut.")
     # Revisions, graphics settings, saves and arguments are deliberately read at play time.
     data = [key, target, info["sha256"], str(info["original_path"]), info["path"],
             cfg["sharedGameSource"], cfg["privateArchive"], cfg["root"]]
+    if info.get("layered_vfs"):
+        data.append(scope)
     return target, hashlib.sha256(json.dumps(data).encode()).hexdigest()
 
 

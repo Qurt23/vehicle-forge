@@ -72,7 +72,10 @@ def check_capacity(profile, current, source, incoming):
 
 def _assemble(out, profile, rows, *, replacement=None):
     measuring = replacement is not None
-    env=environment(HOME)
+    from .stock_player import LAYERED_SCOPE
+    config = profile / "multi-host.json"
+    layered = config.is_file() and load(config).get("transport") == LAYERED_SCOPE
+    env = environment(HOME, layered=True) if layered else environment(HOME)
     stock,packed=original(env)
     entries=sorted(rows,key=lambda m:m["modelId"])
     identities={s.zfill(16) for s in stock_ids(HOME)}
@@ -197,27 +200,35 @@ def _assemble(out, profile, rows, *, replacement=None):
         packed=compressed_body(workspace_paths.root(HOME)/"Compression",checksum,body)
     elif not valid_stream(packed,body):
         raise ValueError("Startup compression readback failed")
-    base=validated_changeset(env["changeset"])
-    tree=ET.fromstring(base)
-    listing=tree.find("fileList")
-    if tree.findtext("id")!="core_vehicle_nonrpf" or len(listing)!=7 or base.count(b"</fileList>")!=1:
-        raise ValueError("Expected unmodified stock changeset")
     if handling:
         import handling_catalog
         from local_game_resources import LocalGameResources
         catalog_data=handling_catalog.extend(LocalGameResources(env["title"],home=HOME).handling(),handling,overrides,donors=donors)
-        original_path=b"$(target)/data/vehiclehandling"
-        if base.count(original_path)!=1 or not any(
-            x.findtext("fileType")=="HANDLING_FILE" and
-            x.findtext("filename")==original_path.decode() for x in listing):
-            raise ValueError("Missing stock HANDLING_FILE declaration")
-        base=base.replace(original_path,b"common:/sdk_addons/vehiclehandling")
-    declarations=[]
-    for n,h in resources:
-        if n.endswith(".zft"):
-            declarations.append(f"<Item><filename>common:/sdk_addons/{n}</filename><fileType>STREAMING_FILE</fileType></Item>".encode())
-    xml=base.replace(b"</fileList>",b"\n".join(declarations)+b"</fileList>")
-    if len(ET.fromstring(xml).find("fileList"))!=7+3*len(packages):raise ValueError("Wrong declaration count")
+    if layered:
+        from .layered_startup import PATCH, instructions
+        startup_file = out / PATCH
+        xml = instructions([r["modelId"] for r in entries], handling)
+    else:
+        from .stock_vfs import CHANGESET
+        startup_file = out / CHANGESET
+        base=validated_changeset(env["changeset"])
+        tree=ET.fromstring(base)
+        listing=tree.find("fileList")
+        if tree.findtext("id")!="core_vehicle_nonrpf" or len(listing)!=7 or base.count(b"</fileList>")!=1:
+            raise ValueError("Expected unmodified stock changeset")
+        if handling:
+            original_path=b"$(target)/data/vehiclehandling"
+            if base.count(original_path)!=1 or not any(
+                x.findtext("fileType")=="HANDLING_FILE" and
+                x.findtext("filename")==original_path.decode() for x in listing):
+                raise ValueError("Missing stock HANDLING_FILE declaration")
+            base=base.replace(original_path,b"common:/sdk_addons/vehiclehandling")
+        declarations=[]
+        for n,h in resources:
+            if n.endswith(".zft"):
+                declarations.append(f"<Item><filename>common:/sdk_addons/{n}</filename><fileType>STREAMING_FILE</fileType></Item>".encode())
+        xml=base.replace(b"</fileList>",b"\n".join(declarations)+b"</fileList>")
+        if len(ET.fromstring(xml).find("fileList"))!=7+3*len(packages):raise ValueError("Wrong declaration count")
     # No package or startup output until the whole mixed set validates.
     from .package_storage import require_space
     required = sum(src.stat().st_size for src, _ in staged.values())
@@ -235,10 +246,10 @@ def _assemble(out, profile, rows, *, replacement=None):
     (out/"vehicles.lang").write_bytes(labels_data)
     (out/"startup.deflate").write_bytes(packed)
     (out/"resources.tsv").write_text("".join(f"{n}\t{h}\n" for n,h in resources),encoding="ascii")
-    (out/"changesets").mkdir()
-    (out/"changesets/ccs_core_vehicle_nonrpf.meta").write_bytes(xml)
+    startup_file.parent.mkdir(parents=True)
+    startup_file.write_bytes(xml)
     from .package_status import revision
     staged_files={p.relative_to(out).as_posix():digest(p) for p in out.rglob("*") if p.is_file()}
     from startup_family import PLATE_POLICY
-    save(out/"index.json",dict(platePolicy=PLATE_POLICY,donors=donors,packageStore=storage_id(profile),stagedFiles=staged_files,body=checksum,revisions={r["modelId"]:revision(r) for r in entries},models=[r["modelId"] for r in entries],handlingRevision=2 if handling else None,handling=overrides,handlingDigest=hashlib.sha256(catalog_data).hexdigest() if handling else None))
+    save(out/"index.json",dict(**({"layeredVfs": True} if layered else {}),platePolicy=PLATE_POLICY,donors=donors,packageStore=storage_id(profile),stagedFiles=staged_files,body=checksum,revisions={r["modelId"]:revision(r) for r in entries},models=[r["modelId"] for r in entries],handlingRevision=2 if handling else None,handling=overrides,handlingDigest=hashlib.sha256(catalog_data).hexdigest() if handling else None))
     return checksum

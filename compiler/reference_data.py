@@ -240,7 +240,7 @@ def find_inputs(directory):
         missing.append("original vehicle changeset")
     raise ValueError("Missing or incompatible for 1.0.2.1: " + ", ".join(missing) + ". Select a directory with authorized loose files. Packed archives cannot be used here.")
 
-def environment(home, *, compile_only=False):
+def environment(home, *, compile_only=False, layered=False):
     active = settings(home)
     if not active.is_file():
         raise ValueError("Run Vehicle Forge > Local setup before compiling.")
@@ -258,20 +258,23 @@ def environment(home, *, compile_only=False):
     folder = Path(obj["source"]).resolve(strict=True)
     if folder.parent != (workspace_paths.root(home)/"References").resolve(strict=True):
         raise ValueError("Invalid local reference location")
+    if layered:
+        from vehicle_runtime.layered_startup import verify_source
+        verify_source(obj["title"])
     missing = [label for file, label in (("catalog.pso","original component catalog PSO"),
                                          ("changeset.meta","ccs_core_vehicle_nonrpf.meta"))
-               if not (compile_only and file=="changeset.meta") and not (folder/file).is_file()]
+               if not ((compile_only or layered) and file=="changeset.meta") and not (folder/file).is_file()]
     if missing:
         raise ValueError("Reference tiers prepared. Native setup still requires " +
                          " and ".join(missing) + ". Rescan the authorized original game files.")
     validated_input(folder/"catalog.pso", catalog_checksums().values(), "component catalog")
-    if not compile_only:
+    if not compile_only and not layered:
         validated_changeset(folder/"changeset.meta")
     # Reading an existing prepared index for Play requires no compiler.
     from tools.setup_sources import encoder_path
     tools = encoder_path().parent
     return dict(tools=str(tools),title=obj["title"],archive=str(Path(obj["title"]).parent/"packs.rpf"),
-                catalog=str(folder/"catalog.pso"),changeset=None if compile_only else str(folder/"changeset.meta"))
+                catalog=str(folder/"catalog.pso"),changeset=None if compile_only or layered else str(folder/"changeset.meta"))
 
 def file_digest(path):
     with path.open("rb") as stream:

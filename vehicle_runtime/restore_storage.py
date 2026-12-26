@@ -9,19 +9,23 @@ from .core import digest, load
 
 
 def _inventory(folder):
+    from .layered_startup import PATCH
+    from .stock_vfs import CHANGESET
+    index = load(folder/"index.json")
+    layered = index.get("layeredVfs") is True
+    directories = (Path("patches"), Path(PATCH).parent) if layered else (Path("changesets"),)
     files = {}
     for path, rel, info in scan(folder, Path(".")):
         if info is not None:
             if path.stat().st_nlink != 1:
                 raise ValueError("Shared restore file")
             files[rel.as_posix()] = digest(path)
-        elif rel not in (Path("."), Path("sdk_addons"), Path("changesets")):
+        elif rel not in (Path("."), Path("sdk_addons"), *directories):
             raise ValueError("Unexpected provider folder")
-    index = load(folder/"index.json")
     expected = index["stagedFiles"]
     if (files != {**expected, "index.json": files["index.json"]} or
             not all(name in {"startup.deflate", "vehicles.lang", "resources.tsv",
-                             "changesets/ccs_core_vehicle_nonrpf.meta"} or
+                             PATCH if layered else CHANGESET} or
                     re.fullmatch(r"sdk_addons/[a-z0-9_]+\.(?:zft|zmt)", name) for name in expected)):
         raise ValueError("Unrecognized startup resources")
     return files

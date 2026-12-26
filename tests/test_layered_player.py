@@ -1,0 +1,182 @@
+"""Synthetic original runners and sealed archives. No real host, network or user approvals."""
+from hashlib import sha256
+import io
+import json
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+import zipfile
+
+from vehicle_runtime import library, managed_player as managed, player, runners, stock_player as stock
+from vehicle_runtime.core import load
+
+
+def payload(name):
+    # Minimal x64 header read by executable_architecture. Never executable.
+    return b"MZ" + bytes(58) + b"\x40\0\0\0PE\0\0\x64\x86" + name.encode()
+
+
+class LayeredPlayer(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        home = self.root / "Local" / "VehicleForge"
+        home.mkdir(parents=True)
+        self.offline = self.root / "Offline"
+        self.offline.mkdir()
+        self.enterContext(patch.dict(os.environ, LOCALAPPDATA=str(home.parent), APPDATA=str(self.root)))
+        self.enterContext(patch.object(runners, "HOME", home))
+        self.enterContext(patch.object(library, "HOME", home))
+        self.enterContext(patch.object(player, "OFFLINE", self.offline))
+        self.enterContext(patch("vehicle_runtime.platform_support.IS_WINDOWS", True))
+        self.enterContext(patch("vehicle_runtime.reference_host.idle"))
+        self.enterContext(patch.object(stock, "requirements", return_value={"agilityFiles": {}}))
+        self.network = self.enterContext(patch("urllib.request.urlopen", side_effect=AssertionError))
+        self.options = dict(consent=True, progress=lambda _: None, cancelled=lambda: False, original_vfs=True)
+        for layered, components in ((False, stock.UPSTREAM_097), (True, stock.UPSTREAM_0910)):
+            prefix = "LAYERED_" if layered else ""
+            archive = self.offline / getattr(player, prefix + "ASSET")
+            hashes = {}
+            with zipfile.ZipFile(archive, "x") as z:
+                for name in (*components, *player.NOTICES, "plugins/vehicle_runtime.asi"):
+                    data = payload(name if name.startswith("profiles/") else archive.stem + name)
+                    z.writestr(archive.stem + "/" + name, data)
+                    if name in components:
+                        hashes[name] = sha256(data).hexdigest()
+            self.enterContext(patch.dict(components, hashes))
+            self.enterContext(patch.object(player, prefix + "PIN", player.digest(archive)))
+            self.enterContext(patch.object(player, prefix + "SIZE", archive.stat().st_size))
+
+    def original(self, target, suffix):
+        lmb = target == "lmb-0.8.1"
+        folder = self.root / (target + suffix)
+        if lmb:
+            folder /= "bin"
+        (folder / "shader-replace").mkdir(parents=True)
+        (folder / "shader-replace/sample.dxil").write_bytes(b"fixture")
+        exe = folder / ("larp.exe" if lmb else "vodka.exe")
+        exe.write_bytes(payload(target))
+        if lmb:
+            for name in stock._LMB_DIRS:
+                (folder / name).mkdir()
+                (folder / name / "example.txt").write_bytes(b"fixture")
+            for name in stock._LMB_FILES:
+                (folder / name).write_bytes(payload(name))
+        fingerprint = player.digest(exe)
+        runtime = stock._fingerprint(stock._runtime(exe, target))
+        kind = "LARP More Better stock" if lmb else "Vodka 0.9.0 stock"
+        self.enterContext(patch.dict(managed.HOSTS, {fingerprint: (kind, 0)}))
+        self.enterContext(patch.dict(stock.PINS, {target: (fingerprint, runtime)}))
+        return runners.add(exe), exe, fingerprint
+
+    def test_isolated_original_profiles_and_no_cross_approval(self):
+        for target in ("vodka-0.9.0", "lmb-0.8.1"):
+            with self.subTest(target=target):
+                old = self.original(target, "-original")
+                new = self.original(target, "-test")
+                managed.prepare(*old, **self.options)
+                previous = runners.executable(old[0])
+                approval = stock.approval_path(previous)
+                saved = approval.read_bytes()
+                self.assertNotIn("layeredVfs", load(runners.directory(old[0]) / "runner.json"))
+                managed.prepare(*new, **self.options, layered=True)
+                host = runners.executable(new[0])
+                profile = load(runners.directory(new[0]) / "runner.json")
+                self.assertIs(profile["layeredVfs"], True)
+                self.assertIs(profile["originalVfs"], True)
+                self.assertEqual(player.digest(host), new[2])
+                self.assertEqual(load(stock.approval_path(host))["scope"], "original-vfs-0910")
+                self.assertTrue(stock.approved(host, target, layered=True))
+                self.assertFalse(stock.approved(host, target))
+                self.assertFalse(stock.approved(previous, target, layered=True))
+                self.assertTrue(stock.approved(previous, target))
+                self.assertEqual(approval.read_bytes(), saved)
+                self.assertIsNone(player.approval(host, new[2]))
+                self.assertFalse((new[1].parent / "plugins").exists())
+                self.assertFalse((host.parent / "plugins/vehicle_runtime.asi").exists())
+                self.assertEqual(len(stock.UPSTREAM_0910), 6)
+                for path, enabled in ((host, True), (previous, False)):
+                    ini = (path.parent / "vise-vfs.ini").read_text("ascii")
+                    self.assertEqual("enable_xml_patches=true" in ini, enabled)
+                with self.assertRaisesRegex(ValueError, "exact official"):
+                    stock.verify(host, target)
+                with self.assertRaisesRegex(ValueError, "separate profile"):
+                    managed.prepare(*old, **self.options, layered=True)
+                host.rename(host.with_suffix(".missing"))
+                with self.assertRaisesRegex(ValueError, "separate profile"):
+                    managed.prepare(*new, **self.options)
+                self.assertFalse(host.exists())
+                self.assertEqual(approval.read_bytes(), saved)
+        self.network.assert_not_called()
+
+    def test_requires_fresh_consent_rejects_mixed_components_and_diagnostics(self):
+        target = "vodka-0.9.0"
+        args = self.original(target, "")
+        for override in (dict(original_vfs=False), dict(source_build="other"), dict(component="other")):
+            with self.assertRaises(ValueError):
+                managed.prepare(*args, **(self.options | override), layered=True)
+        with self.assertRaises(PermissionError):
+            managed.prepare(*args, **(self.options | dict(consent=False)), layered=True)
+        self.assertFalse(managed.folder_for(args[0]).exists())
+        managed.prepare(*args, **self.options, layered=True)
+        host = runners.executable(args[0])
+        stamp = stock.approval_path(host)
+        stamp.write_text(json.dumps(stock._policy(host, target)), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "different approval"):
+            stock.authorize(host, target, consent=True, layered=True)
+        self.assertFalse(stock.approved(host, target, layered=True))
+        extra = host.parent / "plugins/vehicle_runtime.asi"
+        extra.write_bytes(payload("diagnostic"))
+        with self.assertRaisesRegex(ValueError, "exact official"):
+            stock.verify(host, target, layered=True)
+        extra.unlink()
+        (host.parent / "vise_core.dll").write_bytes(payload(Path(player.ASSET).stem + "vise_core.dll"))
+        with self.assertRaisesRegex(ValueError, "exact official"):
+            stock.verify(host, target, layered=True)
+
+    def test_foreign_path_and_malformed_selection_fail_closed(self):
+        target = "vodka-0.9.0"
+        first, second = (self.original(target, suffix) for suffix in ("-one", "-two"))
+        for bad in (1, "false", None):
+            with self.assertRaises(ValueError):
+                managed.prepare(*first, **self.options, layered=bad)
+        managed.prepare(*first, **self.options, layered=True)
+        managed.prepare(*second, **self.options, layered=True)
+        host = runners.executable(second[0])
+        stamp = stock.approval_path(host)
+        stamp.write_bytes(stock.approval_path(runners.executable(first[0])).read_bytes())
+        self.assertFalse(stock.approved(host, target, layered=True))
+        root = runners.directory(second[0])
+        data = load(root / "runner.json")
+        for changed in ({"originalVfs": False}, {"layeredVfs": "false"}):
+            with self.assertRaisesRegex(ValueError, "mode"):
+                managed.check_binding(root, data | changed)
+
+    def test_offline_cache_separation_and_pinned_fetch(self):
+        archive = self.offline / player.LAYERED_ASSET
+        original = player.fetch(self.options["progress"], self.options["cancelled"])
+        data = archive.read_bytes()
+        archive.unlink()
+        self.network.side_effect = None
+        for bad in (data[:-1], data + b"x", bytes(len(data))):
+            response = io.BytesIO(bad)
+            response.url = player.LAYERED_URL
+            self.network.return_value = response
+            with self.assertRaises(ValueError):
+                player.fetch(self.options["progress"], self.options["cancelled"], layered=True)
+            self.assertFalse((player.cache_base(layered=True) / player.LAYERED_ASSET).exists())
+        response = io.BytesIO(data)
+        response.url = player.LAYERED_URL
+        self.network.return_value = response
+        cached = player.fetch(self.options["progress"], self.options["cancelled"], layered=True)
+        self.network.assert_called_with(player.LAYERED_URL, timeout=30)
+        self.network.side_effect = AssertionError
+        self.assertNotEqual(cached.parent, original.parent)
+        self.assertEqual(player.digest(original), player.PIN)
+        self.assertEqual(player.fetch(self.options["progress"], self.options["cancelled"], layered=True), cached)
+        with self.assertRaisesRegex(ValueError, "verification"):
+            player.extract(original, self.root / "wrong", layered=True)
+        with patch.dict(stock.UPSTREAM_0910, {"vise_core.dll": "0"*64}):
+            with self.assertRaisesRegex(ValueError, "incompatible"):
+                player.extract(cached, self.root / "corrupt", layered=True)

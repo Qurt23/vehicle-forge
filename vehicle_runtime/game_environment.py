@@ -17,8 +17,9 @@ from .platform_support import require_windows_runner
 from .startup import original
 
 
-def source_title(home):
-    archive = Path(runners.environment(home)["archive"])
+def source_title(home, *, layered=False):
+    inputs = runners.environment(home, layered=True) if layered else runners.environment(home)
+    archive = Path(inputs["archive"])
     from reference_data import settings
     from .core import load
     title = Path(load(settings(home))["title"]) if settings(home).is_file() else archive.parent/"game_scarlett_master.exe"
@@ -56,9 +57,9 @@ def _empty_session_directory(path):
 
 
 def plan(home,key,*,replace=False):
-    title=source_title(home)
     runners.directory(key)
     info=runners.inspect(key,display=True)
+    title=source_title(home, layered=True) if info.get("layered_vfs") else source_title(home)
     if info.get("private_player"):
         from .managed_player import check_workspace
         check_workspace(Path(info["original_path"]), workspace_paths.root(home))
