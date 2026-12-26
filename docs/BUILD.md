@@ -43,6 +43,8 @@ python tools/regression.py
 
 ## Optional developer diagnostics
 
+The optional [engine sound](ENGINE_SOUND.md) simulation uses `-DENGINE_SOUND=ON` in a separate build directory. Keep this option off for ordinary builds. Offline synthesis requires no VISE headers. An additional telemetry module is outside the approved six-file player configuration.
+
 Only use a dedicated and explicitly approved developer pairing. The player setup never acquires the SDK, builds or installs `vehicle_runtime.asi`. A developer with a separately authorized matching include directory containing `vise_game.hpp` can use the following commands after setting `VISE_INCLUDE_DIR` in their own shell.
 
 ```powershell
