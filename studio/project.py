@@ -208,7 +208,12 @@ def validate(p, *, source_only=False):
         if (retain or p["config"].get("panels") or not p["fit"].get("private_handling_info")
                 or p["config"].get("wheel_source")!="native" or p["fit"].get("seat_group_offsets")
                 or p["config"].get("apply_seat_anchors") or p["fit"].get("omit_visuals")):
-            raise ValueError("Select native wheels, fixed body and private handling without seat offsets")
+            problems = ["Select native wheels, fixed body and private handling without seat offsets."]
+            if p["config"].get("apply_seat_anchors"):
+                problems.append("Uncheck Fit native seats.")
+            if p["fit"].get("omit_visuals"):
+                problems.append("In Components, check every optional donor drawable to retain it.")
+            raise ValueError(" ".join(problems))
     if donor=="deviant" and (not retain or p["config"].get("wheel_source")!="native"
             or p["fit"].get("private_handling_info") is not True or p["fit"].get("handling_overrides")
             or p["fit"].get("occupant_layout")

@@ -1,5 +1,6 @@
 """Explicit donor and moving panel selection for model imports and open projects."""
 from copy import deepcopy
+from functools import partial
 
 import numpy as np
 from PySide6.QtCore import Qt
@@ -155,15 +156,18 @@ class DonorDialog(QDialog):
                 progress.setWindowFlag(Qt.WindowType.WindowCloseButtonHint,False)
                 progress.setCancelButton(None)
                 progress.setMinimumDuration(0)
-                worker=Work(self,lambda:candidate(p,donor,panels,self.doc,self.data))
+                # Keep Qt owners out of the task. Capturing the dialog here can
+                # destroy it while Qt is processing deferred worker deletion.
+                worker = Work(self, partial(candidate, p, donor, panels, self.doc, self.data))
                 worker.finished.connect(progress.accept)
                 worker.start()
                 progress.exec()
                 worker.wait()
+                worker.deleteLater()
+                progress.deleteLater()
                 if worker.error:
                     raise ValueError(worker.error)
-                self.selection=worker.result
-                worker.deleteLater()
+                self.selection = worker.result
             else:
                 self.selection = candidate(p, donor, panels, self.doc, self.data)
         except (ValueError, OSError, KeyError, IndexError, TypeError) as exc:

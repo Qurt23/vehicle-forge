@@ -1,6 +1,9 @@
 """Exercise Studio import, cancellation and project persistence without native assets."""
 from copy import deepcopy
 from pathlib import Path
+import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -111,6 +114,22 @@ class DonorSelectionTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"native wheels"):
                 project.validate(p,source_only=True)
 
+    def test_fixed_body_lists_incompatible_automatic_settings(self):
+        p = deepcopy(self.original)
+        p["fit"] = {"omit_visuals": ["attachment"]}
+        p["config"]["apply_seat_anchors"] = True
+        with self.assertRaisesRegex(ValueError, "Fit native seats.*Components.*optional donor"):
+            candidate(p, "schafter3", {}, self.doc, self.data)
+
+    def test_visible_donor_change_survives_deferred_deletion(self):
+        # A Qt abort after the modal loop would also terminate the test runner.
+        with tempfile.TemporaryDirectory() as folder:
+            env = dict(os.environ, LOCALAPPDATA=folder, APPDATA=folder, QT_QPA_PLATFORM="offscreen")
+            result = subprocess.run(
+                [sys.executable, "-B", str(Path(__file__).resolve()), "--dialog-probe"],
+                env=env, cwd=project.ROOT, capture_output=True, timeout=40)
+        self.assertEqual(result.returncode, 0, (result.stdout, result.stderr))
+
     def test_incompatible_handling_fails_before_reference_preparation(self):
         before = deepcopy(self.original)
         with patch.object(project, "native_build_inputs") as prepare:
@@ -198,3 +217,40 @@ class DonorSelectionTests(unittest.TestCase):
             self.assertTrue(ui.clean_components.isEnabled())
             self.assertEqual(ui.p["fit"]["handling_overrides"], self.original["fit"]["handling_overrides"])
         ui.hide()
+
+
+def _dialog_probe():
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QDialogButtonBox
+
+    app = QApplication.instance() or QApplication([])
+    main._verify_offline = True
+    with patch("main.runners.detect"):
+        ui = main.Studio()
+    with tempfile.TemporaryDirectory() as folder:
+        assert ui.open(project.ROOT / "examples/kestrel/kestrel.glb", import_folder=Path(folder))
+        ui.apply_seats.setChecked(False)
+        for box in ui.attachments.values():
+            box.setChecked(True)
+
+        def confirm():
+            dialog = app.activeModalWidget()
+            dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.Ok).click()
+
+        def reject(dialog, title, message):
+            print(message, flush=True)
+            dialog.reject()
+
+        with patch("project.native_build_inputs") as prepare, \
+                patch("donor_selection.QMessageBox.warning", side_effect=reject):
+            for donor in ("schafter3", "phoenix", "schafter3", "italirsx"):
+                ui.template.setCurrentIndex(ui.template.findData(donor))
+                QTimer.singleShot(35, confirm)
+                ui.choose_donor()
+                app.processEvents()
+                assert ui.p["template"] == donor and prepare.call_args.args[0] == donor
+        ui.hide()
+
+
+if __name__ == "__main__" and sys.argv[1:] == ["--dialog-probe"]:
+    _dialog_probe()
