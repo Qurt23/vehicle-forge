@@ -8,6 +8,40 @@ from donor_deformation import bindings, records, transfer
 
 
 class DonorDeformation(unittest.TestCase):
+    def test_fixed_shell_and_lamps_never_inherit_the_first_door(self):
+        from donor_deformation import fixed_bindings
+        bones=[dict(name=name,index=i) for i,name in enumerate(
+            ("chassis","door_pside_f","headlight_l","indicator_rf","headlight_l_glass"))]
+        for lod in (0,1):
+            ids=np.array([1,4,0,3,2])
+            values=np.array([77,44,11,33,22],dtype="<u8")+lod*100
+            row=ids,np.zeros((5,3)),values
+            with patch("donor_deformation.rigid_samples",return_value=[row]):
+                result=fixed_bindings(None,lod,"schafter3",bones)
+            self.assertEqual(set(result),{0,2,3,4})
+            for index,bone in enumerate(ids[1:],1):
+                self.assertEqual(transfer(result,bone,[(0,0,0)]),values[index:index+1].tobytes())
+
+    def test_coarse_missing_lamp_requires_matching_high_bind(self):
+        from donor_deformation import fixed_bindings
+        bones=[dict(name=name,index=i,parent=0,bind_matrix=[1,0,0]) for i,name in enumerate(
+            ("chassis","headlight_r"))]
+        coarse=np.array([0]),np.zeros((1,3)),np.array([11],dtype="<u8")
+        high=np.array([0,1]),np.zeros((2,3)),np.array([22,33],dtype="<u8")
+        for changed in (None,dict(index=5),dict(parent=2),dict(bind_matrix=[.99,0,0])):
+            source=[bones[0],bones[1] | (changed or {})]
+            with self.subTest(changed=changed), \
+                    patch("donor_deformation.rigid_samples",side_effect=[[coarse],[high]]), \
+                    patch("reference_data.reference",return_value=(None,dict(drawable=dict(skeleton=source)))), \
+                    patch("reference_fragment.ReferenceFragment"):
+                if changed:
+                    with self.assertRaisesRegex(ValueError,"Incompatible headlight_r"):
+                        fixed_bindings(None,1,"schafter3",bones)
+                else:
+                    samples=fixed_bindings(None,1,"schafter3",bones)
+                    self.assertEqual(samples[0][1].tolist(),[11])
+                    self.assertEqual(samples[1][1].tolist(),[33])
+
     def test_selected_panels_exclude_other_owners_and_refresh_each_lod(self):
         names = ["chassis", "door_dside_f", "window_lf", "indicator_lf", "door_pside_f"]
         skeleton = [dict(index=i, name=name) for i, name in enumerate(names)]

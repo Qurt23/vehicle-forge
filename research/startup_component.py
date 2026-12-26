@@ -57,17 +57,19 @@ def verify_wheel_catalog(body, name, original=None):
 def prepare(info,table,name,add,weights_pool,include_wheels=False):
     b=info[16:]
     blocks=directory(b)
+    shift=2 if len(blocks)==27 else 0
     def pool(i):
+        i-=shift
         _,n,p=blocks[i-1]
         return bytearray(b[system(p):system(p)+n])
-    if len(blocks)!=29 or u("Q",pool(28),8)!=identity(name):
+    if len(blocks)+shift!=29 or u("Q",pool(28),8)!=identity(name):
         raise ValueError("unexpected linked catalog")
     extra=[(0x3aace08d,weights_pool)]
     def new(tag,data):
         extra.append((tag,data))
         return len(table)+len(extra)
     def typed(i,tag=None):
-        return new(blocks[i-1][0] if tag is None else tag,pool(i))
+        return new(blocks[i-1-shift][0] if tag is None else tag,pool(i))
     def link(row,field,value):
         struct.pack_into("<Q",row,field,value)
     lod=pool(19)
@@ -88,9 +90,9 @@ def prepare(info,table,name,add,weights_pool,include_wheels=False):
     wheels=None
     if include_wheels:
         header=pool(27)
-        if (blocks[26][:2]!=(WHEEL_HEADER,56) or blocks[15][:2]!=(WHEEL_DATA,112)
-                or blocks[16][:2]!=(0x13,8) or u("Q",header,8)!=identity(name)
-                or struct.unpack_from("<IIQIIQ",header,16)!=(4,4,16,4,4,17)):
+        if (blocks[26-shift][:2]!=(WHEEL_HEADER,56) or blocks[15-shift][:2]!=(WHEEL_DATA,112)
+                or blocks[16-shift][:2]!=(0x13,8) or u("Q",header,8)!=identity(name)
+                or struct.unpack_from("<IIQIIQ",header,16)!=(4,4,16-shift,4,4,17-shift)):
             raise ValueError("Incompatible linked donor wheel header")
         mounts=wheel_records(pool(16))
         aux=pool(17)
@@ -117,10 +119,16 @@ def finish(out,stock,info,extra,pos,tail,end):
     struct.pack_into("<Q",out,end+84*16+8,0x50000000+dst)
     dst+=size
     start=system(u("Q",b,40))
-    types={15:0xfd51a102,16:0xf377e8c8,17:0x35113883,18:0xa73568b2,19:0x100,20:0x101}
+    # Resolve by type identity. The linked resource includes a donor-specific
+    # number of pools and schema rows. Preserve the established emission order.
+    types=[0xfd51a102,0xf377e8c8,0x35113883,0xa73568b2,0x100,0x101]
     if any(tag==WHEEL_HEADER for tag,_ in extra):
-        types.update({12:0xf92d846f,13:WHEEL_HEADER,14:WHEEL_DATA})
-    for j,expected in types.items():
+        types.extend((0xf92d846f,WHEEL_HEADER,WHEEL_DATA))
+    kinds=[u("I",b,start+j*32) for j in range(u("H",b,72))]
+    for expected in types:
+        if kinds.count(expected)!=1:
+            raise ValueError("Missing or repeated component type")
+        j=kinds.index(expected)
         row=bytearray(b[start+j*32:start+(j+1)*32])
         typ=u("I",row,0)
         if typ!=expected:

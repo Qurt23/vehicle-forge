@@ -41,8 +41,9 @@ def layout_for(p):
     if index.get("build")!="1.0.2.1":raise ValueError("Unsupported title build")
     archive=Path(index["title"]).with_name("packs.rpf")
     stamp=archive.stat()
-    # The current compiler's super_low option inherits the Tempesta layout.
-    donor="tempesta" if p["fit"].get("occupant_layout")=="super_low" else p["template"]
+    from donor_profiles import occupant_profile
+    layout=occupant_profile(p["template"],p["fit"].get("occupant_layout"))
+    donor=layout[0] if layout else p["template"]
     return stock_layout(str(archive),stamp.st_size,stamp.st_mtime_ns,donor)
 
 

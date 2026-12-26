@@ -58,7 +58,7 @@ def main(*,vehicle=None):
         if args.model_id:
             import re
             if (not complex_materials or not re.fullmatch(r"[a-z0-9_]+", args.model_id)
-                    or args.model_id in ("phoenix","deviant")):
+                    or args.model_id in ("phoenix","deviant","schafter3","italirsx")):
                 raise ValueError("independent export requires a distinct model ID and the complex drawable writer")
             manifest["modelId"] = args.model_id
         binding=None

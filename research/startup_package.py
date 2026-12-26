@@ -18,9 +18,30 @@ def info_resource(body,model,donor="phoenix"):
     struct.pack_into("<Q",payload,rows[0][0]+8,identity(model))
     return struct.pack("<4s4BII",b"RSC8",3,31,0,0,len(payload),3)+payload
 
+def native_paint(donor, rows, requested, catalog):
+    # Slot 36, the shader bindings and part table are specific to Phoenix.
+    # Other profiles retain imported surface colours and texture assignments.
+    if donor!="phoenix":
+        if requested:
+            raise ValueError("The native graphite paint profile requires Phoenix")
+        return None
+    if rows and catalog:
+        from automotive import graphite_profile
+        return graphite_profile(rows) or requested
+    return requested
+
+
 def build(source,archive,model,info=None,catalog=None,*,fit=None,donor="phoenix"):
-    from donor_profiles import require
+    from donor_profiles import FIXED_PROFILES, occupant_profile, require
+    import handling_catalog
     require(donor)
+    independent=(fit or {}).get("private_handling_info",False)
+    overrides=handling_catalog.validate((fit or {}).get("handling_overrides",{}),independent,donor=donor)
+    layout=(fit or {}).get("occupant_layout")
+    occupant_profile(donor,layout)
+    if donor in FIXED_PROFILES and (info is None or catalog is None
+            or (fit or {}).get("private_handling_info") is not True):
+        raise ValueError("Additional donors require local vehicle info, catalog and private handling")
     if not model.isascii() or not model.isidentifier() or model.lower()!=model:
         raise ValueError("invalid model id")
     paint=(fit or {}).get("paint")
@@ -28,11 +49,7 @@ def build(source,archive,model,info=None,catalog=None,*,fit=None,donor="phoenix"
     sidecar=source/"automotive.json"
     if rows is None and sidecar.is_file():
         rows=json.loads(sidecar.read_text())
-    if rows and catalog:
-        from automotive import graphite_profile
-        auto=graphite_profile(rows)
-        if auto:
-            paint=auto
+    paint=native_paint(donor,rows,paint,catalog)
     rgb=None
     if paint:
         from native_materials import srgb
@@ -55,6 +72,11 @@ def build(source,archive,model,info=None,catalog=None,*,fit=None,donor="phoenix"
         accents=[i for i,r in enumerate(rows) if r["role"]=="accent" and any(r["emission"])]
         slots={**dict.fromkeys(slots,36),**relative_parts(rows)}
     imported=json.loads((source/"import.json").read_bytes()) if (source/"import.json").is_file() else {}
+    cfg=imported.get("configuration",{})
+    if donor in FIXED_PROFILES and ("importedWheelAssembly" in imported or cfg.get("apply_seat_anchors")
+            or cfg.get("panels") or cfg.get("retain_donor_windows") or (fit or {}).get("omit_visuals")
+            or (fit or {}).get("seat_group_offsets")):
+        raise ValueError("Fixed-body profiles require native wheels without panel or seat edits")
     assembly=imported.get("importedWheelAssembly")
     if "importedWheelAssembly" in imported:
         from wheel_assembly import validate_components
@@ -107,14 +129,12 @@ def build(source,archive,model,info=None,catalog=None,*,fit=None,donor="phoenix"
     early_info=None
     if catalog is not None:
         if key is None:raise ValueError("component catalog requires vehicle info")
-        from component_catalog import link_donor_info
-        early_info=link_donor_info(files[key+".zmt"],catalog.read_bytes(),model,donor)
+        from component_catalog import link_donor_info, donor_catalog
+        early_info=link_donor_info(files[key+".zmt"],donor_catalog(donor,archive,catalog),model,donor)
     if paint:
         files[key+".zmt"]=paint_info(files[key+".zmt"])
     choice=(fit or {}).get("vehicle_class")
     exclude=(fit or {}).get("omit_visuals",[])
-    layout=(fit or {}).get("occupant_layout")
-    independent=(fit or {}).get("private_handling_info",False)
     if independent:
         from handling_info import clone
         files[model+"_handlinginfo.zmt"]=clone(archive,model,donor)
@@ -154,8 +174,6 @@ def build(source,archive,model,info=None,catalog=None,*,fit=None,donor="phoenix"
     if localized:manifest["labelVersion"]=1
     if years:manifest["modelYear"]=years[model]
     if independent:manifest.update(privateHandlingInfo=True,handlingRevision=2)
-    import handling_catalog
-    overrides=handling_catalog.validate((fit or {}).get("handling_overrides",{}),independent)
     if overrides:manifest["handlingOverrides"]=overrides
     if exclude:manifest["omitVisuals"]=exclude
     if layout:manifest["occupantLayout"]=layout

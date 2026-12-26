@@ -22,6 +22,39 @@ def candidate():
 
 
 class Profiles(unittest.TestCase):
+    def test_graphite_only_uses_the_matching_native_part_table(self):
+        from startup_package import native_paint
+        rows=[dict(role="paint",textures={},linear=[.019,.019,.019,1])]
+        profile=native_paint("phoenix",rows,None,True)
+        self.assertEqual(profile["material_indices"],[0])
+        for donor in ("deviant","schafter3","italirsx"):
+            with self.subTest(donor=donor):
+                self.assertIsNone(native_paint(donor,rows,None,True))
+                with self.assertRaisesRegex(ValueError,"requires Phoenix"):
+                    native_paint(donor,rows,profile,True)
+
+    def test_fixed_profile_checks_also_apply_to_existing_manifests(self):
+        for donor,layout,wrong in (("schafter3","schafter3","super_low"),
+                                   ("italirsx","super_low","schafter3")):
+            row=candidate()
+            row.pop("panelSections")
+            row.update(donor=donor,retainDonorWindows=False,occupantLayout=layout)
+            row["componentCatalog"]["profile"]=donor
+            self.assertEqual(package_profile(row),donor)
+            for change in (dict(occupantLayout=wrong),dict(occupantLayout="unknown"),
+                           dict(omitVisuals=["bonnet"]),dict(importedWheelAssembly=["tyres"]),
+                           dict(paintRGB=[38]*3),dict(materials=[dict(nativePart=36)])):
+                with self.subTest(donor=donor,change=change), self.assertRaises(ValueError):
+                    package_profile(row|change)
+
+    def test_package_builder_checks_the_actual_donor_before_io(self):
+        from startup_package import build
+        for donor,field,value in (("schafter3","fEngineInertia",.3),
+                                  ("italirsx","fSuspensionRaise",.03)):
+            fit=dict(private_handling_info=True, handling_overrides={field:value})
+            with self.assertRaisesRegex(ValueError,donor+".*"+field):
+                build(None,None,"demo",fit=fit,donor=donor)
+
     def test_fitted_examples_use_stock_phoenix_and_private_deviant_handling(self):
         from tests.fixtures.panel_vehicle.fitted import fitted_project
         from startup_family import PHOENIX_HOOD, PHOENIX_INDUCTION
@@ -47,7 +80,8 @@ class Profiles(unittest.TestCase):
                 name=path.stem.split("_")[0]
                 return dict(drawable=dict(skeleton=[dict(name=name,parent=None)]))
             with patch.object(reference_data,"extract",side_effect=extract):
-                self.assertEqual(len(reference_data.generate(source)["records"]),6)
+                self.assertEqual(set(reference_data.generate(source)["records"]),
+                                 {d+s+".zft" for d in PINS for s in TIERS})
                 (source/"deviant_mid.zft").unlink()
                 with self.assertRaisesRegex(ValueError,"deviant_mid.zft"):
                     reference_data.generate(source)
