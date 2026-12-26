@@ -36,7 +36,7 @@ Turn a vehicle model into an editable project, preview it in Studio and install 
 1. Download the [GitHub main source ZIP](https://github.com/zexrox/vehicle-forge/archive/refs/heads/main.zip) using **Code → Download ZIP**. This link returns the previous version until the update is published.
 2. Extract the complete archive to a new local folder.
 3. Double-click [**VehicleForge.exe**](docs/WINDOWS_ENTRY.md). Allow about 102 MiB for eight editor libraries on Python 3.12 and 11 MiB for private Python if missing. Verified files can be reused [offline](docs/GETTING_STARTED.md#offline-recovery).
-4. In **Runner setup**, choose the [original runner folder](docs/RUNNER_PROFILES.md). For Play, keep **VISE 0.9.7** and provide readable authorized startup data or a [verified META/XML export](docs/GETTING_STARTED.md#runner-recognized-add-ons-unavailable). Review the pairing and select the original game folder. The [included image encoder](compiler/prebuilt/NOTICES.md) needs no developer tools.
+4. In **Runner setup**, choose the [original runner folder](docs/RUNNER_PROFILES.md). Keep **Use Vise Forge (recommended)** selected. Approve the private copy and choose the authorized game folder. Studio verifies the player automatically. No XML export, SixNG or build tools are needed.
 5. Drop a supported vehicle archive or model into Studio. Review the vehicle and save your project.
 6. Choose **Compile & Install** and check the destination. After installation, select **Launch Game**. Load a save and use F4 to find the vehicle in the spawner.
 
@@ -46,17 +46,17 @@ Turn a vehicle model into an editable project, preview it in Studio and install 
 
 Use a complete original Windows x64 installation and your authorized title 1.0.2.1 files. Studio prepares a private copy and checks six official VISE files. The two tested builds need no runner download, source checkout, executable patches, diagnostic plugin or development tools. Allow about **4.5 GiB per runner profile on the game volume** plus workspace, cache and staging space. The game drive must support Windows hardlinks, normally on NTFS. See [storage and recovery](docs/GETTING_STARTED.md).
 
-| Original runner with VISE 0.9.7 | [Earlier host gameplay](docs/ORIGINAL_RUNNERS.md#evidence-and-limits) · final ZIP acceptance pending |
+| Original runner with Vise Forge | [Local gameplay evidence](docs/ORIGINAL_RUNNERS.md#evidence-and-limits) · title 1.0.2.1 |
 |---|---|
-| LARP More Better 0.8.1 | Standard x64 executable. Four add-ons alongside 327 originals. The alternate Zen build is outside this test. |
-| VODKA 0.9.0 | Standard x64 executable. Four add-ons alongside 327 originals. Leave the installer lock in place. |
+| LARP More Better 0.8.1 | Standard x64 executable. Six add-ons alongside 327 originals. The alternate Zen build is outside this test. |
+| VODKA 0.9.0 | Standard x64 executable. Six add-ons alongside 327 originals. Leave the installer lock in place. |
 | Other profiles | Existing approved profiles stay separate. Previous VODKA 0.8.1 sessions used a different setup. PascalVODKA remains experimental. |
 
-**VISE 0.9.10 is for preparation only.** Both runners completed [setup without a manual XML export](docs/ORIGINAL_RUNNERS.md#evidence-and-limits) on clean Windows 11 installations. Both crashed during game initialization on the test PC. Studio blocks Play and Play shortcuts for these profiles. To play, select a separate 0.9.7 profile. Existing profiles keep their version.
+**Local preview.** The separate Vise Forge 0.9.10-forge.1 download (4.52 MiB) has been tested from a local distribution candidate. Public setup needs the matching [fork release](docs/RELEASE.md) first. Existing profiles keep their version. [Official VISE 0.9.7](docs/GETTING_STARTED.md#choose-a-vise-version) still needs readable original startup data or an authorized export.
 
 ### Play with Studio closed
 
-In **Runner setup**, choose **Save Play shortcut…** for your prepared 0.9.7 profile. Keep the extracted folder and use the new shortcut after closing Studio. The original launcher’s Play button still starts the ordinary installation. Deleting the shortcut undoes the link. See [Play settings, updates and earlier launcher profiles](docs/PERSISTENT_PLAY.md).
+In **Runner setup**, choose **Save Play shortcut…** for your prepared profile. Keep the extracted folder and use the new shortcut after closing Studio. The original launcher’s Play button still starts the ordinary installation. Deleting the shortcut undoes the link. See [Play settings, updates and earlier launcher profiles](docs/PERSISTENT_PLAY.md).
 
 ## In Studio and in game
 

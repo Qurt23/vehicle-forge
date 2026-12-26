@@ -9,9 +9,9 @@
 | VODKA 0.8.1 | Reviewed original hash | Earlier gameplay used an adapted build |
 | PascalVODKA | Version dependent | Experimental |
 
-The default on both verified builds is a separate, byte-identical copy with [pre-staged game files](ORIGINAL_RUNNERS.md). Original VISE 0.9.7 mounts the resources. Both previously reached 331 definitions with 327 unchanged originals and 20 resource registrations. No extra player package, code patch, developer toolchain or Startup ABI-1 is required. With 0.9.7 a protected startup file needs a [verified export or provider](RESOURCES.md#protected-startup-file) for both runners. The complete setup and [Play shortcut](PERSISTENT_PLAY.md) remain subject to final acceptance.
+Studio uses a separate, byte-identical copy with [pre-staged game files](ORIGINAL_RUNNERS.md). Both original programs reached native gameplay with Vise Forge, 327 unchanged definitions, six independent additions and 30 registered resources. No adapted runner, source repository, XML export, compiler or Startup ABI-1 is required.
 
-**VISE 0.9.10 (experimental)** supports preparation, compilation and package installation in a separate profile. On clean Windows 11 installations both runners completed setup with the verified 1.0.2.1 `common.rpf` and no manual META/XML export. Both [crashed during game initialization](ORIGINAL_RUNNERS.md#evidence-and-limits) on the test PC. Play and Play shortcuts are blocked for 0.9.10. Select 0.9.7 for gameplay.
+Official VISE 0.9.7 remains a [separate fallback](GETTING_STARTED.md#choose-a-vise-version) with authorized startup data. Profiles from the failed official VISE 0.9.10 experiment remain blocked. Reselect the original installation to prepare Vise Forge.
 
 Keep existing installations. All evidence below is scoped to the stated profiles and versions. See the [startup contracts](RUNNER_CONTRACT.md) for the developer fallback.
 
@@ -77,9 +77,9 @@ The source ZIP excludes private players, launchers, VISE and game files. An appr
 
 ## Player files
 
-The experimental original-runner mode uses [VISE 0.9.10](https://github.com/letilav0/VISE/releases/tag/v0.9.10) with [separate archive and file hashes](../vehicle_runtime/player.py). The hashes below apply to **0.9.7**.
+The default Vise Forge 0.9.10-forge.1 has its own [archive, source and component pins](../vehicle_runtime/player.py). The hashes below apply to the **official 0.9.7 fallback**.
 
-For **both** hosts above, selecting the folder checks the local pairing and existing files. Confirm the exact pairing when asked. Studio reuses a complete set or verified cache, or obtains [the original VISE 0.9.7 Windows x64 bundle](https://github.com/letilav0/VISE/releases/tag/v0.9.7). The sole asset is `VISE-Runner-Bundle-0.9.7-windows-x64.zip`, 16,076,139 bytes. Its SHA-256 matches the release API and upstream checksum list.
+For **both** hosts using that fallback, selecting the folder checks the local pairing and existing files. Confirm the exact pairing when asked. Studio reuses a complete set or verified cache, or obtains [the original VISE 0.9.7 Windows x64 bundle](https://github.com/letilav0/VISE/releases/tag/v0.9.7). The sole asset is `VISE-Runner-Bundle-0.9.7-windows-x64.zip`, 16,076,139 bytes. Its SHA-256 matches the release API and upstream checksum list.
 
 `22a939caae53e8982e54e299b98d354dc501dd2632234c28a84c3f2228f204e8`
 

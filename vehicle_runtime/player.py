@@ -26,16 +26,16 @@ URL = "https://github.com/letilav0/VISE/releases/download/v0.9.7/" + ASSET
 # Matches both the release API asset digest and upstream SHA256SUMS.txt.
 PIN = "22a939caae53e8982e54e299b98d354dc501dd2632234c28a84c3f2228f204e8"
 SIZE = 16076139
-# Separate, opt-in original-runner tests. Never upgrade an existing installation.
+# The acquisition pin is separate from the path-bound approval for each player.
 FORGE_VERSION = "0.9.10-forge.1"
-FORGE_SOURCE = "2679806e825fdcabda1b6e98b5bffc953186950f"
+FORGE_SOURCE = "71e2af129e82738acc163dd9048aef81bbaba84f"
 FORGE_UPSTREAM = "331c34c436040ece900668ce9da5e3d89cd6210f"
 LAYERED_ASSET = f"Vise-Forge-{FORGE_VERSION}-windows-x64.zip"
 LAYERED_URL = f"https://github.com/zexrox/vise-forge/releases/download/v{FORGE_VERSION}/{LAYERED_ASSET}"
-LAYERED_PIN = "d229fc0ca096e9b70c7dbb919bbf293e8b7b3c6d424e0359a59b8352fc7df41e"
-LAYERED_SIZE = 4736637
+LAYERED_PIN = "8856f996acc970b974c79a6310bab32a373e4f443cfebde5ba4c30812912bcb8"
+LAYERED_SIZE = 4737108
 FORGE_0910 = {
-    "plugins/vise-menu.asi": "1417d93e6c7005becd3c8e411e4e8f38d37fcce00171dab51b16c0fb2c01adc2",
+    "plugins/vise-menu.asi": "3de0d73f2ad719492d2231ea414b5fae8f878810403d35077d6e6662f0247ef1",
     "plugins/vise-vfs.asi": "9184affdf4bd2584243f56e93aaedf4dea9746460cf06468f4c7e8de4d9eaa8a",
     "profiles/1.0.2.1.json": "4716aff968e8541f5920d983673c901961a6a1db96353110e928ff70d6bdfa22",
     "profiles/natives.1.0.2.1.json": "2ae5631f14f1c71ba3309ec6371226841128af288c10c6068c3819b2e24e15fd",
@@ -159,9 +159,10 @@ def fetch(progress, cancelled, *, layered=False):
         raise InterruptedError("Setup cancelled. Your profile is unchanged.")
     if exact(target, pin):
         return target
+    runtime = "Vise Forge" if layered else "VISE"
     local = OFFLINE / asset
     if local.is_file() and local.stat().st_size == size and exact(local, pin):
-        progress(f"Verifying the local VISE {version} archive…")
+        progress(f"Verifying the local {runtime} {version} archive…")
         with tempfile.TemporaryDirectory(dir=cache) as tmp:
             file = Path(tmp) / asset
             shutil.copyfile(local, file)
@@ -171,7 +172,7 @@ def fetch(progress, cancelled, *, layered=False):
                 raise ValueError("The VISE archive changed. Check the original ZIP and retry.")
             os.replace(file, target)
         return target
-    progress(f"Downloading VISE {version} from GitHub ({size / 1024**2:.1f} MiB)…")
+    progress(f"Downloading {runtime} {version} from GitHub ({size / 1024**2:.1f} MiB)…")
     with tempfile.TemporaryDirectory(dir=cache) as tmp:
         file = Path(tmp) / asset
         try:
@@ -211,7 +212,7 @@ def extract(source, stage, *, layered=False):
             if manifest.file_size > 32768 or json.loads(z.read(manifest)) != dict(
                     schema=1, version=FORGE_VERSION, source=FORGE_SOURCE,
                     upstream=FORGE_UPSTREAM, components=components):
-                raise ValueError("Vise Forge version mismatch. Download the matching runtime again.")
+                raise ValueError("The Vise Forge manifest is incompatible. Download the matching runtime again.")
         for key in (*components, *notices):
             item = z.getinfo(asset[:-4] + "/" + key)
             if item.file_size > 16 * 1024 * 1024:

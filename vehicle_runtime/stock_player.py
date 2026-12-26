@@ -16,9 +16,11 @@ from .runner_dependencies import requirements
 
 SCOPE = "original-vfs-097"
 # Never reuse the crashed official 0.9.10 profile or its path-bound approval.
+LEGACY_LAYERED_SCOPE = "original-vfs-0910"
+FORGE_NAME = "Vise Forge " + player.FORGE_VERSION
 LAYERED_SCOPE = "vise-forge-" + player.FORGE_VERSION
 FORGE_0910 = player.FORGE_0910
-LAYERED_NOTICE = "This installation needs a separate verified Vise Forge profile before Play."
+LAYERED_NOTICE = "Original VISE 0.9.10 cannot start this profile. Choose a separate Vise Forge or VISE 0.9.7 profile."
 _LMB_FILES = ("msvcp140.dll", "SDL3.dll", "vcruntime140.dll", "vcruntime140_1.dll")
 _LMB_DIRS = ("dlss", "fsr", "legal", "presets", "streamline", "xess")
 
@@ -102,7 +104,8 @@ def verify(exe, target, *, layered=False):
         if not player.exact(folder / "D3D12" / name, value):
             raise ValueError("Check Direct3D in the private runner folder.")
     if player.conflicts(folder) or any(not player.exact(folder / f, h) for f, h in components.items()):
-        raise ValueError("The private runner needs the exact verified component set for its selected runtime.")
+        name = "exact verified Vise Forge" if layered else "exact official VISE"
+        raise ValueError(f"The private runner needs the {name} component set. Select the original folder again.")
     expected = set(files) | set(components) | {"D3D12/" + n for n in spec["agilityFiles"]}
     for item in folder.iterdir():
         if item.name == "mods":

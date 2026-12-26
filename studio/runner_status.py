@@ -14,7 +14,7 @@ def needs_player_setup(info):
 
 def setup_blocker(info):
     if info.get("prepare_original"):
-        return ("Studio can use your original runner in a private folder with VISE. "
+        return ("Studio can use your original runner in a private folder with Vise Forge. "
                 "The game drive needs hardlink support and 4.5 GiB of free space.")
     if info.get("stock_target"):
         if info.get("source_build"):

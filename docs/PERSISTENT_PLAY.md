@@ -1,14 +1,14 @@
 # Play installed vehicles with Studio closed
 
-For the two [verified original runners](ORIGINAL_RUNNERS.md), select a 0.9.7 profile and use **Launch Game** in Studio or the saved profile shortcut to play with add-ons. The original launcher’s **Play** button starts the ordinary installation. Both original executables stay unchanged.
+For the two [verified original runners](ORIGINAL_RUNNERS.md), select the prepared profile and use **Launch Game** in Studio or the saved profile shortcut to play with add-ons. The original launcher’s **Play** button starts the ordinary installation. Both original executables stay unchanged.
 
-**VISE 0.9.10 is for preparation only.** Both runners [crashed at game initialization](ORIGINAL_RUNNERS.md#evidence-and-limits). Studio blocks shortcut creation. This version refuses older 0.9.10 shortcuts that point to its Play script. Retire shortcuts that still point to an older Studio folder. Choose a separate 0.9.7 profile to play.
+**Older official 0.9.10 profiles** remain blocked after [startup failures](ORIGINAL_RUNNERS.md#evidence-and-limits). Retire those shortcuts and prepare a separate Vise Forge profile. Existing approved 0.9.7 profiles remain available.
 
 Studio and direct Play reread matching launcher settings. VODKA Auto uses the primary display and console budget. Explicit launcher arguments retain priority. Private sessions refresh the game settings file when its source changes, preserving divergent local preferences as a backup. Private LMB startup reads a separate copy of the current TOML. Resolve conflicting overrides in LMB before retrying. Do not enable Clean Launch. Launcher-specific plugin loaders and unreviewed graphics extensions are outside the verified contract.
 
 ## Private players created from an original folder
 
-1. [Choose VISE 0.9.7](GETTING_STARTED.md#choose-a-vise-version) and provide the authorized original startup data. Prepare the game files and use **Compile & Install**.
+1. [Prepare Vise Forge](GETTING_STARTED.md#choose-a-vise-version) with the original game folder and use **Compile & Install**.
 2. Select that profile in **Runner setup** and choose **Save Play shortcut…**. Select a writable folder outside the game and runner, for example your desktop.
 3. Close Studio and use **Play … - Vehicle Forge**. The name includes the runner and a profile identifier. Make a separate shortcut for each installation. It stays bound to its original target even if you switch profiles in Studio. Close one game before starting another.
 4. To unlink, delete only the shortcut. If you move the source, change the interpreter, rebind the title or replace a runner, verify the profile in Studio and create another shortcut. An existing file is never silently replaced.

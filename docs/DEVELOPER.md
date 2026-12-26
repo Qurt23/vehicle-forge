@@ -1,8 +1,8 @@
 # First change in Vehicle Forge
 
-Studio, source conversion, native linking and package state live here. Start with the [Windows build guide](BUILD.md). Open Kiri ’86 and validate the project. The [Studio guide](WORKSPACE.md) describes the expected result. The default player uses original VISE 0.9.7. Vise Forge and optional diagnostics have separate development and approval workflows.
+Studio, source conversion, native linking and package state live here. Start with the [Windows build guide](BUILD.md). Open Kiri ’86 and validate the project. The [Studio guide](WORKSPACE.md) describes the expected result. Supported originals use [Vise Forge](RELEASE.md) by default. Official VISE 0.9.7 retains its own approval and data requirements.
 
-The [experimental 0.9.10 path](ARCHITECTURE.md#startup-data) uses a separate approved profile for preparation only. Keep Play and shortcuts blocked after the [two native startup failures](ORIGINAL_RUNNERS.md#evidence-and-limits). Both original-runner modes use the included encoder and need no development tools. When changing startup handling, check [pairing isolation](../tests/test_layered_player.py), [patch ownership and rollback](../tests/test_layered_vfs.py) and [profile switching](../studio/test_layered_setup.py). Recheck generated instructions with the pinned parser before testing native loading. Keep developer tools and diagnostic plugins out of ordinary setup.
+The [fork path](ARCHITECTURE.md#startup-data) uses an approved private profile. Keep the failed [official 0.9.10 experiment](ORIGINAL_RUNNERS.md#evidence-and-limits) isolated. Both original-runner modes use the included encoder and need no development tools. When changing startup handling, check [pairing isolation](../tests/test_layered_player.py), [patch ownership and rollback](../tests/test_layered_vfs.py) and [profile switching](../studio/test_layered_setup.py). Recheck generated instructions with the pinned parser before testing native loading. Keep developer tools and diagnostic plugins out of ordinary setup.
 
 ## Small test-driven change
 

@@ -38,6 +38,53 @@ class SessionStatus(unittest.TestCase):
             (root/cfg["provider"]).mkdir(parents=True)
             self.assertIn("invalid",status.snapshot(root,[])[1])
 
+    def test_legacy_layered_profile_never_recommends_play_or_restart(self):
+        from metadata_append import BASE_SHA
+        from vehicle_runtime.stock_player import LEGACY_LAYERED_SCOPE
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            project.save(root/"multi-host.json", dict(
+                root=work, provider="data/vise_addons", lastBody=BASE_SHA, transport=LEGACY_LAYERED_SCOPE))
+
+            def check(rows, expected):
+                states, note = status.snapshot(root, rows)
+                self.assertIn("0.9.10", note)
+                self.assertIn("Play blocked", note)
+                self.assertIn("0.9.7", note)
+                self.assertNotRegex(note.lower(), "launch|restart")
+                self.assertIn(expected, note)
+                return states
+
+            self.assertEqual(check([], "Compile & Install"), {})
+            provider = root/"data/vise_addons"
+            provider.mkdir(parents=True)
+            row = {"modelId": "example"}
+            index = dict(body=BASE_SHA, models=["example"], revisions={"example": status.revision(row)})
+            project.save(provider/"index.json", index)
+            self.assertEqual(check([row], "Startup staged")["example"], "Installed / Staged")
+            updated = dict(row, version=2)
+            self.assertIn("Pending update", check([updated], "Rebuild startup")["example"])
+            with patch.object(status, "process_stamp", return_value=42):
+                status.record_launch(root, 123, index)
+                self.assertIn("Active session", check([row], "Play blocked")["example"])
+                project.save(provider/"index.json", dict(index, body="stale"))
+                self.assertIn("Pending install", check([row], "missing or invalid")["example"])
+
+    def test_classic_profile_keeps_launch_and_recovery_hints(self):
+        from metadata_append import BASE_SHA
+        from vehicle_runtime.stock_player import SCOPE
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            self.assertIn("Local library only", status.snapshot(root, [])[1])
+            project.save(root/"multi-host.json", dict(
+                root=work, provider="data/vise_addons", lastBody=BASE_SHA, transport=SCOPE))
+            self.assertIn("prepare your first launch", status.snapshot(root, [])[1])
+            provider = root/"data/vise_addons"
+            provider.mkdir(parents=True)
+            self.assertIn("missing or invalid", status.snapshot(root, [])[1])
+            project.save(provider/"index.json", dict(body=BASE_SHA, models=[]))
+            self.assertIn("Launch to use staged packages", status.snapshot(root, [])[1])
+
     def test_running_process_has_stable_creation_stamp(self):
         import os
         stamp = status.process_stamp(os.getpid())

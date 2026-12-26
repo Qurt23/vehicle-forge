@@ -5,12 +5,12 @@
 - Add [experimental fixed-body donors](docs/MIXED_DONORS.md) from Qurt23. Keep model-specific handling overrides when reopening projects, reject incompatible seating and validate body, lamp and window ownership across levels of detail. The six-vehicle VODKA 0.9.0 test with VISE 0.9.7 received a group confirmation. Detailed donor checks remain open.
 
 - Reuse verified startup XML from an unchanged indexed installation and accept an authorized provider ZIP or a workspace export folder. VISE 0.9.7 remains the default and requires readable startup data.
-- Restrict [experimental VISE 0.9.10](docs/ORIGINAL_RUNNERS.md#evidence-and-limits) to preparation, compilation and installation. Clean Windows 11 setup without a manual XML export succeeded for both runners. Both crashed during game initialization. Play and shortcuts require the default 0.9.7 profile with authorized original startup data on these installations.
+- Default to [Vise Forge](docs/ORIGINAL_RUNNERS.md#evidence-and-limits) for fresh supported originals. Load the startup document through the native file device. Isolate old official 0.9.10 experiments, keep approved 0.9.7 profiles and show the active player in the library.
 
 - Studio and the runtime now share their file and identity helpers through vehicle_runtime/core.py. Finished packages can be checked, installed and removed without importing the editor. Existing package and index formats remain compatible.
 - Add optional [engine sound](docs/ENGINE_SOUND.md) synthesis and a separate experimental player. The default installation keeps the native donor audio. In-game telemetry requires a separate developer setup and remains unverified.
 
-- Prepare the two verified original Windows x64 programs, VODKA 0.9.0 and LARP More Better 0.8.1, with six official VISE 0.9.7 files. Stage the independent catalogue before title startup and serve resources through normal VISE streaming. Existing adapted profiles remain separate.
+- Prepare the two verified original Windows x64 programs, VODKA 0.9.0 and LARP More Better 0.8.1, with six verified runtime files. Stage the independent catalogue before title startup and serve resources through normal VISE streaming. Existing adapted profiles remain separate.
 - Protect shared title files during play and remove temporary links on normal exit. Keep one independent startup archive per profile. Reject unsupported game volumes, changed inputs and unknown files.
 - Save a named Play shortcut without editing the original launcher. Verify its installation each time, including after switching profiles in Studio. Full gameplay through this shortcut is pending.
 - Use the original suspension frames and per-model wheel catalogue. Keep rolling surfaces separate from calipers and apply the checked visual wheel binding at every tier. Recompile to update older vehicles.

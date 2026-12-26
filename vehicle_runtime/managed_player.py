@@ -198,6 +198,8 @@ def prepare(key, stock, fingerprint, *, consent, progress, cancelled, source_bui
     player.regular(record)
     before = load(record)
     required = runners.required_layered(key, before)
+    if "runtimePin" in before and before["runtimePin"] != player.LAYERED_PIN:
+        raise ValueError("This profile is for a different Vise Forge version. Open the original runner again.")
     if required is not None and (original_vfs is not True or layered is not required):
         raise ValueError("This profile is bound to another VISE version. Choose a separate profile.")
     # A missing or relocated Player directory is not permission to change

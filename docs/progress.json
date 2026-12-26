@@ -13,7 +13,7 @@
           "state": "native_gameplay_validated",
           "native_required": true,
           "evidence": {
-            "summary": "Both original runners reached 331 definitions with four independent add-ons and 327 unchanged original records.",
+            "summary": "Both original runners reached 333 definitions with six independent add-ons and 327 unchanged original records.",
             "files": [
               "docs/RELEASE.md",
               "docs/ORIGINAL_RUNNERS.md"
@@ -22,7 +22,7 @@
               "tests/test_identity.py::test_stable_keys"
             ],
             "issues": [],
-            "native_scope": "Title 1.0.2.1, original VODKA 0.9.0 and LMB 0.8.1 with six official VISE 0.9.7 files. Earlier VODKA 0.8.1 and 0.7.2 runs used different players."
+            "native_scope": "Title 1.0.2.1 with Vise Forge, original VODKA 0.9.0 and standard LMB 0.8.1. Earlier VODKA versions used different players."
           }
         },
         {
@@ -1861,7 +1861,7 @@
           "state": "in_development",
           "native_required": true,
           "evidence": {
-            "summary": "Play defaults to VISE 0.9.7 with authorized startup data. The six-vehicle VODKA run on 84a5749 received group confirmation. With 7655905 both runners completed clean Windows 11 setup without XML export on 0.9.10, then crashed in separate native tests. Play and shortcuts are blocked for 0.9.10.",
+            "summary": "Both original runners passed local six-vehicle gameplay with Vise Forge and 19 startup changes without an XML export. New profiles prefer the fork. Public delivery of the pinned archive is pending. Official VISE 0.9.7 remains available with authorized data.",
             "files": [
               "docs/RUNNER_CONTRACT.md",
               "tools/check_runner_readiness.py",

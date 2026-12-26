@@ -43,7 +43,7 @@ class LayeredSetupTests(unittest.TestCase):
             stock_target=None if private else target, abi=0, game="1.0.2.1",
             support_available=True, prepare_original=not private, recognized=private,
             original_vfs=private, layered_vfs=layered, error="",
-            provider="Original VISE 0.9.10" if layered else "Original VISE 0.9.7",
+            provider=stock_player.FORGE_NAME if layered else "Original VISE 0.9.7",
             pairing_status="verified" if private else "not-authorized", dependency_status="available")
         return key
 
@@ -53,25 +53,25 @@ class LayeredSetupTests(unittest.TestCase):
         self.addCleanup(dialog.deleteLater)
         return dialog
 
-    def test_explicit_opt_in_updates_consent_and_install_together(self):
+    def test_new_original_defaults_to_forge_and_review_follows_selection(self):
         for target, opt_in in (("vodka-0.9.0", True), ("lmb-0.8.1", False)):
             with self.subTest(target=target), patch.object(setup, "resources", return_value=("GameData", "")):
                 key = self.install(target)
                 dialog = self.dialog(key)
                 def review(box):
                     choice = box.checkBox()
-                    self.assertFalse(choice.isChecked())
-                    self.assertIn("experimental", choice.text())
+                    self.assertTrue(choice.isChecked())
+                    self.assertIn("recommended", choice.text())
                     self.assertEqual(box.defaultButton(), box.button(QMessageBox.Cancel))
                     for enabled in (False, True, opt_in):
                         choice.setChecked(enabled)
                         self.assertIn("0.9.10" if enabled else "0.9.7", box.text())
-                        self.assertIn("Play is blocked" if enabled else "preparation only",
+                        self.assertIn("No separate META/XML" if enabled else "readable startup",
                                       box.informativeText())
                         self.assertIn(player.LAYERED_URL if enabled else player.URL, box.detailedText())
                         self.assertIn(player.LAYERED_PIN if enabled else player.PIN, box.detailedText())
                         self.assertNotIn(player.PIN if enabled else player.LAYERED_PIN, box.detailedText())
-                        components = stock_player.UPSTREAM_0910 if enabled else player.UPSTREAM_097
+                        components = stock_player.FORGE_0910 if enabled else player.UPSTREAM_097
                         self.assertEqual(len(components), 6)
                         for name, digest in components.items():
                             self.assertIn(f"{name}  {digest}", box.detailedText())
@@ -193,7 +193,7 @@ class LayeredSetupTests(unittest.TestCase):
                     dialog.toggle()
                     control = dialog.alternate
                 self.assertFalse(control.isHidden())
-                expected = "VISE 0.9.10" if required else "VISE 0.9.7"
+                expected = stock_player.FORGE_NAME if required else "VISE 0.9.7"
                 self.assertIn(expected, control.text())
                 with patch.object(runners, "add_alternate", side_effect=open_profile):
                     control.click()
@@ -215,16 +215,19 @@ class LayeredSetupTests(unittest.TestCase):
                 self.assertEqual(self.host.runner_key, key)
                 self.assertEqual(current.read_bytes(), before)
 
-    def test_experimental_launch_warns_before_starting_any_job(self):
+    def test_verified_forge_launch_reaches_the_job_queue(self):
         from build_console import BuildConsole
         for target in ("vodka-0.9.0", "lmb-0.8.1"):
             key = self.install(target, private=True, layered=True)
             window = Mock(proc=None, runner_key=key)
             with (patch.object(runners, "require"), patch.object(runners, "target_conflict", return_value=None),
                   patch.object(QMessageBox, "warning") as warn):
-                BuildConsole.start_job(window, "launch")
-                warn.assert_called_once_with(window, "Launch Game", stock_player.LAYERED_NOTICE)
-                window.console.setCurrentIndex.assert_not_called()
+                # Stop at the first job dispatch step without creating a real process.
+                window.console.setCurrentIndex.side_effect = StopIteration
+                with self.assertRaises(StopIteration):
+                    BuildConsole.start_job(window, "launch")
+                warn.assert_not_called()
+                window.console.setCurrentIndex.assert_called_once_with(0)
                 window.runner_dialog.assert_not_called()
 
     def test_reuse_verified_alternate_does_not_repeat_pairing(self):
@@ -232,7 +235,7 @@ class LayeredSetupTests(unittest.TestCase):
         other = key[1:] + key[0]
         runners.directory(other).mkdir(parents=True)
         save(runners.directory(other) / "runner.json", load(runners.directory(key) / "runner.json"))
-        self.rows[other] = dict(self.rows[key], layered_vfs=True, provider="Original VISE 0.9.10")
+        self.rows[other] = dict(self.rows[key], layered_vfs=True, provider=stock_player.FORGE_NAME)
         save(runners.directory(other) / "multi-host.json", dict(arguments=["run", "game.exe"]))
         with (patch.object(setup, "resources", return_value=("GameData", "")),
               patch.object(setup, "deployment_error", return_value=""),

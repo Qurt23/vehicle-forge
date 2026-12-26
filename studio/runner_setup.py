@@ -18,7 +18,7 @@ from project import load
 from resource_dialog import EXPORT_REQUIRED, Work
 from runner_status import format_status, needs_player_setup, player_runtime_blocked, setup_blocker
 from vehicle_runtime import library, runners
-from vehicle_runtime.stock_player import LAYERED_NOTICE
+from vehicle_runtime.stock_player import FORGE_NAME
 from vehicle_runtime.platform_support import open_path, require_windows_runner
 from vehicle_runtime.local_pairing import approval, RUNNER_PROFILES
 from vehicle_runtime.runner_selection import (versions, description, preferred, version_hint,
@@ -383,7 +383,7 @@ class RunnerSetup(QDialog):
                     name = "  ".join(filter(None,(row["name"],version)))
                     if row.get("original_vfs") or row.get("required_layered") is not None:
                         layered = row.get("layered_vfs") if row.get("original_vfs") else row["required_layered"]
-                        name += "  ·  VISE 0.9.10 (experimental)" if layered else "  ·  VISE 0.9.7"
+                        name += "  ·  " + FORGE_NAME if layered else "  ·  VISE 0.9.7"
                     name += "  ·  "+runners.label(k)
                 except ERRORS:
                     if k==runners.REFERENCE:
@@ -678,9 +678,11 @@ class RunnerSetup(QDialog):
                     elif "managedSourceSha256" in record:
                         layered = record.get("layeredVfs") is True
                     else:
-                        choice = QCheckBox("VISE 0.9.10 (experimental)", question)
+                        layered = True
+                        choice = QCheckBox("Use Vise Forge (recommended)", question)
+                        choice.setChecked(True)
                         choice.setObjectName("layeredVfs")
-                        choice.setToolTip(LAYERED_NOTICE)
+                        choice.setToolTip("Clear to use official VISE 0.9.7 with separate startup data.")
                         question.setCheckBox(choice)
                 except ERRORS as exc:
                     self.unavailable("Check the saved runner profile and rescan. " + str(exc))
@@ -689,25 +691,24 @@ class RunnerSetup(QDialog):
             def review(use_layered):
                 if use_layered:
                     from vehicle_runtime import stock_player
-                    version, url, pin_sha, size = "0.9.10", player.LAYERED_URL, player.LAYERED_PIN, player.LAYERED_SIZE
+                    version, url, pin_sha, size = player.FORGE_VERSION, player.LAYERED_URL, player.LAYERED_PIN, player.LAYERED_SIZE
                     components = stock_player.FORGE_0910
                 else:
                     version, url, pin_sha, size = "0.9.7", player.URL, player.PIN, player.SIZE
                     components = player.UPSTREAM_097
                 note = ""
                 if target and direct:
-                    question.setText(f"Allow original VISE {version} for {runner_name}?")
+                    runtime = FORGE_NAME if use_layered else f"Original VISE {version}"
+                    question.setText(f"Allow {runtime} for {runner_name}?")
                     if use_layered:
-                        note = "Experimental preparation without a META/XML export. " + LAYERED_NOTICE
+                        note = "Vise Forge reads the original startup data at launch. No separate META/XML export is needed."
                     else:
                         note = "VISE 0.9.7 needs a readable startup META/XML file or a verified export."
-                        if choice is not None:
-                            note += " The experimental option below is for preparation only."
                     if row.get("required_layered") is not None:
-                        note += f" This separate profile uses only VISE {version}."
+                        note += f" This separate profile uses only {runtime}."
                     note += "\n\n"
                 question.setInformativeText(note + message +
-                    f"\nMissing VISE files can be downloaded from GitHub ({size / 1024**2:.1f} MiB).")
+                    f"\nMissing runtime files are verified after download ({size / 1024**2:.1f} MiB).")
                 question.setDetailedText(details + f"{url}\nZIP SHA-256 {pin_sha}\n" +
                                          "\n".join(f"{k}  {v}" for k,v in components.items()))
             if choice is not None:
@@ -720,7 +721,7 @@ class RunnerSetup(QDialog):
             if choice is not None:
                 layered = choice.isChecked()
         self.vise_cancel = threading.Event()
-        self.set_busy("Checking VISE 0.9.10…" if layered else "Checking VISE 0.9.7…")
+        self.set_busy("Checking Vise Forge…" if layered else "Checking VISE 0.9.7…")
         self.skip.setText("Cancel")
         self.skip.setEnabled(True)
         def install():
@@ -919,7 +920,7 @@ class RunnerSetup(QDialog):
         direct = bool(row and row.get("original_vfs"))
         alternate = direct and not conflict and row["pairing_status"] == "verified"
         caption = ("Separate VISE 0.9.7 profile…" if self.layered else
-                   "Separate VISE 0.9.10 profile (experimental)…")
+                   f"Separate {FORGE_NAME} profile…")
         for control in (self.alternate, self.resource_alternate):
             control.setText(caption)
             control.setToolTip("Open or create the other VISE profile for this installation. "
@@ -927,7 +928,7 @@ class RunnerSetup(QDialog):
         self.alternate.setVisible(alternate)
         self.resource_alternate.setVisible(bool(alternate and self.data_error))
         self.switch_shared.setVisible(self.page==READY and bool(binding and known) and not direct)
-        self.shortcut.setVisible(bool(direct and not self.layered and self.ready and binding and self.page in (SELECT, READY)))
+        self.shortcut.setVisible(bool(direct and self.ready and binding and self.page in (SELECT, READY)))
         self.resource_controls.setVisible(self.page==DATA)
         self.details.setVisible(self.automatic)
         self.details.setText(format_status(row)+"\n"+row["limitations"] if row else "No verified installation selected.")
@@ -936,7 +937,7 @@ class RunnerSetup(QDialog):
         values = []
         release = description(profile) if profile else "Version unverified"
         if self.layered:
-            release = release.partition(" ·")[0] + " · Original VISE 0.9.10 (experimental, preparation only)"
+            release = release.partition(" ·")[0] + " · " + FORGE_NAME
         elif row and row.get("provider") == "Original VISE 0.9.7":
             release = release.partition(" ·")[0] + " · Original VISE 0.9.7 (no diagnostics)"
         if self.page==SELECT:
@@ -1028,7 +1029,7 @@ class RunnerSetup(QDialog):
                 warning = str(exc)
                 self.finish.setEnabled(False)
             values = [("Runner",release),("Executable",row["path"]),("Location",str(Path(row["path"]).parent)),
-                      ("Game build",row["game"]),("Integration","Preparation only" if self.layered else "Verified runtime"),
+                      ("Game build",row["game"]),("Integration",FORGE_NAME if self.layered else "Verified runtime"),
                       ("Vehicles",count)]
         if self.automatic and self.page==SELECT:
             if not row:
@@ -1044,14 +1045,12 @@ class RunnerSetup(QDialog):
                 title = "Use runner" if self.ready else "Check and prepare"
             self.active.hide()
         if self.page == SELECT and row and row.get("required_layered") is not None:
-            version = "0.9.10 (experimental)" if row["required_layered"] else "0.9.7"
-            hint = f"Separate profile for VISE {version}. Review its pairing before setup."
+            version = FORGE_NAME if row["required_layered"] else "VISE 0.9.7"
+            hint = f"Separate profile for {version}. Review its pairing before setup."
         if self.page == SELECT and row and (
                 (row.get("stock_target") and not (row.get("support_available") or row.get("source_build"))) or
                 (not row.get("stock_target") and (player_runtime_blocked(row) or (not known and not needs_player_setup(row))))):
             title = "Choose another folder"
-        if self.layered and self.page in (SELECT, READY) and not warning:
-            warning = LAYERED_NOTICE
         self.hint.setText(hint)
         self.progress_panel.setVisible(self.page==PREPARE)
         if self.page==PREPARE:

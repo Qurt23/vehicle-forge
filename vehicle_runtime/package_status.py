@@ -69,6 +69,8 @@ def compare(rows, staged, active):
 
 def snapshot(base, rows):
     staged, active = {}, {}
+    blocked_profile = False
+    blocked = "Original VISE 0.9.10 · Play blocked. Use Vise Forge or VISE 0.9.7."
     note = "Local library only. Configure the isolated runner before staging."
     def unpack(data):
         return {name:data.get("revisions", {}).get(name) for name in data["models"]}
@@ -80,7 +82,9 @@ def snapshot(base, rows):
         pass
     if (base/"multi-host.json").is_file():
         try:
+            from .stock_player import LEGACY_LAYERED_SCOPE
             cfg = load(base/"multi-host.json")
+            blocked_profile = cfg.get("transport") == LEGACY_LAYERED_SCOPE
             root = Path(cfg["root"]).resolve()
             provider = (root/cfg["provider"]).resolve()
             if provider.name != "vise_addons" or not provider.is_relative_to(root/"data"):
@@ -88,6 +92,8 @@ def snapshot(base, rows):
             if not rows and not active and not provider.exists():
                 from metadata_append import BASE_SHA
                 if cfg.get("lastBody") == BASE_SHA and root.is_dir():
+                    if blocked_profile:
+                        return {}, blocked + " Compile & Install is available."
                     return {}, "Choose a vehicle and use Compile & Install to prepare your first launch."
             index = load(provider/"index.json")
             if index["body"] != cfg["lastBody"]:
@@ -96,13 +102,15 @@ def snapshot(base, rows):
             if index.get("packageStore") != storage_id(base):
                 raise ValueError("Package storage changed")
             staged = unpack(index)
-            note = "Startup staged. Launch to use staged packages."
+            note = blocked + " Startup staged." if blocked_profile else "Startup staged. Launch to use staged packages."
         except (OSError, ValueError, TypeError, KeyError, AttributeError):
+            if blocked_profile:
+                return compare(rows, staged, active), blocked + " Startup missing or invalid. Rebuild startup."
             note = "Startup missing or invalid. Rebuild startup before launch."
     states = compare(rows, staged, active)
     if any("Pending" in s or "Rebuild" in s for s in states.values()):
-        note += " Close the runner, rebuild startup and restart."
-    elif active:
+        note += " Rebuild startup." if blocked_profile else " Close the runner, rebuild startup and restart."
+    elif active and not blocked_profile:
         note = "Restart to apply staged changes." if active != staged else "Active Studio session."
     return states, note
 

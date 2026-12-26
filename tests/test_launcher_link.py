@@ -48,18 +48,24 @@ class LauncherLink(unittest.TestCase):
         self.enterContext(patch.object(runners, "target_conflict", return_value=None))
         return info
 
-    def test_experimental_shortcuts_are_rejected_on_creation_and_use(self):
-        from vehicle_runtime.stock_player import LAYERED_SCOPE
+    def test_forge_shortcut_binds_the_runtime_and_rejects_stale_links(self):
+        from vehicle_runtime.stock_player import LAYERED_SCOPE, LEGACY_LAYERED_SCOPE
         info = self.managed("vodka-0.9.0")
+        _, classic = link.managed_binding(self.key)
         info["layered_vfs"] = True
         cfg = self.base / "multi-host.json"
         save(cfg, dict(load(cfg), transport=LAYERED_SCOPE))
+        _, current = link.managed_binding(self.key)
+        self.assertNotEqual(classic, current)
         with patch.object(reference_host, "launch_prepared") as launch:
-            with self.assertRaisesRegex(ValueError, "Play is blocked"):
-                link.managed_play(self.key, "old-binding")
-            with self.assertRaisesRegex(ValueError, "Play is blocked"):
-                link.save_play_shortcut(self.key, self.root)
+            with self.assertRaisesRegex(ValueError, "different installation"):
+                link.managed_play(self.key, classic)
             launch.assert_not_called()
+            link.managed_play(self.key, current)
+            launch.assert_called_once_with(self.key, wait=True)
+        save(cfg, dict(load(cfg), transport=LEGACY_LAYERED_SCOPE))
+        with self.assertRaises(ValueError):
+            link.managed_binding(self.key)
 
     def test_shortcut_rechecks_profile_and_reloads_live_settings(self):
         info = self.managed("vodka-0.9.0")

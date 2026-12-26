@@ -28,20 +28,20 @@ Open **System** in the library if setup needs attention. **Check again** refresh
 
 Close the game. In **Runner setup**, choose **Select runner folder…**. Select the original LARP More Better 0.8.1 folder containing `bin` or the VODKA 0.9.0 folder containing `vodka.exe`. Use **Check and prepare** for a saved installation. Leave the installer lock in place.
 
-For Play, leave **VISE 0.9.10 (experimental)** unchecked. Keep **0.9.7** and provide readable authorized startup data or a verified export. Review and approve the pairing. Existing 0.9.10 users can [open a separate 0.9.7 profile](GETTING_STARTED.md#choose-a-vise-version). If you see **Offline editing only**, check the [compatibility table](RUNNER_PROFILES.md).
+Leave **Use Vise Forge (recommended)** selected and confirm the pairing. Existing working profiles retain their version. See [fallback setup](GETTING_STARTED.md#choose-a-vise-version) for official 0.9.7.
 
 ![Connect your game showing Work offline and Select runner folder](screens/connect.png)
 
 *Studio remembers the selected installation. Use **Change runner folder** to switch.*
 
-Studio first checks local files and the cache. If needed, it downloads the approved bundle (15.3 MiB for 0.9.7 or 17.0 MiB for 0.9.10) and verifies all six files. No compiler is required. If interrupted, check the connection and use **Retry download**. Keep existing plugins and backups intact.
+Studio first checks local files and the cache. If needed, it downloads the approved bundle (4.52 MiB for Vise Forge or 15.3 MiB for official 0.9.7) and verifies all six files. No compiler is required. If interrupted, check the connection and use **Retry download**. Keep existing plugins and backups intact.
 
 ## 4. Select original game files
 
 If asked, choose **Select original game files…** and select your supported game directory.
 
 - **0.9.7** — Choose **Use clear files only** for readable inputs. For a protected startup file, choose **Select existing META/XML file…** or **Select META/XML file…** and select your authorized `ccs_core_vehicle_nonrpf.meta`, matching XML export or provider ZIP. You can also use the [workspace export folder](RESOURCES.md#protected-startup-file). A separately configured reader has its own permission prompt.
-- **0.9.10 (experimental)** — Preparation, compilation and installation only. Studio checks the original `common.rpf` for build 1.0.2.1 without requesting a manual export. Play and Play shortcuts are blocked after [startup crashes on both runners](ORIGINAL_RUNNERS.md#evidence-and-limits).
+- **Vise Forge** — Studio verifies `common.rpf` for build 1.0.2.1. The game reads the startup document at launch. No separate export is required.
 
 ## 5. Prepare and finish
 
@@ -77,7 +77,7 @@ Files are limited to 64 MiB, one million triangles and one million entries per a
 
 ## 7. Compile and install
 
-Use **Compile & Install** in the editor with a prepared profile. Check the destination and resolve any identity conflict. On success, check **Installed vehicles** for one entry. With 0.9.7, use **Launch Game**, load a save, press **F4** and open the vehicle spawner. Select your installed display name and the spawn or enter action. After updating or removing a package, start a fresh session. The [compatibility record](RUNNER_PROFILES.md) explains what has actually been observed.
+Use **Compile & Install** in the editor with a prepared profile. Check the destination and resolve any identity conflict. On success, check **Installed vehicles** for one entry. Use **Launch Game**, load a save, press **F4** and open the vehicle spawner. Select your installed display name and the spawn or enter action. After updating or removing a package, start a fresh session. The [compatibility record](RUNNER_PROFILES.md) explains what has actually been observed.
 
 ## 8. Updates and troubleshooting
 

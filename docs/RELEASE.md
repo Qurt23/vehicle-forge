@@ -1,12 +1,18 @@
 # Developer Preview review
 
-**Publication pending.** Both [unchanged Windows runners](ORIGINAL_RUNNERS.md) reached native gameplay in earlier profiles. Full clean Windows acceptance of this source ZIP and a subsequent integrated gameplay run are outstanding. Earlier developer builds and private player packages are unnecessary on the two verified originals.
+**Publication pending.** Both [unchanged Windows runners](ORIGINAL_RUNNERS.md) reached native gameplay with the fork. The local ZIP simulates a versioned release. Public acquisition remains unverified.
 
 **Local source candidate, publication pending.** See [Quick Start](QUICK_START.md), [build inputs](BUILD.md), [compatibility](RUNNER_PROFILES.md) and [Play evidence](PERSISTENT_PLAY.md). The built-in reader handles supported OPEN vehicle files. Verify the source ZIP and review integration limits and private inputs before publication.
 
-The historical reader and adapted-host results below describe different builds. The included encoder handles images. The default **VISE 0.9.7** setup requires a [readable authorized original](RESOURCES.md#protected-startup-file) if the startup file is protected. The tester confirmed all six VODKA test configurations together on `84a5749`. Optional [synthesized sound](ENGINE_SOUND.md) requires separate developer testing and is disabled by default.
+The historical reader and adapted-host results below describe different builds. The included encoder handles images. The fallback **VISE 0.9.7** setup requires a [readable authorized original](RESOURCES.md#protected-startup-file) if the startup file is protected. The tester confirmed all six VODKA test configurations together on `84a5749`. Optional [synthesized sound](ENGINE_SOUND.md) requires separate developer testing and is disabled by default.
 
-**VISE 0.9.10 (experimental, preparation only).** Revision `7655905` completed first-time preparation on clean Windows 11 installations for both original runners without a manual XML export. [Seven offline parser cases](ORIGINAL_RUNNERS.md#evidence-and-limits) passed. Both native runs crashed during game initialization after 30 stream registrations. Play and Play shortcuts are blocked for 0.9.10. Use a separately approved 0.9.7 profile with verified original startup data for gameplay.
+### Vise Forge player distribution
+
+The separate `Vise-Forge-0.9.10-forge.1-windows-x64.zip` is Vise Forge 0.9.10-forge.1, built at `71e2af129e82738acc163dd9048aef81bbaba84f` on official VISE tag `v0.9.10` (`331c34c436040ece900668ce9da5e3d89cd6210f`). The local candidate is 4,737,108 bytes with SHA-256 `8856f996acc970b974c79a6310bab32a373e4f443cfebde5ba4c30812912bcb8`. See the [archive and component checks](../vehicle_runtime/player.py).
+
+1. Review the fork history, notices and redistribution rights for each input, including both title profiles, compiled data and third-party code. Keep the archive separate from the Vehicle Forge source ZIP. Never include approvals, original game files, local paths or diagnostic plugins.
+2. After explicit approval, make the reviewed fork source and the exact archive available under `zexrox/vise-forge` tag `v0.9.10-forge.1`. Recheck the public download and extracted files in a clean environment before updating the Vehicle Forge source repository. Rebuilt bytes require new pins and tests.
+3. For an update, issue a new version, pin the source, artifact and file digests together, and isolate the new profile and approval. Preserve existing working profiles. An unrecognized bundle must fail verification. [Recovery and offline use](GETTING_STARTED.md#offline-recovery) describe how to retry.
 
 ## Source distribution review
 

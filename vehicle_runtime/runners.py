@@ -220,6 +220,7 @@ def add(path):
     if HOME.resolve().is_relative_to(managed_player.installation(path).resolve()):
         if managed_player.identify(path, digest(path)):
             managed_player.check_location(path)
+    recovery = False
     for key in profiles():
         if key == REFERENCE:
             if (directory(key)/"multi-host.json").exists() and executable(key).resolve()==path:
@@ -236,23 +237,37 @@ def add(path):
             return key
         if saved.get("managedSourceSha256") and Path(saved["originalRunner"]) == path:
             managed_player.check_source(path, saved["managedSourceSha256"])
+            if saved.get("originalVfs") is True:
+                # A version change or damaged player must never replace a previously
+                # authorized folder. Prefer any already repaired primary for this source.
+                try:
+                    _verified_original(key, saved)
+                except (ValueError, KeyError, OSError):
+                    recovery = True
+                    continue
             return key
     key=hashlib.sha256(str(path).casefold().encode()).hexdigest()[:24]
     root=directory(key)
     # A same-family upgrade keeps the profile ID of the previous executable.
-    while (root/"runner.json").exists():
+    while (root/"runner.json").exists() or (recovery and (
+            root.parent.exists() or managed_player.folder_for(key).exists())):
         key=hashlib.sha256((key+str(path).casefold()).encode()).hexdigest()[:24]
         root=directory(key)
     root.mkdir(parents=True,exist_ok=True)
     if (root/"inactive.json").exists():
         (root/"inactive.json").replace(root/"runner.json")
     else:
-        save(root/"runner.json",dict(version=1,executable=str(path)))
+        record = dict(version=1, executable=str(path))
+        if recovery:
+            record["label"] = "Replacement profile"
+        save(root/"runner.json", record)
     return key
 
-def _alternate_key(primary, original, layered):
+def _alternate_key(primary, original, layered, *, generation=""):
     # Do not change the path-derived key, approvals or shortcuts of older profiles.
     identity = f"original-vfs-alternate\0{primary}\0{str(original).casefold()}\0{int(layered)}"
+    if generation:
+        identity += "\0" + generation
     return hashlib.sha256(identity.encode("utf-8")).hexdigest()[:24]
 
 
@@ -262,13 +277,17 @@ def required_layered(key, record):
         return None
     primary = record.get("alternateOf")
     mode = record.get("requiredLayered")
+    generation = record.get("runtimePin", "")
+    if "runtimePin" in record and (mode is not True or not isinstance(generation, str)
+                                   or not re.fullmatch("[0-9a-f]{64}", generation)):
+        raise ValueError("Invalid alternate runtime identity.")
     bound = "managedSourceSha256" in record
     original = Path(record["originalRunner"] if bound else record["executable"])
     if (not isinstance(primary, str) or not re.fullmatch("[a-f0-9]{24}", primary)
             or primary == key or not original.is_absolute() or not isinstance(mode, bool)
-            or key != _alternate_key(primary, original, mode)
+            or key != _alternate_key(primary, original, mode, generation=generation)
             or (bound and (record.get("originalVfs") is not True or record.get("layeredVfs", False) is not mode))
-            or (not bound and set(record) - {"version", "executable", "alternateOf", "requiredLayered", "label"})):
+            or (not bound and set(record) - {"version", "executable", "alternateOf", "requiredLayered", "runtimePin", "label"})):
         raise ValueError("Invalid alternate runner profile. Check the original installation.")
     return mode
 
@@ -304,7 +323,10 @@ def add_alternate(key):
         if not stock_player.available(original, target, current["managedSourceSha256"]):
             raise ValueError("Select the complete matching original runner folder.")
         primary = current.get("alternateOf")
-        other = primary or _alternate_key(key, original, not layered)
+        # Legacy experimental secondaries keep their old key and approval.
+        # Fresh Forge profiles are scoped to this exact published artifact.
+        generation = player.LAYERED_PIN if not primary and not layered else ""
+        other = primary or _alternate_key(key, original, not layered, generation=generation)
         root = directory(other)
         active_file, inactive = root / "runner.json", root / "inactive.json"
         for path in (active_file, inactive):
@@ -332,7 +354,8 @@ def add_alternate(key):
             pending = Path(tmp) / other
             (pending / root.name).mkdir(parents=True)
             save(pending / root.name / "runner.json",
-                 dict(version=1, executable=str(original), alternateOf=key, requiredLayered=not layered))
+                 dict(version=1, executable=str(original), alternateOf=key, requiredLayered=not layered,
+                      **({"runtimePin": generation} if generation else {})))
             pending.rename(root.parent)
         return other
 
@@ -569,7 +592,7 @@ def inspect(key, *, display=False):
                      else "Uses a separate Vehicle Forge folder. Original installation stays unchanged." if stock_target or private
                      else spec.limitations if spec else "Local native evaluation only" if local else "Unreviewed executable"),
         player_eligible=bool(eligible and (not local or local["scope"]=="upstream-097-player")),
-        provider="Vise Forge " + stock_player.player.FORGE_VERSION if layered else "Original VISE 0.9.7" if original_vfs or eligible and (not local or local.get("scope")=="upstream-097-player") else
+        provider=stock_player.FORGE_NAME if layered else "Original VISE 0.9.7" if original_vfs or eligible and (not local or local.get("scope")=="upstream-097-player") else
             "Approved diagnostic profile" if local else "Existing installation",
         runtime="Optional diagnostics off" if original_vfs or eligible and (not local or local.get("scope")=="upstream-097-player") else
             "missing or incompatible" if "plugins/vehicle_runtime.asi" in missing else pair.get("plugins/vehicle_runtime.asi","")[:12],

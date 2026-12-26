@@ -244,9 +244,9 @@ def launch(key=runners.REFERENCE, *, wait=False, options=None):
     require_windows_runner()
     base=runners.require(key)
     cfg=load(base/"multi-host.json")
-    from .stock_player import SCOPE, LAYERED_SCOPE, LAYERED_NOTICE
+    from .stock_player import SCOPE, LAYERED_SCOPE, LEGACY_LAYERED_SCOPE, LAYERED_NOTICE
     transport = cfg.get("transport")
-    if transport == "original-vfs-0910":
+    if transport == LEGACY_LAYERED_SCOPE:
         raise ValueError(LAYERED_NOTICE)
     root=Path(cfg["root"]).resolve(strict=True)
     provider=root/cfg["provider"]

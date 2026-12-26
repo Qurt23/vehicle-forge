@@ -1,12 +1,12 @@
 # Roadmap
 
-Vehicle Forge owns Studio, conversion, package preparation and profile checks. Original VISE 0.9.7 is the default player provider for the two [verified original installations](docs/ORIGINAL_RUNNERS.md) and eligible older profiles. The [Vise Forge fork](https://github.com/zexrox/vise-forge/blob/vise-forge/ROADMAP.md) remains separate. [Open issues](https://github.com/zexrox/vehicle-forge/issues) · [Contributing](CONTRIBUTING.md) · [Evidence](docs/progress/report.md)
+Vehicle Forge owns Studio, conversion, package preparation and profile checks. New [verified original installations](docs/ORIGINAL_RUNNERS.md) use the Vise Forge fork. Existing profiles retain their approved runtime. [Open issues](https://github.com/zexrox/vehicle-forge/issues) · [Contributing](CONTRIBUTING.md) · [Evidence](docs/progress/report.md)
 
 ## Source candidate acceptance
 
 Keep native audio as the default. Measure [optional calculated engine sound](docs/ENGINE_SOUND.md) and isolation separately before claiming gameplay support.
 
-Verify the final ZIP on both original runners with [VISE 0.9.7 and authorized startup data](docs/RESOURCES.md#protected-startup-file). Keep [experimental 0.9.10](docs/ORIGINAL_RUNNERS.md#evidence-and-limits) limited to preparation, compilation and installation. Resolve the game initialization crashes before reconsidering Play. Require native evidence for the startup document, independent handling, retention of all 327 original identities and update/removal across restarts.
+Verify the versioned fork download against the approved local archive before publishing the Studio update. Keep official VISE 0.9.7 with [authorized startup data](docs/RESOURCES.md#protected-startup-file) available. Extend [native coverage](docs/ORIGINAL_RUNNERS.md#evidence-and-limits) separately for each new executable or title build.
 
 ## Available today
 
