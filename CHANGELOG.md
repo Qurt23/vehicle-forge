@@ -2,6 +2,8 @@
 
 ## Unreleased · Source Developer Preview
 
+- Add [experimental fixed-body donors](docs/MIXED_DONORS.md) from Qurt23. Keep model-specific handling overrides when reopening projects, reject incompatible seating and validate body, lamp and window ownership across levels of detail. The expanded donor set awaits native testing.
+
 - Reuse verified startup XML from an unchanged indexed installation and accept an authorized provider ZIP or a workspace export folder. Protected startup data still requires a readable original.
 
 - Studio and the runtime now share their file and identity helpers through vehicle_runtime/core.py. Finished packages can be checked, installed and removed without importing the editor. Existing package and index formats remain compatible.

@@ -1647,14 +1647,18 @@
           "state": "in_development",
           "native_required": true,
           "evidence": {
-            "summary": "PR #29 proposes Schafter3 and Itali RSX; contributor four-donor offline staging checks passed. Handling override persistence and native four-donor gameplay validation remain required before merging. Specialized classes remain goals. Import review compares prepared references by axle proportions and joint availability. Whole-catalog discovery and functional recommendations remain open.",
+            "summary": "The candidate integrates fixed-body Schafter3 and Itali RSX profiles. Mixed preparation and handling persistence have offline coverage. Native four-donor validation and generalized discovery remain open.",
             "files": [
               "ROADMAP.md",
               "studio/import_rules.py",
-              "docs/ARCHITECTURE.md"
+              "docs/ARCHITECTURE.md",
+              "docs/MIXED_DONORS.md",
+              "compiler/donor_profiles.py"
             ],
             "tests": [
-              "tests/test_import_rules.py::test_donor_comparison"
+              "tests/test_import_rules.py::test_donor_comparison",
+              "studio/test_donor_selection.py::test_hidden_handling_fields_preserve_explicit_mass",
+              "studio/test_donor_selection.py::test_fixed_layout_survives_reopen_and_rejects_mismatches"
             ],
             "issues": [
               "#29",

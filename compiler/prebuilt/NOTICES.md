@@ -27,7 +27,9 @@ Compare the printed size and hash with the reviewed values. Three clean builds o
 
 ## Dependency sources
 
-[License and copyright texts](LICENSES.txt) include the Rust MIT notice and the dependency set resolved for Windows, including build tools. See also [the corresponding Rust library and its notices](https://github.com/rust-lang/rust/tree/0ef1bc386059596dada8fb65b50425aab2ea637a/library) and [the library copyright index](https://doc.rust-lang.org/1.100.0/COPYRIGHT-library.html).
+[License and copyright texts](LICENSES.txt) include the Rust MIT notice and the dependency set resolved for Windows, including build tools. See also [the corresponding Rust library and its notices](https://github.com/rust-lang/rust/tree/0ef1bc386059596dada8fb65b50425aab2ea637a/library) and [the local library copyright index](RUST-LIBRARY.txt).
+
+The local index reproduces the notice document from the [Rust 1.100.0 Windows x64 compiler archive](https://static.rust-lang.org/dist/rustc-1.100.0-x86_64-pc-windows-msvc.tar.xz) as inert text, with trailing whitespace normalized. The original `share/doc/rust/COPYRIGHT-library.html` has SHA-256 `626556344c12679d7cab2c1aa2ce80de01937b62c2c88c62f0650a469be18799`. No compiler download is needed for normal use.
 Use `cargo vendor --locked --versioned-dirs --manifest-path compiler/texture_dictionary/Cargo.toml` to obtain local copies. Archive checksums and the OpenRage revision are pinned in Cargo.lock. Source access must be maintained while distributing the binary. The Windows target resolves 59 registry packages and two Git packages. The lockfile also covers other targets. Check the target graph using `cargo metadata --locked --format-version 1 --filter-platform x86_64-pc-windows-msvc --manifest-path compiler/texture_dictionary/Cargo.toml`. Before changing the encoder or documentation, review the actual dependency sources, their notices and third-party runtime terms. The archive checker verifies the reviewed notice files and cannot determine redistribution rights.
 
 - [adler2 2.0.1](https://static.crates.io/crates/adler2/adler2-2.0.1.crate)

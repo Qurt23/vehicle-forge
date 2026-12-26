@@ -20,7 +20,7 @@ Turn a vehicle model into an editable project, preview it in Studio and install 
 
 - Drop a GLB or glTF model into the library. Indexed OBJ triangles with explicit normals and UVs can also be imported as geometry only. Inspect geometry, materials and levels of detail (LODs), then adjust the identity, seats, lights, handling and component assignments.
 - Choose **Donor Wheels** for the native assembly or **Imported Wheels** for source components with compatible per-component fallback. Review the result in game. The editor approximates native shading.
-- Compile and manage separate packages. Phoenix and Deviant are the current reference donors. The import report can compare prepared axle geometry. The compiler checks identities and resource conflicts. Configured profiles measure startup metadata capacity before installation. See [local recovery](docs/WORKSPACE.md) if an update is interrupted.
+- Compile and manage separate packages. Phoenix remains the default. Deviant and the [experimental Schafter3 and Itali RSX profiles](docs/MIXED_DONORS.md) have distinct fit and seating requirements. The import report can compare prepared axle geometry. The compiler checks identities and resource conflicts. Configured profiles measure startup metadata capacity before installation. See [local recovery](docs/WORKSPACE.md) if an update is interrupted.
 - Use the library to find saved projects, recover autosaves and manage installed vehicles. **System** checks the editor and optional tools independently of runner setup.
 
 ## Supported imports

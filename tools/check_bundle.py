@@ -16,8 +16,9 @@ BANNED = set((".exe .dll .asi .zip .rar .whl .nupkg .msi .pdb .lib .pyc .pfx .pe
               ".pyd .cab .msix .dylib .key .deb .appx .gltf .meta .bak").split())
 # Reviewed with the pinned encoder. A placeholder file must not satisfy this gate.
 ENCODER_NOTICES = {
-    "compiler/prebuilt/NOTICES.md": "239a5f0d223f1d31e82c4e315cf86494d683fb675d82cc7a14bb6c63cb7695f9",
-    "compiler/prebuilt/LICENSES.txt": "2412432e6bae731560c80e935df1b78ea907febae3fe5854ec6026fe406fe3b3",
+    "compiler/prebuilt/RUST-LIBRARY.txt": "1232786a7fe0072ed4b970520ff4269c9e686c406311af8350b555ea4e8c040e",
+    "compiler/prebuilt/NOTICES.md": "cd908042f1288863453f4efb4249f187297b5fbe986a1cea7dfe3b55d984e53f",
+    "compiler/prebuilt/LICENSES.txt": "5f41d5f2d9d1f30b88b08552104abd6c3083c8aaa0fc41df5784de9219afb9b6",
 }
 STARTER = "VehicleForge.exe"
 STARTER_SHA256 = "e27e25845309c1674931a5889692db3ab847cb427c46624728d47bf4c24a210c"
@@ -86,7 +87,8 @@ def verify(archive):
             relative = "/".join(p.parts[1:])
             if relative in ENCODER_NOTICES:
                 notices_left.remove(relative)
-                if (i.file_size > 1024**2 or hashlib.sha256(z.read(i).replace(b"\r\n", b"\n")).hexdigest()
+                limit = 2 * 1024**2 if relative == "compiler/prebuilt/RUST-LIBRARY.txt" else 1024**2
+                if (i.file_size > limit or hashlib.sha256(z.read(i).replace(b"\r\n", b"\n")).hexdigest()
                         != ENCODER_NOTICES[relative]):
                     raise ValueError(f"Unreviewed encoder notice {relative}")
             if relative in STARTER_INPUTS:

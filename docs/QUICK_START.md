@@ -44,6 +44,8 @@ If asked, choose **Select original game files…** and select your supported gam
 
 Studio checks and caches the [included Windows x64 texture encoder](../compiler/prebuilt/NOTICES.md) automatically. Keep the ZIP contents together. If integrity checks fail, extract a fresh copy. A developer can also choose **Set up vehicle compiler** to build locally.
 
+**Developer build only.** The following older prompt concerns an optional source build. Normal installation uses the included image encoder without a C++ toolchain.
+
 ![Compiler prompt with cost, Show details, Set up vehicle compiler and Continue editing](screens/build.png)
 
 *Only the optional source build requires development tools. Review the download size and approval prompts before continuing.*
