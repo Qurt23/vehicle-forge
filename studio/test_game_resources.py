@@ -36,6 +36,66 @@ class Profiles(unittest.TestCase):
             p.start()
             self.addCleanup(p.stop)
 
+    def test_workspace_export_reused_after_removal_and_switch_without_provider(self):
+        inbox = res.home() / "GameData/Exports"
+        inbox.mkdir(parents=True)
+        source = self.xml.rename(inbox / "000012290.xml")
+        with patch("local_game_resources.LocalGameResources.changeset", side_effect=AssertionError), \
+                patch.dict(os.environ, VEHICLE_FORGE_STOCK_PORT="9999"):
+            row, _ = res.discover(self.root, authorized_provider_port="9999")
+            cached = Path(row["changeset"])
+            self.assertEqual(cached.parent, res.home() / "GameData/VerifiedInputs")
+            self.assertEqual(cached.read_bytes(), source.read_bytes())
+            source.unlink()
+            self.assertEqual(res.discover(self.root)[0]["changeset"], str(cached))
+
+    def test_picker_zip_verifies_only_startup_data_and_rejects_bad_export(self):
+        from resource_dialog import scan_resources
+        import zipfile
+        payload = self.xml.read_bytes()
+        self.xml.unlink()
+        archive = self.root / "provider.zip"
+        with patch("resource_dialog.prepare"):
+            for value in (b"tampered", payload):
+                with zipfile.ZipFile(archive, "w") as stream:
+                    stream.writestr("../outside", b"no")
+                    stream.writestr("toc_files/common/000012290.xml", value)
+                if value != payload:
+                    with self.assertRaises(ValueError):
+                        scan_resources(self.root, "Default", manual_changeset=archive)
+                    self.assertFalse((res.home()/"GameData/VerifiedInputs").exists())
+                    continue
+                row, _ = scan_resources(self.root, "Default", manual_changeset=archive)
+                self.assertEqual(Path(row["changeset"]).read_bytes(), value)
+                self.assertFalse((self.root.parent / "outside").exists())
+
+    def test_recover_indexed_stock_requires_unchanged_sources_and_digest(self):
+        from local_game_resources import LocalGameResources
+        archive = self.title.with_name("common.rpf")
+        archive.write_bytes(b"synthetic archive")
+        reader = LocalGameResources(self.title)
+        folder = res.home() / "References" / "verified"
+        folder.mkdir(parents=True)
+        row = dict(title=str(self.title), changeset=str(self.xml), catalog=str(self.cat))
+        res.save("Default", row)
+        stock = self.xml.rename(folder / "changeset.meta")
+        record = dict(schema=1, build=res.BUILD, source=str(folder), title=row["title"],
+                      sourceInputs=reader.snapshot(), startupInputsComplete=True,
+                      preparedFiles={"changeset.meta": res.digest(stock)})
+        index = res.cache_path(row=row)
+        for override in (dict(sourceInputs={}), dict(preparedFiles={}), dict(build="old"),
+                         dict(source=str(self.root)), dict(startupInputsComplete=False)):
+            res.write_json(index, dict(record, **override))
+            self.assertIsNone(res.workspace_changeset(reader, res.home(), []))
+        res.write_json(index, record)
+        with patch("local_game_resources.LocalGameResources.changeset", side_effect=AssertionError):
+            fields, _ = res.discover(self.root)
+        self.assertEqual(Path(fields["changeset"]), reader.cached_changeset())
+        self.assertEqual(stock.read_bytes(), reader.cached_changeset().read_bytes())
+        archive.write_bytes(b"changed")
+        self.assertIsNone(reader.cached_changeset())
+        self.assertIsNone(res.workspace_changeset(reader, res.home(), []))
+
     def test_manual_xml_from_other_folder_is_verified_cached_and_reused(self):
         from resource_dialog import scan_resources
         other=self.root/"outside"

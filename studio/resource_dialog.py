@@ -17,7 +17,8 @@ def provider_port():
 
 
 EXPORT_REQUIRED = ("The startup file in common.rpf is protected. Select your authorized "
-                   "ccs_core_vehicle_nonrpf.meta or equivalent XML export.")
+                   "ccs_core_vehicle_nonrpf.meta, equivalent XML or provider ZIP once. "
+                   "Studio saves the verified export in this workspace.")
 
 
 def export_only():
@@ -82,13 +83,8 @@ def scan_resources(directory,name,vise="",*,authorized_provider_port=None,
     """One preparation path for the wizard and advanced resource editor."""
     manual=None
     if manual_changeset:
-        from reference_data import validated_changeset
-        from provider_inputs import materialize
-        import hashlib
-        content=validated_changeset(manual_changeset)
-        cached=materialize(content,hashlib.sha256(content).hexdigest(),".meta")
-        resources.write_json(cached.with_suffix(cached.suffix+".source.json"),{"manual":True})
-        manual=str(cached)
+        from provider_inputs import remember_export, selected_export
+        manual=str(remember_export(selected_export(manual_changeset)))
     previous=resources.read()
     prior=previous["profiles"].get(name,{})
     if manual and previous["active"]==name and prior.get("changeset")==manual and prior.get("directory") and Path(prior["directory"]).resolve()==Path(directory).resolve():

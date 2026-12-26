@@ -136,6 +136,67 @@ def detect_title(directory, *, require_complete=False):
     return paths[0]
 
 
+def workspace_changeset(reader, managed, warnings):
+    """Only inspect the explicit export inbox and indexed references for this title."""
+    from local_game_resources import file_stamp
+    from provider_inputs import remember_export, selected_export
+    from reference_data import CHANGESET_NAMES, validated_changeset
+
+    inbox = managed / "GameData" / "Exports"
+    try:
+        check_output(inbox)
+        if inbox.is_dir():
+            for path in sorted(inbox.iterdir()):
+                if path.name.casefold() not in CHANGESET_NAMES and path.suffix.casefold() != ".zip":
+                    continue
+                try:
+                    file_stamp(path)
+                    content = selected_export(path)
+                except (OSError, ValueError) as exc:
+                    warnings.append(f"Skipped {path.name} in GameData/Exports. {exc}")
+                    continue
+                warnings.append("Verified and cached the authorized startup export from GameData/Exports.")
+                return remember_export(content)
+    except (OSError, ValueError) as exc:
+        warnings.append(f"Could not use GameData/Exports. {exc}")
+
+    # An export may no longer be on the removable drive it was selected from.
+    # Do not turn old, generated startup overlays or stale archive reads into
+    # independent exports. Keep this recovery tied to its source snapshot.
+    try:
+        profiles = read(reader.home)["profiles"]
+    except (OSError, ValueError):
+        return None
+    for row in profiles.values():
+        if not row.get("changeset") or Path(row.get("title", "")) != reader.title:
+            continue
+        try:
+            index = cache_path(reader.home, row)
+            check_output(index.parent)
+            if file_stamp(index)[0] > 16 * 1024**2:
+                continue
+            record = json.loads(index.read_text(encoding="utf-8"))
+            if (not isinstance(record, dict) or record.get("schema") != 1
+                    or record.get("build") != BUILD or record.get("title") != str(reader.title)
+                    or record.get("startupInputsComplete") is not True):
+                continue
+            folder = Path(record["source"])
+            if folder.parent != managed / "References" or folder.name in ("", ".", ".."):
+                continue
+            check_output(folder)
+            path = folder / "changeset.meta"
+            file_stamp(path)
+            content = validated_changeset(path)
+            if hashlib.sha256(content).hexdigest() != record["preparedFiles"]["changeset.meta"]:
+                continue
+            restored = reader.restore_changeset(content, record.get("sourceInputs"))
+            warnings.append("Reverified the saved startup META/XML for this unchanged game installation.")
+            return restored
+        except (OSError, ValueError, TypeError, KeyError, RecursionError):
+            continue
+    return None
+
+
 def discover(directory, *, authorized_provider_port=None, authorized_protected_read=False, progress=lambda message:None, title_hint=None):
     from reference_data import CATALOG_SHA, CHANGESET_NAMES, changeset_checksums, validated_changeset
     from vehicle_runtime.compatibility import TITLE
@@ -204,6 +265,10 @@ def discover(directory, *, authorized_provider_port=None, authorized_protected_r
                 if cached is not None:
                     matches[field].append(cached)
                     warnings.append("Reused a verified workspace "+("startup META/XML." if field=="changeset" else "component catalog."))
+        if not matches["changeset"]:
+            recovered = workspace_changeset(reader, managed, warnings)
+            if recovered:
+                matches["changeset"].append(recovered)
     port = os.environ.get("VEHICLE_FORGE_STOCK_PORT")
     if port and not matches["changeset"] and len(matches["title"]) == 1:
         if authorized_provider_port != port:

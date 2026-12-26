@@ -100,6 +100,8 @@ def materialize(data, digest, suffix):
     check_output(folder)
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / (digest + suffix)
+    if path.is_file() and not path.is_symlink() and path.stat().st_size == len(data) and path.read_bytes() == data:
+        return path
     with tempfile.NamedTemporaryFile(dir=folder, delete=False) as tmp:
         pending = Path(tmp.name)
     try:
@@ -156,6 +158,12 @@ class ExposedInputs:
                     else:
                         self.inspect(item.file_size, stream)
 
+    def startup_bytes(self):
+        for key in self.changesets.values():
+            if key in self.parts:
+                return self.parts[key]
+        return self.compatible_xml
+
     def complete(self, matches, notes):
         catalog = self.expected[581576]
         xml = next((key for key in self.changesets.values() if key in self.parts), None)
@@ -176,3 +184,32 @@ class ExposedInputs:
             if not matches[field] and key in self.parts:
                 matches[field].append(materialize(self.parts[key], key, suffix))
                 notes.append("Verified and cached " + field + " from authorized local inputs.")
+
+
+def selected_export(path):
+    """Read only stock startup bytes, including from an ordinary provider ZIP."""
+    from reference_data import validated_changeset
+    import zlib
+    path = Path(path)
+    if path.suffix.casefold() != ".zip":
+        return validated_changeset(path)
+    exposed = ExposedInputs()
+    try:
+        exposed.bundle(path)
+    except (EOFError, RuntimeError, zipfile.BadZipFile, zlib.error) as exc:
+        raise ValueError("Unreadable provider ZIP. Choose an authorized original META/XML.") from exc
+    data = exposed.startup_bytes()
+    if not data:
+        raise ValueError("No matching original startup META/XML in this ZIP. Select the readable stock export.")
+    return data
+
+
+def remember_export(content):
+    """Keep an independent, verified export distinct from an archive-bound read."""
+    from game_resources import write_json
+    from reference_data import changeset_from_bytes
+    data = changeset_from_bytes(content)
+    path = materialize(data, hashlib.sha256(data).hexdigest(), ".meta")
+    origin = path.with_suffix(".meta.source.json")
+    write_json(origin, {"manual": True})
+    return path

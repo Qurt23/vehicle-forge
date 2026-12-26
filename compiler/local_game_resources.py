@@ -150,6 +150,17 @@ class LocalGameResources:
         return self._read_cached("common.rpf",[*changeset_checksums().values(),CHANGESET_CANONICAL_SHA],
                                  ".meta",validated_changeset)
 
+    def restore_changeset(self, content, snapshot):
+        """Re-cache an indexed stock copy only while its original files still match."""
+        from reference_data import changeset_from_bytes
+        from provider_inputs import materialize
+        before = self._origin("common.rpf")
+        if not isinstance(snapshot, dict) or snapshot != self.snapshot():
+            raise ValueError("Original resources changed since preparation.")
+        data = changeset_from_bytes(content)
+        path = materialize(data, hashlib.sha256(data).hexdigest(), ".meta")
+        return self._remember(path, "common.rpf", before)
+
     def changeset(self,*,authorized_protected_read=False):
         from sixng_clear_changeset import ProtectedArchive,stock_entry
         from provider_inputs import materialize

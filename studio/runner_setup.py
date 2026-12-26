@@ -1087,7 +1087,7 @@ class RunnerSetup(QDialog):
             self.choose_original()
             return
         path=QFileDialog.getOpenFileName(self,"Select existing startup META/XML",folder,
-                                        "Startup resource (*.meta *.xml);;All files (*)")[0]
+                                        "Startup resource (*.meta *.xml *.zip);;All files (*)")[0]
         if path:
             self.prepare_original(folder,manual=path)
 
