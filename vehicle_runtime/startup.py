@@ -148,7 +148,7 @@ def _assemble(out, profile, rows, *, replacement=None):
                 raise ValueError("Wrong vehicle info clone for "+donor)
         from component_catalog import donor_catalog
         if donor not in catalogs:
-            catalogs[donor]=donor_catalog(donor,Path(env["archive"]),Path(env["catalog"]))
+            catalogs[donor]=donor_catalog(donor,env.get("archive"),Path(env["catalog"]))
         linked=link_donor_info(data,catalogs[donor],name,donor)
         from native_materials import srgb
         colors=[r["linear"][:3] for r in row.get("materials",[]) if r.get("nativePart")==36]

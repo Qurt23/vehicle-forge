@@ -22,6 +22,17 @@ def candidate():
 
 
 class Profiles(unittest.TestCase):
+    def test_only_dedicated_catalogs_require_an_archive_during_measurement(self):
+        from component_catalog import donor_catalog
+        with TemporaryDirectory() as folder:
+            fallback = Path(folder) / "prepared.pso"
+            fallback.write_bytes(b"prepared")
+            for donor in ("phoenix", "deviant"):
+                self.assertEqual(donor_catalog(donor, None, fallback), b"prepared")
+            for donor in ("schafter3", "italirsx"):
+                with self.assertRaisesRegex(ValueError, "Original game archives required"):
+                    donor_catalog(donor, None, fallback)
+
     def test_graphite_only_uses_the_matching_native_part_table(self):
         from startup_package import native_paint
         rows=[dict(role="paint",textures={},linear=[.019,.019,.019,1])]

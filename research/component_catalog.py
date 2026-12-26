@@ -13,9 +13,12 @@ def donor_catalog(donor, archive, fallback):
     import hashlib, zlib
     if donor not in DONOR_DIGESTS:
         return fallback.read_bytes()
+    from pathlib import Path
+    if not archive:
+        raise ValueError(f"Original game archives required for the {donor} component catalog")
     pos,count={"schafter3":(73902698496,10),"italirsx":(74050953216,6)}[donor]
     result=bytearray()
-    with archive.with_name("levels.rpf").open("rb") as stream:
+    with Path(archive).with_name("levels.rpf").open("rb") as stream:
         for _ in range(count):
             stream.seek(pos)
             decoder=zlib.decompressobj()
