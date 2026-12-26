@@ -44,7 +44,7 @@ Turn a vehicle model into an editable project, preview it in Studio and install 
 
 ## Runner compatibility
 
-Use a complete original Windows x64 installation and your authorized title 1.0.2.1 files. Studio prepares a private copy and checks six official VISE files. The two tested builds need no runner download, source checkout, executable patches, diagnostic plugin or development tools. Allow about **4.5 GiB per runner profile on the game volume** plus workspace, cache and staging space. The game drive must support Windows hardlinks, normally on NTFS. See [storage and recovery](docs/GETTING_STARTED.md).
+Use a complete original Windows x64 installation and your authorized title 1.0.2.1 files. Studio prepares a private copy and verifies all six files of the selected integration. Vise Forge is the default. Official VISE 0.9.7 is available as a fallback. The two tested builds need no runner download, source checkout, executable patches, diagnostic plugin or development tools. Allow about **4.5 GiB per runner profile on the game volume** plus workspace, cache and staging space. The game drive must support Windows hardlinks, normally on NTFS. See [storage and recovery](docs/GETTING_STARTED.md).
 
 | Original runner with Vise Forge | [Local gameplay evidence](docs/ORIGINAL_RUNNERS.md#evidence-and-limits) · title 1.0.2.1 |
 |---|---|
@@ -60,7 +60,7 @@ In **Runner setup**, choose **Save Play shortcut…** for your prepared profile.
 
 ## In Studio and in game
 
-See the [illustrated workflow](docs/QUICK_START.md) and [historical gameplay evidence](docs/PERSISTENT_PLAY.md). These captures show the local editor. No fresh gameplay acceptance is claimed for this candidate.
+See the [illustrated workflow](docs/QUICK_START.md) and [historical gameplay evidence](docs/PERSISTENT_PLAY.md). These captures show the local editor. The [local gameplay and Windows checks](docs/ORIGINAL_RUNNERS.md#evidence-and-limits) cover both supported original executables with Vise Forge. The public download is still pending.
 
 ## Checking a new import
 

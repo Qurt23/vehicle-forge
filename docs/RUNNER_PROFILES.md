@@ -110,7 +110,7 @@ See [original installations](#original-runners-in-the-source-candidate) for the 
 
 **Original VISE 0.9.7** — Adapted LMB 0.8.1 had separate sessions with diagnostics (330 checks, 22 snapshots) and without (spawning confirmed, entry logged for two models). The latter does not prove driving, persistence or a particular launch route. Adapted VODKA 0.9.0 has earlier graphical Play evidence with diagnostics. The [new six-file test](#private-host-evidence) used a different executable and the Studio launch path. No new-production installation test is inferred. See [session boundaries](PERSISTENT_PLAY.md).
 
-**Integrated source check.** A separate Windows library assembled seven local packages with both supported donors and verified the cached startup index. This checks preparation only. The six-file VODKA 0.9.0 profile reached the menu in an earlier run. A new play session with this candidate remains open. Linked LMB Play still requires the separate Forge launcher profile. PascalVODKA remains experimental. [Evidence boundaries](INTEGRATION.md)
+**Integrated source check.** A separate Windows library assembled seven local packages with both supported donors and verified the cached startup index. This checks preparation only. The [six-vehicle gameplay test](ORIGINAL_RUNNERS.md#evidence-and-limits) used separate original VODKA and LMB profiles with Vise Forge. Linked LMB Play still requires the separate Forge launcher profile. PascalVODKA remains experimental. [Evidence boundaries](INTEGRATION.md)
 
 **Earlier source and fork evaluations** — This table records historical work. It does not expand the two-host player policy.
 

@@ -38,13 +38,13 @@ Use **Launch Game** or the [saved profile shortcut](PERSISTENT_PLAY.md) for add-
 
 - With **0.9.7**, a protected startup file in `common.rpf` requires a separate authorized export. Choose **Select META/XML file…** and select your own authorized `ccs_core_vehicle_nonrpf.meta` or equivalent XML export for build 1.0.2.1. You can also select a provider ZIP or use [GameData/Exports](RESOURCES.md#protected-startup-file). Studio verifies the file and keeps a copy in your workspace. The Studio ZIP does not contain game data. If you have no export, you can still edit offline.
 - If **Vise Forge** cannot verify `common.rpf`, check the selected folder and game build. If the verified fork bundle is unavailable, retry after reconnecting or use a saved profile. The failed official 0.9.10 trial cannot start games. Reselect the original folder for a separate installation.
-- Standard LMB 0.8.1 can be selected before its first run. You do not need to create `lmb.toml` to prepare the player or launch it. Loading a game without existing settings still needs confirmation on a gaming PC.
+- Standard LMB 0.8.1 can be selected before its first run. You do not need to create `lmb.toml` to prepare the player or launch it. The [LMB gameplay test](ORIGINAL_RUNNERS.md#evidence-and-limits) started without `lmb.toml` in the original installation or the new private session.
 
 A runner version and a successful vehicle compilation do not establish add-on support. Open **Runner setup** and check the selected executable.
 
 - A verified original installation offers **Check and prepare**. Use a local hardlink-capable game drive such as NTFS. An exFAT workspace is separate from the game drive. If the game is on exFAT or a shared VM folder, select an authorized local NTFS installation. Changing the workspace alone cannot add this capability.
 - **Check local runner files** means the selected installation could not be verified. Expand the details to identify missing or changed files. Select a complete supported installation before setting up VISE. Downloading VISE cannot repair the runner.
-- **Activation pending** means Studio recognized an eligible host. Choose **Check and prepare** to review the pairing and verify the six official files for the selected VISE version. The optional diagnostic plugin is unnecessary.
+- **Activation pending** means Studio recognized an eligible host. Choose **Check and prepare** to review the pairing and verify all six files for the selected integration. The optional diagnostic plugin is unnecessary.
 - An HTTP 403 while an older preview tries to build a runner relates to an earlier setup path. The current [original player](ORIGINAL_RUNNERS.md) uses your installed files. If the VISE download fails, use the recovery instructions below.
 
 ## Offline recovery

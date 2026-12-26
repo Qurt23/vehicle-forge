@@ -14,6 +14,12 @@ The separate `Vise-Forge-0.9.10-forge.1-windows-x64.zip` is Vise Forge 0.9.10-fo
 2. After explicit approval, make the reviewed fork source and the exact archive available under `zexrox/vise-forge` tag `v0.9.10-forge.1`. Recheck the public download and extracted files in a clean environment before updating the Vehicle Forge source repository. Rebuilt bytes require new pins and tests.
 3. For an update, issue a new version, pin the source, artifact and file digests together, and isolate the new profile and approval. Preserve existing working profiles. An unrecognized bundle must fail verification. [Recovery and offline use](GETTING_STARTED.md#offline-recovery) describe how to retry.
 
+### Local installation evidence
+
+The [native and Windows checks](ORIGINAL_RUNNERS.md#evidence-and-limits) used the source ZIP at `3a1a832708a079efb3e39f42da6eaac49d83b48c` (SHA-256 `e3796758f97abdbe861a57ffd22abb7c0e50ff58b2e781e4b881b56962d5f4dc`) before this documentation update. The distribution test used the complete fork ZIP from a local folder. Public acquisition is pending.
+
+With an empty cache, allow about 132 MiB for that source archive, Vise Forge, the embedded Python 3.12 runtime and eight editor libraries together. A missing Direct3D package adds about 33.4 MiB. The runner, game files and vehicle imports are separate. [Private archive space](ORIGINAL_RUNNERS.md#storage-and-failure-recovery) is needed on the game volume even when the workspace is on another disk.
+
 ## Source distribution review
 
 Only the GitHub source ZIP is planned. The candidate proposes two binary exceptions, the [Windows starter](WINDOWS_ENTRY.md) and [project image encoder](../compiler/prebuilt/NOTICES.md). Require explicit approval of each exception, dependency notices, continued access to corresponding sources and the exact binary hash before publication. Verify the archive using `python tools/check_bundle.py vehicle-forge-main.zip`. Review all outgoing commits, pending files and the extracted ZIP with its top-level directory. Exclude native inputs, private paths, caches, approvals, credentials, downloaded dependencies, all other compiled files and helper outputs from history, LFS, CI uploads and remote storage. Keep required notices, source pins, lockfiles, scripts and licensed examples. [Third-party review](../THIRD_PARTY_NOTICES.md).
