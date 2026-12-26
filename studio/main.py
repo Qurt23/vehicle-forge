@@ -14,9 +14,37 @@ if _verify_offline:
     if os.name != "nt":
         for key in ("XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME"):
             os.environ[key] = str(Path(_verification.name) / key)
-if __name__=="__main__" and sys.argv[1:2] not in (["--worker"],["--build"],["--startup"]):
-    from preview_backend import configure
-    configure()
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    if sys.argv[1:2] in (["--worker"], ["--build"], ["--startup"]):
+        if sys.platform == "win32":
+            from runtime_terms import require_accepted
+            try:
+                require_accepted()
+            except ValueError as exc:
+                raise SystemExit(str(exc))
+    else:
+        from preview_backend import configure
+        configure()
+        from qt_appdata import configure_identity
+        from PySide6.QtGui import QSurfaceFormat
+        from PySide6.QtWidgets import QApplication
+        from design import THEME
+        configure_identity()
+        fmt = QSurfaceFormat()
+        fmt.setVersion(2, 1)
+        fmt.setDepthBufferSize(24)
+        fmt.setSamples(4)
+        QSurfaceFormat.setDefaultFormat(fmt)
+        app = QApplication(sys.argv)
+        app.setStyle("Fusion")
+        app.setStyleSheet(THEME)
+        app.setApplicationVersion("0.1.0-dev.1")
+        # The isolated UI self-check has no runner, encoder or player setup.
+        if sys.platform == "win32" and not _verify_offline:
+            from runtime_terms import start_windows_session
+            if not start_windows_session():
+                raise SystemExit(0)
 from project import *
 
 sys.path.insert(0,str(ROOT))
@@ -50,7 +78,7 @@ from automotive import ROLES
 from donor_selection import DonorDialog, donor_box
 from PySide6.QtWidgets import *
 from PySide6.QtCore import Qt,QTimer
-from PySide6.QtGui import QColor,QSurfaceFormat,QFont,QShortcut,QKeySequence
+from PySide6.QtGui import QColor,QFont,QShortcut,QKeySequence
 
 from first_launch import setup,first_run
 from design import disclosure
@@ -1047,19 +1075,9 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
             if self.landing.preview:self.landing.preview.cleanup()
 
 if __name__=="__main__":
-    from qt_appdata import configure_identity, migrate_shader_cache
-    configure_identity()
     if not _verify_offline:
+        from qt_appdata import migrate_shader_cache
         migrate_shader_cache(HOME)
-    fmt=QSurfaceFormat()
-    fmt.setVersion(2,1)
-    fmt.setDepthBufferSize(24)
-    fmt.setSamples(4)
-    QSurfaceFormat.setDefaultFormat(fmt)
-    app=QApplication(sys.argv)
-    app.setStyle("Fusion")
-    app.setStyleSheet(STYLE)
-    app.setApplicationVersion("0.1.0-dev.1")
     ui=Studio()
     if _verify_offline:
         from PySide6.QtCore import Qt

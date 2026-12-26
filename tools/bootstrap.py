@@ -193,8 +193,16 @@ def prepare_vehicle_compiler():
 if __name__ == "__main__":
     try:
         site = prepare(offline=sys.argv[1:] == ["--verify-offline"])
-        prepare_vehicle_compiler()
+        # Only the editor dependencies are needed to display the first-launch agreement.
+        # Preparing the encoder runs its binary probe, even on a cache hit.
         if sys.argv[1:] == ["--repair"]:
+            if os.name == "nt":
+                if site:
+                    sys.path.insert(0, str(site))
+                sys.path[:0] = [str(ROOT / "studio"), str(ROOT)]
+                from runtime_terms import require_accepted
+                require_accepted()
+            prepare_vehicle_compiler()
             print("Studio dependencies verified. Reopen Studio to use them.")
         else:
             command = [sys.executable, "-I", "-B", "-X", "utf8", str(ROOT/"studio/main.py")]

@@ -2,6 +2,8 @@
 
 ## Source Developer Preview · Original runners and Vise Forge 0.9.10-forge.1
 
+- Show the [shared Microsoft runtime terms](docs/MICROSOFT-RUNTIME.txt) once per Windows user before the encoder check or Vise Forge download. Reopen them under **Help → Microsoft runtime terms**.
+
 - Use the matching [Vise Forge player archive](docs/RELEASE.md#vise-forge-player-distribution) on fresh supported originals. Verify its length, SHA-256, source manifest, notices and six components. Preserve existing player selections.
 - Confirm spawning, entering, driving and exiting six independent add-ons on both original Windows hosts with 327 original identities preserved. Both C63 wheel modes, Urus, Fortuner, Schafter3 and Itali RSX were tested on title 1.0.2.1.
 - Include only the pinned [Windows starter and Rust texture encoder](docs/DISTRIBUTION.md) as binary exceptions in the source ZIP. Keep matching source, dependency notices and rebuild instructions available. No developer toolchain is required for these two components.

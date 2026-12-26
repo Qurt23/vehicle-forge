@@ -18,6 +18,8 @@ Turn a vehicle model into an editable project, preview it in Studio and install 
 
 **Windows executable sources** · [VehicleForge.exe](tools/studio_entry.c) · [Texture encoder](compiler/texture_dictionary/src/bin/vehicle-texture-encoder.rs) · [Matching inputs, dependencies, licenses and rebuild instructions](docs/DISTRIBUTION.md). Keep the complete source ZIP with the executables.
 
+**Windows runtime terms** · Before using or redistributing the Microsoft runtime portions of the encoder or Vise Forge, agree to the [shared terms](docs/MICROSOFT-RUNTIME.txt). Studio asks once for both packages. The terms leave the GPL and MIT rights to the project code unchanged.
+
 ## What you can do
 
 - Drop a GLB or glTF model into the library. Indexed OBJ triangles with explicit normals and UVs can also be imported as geometry only. Inspect geometry, materials and levels of detail (LODs), then adjust the identity, seats, lights, handling and component assignments.
@@ -37,7 +39,7 @@ Turn a vehicle model into an editable project, preview it in Studio and install 
 
 1. Download the [GitHub main source ZIP](https://github.com/zexrox/vehicle-forge/archive/refs/heads/main.zip) using **Code → Download ZIP**.
 2. Extract the complete archive to a new local folder.
-3. Double-click [**VehicleForge.exe**](docs/WINDOWS_ENTRY.md). Allow about 102 MiB for eight editor libraries on Python 3.12 and 11 MiB for private Python if missing. Verified files can be reused [offline](docs/GETTING_STARTED.md#offline-recovery).
+3. Double-click [**VehicleForge.exe**](docs/WINDOWS_ENTRY.md). Allow about 102 MiB for eight editor libraries on Python 3.12 and 11 MiB for private Python if missing. Verified files can be reused [offline](docs/GETTING_STARTED.md#offline-recovery). In the welcome window, read the runtime terms and choose **Accept and continue** to proceed.
 4. In **Runner setup**, choose the [original runner folder](docs/RUNNER_PROFILES.md). Keep **Use Vise Forge (recommended)** selected. Approve the private copy and choose the authorized game folder. Studio verifies the player automatically. No XML export, SixNG or build tools are needed.
 5. Drop a supported vehicle archive or model into Studio. Review the vehicle and save your project.
 6. Choose **Compile & Install** and check the destination. After installation, select **Launch Game**. Load a save and use F4 to find the vehicle in the spawner.

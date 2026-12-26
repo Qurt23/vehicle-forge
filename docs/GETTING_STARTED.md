@@ -8,6 +8,8 @@ For play you need a complete [supported original runner](ORIGINAL_RUNNERS.md), a
 
 Download the **main** source ZIP using GitHub's **Code** button, extract it to a new local folder and double-click [**VehicleForge.exe**](WINDOWS_ENTRY.md). Run it as your normal user. Do not copy files into Windows, change script policy or run Studio as administrator.
 
+After the editor dependencies are ready, Windows Studio shows the [Microsoft runtime terms](MICROSOFT-RUNTIME.txt). Read them before using or redistributing the covered Microsoft portions. **Accept and continue** covers the encoder and the Vise Forge player. **Decline and exit** leaves the existing workspace, game and installations intact. Existing users also see this prompt once. The same choice works across projects and runners, offline and after updates with unchanged terms. See **Help → Microsoft runtime terms**. A separate runner or game-file authorization has its own purpose.
+
 The launcher looks for a compatible local environment or standard Windows x64 CPython 3.12–3.15. Otherwise it verifies and extracts private Python 3.12.10 from python.org. Eight locked packages come from PyPI as needed. It verifies the downloads, imports the libraries in a child process and opens Studio. Neither a Git checkout nor an account is needed.
 
 | Step | Download when missing | Local storage and permissions |

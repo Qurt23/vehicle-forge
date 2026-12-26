@@ -10,6 +10,8 @@ Open the [repository](https://github.com/zexrox/vehicle-forge), select **Code** 
 
 Keep the setup window open. [Offline recovery](GETTING_STARTED.md#offline-recovery) accepts verified original downloads. It checks for compatible Python and editor libraries and downloads missing inputs. On a PC without cached files, allow about 113 MiB of downloads for the Python 3.12 route plus space for extraction. Studio opens automatically. Choose **Work offline** to try it without a game.
 
+At the welcome window, review the [Microsoft runtime terms](MICROSOFT-RUNTIME.txt) for the texture encoder and Vise Forge. **Accept and continue** saves your agreement locally for both. **Decline and exit** closes Studio without touching your projects or installations. Open the terms again from **Help → Microsoft runtime terms**.
+
 ![The Vehicle Library with Kiri ’86 in the preview and the dashed Drop vehicle here target on the left](screens/library.png)
 
 *The empty library offers **Explore the Kiri '86 example**. Your saved vehicles will appear here later.*

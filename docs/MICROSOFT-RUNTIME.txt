@@ -1,0 +1,49 @@
+Microsoft runtime terms
+Version 1.0
+
+Scope
+
+These terms are between the distributor of this build and you. They apply only to Microsoft's proprietary runtime object code embedded in the Windows x64 files listed below. Copyright (c) Microsoft Corporation. All rights reserved.
+
+Vehicle Forge
+  vehicle-texture-encoder.exe
+
+Vise Forge
+  xinput1_4.dll
+  vise_core.dll
+  plugins/vise-menu.asi
+  plugins/vise-vfs.asi
+
+The covered portions include the statically linked Universal C Runtime (UCRT), Microsoft C runtime startup code and Visual C++ runtime support. Separately licensed open-source portions, including applicable Microsoft STL code, retain their own licenses. The Windows SDK, development tools and standalone libraries are not supplied.
+
+Your choice
+
+Before using or redistributing the Microsoft portions, you must agree to these terms. By selecting “Accept and continue” you agree to these terms for both packages. If you decline, Studio exits without running those components or downloading the Vise Forge player. Downloading an archive alone does not record agreement.
+
+Use of the Microsoft portions
+
+You may install and use the covered portions as part of the listed programs on a Microsoft operating system. Keep the Microsoft and supplier notices intact. Do not circumvent technical limitations, reverse engineer, decompile or disassemble the proprietary Microsoft portions, or attempt to derive their source. Do not disclose benchmark results for the Microsoft software without Microsoft's prior written approval. This does not restrict benchmarks of the project code.
+
+Except for permitted redistribution below, do not extract for reuse, separately copy, publish, share, transfer, rent, lend, lease, sublicense or offer those Microsoft portions as a service. Do not use them for commercial software hosting or in malicious, deceptive or unlawful programs. Comply with applicable export laws. No Microsoft endorsement or support is implied. Mandatory rights under applicable law and rights under applicable open-source licenses remain unaffected.
+
+Redistribution of Microsoft portions
+
+If you redistribute the covered portions, distribute them only as unmodified linked code within the programs, with substantial functionality of their own, for Microsoft operating systems. Keep all notices, include a valid copyright notice for your program and do not use Microsoft marks to suggest endorsement. Do not redistribute Microsoft library archives, SDK code or development tools under these terms. No permission is given to relicense Microsoft proprietary code as open source.
+
+Before redistributing the Microsoft portions, agree to protect them under these terms and require your distributors and external end users to agree to terms protecting those portions at least as much as the applicable Microsoft terms. Pass on these obligations, including the same obligation for further distribution. Distributors must meet the applicable Microsoft distribution conditions, including the obligations to indemnify, defend and hold Microsoft harmless for distribution or use claims to the extent required by the applicable Microsoft terms. These distributor obligations do not apply to a person solely using the programs.
+
+Project licenses
+
+This agreement adds no conditions to the GPL-3.0-only code of Vehicle Forge, the MIT code of VISE and Vise Forge, or other independently licensed code. Your rights to obtain, run, study, copy, modify, build and redistribute that code under its own licenses remain intact, whether or not you accept. The source and build instructions remain available without acceptance. You may use the project code independently of these Microsoft portions.
+
+Microsoft references
+
+The complete supplementary agreement offered in Studio is above. The following references identify the underlying Microsoft developer terms. Accepting here does not license a copy of the development tools.
+
+Windows SDK, section 2.a, Distributable Code
+https://learn.microsoft.com/en-us/legal/windows-sdk/license
+https://learn.microsoft.com/en-us/legal/windows-sdk/redist
+
+Visual Studio Community 2026, section 8, Distributable Code
+https://visualstudio.microsoft.com/license-terms/vs2026-ga-community/
+https://learn.microsoft.com/en-us/visualstudio/releases/2026/redistribution

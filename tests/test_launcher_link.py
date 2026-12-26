@@ -127,11 +127,16 @@ class LauncherLink(unittest.TestCase):
         (studio / "project.py").touch()
         for name in ("launcher_play.py","launch_site.py"):
             shutil.copyfile(link.ROOT/"studio"/name, studio/name)
+        # This fixture has no real user profile or installed player.
+        (studio / "runtime_terms.py").write_text(
+            "import os\ndef require_accepted():\n"
+            "    os.environ['FIXTURE_CHECKED'] = 'yes'\n")
         runtime = studio / "vehicle_runtime"
         runtime.mkdir()
         (runtime / "__init__.py").touch()
         (runtime / "launcher_link.py").write_text(
             "import json, os\ndef play(*args):\n"
+            "    assert os.environ.get('FIXTURE_CHECKED') == 'yes'\n"
             "    with open('seen.json', 'w') as f: json.dump([*args, os.environ['LARP_VSYNC']], f)\n"
             "    return 0\n")
         exe = self.root / "helper.exe"

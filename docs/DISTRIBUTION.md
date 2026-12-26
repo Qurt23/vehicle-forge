@@ -103,6 +103,32 @@ an untrusted download.
 
 ## Redistribution checks
 
+### Shared Microsoft runtime terms
+
+The [complete agreement](MICROSOFT-RUNTIME.txt) covers Microsoft's proprietary
+runtime code in the Windows texture encoder and the four named Vise Forge
+modules. VehicleForge.exe uses Windows system DLLs without a linked CRT.
+The separate player ZIP carries its own notices, including licenses/Runtime.txt.
+The same agreement appears in the Vise Forge release notes.
+
+Before using or redistributing those Microsoft portions you must agree to
+the runtime terms. For normal use, start Studio from the source ZIP. Once
+the Python interface is available, **Accept and continue** covers both
+packages, before Studio probes the encoder or acquires the player.
+Downloading a ZIP, keeping a previous installation or approving a runner
+does not indicate acceptance. Studio stores only the terms version, SHA-256
+of the terms with normalized spacing, acceptance state and UTC timestamp
+in the current user's local preferences. Studio never sends this record.
+Missing or invalid records and changed terms require a new choice.
+
+Distributors must agree themselves and require their distributors and
+external end users to agree to equally protective terms for those Microsoft
+portions. Preserve the terms, notices and corresponding source access.
+These obligations leave the GPL and MIT rights to the project code intact.
+No agreement is needed to read the project source or exercise those rights.
+
+### Build and distribution references
+
 * Keep [GPLv3](../LICENSE) sections 1, 4–6, 10 and 12 in view. For online delivery
   under section 6(d), make the matching Corresponding Source available with
   equivalent access at no extra charge. Tell recipients where to find it next

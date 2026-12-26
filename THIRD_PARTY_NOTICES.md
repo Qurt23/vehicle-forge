@@ -1,5 +1,7 @@
 # Third-party review
 
+**Microsoft runtime code** · Copyright (c) Microsoft Corporation. All rights reserved. The [supplementary runtime terms](docs/MICROSOFT-RUNTIME.txt) apply to the proprietary Microsoft portions of the Windows texture encoder and four Vise Forge modules. Users and distributors must agree before using or passing on those portions. Keep these terms and all notices with the builds. See [distribution details](docs/DISTRIBUTION.md#shared-microsoft-runtime-terms).
+
 Vehicle Forge's original code is Copyright © 2026 zexrox and licensed under
 GPL-3.0-only. The [original MIT text](docs/LEGACY-MIT.txt) is retained for earlier
 revisions through `870e2bc`. Project code changed to GPL-3.0-only on

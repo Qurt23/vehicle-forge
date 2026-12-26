@@ -156,6 +156,9 @@ class Workspace:
         cmd("View","Restore layout",self.restore_layout)
         cmd("View","Output panel",self.toggle_console,None,"Ctrl+J")
         cmd("Help","Quick Start Guide",self.guide,project=False)
+        if platform_support.IS_WINDOWS:
+            from runtime_terms import review_terms
+            cmd("Help","Microsoft runtime terms",lambda:review_terms(self),project=False)
         cmd("Help","GTA V import guide",self.import_guide,project=False)
         spacer=QWidget()
         spacer.setStyleSheet("background:transparent")
