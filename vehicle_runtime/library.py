@@ -2,7 +2,11 @@
 from project import *
 from .package_storage import installed, ordinary_path
 from contextlib import contextmanager
-import msvcrt
+from .platform_support import IS_WINDOWS
+if IS_WINDOWS:
+    import msvcrt
+else:
+    import fcntl
 
 def installation_folder(base):
     """Allow a new default library, but reject disappearance of installed data."""
@@ -144,13 +148,19 @@ def locked():
     with handle as f:
         f.seek(0)
         try:
-            msvcrt.locking(f.fileno(),msvcrt.LK_NBLCK,1)
+            if IS_WINDOWS:
+                msvcrt.locking(f.fileno(),msvcrt.LK_NBLCK,1)
+            else:
+                fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
         except PermissionError as exc:
             raise PermissionError("Cannot lock the vehicle library. Wait for other installs or launches to finish, then retry.") from exc
         try:yield
         finally:
-            f.seek(0)
-            msvcrt.locking(f.fileno(),msvcrt.LK_UNLCK,1)
+            if IS_WINDOWS:
+                f.seek(0)
+                msvcrt.locking(f.fileno(),msvcrt.LK_UNLCK,1)
+            else:
+                fcntl.flock(f.fileno(), fcntl.LOCK_UN)
 
 def _retire(backup, existing):
     """Retire only our files after commit. A locked remnant is never a recovery candidate."""

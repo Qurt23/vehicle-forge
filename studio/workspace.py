@@ -5,7 +5,8 @@ from PySide6.QtWidgets import *
 from PySide6.QtGui import QAction,QColor,QIcon,QPixmap,QPainter,QFont,QKeySequence,QShortcut
 from PySide6.QtCore import Qt,QSize,QTimer,QSettings,QSignalBlocker
 from project import HOME, workspace_paths, package_storage, load, save, model_hash, read_geometry_source
-from vehicle_runtime import library, runners
+from vehicle_runtime import library, platform_support, runners
+from vehicle_runtime.platform_support import open_path
 from runner_status import format_status, unavailable_status
 
 PAGES=["Overview","Geometry","Materials","Components","Seats & Occupants",
@@ -155,7 +156,7 @@ class Workspace:
         cmd("View","Restore layout",self.restore_layout)
         cmd("View","Output panel",self.toggle_console,None,"Ctrl+J")
         cmd("Help","Quick Start Guide",self.guide,project=False)
-        cmd("Help","GTA V import guide",lambda:os.startfile("https://github.com/zexrox/vehicle-forge/blob/main/docs/GTA-V.md"),project=False)
+        cmd("Help","GTA V import guide",self.import_guide,project=False)
         spacer=QWidget()
         spacer.setStyleSheet("background:transparent")
         spacer.setSizePolicy(QSizePolicy.Expanding,QSizePolicy.Preferred)
@@ -316,7 +317,7 @@ class Workspace:
                 self.package_info=text("Select an installed vehicle.")
                 box.addWidget(self.package_info)
                 button(box,"Inspect installed dependencies",self.package_details)
-                button(box,"Open package directory",lambda:os.startfile(self.package_root()))
+                button(box,"Open package directory",self.open_package_directory)
                 button(box,"Open source package",self.open_file)
                 button(box,"Install existing package…",self.copy_package)
                 button(box,"Compile && Install current project",lambda:self.build(True))
@@ -665,9 +666,21 @@ class Workspace:
         if path:
             self.open(Path(path))
             if self.path==Path(path):self.path=self.saved=None
+    def import_guide(self):
+        try:
+            open_path("https://github.com/zexrox/vehicle-forge/blob/main/docs/GTA-V.md")
+        except (ValueError,OSError) as exc:
+            QMessageBox.warning(self,"GTA V import guide",str(exc))
+
+    def open_package_directory(self):
+        try:
+            open_path(self.package_root())
+        except (ValueError,OSError) as exc:
+            QMessageBox.warning(self,"Package directory",str(exc))
+
     def open_builds(self):
         try:
-            os.startfile(package_storage.builds(HOME))
+            open_path(package_storage.builds(HOME))
         except (ValueError,OSError) as exc:
             QMessageBox.warning(self,"Compiled packages",str(exc))
 
@@ -675,6 +688,8 @@ class Workspace:
         return package_storage.installed(runners.directory(self.runner_key),checked=False)
 
     def runner_summary(self):
+        if not platform_support.IS_WINDOWS:
+            return "Offline editing and compilation. Game launch requires Windows."
         try:
             info=runners.inspect(self.runner_key, display=True)
             conflict=runners.target_conflict(self.runner_key,info)
@@ -682,7 +697,16 @@ class Workspace:
         except (OSError,ValueError,KeyError) as exc:
             return unavailable_status("No local runner configured" if isinstance(exc, FileNotFoundError) else str(exc))
 
+    def runner_available(self):
+        if platform_support.IS_WINDOWS:
+            return True
+        QMessageBox.information(self,"Offline mode",
+                                "Runner setup, installation, startup builds and game launch require Windows.")
+        return False
+
     def runner_dialog(self,browse=False,*,saved=False):
+        if not self.runner_available():
+            return False
         if self.proc:
             raise ValueError("Wait for the current job before changing runners")
         from runner_setup import RunnerSetup, SELECT
@@ -713,6 +737,8 @@ class Workspace:
         return False
 
     def install_build(self,history=False,model=None):
+        if not self.runner_available():
+            return False
         from vehicle_runtime.studio_history import saved_packages
         rows=saved_packages(runners.directory(self.runner_key),history,model)
         if not rows:
@@ -728,6 +754,8 @@ class Workspace:
         self.start_job("restore",rows[index][1])
 
     def copy_package(self):
+        if not self.runner_available():
+            return False
         choices={}
         for key in runners.profiles():
             if key==self.runner_key:continue
@@ -865,7 +893,7 @@ class Workspace:
             path=QFileDialog.getExistingDirectory(d,"Choose workspace folder",folder.currentText())
             if path:select(Path(path))
         def reveal():
-            try:os.startfile(package_storage.check_folder(Path(folder.currentText())))
+            try:open_path(package_storage.check_folder(Path(folder.currentText())))
             except (OSError,ValueError) as exc:QMessageBox.warning(d,"Workspace",workspace_storage.message(exc))
         button(controls,"Browse…",browse)
         button(controls,"Open Workspace Folder",reveal)

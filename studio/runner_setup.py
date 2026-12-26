@@ -18,6 +18,7 @@ from project import load
 from resource_dialog import Work
 from runner_status import format_status, needs_player_setup, player_runtime_blocked, setup_blocker
 from vehicle_runtime import library, runners
+from vehicle_runtime.platform_support import open_path, require_windows_runner
 from vehicle_runtime.local_pairing import approval, RUNNER_PROFILES
 from vehicle_runtime.runner_selection import (versions, description, preferred, version_hint,
     folder_candidates, preferred_in_folder, executable_architecture)
@@ -160,6 +161,7 @@ class PathLabel(QLabel):
 class RunnerSetup(QDialog):
     preparation_progress = Signal(str)
     def __init__(self, studio, home, *, automatic=False):
+        require_windows_runner()
         super().__init__(studio)
         self.studio, self.home = studio, home
         self.automatic = automatic
@@ -1276,7 +1278,7 @@ class RunnerSetup(QDialog):
                     runners.retire(key)
                     self.select(self.studio.runner_key)
             elif action=="open":
-                os.startfile(runners.executable(key).parent)
+                open_path(runners.executable(key).parent)
             elif action=="check":
                 self.refresh_status()
                 dialog=QMessageBox(self)

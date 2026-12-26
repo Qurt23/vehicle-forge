@@ -13,7 +13,8 @@ from automotive import plan
 from vehicle_fit import catalog_fit
 import vehicle_identity as identity
 from glb_geometry import read_geometry_source
-HOME=Path(os.environ["LOCALAPPDATA"])/"VehicleForge"
+from vehicle_runtime.platform_support import local_app_data
+HOME=local_app_data()/"VehicleForge"
 LOCAL=Path(tempfile.gettempdir())/"vehicle-forge-local"
 BUILDS=HOME/"Builds"
 LIB=HOME/"Installed"
@@ -357,7 +358,9 @@ def native_build_inputs(donor="phoenix", *, retained=False):
     build_events.stage("Native build prerequisites")
     from tools.setup_sources import encoder_ready
     if not encoder_ready():
-        raise ValueError("Open System and choose Set up vehicle compiler before building.")
+        hint = ("Open System and choose Set up vehicle compiler before building." if os.name == "nt"
+                else "Build the host encoder as described in docs/LINUX.md.")
+        raise ValueError(hint)
     try:
         paths=environment(HOME, compile_only=True)
         from donor_profiles import require, check_inputs, TIERS

@@ -1,3 +1,4 @@
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -32,13 +33,17 @@ class RunnerArchitecture(unittest.TestCase):
             with self.assertRaises(ValueError):
                 requirements(key, RUNNER_PROFILES["vodka-0.8.1"][0])
 
+    @patch("vehicle_runtime.platform_support.IS_WINDOWS", True)
     def test_encoder_launches_cargo_from_refreshed_environment(self):
         from tools import setup_sources
         from subprocess import CompletedProcess
         with tempfile.TemporaryDirectory() as work:
-            root = Path(work)
-            helper = root/"tools/vehicle-texture-dictionary.exe"
+            root = Path(work).resolve()
+            built_name = "vehicle-texture-dictionary.exe" if os.name == "nt" else "vehicle-texture-dictionary"
+            helper = root/"tools"/built_name
             helper.parent.mkdir()
+            other = helper.with_suffix("")
+            other.write_bytes(b"foreign fixture")
             output = root/"cargo"/setup_sources.TARGET/"release"/helper.name
             output.parent.mkdir(parents=True)
             output.write_bytes(b"fixture")
@@ -54,6 +59,8 @@ class RunnerArchitecture(unittest.TestCase):
                     patch.object(setup_sources.subprocess,"run",return_value=CompletedProcess([],0,b"")) as run:
                 self.assertEqual(setup_sources.prepare_encoder(workspace=root/"workspace"),helper)
             self.assertEqual(run.call_args_list[-1].args[0][0],cargo)
+            self.assertEqual(helper.read_bytes(),b"fixture")
+            self.assertEqual(other.read_bytes(),b"foreign fixture")
 
     def test_build_tool_imports_without_studio_paths(self):
         import subprocess
@@ -129,7 +136,7 @@ class RunnerArchitecture(unittest.TestCase):
             origin.mkdir()
             env=dict(os.environ)
             # Hosted Windows images can have a globally trusted wildcard.
-            # Use an empty fixture configuration so the negative ownership
+            # Use a private fixture configuration so the negative ownership
             # assertion actually exercises the authorization boundary.
             config=root/"gitconfig"
             config.touch()
@@ -148,7 +155,12 @@ class RunnerArchitecture(unittest.TestCase):
             target=parent/"fixture"
             subprocess.run(["git","clone","--local",str(origin),str(target)],check=True,capture_output=True,env=env)
             env["GIT_TEST_ASSUME_DIFFERENT_OWNER"]="1"
-            env=managed_git.append_safe_directory(env,origin)
+            # The file:// upload-pack process can drop per-command configuration.
+            # Trust only the fixture origin in this temporary Git config. Keep the
+            # new checkout untrusted until the managed approval below.
+            for folder in (origin, origin/".git"):
+                subprocess.run(["git", "config", "--file", str(config), "--add", "safe.directory",
+                                folder.as_posix()], check=True, env=env)
             with patch.dict(os.environ,LOCALAPPDATA=str(root/"appdata")), \
                     patch.object(managed_git,"ownership_required",return_value=True), \
                     patch.object(setup_sources,"build_environment",return_value=env):
@@ -203,6 +215,7 @@ class RunnerArchitecture(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "callback"):
                 inspect_source(".")
 
+    @patch("vehicle_runtime.platform_support.IS_WINDOWS", True)
     def test_update_preserves_cache_and_rolls_back(self):
         with tempfile.TemporaryDirectory() as work:
             folder = Path(work).resolve()

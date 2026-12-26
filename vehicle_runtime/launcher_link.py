@@ -7,11 +7,12 @@ import sys
 import tempfile
 
 from project import ROOT, digest, load
-from . import runners
+from . import platform_support, runners
 from .library import ordinary_path
 
 
 def remember_installation(key, source):
+    platform_support.require_windows_runner()
     from .runner_storage import identity
     host = runners.executable(key)
     if runners.managed_player.original_for(host):
@@ -72,7 +73,7 @@ def original(path):
 
 def candidate(key):
     """Offer only a verified launcher for this exact title, runner and profile."""
-    if key == runners.REFERENCE or not os.environ.get("APPDATA"):
+    if not platform_support.IS_WINDOWS or key == runners.REFERENCE or not os.environ.get("APPDATA"):
         return None
     try:
         from .runner_storage import launcher_storage
@@ -97,6 +98,7 @@ def entry_source():
 
 
 def build_entry(key, destination):
+    platform_support.require_windows_runner()
     # No shell, no arbitrary command line forwarding. The helper waits for the
     # actual runner so the launcher's Play state tracks the child lifetime.
     compiler = Path(os.environ["SystemRoot"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
@@ -192,6 +194,7 @@ def _upgrade_entry(key, target):
 
 def standalone(key, host=None):
     """Create one visible Play command for an approved, bound profile."""
+    platform_support.require_windows_runner()
     runners.require(key)
     host = host or str(stock_path(runners.executable(key)) or runners.executable(key))
     target = entry(key)
@@ -213,6 +216,7 @@ def standalone(key, host=None):
 
 
 def connect(key, reviewed):
+    platform_support.require_windows_runner()
     from .reference_host import idle
     runners.require(key)
     idle({"process": "vodka-launcher.exe"})
@@ -288,6 +292,7 @@ def lmb_graphics(source, root):
 
 
 def lmb_launcher(key, *, create=False):
+    platform_support.require_windows_runner()
     import shutil
     from .runner_storage import identity
     host = runners.executable(key)
@@ -327,6 +332,7 @@ def lmb_launcher(key, *, create=False):
 
 
 def lmb_parent(executable):
+    platform_support.require_windows_runner()
     import ctypes
     from ctypes import wintypes
     api = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -386,6 +392,7 @@ def checked_options(options, root=None):
 
 
 def play(key, title=None, *options):
+    platform_support.require_windows_runner()
     from . import reference_host
     if key == runners.REFERENCE or key not in runners.profiles():
         raise ValueError("Select an available runner profile in Studio.")

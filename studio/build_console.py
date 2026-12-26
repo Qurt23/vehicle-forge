@@ -4,7 +4,9 @@ import json
 import os
 from pathlib import Path
 import re
+import signal
 import subprocess
+from vehicle_runtime import platform_support
 import sys
 import tempfile
 import time
@@ -16,6 +18,12 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QFileDialog, QHBoxLayout
 from project import workspace_paths, HOME, save, load, package_storage
 from activity import shareable
 from vehicle_runtime.studio_history import key_for
+
+def start_worker(command, **kwargs):
+    # A dedicated POSIX session lets Cancel stop the worker and its encoder together.
+    return subprocess.Popen(command, start_new_session=not platform_support.IS_WINDOWS,
+                            creationflags=platform_support.no_window_flags(), **kwargs)
+
 
 TITLES = {"restore":"Install saved vehicle","requirements":"Build readiness", "copy":"Install existing package", "validate":"Validation", "compile":"Compile", "install":"Compile & Install",
           "remove":"Uninstall", "stage":"Startup build", "launch":"Build + launch"}
@@ -85,6 +93,10 @@ class BuildConsole:
         self.start_job("validate")
 
     def start_job(self, action, data=None):
+        if action in platform_support.RUNNER_JOBS and not platform_support.IS_WINDOWS:
+            QMessageBox.information(self, "Offline mode",
+                                    "Runner jobs require Windows. Use Compile to build a package offline.")
+            return
         if action in ("install","restore","launch") and not self.proc:
             from vehicle_runtime import runners
             try:
@@ -148,8 +160,8 @@ class BuildConsole:
             args[:0] = ["-I", "-B", "-u", "-X", "utf8"]
         try:
             with self.output.open("ab", buffering=0) as log:
-                self.proc = subprocess.Popen([sys.executable, *args, "--worker", str(self.work)],
-                    creationflags=subprocess.CREATE_NO_WINDOW, stdin=subprocess.PIPE if action in ("install","copy","restore") else subprocess.DEVNULL,
+                self.proc = start_worker([sys.executable, *args, "--worker", str(self.work)],
+                    stdin=subprocess.PIPE if action in ("install","copy","restore") else subprocess.DEVNULL,
                     stdout=log, stderr=subprocess.STDOUT,
                     env=dict(os.environ, PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8"))
         except OSError as exc:
@@ -200,7 +212,12 @@ class BuildConsole:
             self.say("Installation is committing. Waiting for completion.", "warning")
             return
         try:
-            self.proc.terminate()
+            if platform_support.IS_WINDOWS:
+                self.proc.terminate()
+            else:
+                os.killpg(self.proc.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            return
         except OSError as exc:
             self.say("Cancellation failed: " + str(exc), "error")
             self.cancel_button.setEnabled(True)

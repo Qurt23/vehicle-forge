@@ -1,11 +1,13 @@
 """Source-launcher tests run without installing packages or touching user settings."""
 from pathlib import Path
 import runpy
+import os
 import subprocess
 import unittest
 from unittest.mock import patch
 
 
+@unittest.skipUnless(os.name == "nt", "Windows PowerShell discovery")
 class StudioDiscovery(unittest.TestCase):
     def test_windows_selection(self):
         subprocess.run(["powershell.exe","-NoProfile","-File",

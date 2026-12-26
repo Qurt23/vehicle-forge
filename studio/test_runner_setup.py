@@ -22,7 +22,8 @@ class RunnerSetupTests(unittest.TestCase):
         self.addCleanup(self.host.deleteLater)
         self.rows = {}
         self.inspect = runners.inspect
-        for p in (patch.object(runners, "HOME", self.root),
+        for p in (patch("vehicle_runtime.platform_support.IS_WINDOWS", True),
+                  patch.object(runners, "HOME", self.root),
                   patch.object(runners, "inspect", side_effect=lambda key, **kw: self.rows[key]),
                   patch.object(setup, "resources", return_value=("GameData", ""))):
             p.start()
@@ -45,6 +46,13 @@ class RunnerSetupTests(unittest.TestCase):
         d = setup.RunnerSetup(self.host, self.root)
         self.addCleanup(d.deleteLater)
         return d
+
+    def test_offline_resources_do_not_need_runner_setup(self):
+        with patch("vehicle_runtime.platform_support.IS_WINDOWS", False), \
+                patch("tools.setup_sources.encoder_ready", return_value=True), \
+                patch("runner_setup.RunnerSetup") as dialog:
+            self.assertTrue(setup.check_build_tools(self.host, encoder_only=True))
+            dialog.assert_not_called()
 
     def test_known_stock_selection_offers_private_setup_without_marking_it_ready(self):
         key = self.install("0.9.0", stock_target="vodka-0.9.0", support_available=True, abi=0,

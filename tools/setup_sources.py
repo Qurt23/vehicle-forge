@@ -12,6 +12,7 @@ import tomllib
 import urllib.request
 
 from tools import encoder_release as release
+from vehicle_runtime import platform_support
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "compiler/texture_dictionary"
@@ -40,7 +41,7 @@ TOOLS = {
 
 def cache():
     from compiler.workspace_paths import cache_root
-    folder = cache_root(Path(os.environ["LOCALAPPDATA"]) / "VehicleForge") / "Compiler"
+    folder = cache_root(platform_support.local_app_data() / "VehicleForge") / "Compiler"
     if not folder.is_absolute() or folder.resolve() != folder:
         raise ValueError("A local compiler folder without links is required.")
     return folder
@@ -83,6 +84,8 @@ def _cached(p):
 
 
 def encoder_path():
+    if not platform_support.IS_WINDOWS:
+        return platform_support.find_tool(Path(__file__).resolve().parent, NAME)
     root = cache()
     key = build_id()
     if key == release.SOURCE_ID:
@@ -93,6 +96,9 @@ def encoder_path():
 
 
 def encoder_ready():
+    if not platform_support.IS_WINDOWS:
+        from vehicle_runtime.helper_status import capabilities
+        return capabilities(encoder_path()) is not None
     try:
         return _cached(encoder_path())
     except (OSError, ValueError):
@@ -110,6 +116,8 @@ def image_only():
 
 def prepare_included():
     """Never download a compiler, run it from the checkout or start a tool installer."""
+    if not platform_support.IS_WINDOWS:
+        return None
     if encoder_ready():
         return encoder_path()
     src = ROOT / release.PACKAGE
@@ -123,6 +131,7 @@ def prepare_included():
 
 def reuse_encoder(path, *, included=False):
     """Import a known build by content, without running anything in its source directory."""
+    platform_support.require_windows_runner()
     from vehicle_runtime.helper_status import capabilities
     source = Path(path)
     dest = encoder_path()
@@ -176,6 +185,7 @@ def run(cmd, env, timeout=3600):
 
 
 def installer(name, progress):
+    platform_support.require_windows_runner()
     url, pin = TOOLS[name]
     folder = cache()/"installers"
     folder.mkdir(exist_ok=True, parents=True)
@@ -202,6 +212,7 @@ def installer(name, progress):
 
 
 def setup_msvc(env, progress):
+    platform_support.require_windows_runner()
     exe = installer("vs_BuildTools.exe", progress)
     progress("Review the Windows prompts. Close Microsoft setup once installation completes to continue.")
     # Only the verified Microsoft installer may elevate. Leave license acceptance to its UI.
@@ -259,6 +270,10 @@ def select_rust(env, install, progress):
 
 
 def prepare_encoder(*, workspace=None, install=False, progress=lambda message: None):
+    if not platform_support.IS_WINDOWS:
+        if encoder_ready():
+            return encoder_path()
+        raise ValueError("Build the host encoder using docs/LINUX.md before compiling.")
     from vehicle_runtime.helper_status import capabilities
     if encoder_ready():
         return encoder_path()

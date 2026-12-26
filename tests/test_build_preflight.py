@@ -1,5 +1,6 @@
 import hashlib
 import json
+import os
 import subprocess
 from pathlib import Path
 import tempfile
@@ -28,7 +29,8 @@ class NativePrerequisites(unittest.TestCase):
         with patch.object(preflight.shutil, "which", return_value=None):
             preflight.rust_checks(report, preflight.ROOT, "1.95")
         text = self.output(report, fails=True)
-        for token in ("BLOCKED | Rust compiler", "BLOCKED | Cargo", "rustup target add"):
+        recovery = "rustup target add" if os.name == "nt" else "system linker"
+        for token in ("BLOCKED | Rust compiler", "BLOCKED | Cargo", recovery):
             self.assertIn(token, text)
         report = preflight.Report()
         with patch.object(preflight.shutil, "which", return_value="rustc.exe"), \
@@ -54,8 +56,43 @@ class NativePrerequisites(unittest.TestCase):
         text = self.output(report)
         self.assertIn("OK | Rust compiler", text)
         self.assertIn("OK | Cargo", text)
-        self.assertIn("MSVC linker / Windows SDK", text)
-        self.assertTrue(any(preflight.TARGET in args for args in commands))
+        if os.name == "nt":
+            self.assertIn("MSVC linker / Windows SDK", text)
+            self.assertTrue(any(preflight.TARGET in args for args in commands))
+        else:
+            self.assertIn("Rust target / linker", text)
+            self.assertFalse(any("--target" in args for args in commands))
+
+    def test_linux_encoder_only_requires_git_and_rust(self):
+        from tools import setup_sources
+        from vehicle_runtime import platform_support
+        with patch.object(platform_support, "IS_WINDOWS", False), \
+                patch.object(setup_sources, "installer") as installer, \
+                patch.object(setup_sources, "encoder_ready", return_value=False), \
+                patch.object(setup_sources, "build_environment") as build:
+            self.assertIsNone(setup_sources.prepare_included())
+            with self.assertRaisesRegex(ValueError, "docs/LINUX.md"):
+                setup_sources.prepare_encoder(install=True)
+            installer.assert_not_called()
+            build.assert_not_called()
+        with patch.object(preflight, "rust_checks") as rust, \
+                patch.object(preflight, "tool_version", return_value="Git") as check, \
+                patch.object(preflight.os, "name", "posix"), \
+                patch.object(preflight, "python_version", return_value="3.12"):
+            preflight.encoder_preflight()
+        check.assert_called_once_with("git")
+        rust.assert_called_once()
+
+    def test_linux_runner_setup_stops_before_looking_for_tools_or_creating_sources(self):
+        from vehicle_runtime import managed_player, player_component
+        with patch("vehicle_runtime.platform_support.IS_WINDOWS", False), \
+                patch("vehicle_runtime.managed_player.check_source") as check, \
+                patch("vehicle_runtime.player_component.review") as review:
+            for module in (managed_player, player_component):
+                with self.assertRaisesRegex(ValueError, "require Windows"):
+                    module.prepare(None, None, None, consent=False, progress=None, cancelled=None)
+            check.assert_not_called()
+            review.assert_not_called()
 
     def test_external_component_set_rejects_missing_and_changed_files(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -104,7 +141,7 @@ class NativePrerequisites(unittest.TestCase):
         with patch("tools.setup_sources.encoder_ready", return_value=False), \
                 patch.object(project, "environment") as env, \
                 patch.object(project, "validate_with_output") as geometry:
-            with self.assertRaisesRegex(ValueError, "System.*Set up vehicle compiler"):
+            with self.assertRaisesRegex(ValueError, "System.*Set up vehicle compiler" if os.name == "nt" else "docs/LINUX.md"):
                 project.compile_project({})
             env.assert_not_called()
             geometry.assert_not_called()

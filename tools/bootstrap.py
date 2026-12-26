@@ -13,7 +13,11 @@ from urllib.parse import urlparse
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-CACHE = Path(os.environ["LOCALAPPDATA"]) / "VehicleForge" / "Studio"
+if os.name == "nt":
+    CACHE = Path(os.environ["LOCALAPPDATA"]) / "VehicleForge" / "Studio"
+else:
+    from vehicle_runtime.platform_support import local_app_data
+    CACHE = local_app_data() / "VehicleForge" / "Studio"
 LOCK = ROOT / f"studio/windows-runtime-py3{sys.version_info.minor}.lock"
 
 

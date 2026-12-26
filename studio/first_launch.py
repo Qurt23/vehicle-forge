@@ -1,14 +1,18 @@
 """First launch shares Settings' runner selection and validation."""
-from vehicle_runtime import runners
+from vehicle_runtime import platform_support, runners
 
 
 def setup(window):
-    window.runner_dialog()
+    if platform_support.IS_WINDOWS:
+        window.runner_dialog()
     window.prefs.setValue("setupCompleted", True)
 
 
 def first_run(window):
     """Recognize valid profiles from previous installations without a new wizard."""
+    if not platform_support.IS_WINDOWS:
+        window.prefs.setValue("setupCompleted", True)
+        return
     if window.prefs.value("setupCompleted", False, type=bool):
         return
     try:

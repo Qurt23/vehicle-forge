@@ -177,6 +177,8 @@ def check_binding(root, data):
 
 
 def prepare(key, stock, fingerprint, *, consent, progress, cancelled, source_build=None, component=None, original_vfs=False):
+    from .platform_support import require_windows_runner
+    require_windows_runner()
     from project import load, save
     from . import runners, library
     from .reference_host import idle

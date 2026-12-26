@@ -144,6 +144,8 @@ def extract(target, pin, path, dest, stop):
 
 def prepare(stock, fingerprint, expected, *, consent, progress, cancelled):
     """The reviewed choice must remain the same through consent, download and staging."""
+    from .platform_support import require_windows_runner
+    require_windows_runner()
     from . import managed_player, runners
     import workspace_paths
     if not consent:

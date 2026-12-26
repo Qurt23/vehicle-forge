@@ -1,7 +1,8 @@
 """Studio's shared palette, type and logical pixels. Qt owns display scaling."""
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QIcon, QFont, QColor, QPainter, QPixmap
-from PySide6.QtWidgets import QToolButton, QVBoxLayout, QWidget
+from vehicle_runtime import platform_support
+from PySide6.QtWidgets import QApplication, QStyle, QToolButton, QVBoxLayout, QWidget
 
 XS, S, M, L, XL, CONTROL, LARGE, HERO = 4, 8, 12, 16, 24, 32, 48, 64
 ICON, RADIUS, LINE = 20, XS, 1
@@ -11,8 +12,43 @@ COLORS = dict(canvas="#10161d", surface="#18212b", raised="#24323f", hover="#314
 TYPE = dict(note=9, body=10, section=13, title=17)
 
 
+# Segoe MDL2 glyphs are private-use characters. Prefer desktop theme icons
+# elsewhere, with Qt's built-in icons for minimal and headless installs.
+DESKTOP_ICONS = {
+    0xe80f: ("go-home", QStyle.SP_DirHomeIcon),
+    0xf158: ("applications-graphics", QStyle.SP_FileDialogContentsView),
+    0xe790: ("applications-paint", QStyle.SP_FileDialogDetailedView),
+    0xe74c: ("applications-engineering", QStyle.SP_FileDialogListView),
+    0xe77b: ("avatar-default", QStyle.SP_ComputerIcon),
+    0xe8a9: ("view-list-tree", QStyle.SP_FileDialogToParent),
+    0xe81e: ("view-grid", QStyle.SP_FileDialogInfoView),
+    0xe706: ("display-brightness", QStyle.SP_DesktopIcon),
+    0xe710: ("document-new", QStyle.SP_FileIcon),
+    0xe8e5: ("document-open", QStyle.SP_DialogOpenButton),
+    0xe74e: ("document-save", QStyle.SP_DialogSaveButton),
+    0xe8b5: ("document-import", QStyle.SP_DirOpenIcon),
+    0xe804: ("applications-games", QStyle.SP_DriveHDIcon),
+    0xe9d9: ("dialog-information", QStyle.SP_MessageBoxInformation),
+    0xe7a7: ("edit-undo", QStyle.SP_ArrowBack),
+    0xe7a6: ("edit-redo", QStyle.SP_ArrowForward),
+    0xe945: ("preferences-system", QStyle.SP_BrowserReload),
+    0xe73e: ("emblem-default", QStyle.SP_DialogOkButton),
+    0xe90f: ("system-run", QStyle.SP_CommandLink),
+    0xe896: ("system-software-install", QStyle.SP_ArrowDown),
+    0xe768: ("media-playback-start", QStyle.SP_MediaPlay),
+    0xe70d: ("pan-down", QStyle.SP_ArrowDown),
+    0xe82d: ("help-browser", QStyle.SP_DialogHelpButton),
+    0xe713: ("preferences-system", QStyle.SP_ComputerIcon),
+    0xe72a: ("go-next", QStyle.SP_ArrowForward),
+    0xe7b8: ("folder", QStyle.SP_DirIcon),
+    0xe777: ("document-revert", QStyle.SP_DialogResetButton),
+}
+
 def icon(code, col=COLORS["ink"]):
     """Render the Windows system vector glyph at native and high DPI sizes."""
+    if not platform_support.IS_WINDOWS:
+        name, fallback = DESKTOP_ICONS.get(code, ("text-x-generic", QStyle.SP_FileIcon))
+        return QIcon.fromTheme(name, QApplication.style().standardIcon(fallback))
     result = QIcon()
     for size in (16, ICON, 24, 32, 40, 48, 64):
         pix = QPixmap(size, size)

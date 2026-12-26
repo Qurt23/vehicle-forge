@@ -9,6 +9,7 @@ from main import Studio
 from vehicle_runtime import runners
 
 
+@patch("vehicle_runtime.platform_support.IS_WINDOWS", True)
 class RunnerPicker(unittest.TestCase):
     def setUp(self):
         self.app = QApplication.instance() or QApplication([])

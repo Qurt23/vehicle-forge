@@ -15,6 +15,13 @@ def source_keys(doc, bindings):
     return result
 
 
+def material_compiler(fragment, drawable, output, tools):
+    from native_materials import MaterialCompiler
+    from vehicle_runtime.platform_support import find_tool
+    return MaterialCompiler(fragment, drawable, output / "textures",
+                            find_tool(tools.resolve(), "vehicle-texture-dictionary"))
+
+
 def main(*,vehicle=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source",type=Path)
@@ -59,7 +66,6 @@ def main(*,vehicle=None):
             from reference_fragment import ReferenceFragment
             manifest["meshletJointRevision"]=1
             from complex_drawable import DRAWABLE_TIERS, DrawableWriter
-            from native_materials import MaterialCompiler
             from reference_data import reference as load_reference
             import occupant_pipeline
             cockpit=occupant_pipeline.prepare(doc,binary,config,load_reference(donor+".zft")[1],vehicle)
@@ -142,8 +148,7 @@ def main(*,vehicle=None):
                 translate(fragment,bones,positions)
                 aim_headlights(fragment,bones,positions,owners,aims)
                 print("Positioned lamp assemblies:", ", ".join(sorted(positions)),flush=True)
-                compiler=MaterialCompiler(fragment,reference["drawable"],out/"textures",
-                    args.base_color_tools.resolve()/"vehicle-texture-dictionary.exe")
+                compiler=material_compiler(fragment, reference["drawable"], out, args.base_color_tools)
                 import build_events
                 tier = {"_hi":"High", "_mid":"Medium", "":"Base"}[suffix]
                 build_events.stage(tier + " LOD · Materials and textures")

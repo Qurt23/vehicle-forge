@@ -2,7 +2,6 @@
 import os
 import sys
 from datetime import datetime
-from hashlib import sha256
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QSize
@@ -13,6 +12,8 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QTreeW
 from project import workspace_paths, HOME, package_storage, load
 from vehicle_runtime import library, runners, studio_history
 from vehicle_runtime.package_status import revision
+from project_library import thumbnail_name
+from vehicle_runtime.platform_support import open_path
 from workspace import text, button, icon
 from design import XS, S, M, L, XL, ICON, LARGE
 
@@ -31,8 +32,7 @@ def describe(p):
 
 
 def thumbnail(file):
-    digest = sha256(str(file.absolute()).casefold().encode()).hexdigest()
-    return workspace_paths.location(HOME) / "Thumbnails" / (digest+".png")
+    return workspace_paths.location(HOME) / "Thumbnails" / thumbnail_name(file)
 
 
 def project_paths(recent):
@@ -428,12 +428,17 @@ class StudioLibrary(QWidget):
         self.ui.install_build(model=row[1])
 
     def show_files(self):
-        row = self.list.currentItem().data(0, Qt.UserRole)
-        path = self.ui.package_library()/row[1] if row[5] else (row[3] or self.builds[row[1]]).parent
-        if path.is_dir():
-            os.startfile(path)
-        else:
-            QMessageBox.warning(self, "Vehicle library", "Folder unavailable. Reopen the library to refresh.")
+        item = self.list.currentItem()
+        if not item:
+            return
+        row = item.data(0, Qt.UserRole)
+        try:
+            path = self.ui.package_library()/row[1] if row[5] else (row[3] or self.builds[row[1]]).parent
+            if not path.is_dir():
+                raise ValueError("Folder unavailable. Reopen the library to refresh.")
+            open_path(path)
+        except (OSError, ValueError) as exc:
+            QMessageBox.warning(self, "Vehicle library", str(exc))
 
     def uninstall(self):
         if self.ui.proc:
