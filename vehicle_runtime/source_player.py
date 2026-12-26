@@ -9,7 +9,6 @@ import sys
 import tempfile
 import zipfile
 
-from tools import runner_adapter as adapter
 from . import player
 from .local_pairing import RUNNER_PROFILES
 from .runner_dependencies import MANIFEST, requirements, runtime_errors
@@ -84,6 +83,7 @@ def _cancel(stop):
 
 def _unpack(archive, dest, pin, stop, *, headers=False):
     """Read only pinned build inputs from one ordinary GitHub-style source root."""
+    from tools import runner_adapter as adapter
     dest.mkdir()
     with zipfile.ZipFile(archive) as bundle:
         entries = bundle.infolist()
@@ -154,6 +154,7 @@ def _agility(archive, folder, spec):
 
 
 def stage_sources(target, root, result, progress, stop):
+    from tools import runner_adapter as adapter
     url, original, patched = RECIPES[target]
     spec = requirements(target, RUNNER_PROFILES[target][0])
     source = root / "source"

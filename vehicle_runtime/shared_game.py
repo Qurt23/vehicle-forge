@@ -69,7 +69,7 @@ def supervise(source,view,command,status,overlay=False,temporary=False):
     from .game_environment import validate_view,validate_overlay
     from .game_environment import validate_session, session_links
     validate = validate_overlay if overlay else validate_session if temporary else validate_view
-    from project import save
+    from .core import save
     published=False
     try:
         active=guard_job()
@@ -116,7 +116,7 @@ def launch_shared(config,source,command,**kwargs):
         root=Path(__file__).resolve().parents[1]
         args=[str(source),str(view),command,str(status),overlay,temporary]
         bootstrap=("import sys,json;from pathlib import Path;"
-                   "sys.path[:0]=[sys.argv[1],sys.argv[1]+'/studio',sys.argv[1]+'/compiler'];"
+                   "sys.path[:0]=[sys.argv[1],sys.argv[1]+'/compiler'];"
                    "sys.path[:0]=sys.argv[3:];"
                    "from vehicle_runtime.shared_game import supervise;"
                    "s,v,c,p,o,t=json.loads(sys.argv[2]);supervise(Path(s),Path(v),c,Path(p),o,t)")

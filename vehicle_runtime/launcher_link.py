@@ -6,7 +6,7 @@ import subprocess
 import sys
 import tempfile
 
-from project import ROOT, digest, load
+from .core import ROOT, digest, load
 from . import platform_support, runners
 from .library import ordinary_path
 
@@ -21,7 +21,7 @@ def remember_installation(key, source):
     if not target or target != identity(source) or host == source:
         return
     record = runners.directory(key) / "runner.json"
-    from project import save
+    from .core import save
     save(record, dict(load(record), originalRunner=str(source)))
 
 
@@ -103,7 +103,7 @@ def build_entry(key, destination):
     # actual runner so the launcher's Play state tracks the child lifetime.
     compiler = Path(os.environ["SystemRoot"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
     script = ROOT / "studio/launcher_play.py"
-    from launch_site import child_options
+    from .platform_support import child_options
     args = subprocess.list2cmdline(["-I", "-B", str(script), *child_options(), key])
     source = """
 using System;
@@ -420,7 +420,7 @@ def managed_play(key, binding):
 
 def save_play_shortcut(key, folder):
     """Write a new Windows Shell link. Never alter a launcher setting or existing shortcut."""
-    from launch_site import child_options
+    from .platform_support import child_options
     from .managed_player import installation
     target, binding = managed_binding(key)
     folder = Path(folder)

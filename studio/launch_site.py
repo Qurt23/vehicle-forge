@@ -18,4 +18,5 @@ def configure_site():
 
 
 def child_options():
-    return ["--studio-site", sys._forge_site] if hasattr(sys, "_forge_site") else []
+    from vehicle_runtime.platform_support import child_options as options
+    return options()

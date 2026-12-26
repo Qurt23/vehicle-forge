@@ -70,7 +70,7 @@ def _policy(exe, target):
 
 
 def approved(exe, target):
-    from project import load
+    from .core import load
     path = approval_path(exe)
     player.regular(path)
     return path.is_file() and path.stat().st_size <= 32768 and load(path) == _policy(exe, target)

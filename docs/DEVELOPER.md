@@ -8,7 +8,7 @@ Add a synthetic private-path log case to `studio/test_release.py`. Assert that t
 
 ## Follow one import
 
-Start at studio/project.py and step through new, validate_with_output and export. Geometry parsing is in compiler/glb_geometry.py. An exchange contains vehicle.json and source assets. The runtime validates the compiled package separately. Trace the profile-specific index writer in vehicle_runtime/library.py and session compilation in vehicle_runtime/startup.py. Use [the developer interfaces](API.md) and [architecture](ARCHITECTURE.md) before changing schemas.
+Start at studio/project.py and step through new, validate_with_output and export. Geometry parsing is in compiler/glb_geometry.py. An exchange contains vehicle.json and source assets. The runtime validates the compiled package separately. Trace the profile-specific index writer in vehicle_runtime/library.py and session compilation in vehicle_runtime/startup.py. Shared file and identity helpers belong in vehicle_runtime/core.py. Keep runtime imports independent of Studio and Qt. Native staging still uses the compiler and verified local reference inputs. Use [the developer interfaces](API.md) and [architecture](ARCHITECTURE.md) before changing schemas.
 
 Reproduce failures with a small synthetic asset and keep logs local. Document each migration and add a negative test for unsupported versions. Submit focused changes using the [contribution checklist](../CONTRIBUTING.md).
 

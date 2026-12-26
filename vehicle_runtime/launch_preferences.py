@@ -5,7 +5,7 @@ from pathlib import Path
 import tempfile
 
 from .library import ordinary_path
-from project import digest, load, save
+from .core import digest, load, save
 
 
 def display_pixels():

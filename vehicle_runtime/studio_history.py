@@ -6,7 +6,7 @@ import re
 import shutil
 import tempfile
 
-from project import load, save
+from .core import load, save
 from . import library
 from .package_status import revision
 

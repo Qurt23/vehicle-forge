@@ -137,7 +137,7 @@ def folder_for(key):
 
 def original_for(exe):
     """Recognize only a recorded profile owned by this Studio data root."""
-    from project import load
+    from .core import load
     from . import runners
     root = exe.parent.parent
     if exe.parent.name != "Player" or root.parent.parent.name not in ("Runners", "RunnerSessions"):
@@ -179,7 +179,7 @@ def check_binding(root, data):
 def prepare(key, stock, fingerprint, *, consent, progress, cancelled, source_build=None, component=None, original_vfs=False):
     from .platform_support import require_windows_runner
     require_windows_runner()
-    from project import load, save
+    from .core import load, save
     from . import runners, library
     from .reference_host import idle
     import workspace_paths

@@ -10,6 +10,11 @@ IS_MACOS = sys.platform == "darwin"
 RUNNER_JOBS = frozenset(("install", "copy", "restore", "remove", "stage", "launch"))
 
 
+def child_options():
+    """Forward the verified private site to an isolated child process."""
+    return ["--studio-site", sys._forge_site] if hasattr(sys, "_forge_site") else []
+
+
 def require_windows_runner():
     if not IS_WINDOWS:
         raise ValueError("Native runner operations require Windows.")

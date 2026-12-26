@@ -1,5 +1,9 @@
 """Private local installation catalog. Nothing here writes into a game directory."""
-from project import *
+from pathlib import Path
+import re
+import shutil
+import tempfile
+from .core import HOME, digest, display_name, load, model_hash, save
 from .package_storage import installed, ordinary_path
 from contextlib import contextmanager
 from .platform_support import IS_WINDOWS
@@ -7,6 +11,9 @@ if IS_WINDOWS:
     import msvcrt
 else:
     import fcntl
+
+LIB = HOME/"Installed"  # Part of this module's existing namespace.
+
 
 def installation_folder(base):
     """Allow a new default library, but reject disappearance of installed data."""

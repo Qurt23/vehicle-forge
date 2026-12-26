@@ -137,7 +137,7 @@ class OriginalStreamTests(unittest.TestCase):
             self.assertFalse(prepare())
         self.provider = self.root / "reduced"
         self.source(["model_b"], ["model_b"])
-        with patch("project.save", side_effect=OSError("interrupted")):
+        with patch("vehicle_runtime.core.save", side_effect=OSError("interrupted")):
             with self.assertRaises(OSError):
                 prepare()
         self.assertTrue((self.layer / "stream/addon/model_a.zft").exists())

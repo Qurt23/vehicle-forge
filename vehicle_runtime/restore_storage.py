@@ -5,7 +5,7 @@ import re
 import tempfile
 
 from .package_storage import ordinary_path, require_space, scan
-from project import digest, load
+from .core import digest, load
 
 
 def _inventory(folder):

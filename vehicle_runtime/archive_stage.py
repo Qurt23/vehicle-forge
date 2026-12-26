@@ -82,6 +82,6 @@ def copy_verified(src, dst):
             with marker(stage).open("x", encoding="ascii") as receipt:
                 json.dump(_claim(src, dst), receipt)
         shutil.copyfileobj(source, output, BLOCK)
-    from project import digest
+    from .core import digest
     if digest(src) != digest(dst):
         raise ValueError("Archive verification failed. Check free space and retry.")

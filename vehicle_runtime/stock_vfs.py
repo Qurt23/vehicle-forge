@@ -9,8 +9,8 @@ import re
 import tempfile
 import xml.etree.ElementTree as ET
 
+from .core import digest, load, model_hash
 from metadata_control import hash32
-from project import digest, load, model_hash
 from .library import ordinary_path
 from .package_storage import copy_verified, scan
 
@@ -162,7 +162,7 @@ def _inventory(layer):
 def prepare_launch(folder, provider, index):
     """Reuse or exchange a complete owned layer while the caller holds the lock."""
     from contextlib import ExitStack
-    from project import save
+    from .core import save
     layer = folder / "mods"
     receipt = folder / "forge-layer.json"
     ordinary_path(layer, missing=True)

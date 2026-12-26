@@ -1,8 +1,7 @@
 """Studio project, source-only exchange and local compiler orchestration."""
 import math
-import hashlib, json, os, re, sys, tempfile, zipfile, shutil
+import json, os, re, sys, tempfile, zipfile, shutil
 from pathlib import Path
-import mmh3
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path[:0]=[str(ROOT/p) for p in ("compiler","research",".")]
@@ -13,35 +12,17 @@ from automotive import plan
 from vehicle_fit import catalog_fit
 import vehicle_identity as identity
 from glb_geometry import read_geometry_source
-from vehicle_runtime.platform_support import local_app_data
-HOME=local_app_data()/"VehicleForge"
+from vehicle_runtime.core import HOME, digest, display_name, load, model_hash, save
 LOCAL=Path(tempfile.gettempdir())/"vehicle-forge-local"
 BUILDS=HOME/"Builds"
 LIB=HOME/"Installed"
 import workspace_paths
 from vehicle_runtime import package_storage
-HOME.mkdir(parents=True,exist_ok=True)
+
 def project_directory():
     from project_library import require
     return require(HOME)
 
-def load(p):
-    return json.loads(Path(p).read_text(encoding="utf-8-sig"))
-def save(p,obj):
-    payload=json.dumps(obj,indent=2)
-    handle=tempfile.NamedTemporaryFile(dir=p.parent,prefix=".save-",delete=False,mode="w",encoding="utf8")
-    tmp=Path(handle.name)
-    try:
-        with handle:
-            handle.write(payload)
-        tmp.replace(p)
-    finally:
-        tmp.unlink(missing_ok=True)
-def digest(p):
-    with p.open("rb") as stream:
-        return hashlib.file_digest(stream,"sha256").hexdigest()
-def model_hash(name):
-    return "%016x"%mmh3.hash64(name.encode(),signed=False)[0]
 def assets(src, *, document=None):
     doc=document if document is not None else read_geometry_source(src)[0]
     yield src
@@ -136,14 +117,6 @@ def detect_wheels(doc):
     if max(abs(lf[2]-rf[2]),abs(lr[2]-rr[2]))>abs(length)*0.05:return {}
     if max(abs(lf[0]-lr[0]),abs(rf[0]-rr[0]))>abs(width)*0.1:return {}
     return dict(wheels=roots,orientation=[0,0,0,1] if width>0 else [0,1,0,0])
-
-
-def display_name(identity):
-    make=" ".join(identity["manufacturer"].split())
-    name=" ".join(identity["name"].split())
-    if not make or (name+" ").casefold().startswith((make+" ").casefold()):
-        return name
-    return make+" "+name
 
 
 def new(src, *, document=None):

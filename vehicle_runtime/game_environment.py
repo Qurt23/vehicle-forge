@@ -6,8 +6,8 @@ import tempfile
 import stat
 from contextlib import contextmanager
 
+from .core import digest
 import workspace_paths
-from project import digest
 from . import runners, library
 from .package_storage import scan, check_folder
 from . import archive_stage
@@ -20,7 +20,7 @@ from .startup import original
 def source_title(home):
     archive = Path(runners.environment(home)["archive"])
     from reference_data import settings
-    from project import load
+    from .core import load
     title = Path(load(settings(home))["title"]) if settings(home).is_file() else archive.parent/"game_scarlett_master.exe"
     if title.parent.resolve()!=archive.parent.resolve():
         raise ValueError("The prepared title and archive are in different folders. Rescan the original game files.")
@@ -215,7 +215,7 @@ def prepare(home,key,progress=lambda message: None, *, replace=False):
         if config.exists() and not replace:
             return
         if config.exists() and replace:
-            from project import load
+            from .core import load
             if load(config).get("sharedGameSource") and not (overlay and not load(config).get("archiveOverlay")):
                 raise ValueError("This runner already uses the compact modded game environment.")
         library.ordinary_path(destination.parent,missing=True)
@@ -297,7 +297,7 @@ def prepare(home,key,progress=lambda message: None, *, replace=False):
         if config.exists():
             if overlay:
                 try:
-                    from project import load
+                    from .core import load
                     runners.require(key)
                     session=Path(load(config)["root"])
                 except (OSError,ValueError,KeyError):

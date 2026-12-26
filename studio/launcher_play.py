@@ -11,7 +11,7 @@ if __name__ == "__main__":
         sys.path.insert(0, str(Path(__file__).resolve().parent))
         from launch_site import configure_site
         configure_site()
-        import project
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
         from vehicle_runtime.launcher_link import play
         if sys.argv[1:2] == ["--managed"]:
             from vehicle_runtime.launcher_link import managed_play
