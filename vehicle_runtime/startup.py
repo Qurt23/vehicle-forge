@@ -91,7 +91,7 @@ def _assemble(out, profile, rows, *, replacement=None):
                      if "importedWheelAssembly" in row}
     donor_wheels={row["modelId"] for row in entries if row.get("donorWheelCatalog")==1}
     resources=[]
-    catalog=Path(env["catalog"]).read_bytes()
+    catalogs={}
     from donor_profiles import package_profile,check_inputs
     donors={r["modelId"]:package_profile(r) for r in entries}
     for donor in {r["donor"] for r in entries if r.get("retainDonorWindows")}:
@@ -146,7 +146,10 @@ def _assemble(out, profile, rows, *, replacement=None):
             from donor_profiles import info_path
             if data!=info_resource(info_path(Path(env["catalog"]).parent,donor).read_bytes(),name,donor):
                 raise ValueError("Wrong vehicle info clone for "+donor)
-        linked=link_donor_info(data,catalog,name,donor)
+        from component_catalog import donor_catalog
+        if donor not in catalogs:
+            catalogs[donor]=donor_catalog(donor,Path(env["archive"]),Path(env["catalog"]))
+        linked=link_donor_info(data,catalogs[donor],name,donor)
         from native_materials import srgb
         colors=[r["linear"][:3] for r in row.get("materials",[]) if r.get("nativePart")==36]
         rgb=row.get("paintRGB",[srgb(c) for c in colors[0]] if colors else None)

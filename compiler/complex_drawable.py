@@ -415,7 +415,8 @@ class DrawableWriter:
         if config.get("wheel_source", "imported" if config.get("wheels") else None) == "imported":
             from donor_deformation import wheel_bindings
             self.wheel_samples = wheel_bindings(donor, skeleton, assembly.render_joints if assembly else None)
-        if preserve or config.get("panels") or self.wheel_samples:
+        from donor_profiles import FIXED_PROFILES
+        if donor in FIXED_PROFILES or preserve or config.get("panels") or self.wheel_samples:
             from donor_deformation import bindings
             if self.channels.get(17,())[:3]!=(33,8,0x42):
                 raise ValueError("Unexpected donor deformation channel")
@@ -432,7 +433,10 @@ class DrawableWriter:
                 # bind_windows may split glass onto its own joints. Only replace
                 # the chassis and selected panel records on this path.
                 self.joint_deformation = {}
-                if config.get("panels") and not preserve:
+                if donor in FIXED_PROFILES:
+                    from donor_deformation import fixed_bindings
+                    self.joint_deformation = fixed_bindings(f, lod, donor, skeleton)
+                elif config.get("panels") and not preserve:
                     self.joint_deformation = bindings(f, lod, donor, skeleton, panel_roles=config["panels"])
                 self.joint_deformation.update(self.wheel_samples)
                 if steering and ("steeringwheel" not in bones or 17 not in self.channels):

@@ -72,6 +72,48 @@ def bindings(f, lod, donor, skeleton, *, panel_roles=None):
     return result
 
 
+def fixed_bindings(f, lod, donor, skeleton):
+    """Fixed shells must never inherit the first vertex's door record."""
+    from vehicle_lighting import is_lamp_joint
+    from vehicle_glass import WINDOW_BONES
+
+    def collect(fragment, level, targets):
+        rows = list(rigid_samples(fragment, level))
+        if not rows:
+            raise ValueError(f"No rigid {donor} samples at LOD {level}")
+        ids, points, values = (np.concatenate(column) for column in zip(*rows))
+        found = {}
+        for bone in targets:
+            joint = bone["index"]
+            selected = ids == joint
+            if selected.any():
+                found[joint] = points[selected], values[selected]
+        return found
+
+    targets = [b for b in skeleton if b["name"]=="chassis" or is_lamp_joint(b["name"])
+               or b["name"] in WINDOW_BONES.values()]
+    samples = collect(f, lod, targets)
+    missing = [b for b in targets if b["index"] not in samples]
+    if missing:
+        # Coarse stock LODs can omit individual emitters and covers. Imported
+        # geometry retains them. Only borrow the same joint in the high tier.
+        from reference_fragment import ReferenceFragment
+        from reference_data import reference
+        path, ref = reference(donor+"_hi.zft")
+        high = {b["name"]: b for b in ref["drawable"]["skeleton"]}
+        for bone in missing:
+            name = bone["name"]
+            src = high.get(name)
+            if (not is_lamp_joint(name) or src is None or src["index"] != bone["index"]
+                    or src["parent"] != bone["parent"]
+                    or not np.allclose(src["bind_matrix"], bone["bind_matrix"], rtol=0, atol=3e-6)):
+                raise ValueError(f"Incompatible {name} deformation samples at LOD {lod}")
+        samples.update(collect(ReferenceFragment(path), 0, missing))
+        if len(samples) != len(targets):
+            raise ValueError(f"Missing native lamp deformation samples for {donor}")
+    return samples
+
+
 def steering_binding(f,lod,donor,skeleton):
     """Use native steering-wheel records, including a matching higher tier if absent."""
     from reference_fragment import ReferenceFragment

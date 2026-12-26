@@ -229,6 +229,7 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
                 self.occupant=QComboBox()
                 self.occupant.addItem("Template layout",None)
                 self.occupant.addItem("Supercar layout · experimental","super_low")
+                self.occupant.addItem("Schafter3 layout · experimental","schafter3")
                 body.addWidget(self.occupant)
                 self.apply_seats=QCheckBox("Fit native seats")
                 self.apply_seats.setToolTip("Use edited anchors when available and fit the remaining seats automatically.")
@@ -536,23 +537,36 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         cfg=p["config"]
         deviant=p["template"]=="deviant"
         self.template.setCurrentIndex(self.template.findData(p["template"]))
-        self.phoenix_handling.setVisible(not deviant)
-        self.clean_components.setEnabled(not deviant)
-        self.apply_seats.setEnabled(True)
+        phoenix = p["template"] == "phoenix"
+        self.phoenix_handling.setVisible(phoenix)
+        self.clean_components.setEnabled(phoenix)
+        self.apply_seats.setEnabled(phoenix or deviant)
         self.occupant.setEnabled(not deviant)
         for key,box in self.attachments.items():
-            box.setEnabled(not deviant)
+            box.setEnabled(phoenix)
             box.setChecked(key not in p["fit"].get("omit_visuals",[]))
         self.edits.clear()
         self.redos.clear()
-        self.apply_seats.setChecked(cfg.get("apply_seat_anchors",True))
-        self.occupant.setCurrentIndex(1 if p["fit"].get("occupant_layout")=="super_low" else 0)
+        self.apply_seats.setChecked(cfg.get("apply_seat_anchors",phoenix or deviant))
+        from donor_profiles import LAYOUT_OPTIONS
+        layout=p["fit"].get("occupant_layout")
+        while self.occupant.count()>3:
+            self.occupant.removeItem(3)
+        for i in range(1,self.occupant.count()):
+            value=self.occupant.itemData(i)
+            self.occupant.model().item(i).setEnabled(value in LAYOUT_OPTIONS[p["template"]])
+        index=self.occupant.findData(layout) if isinstance(layout,str) else 0
+        if index<0:
+            self.occupant.addItem("Unsupported layout · "+layout,layout)
+            index=self.occupant.count()-1
+        self.occupant.setCurrentIndex(index)
         self.load_seats()
         self.private_info.setChecked(p["fit"].get("private_handling_info",False))
         for key,(spin,default) in self.coefficients.items():
             spin.setValue(p["fit"].get("handling_overrides",{}).get(key,default))
         self.handling.setText("Deviant · Experimental · Private handling with stock settings required"
-                              if deviant else "Template: "+p["template"])
+                              if deviant else "Experimental · Private handling · "+p["template"]
+                              if p["template"]!="phoenix" else "Template: "+p["template"])
         self.brakes.setText("Brake scale: "+str(effective_fit(p).get("brake_scale","inherited")))
 
     def choose_donor(self,*_):
@@ -575,13 +589,18 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
 
     def sync(self):
         if not self.p:raise ValueError("Open or import a project first")
-        if self.occupant.currentData():self.p["fit"]["occupant_layout"]=self.occupant.currentData()
-        else:self.p["fit"].pop("occupant_layout",None)
-        if self.private_info.isChecked():self.p["fit"]["private_handling_info"]=True
-        else:self.p["fit"].pop("private_handling_info",None)
-        overrides={k:w.value() for k,(w,d) in self.coefficients.items() if w.value()!=d}
-        if self.private_info.isChecked() and overrides:self.p["fit"]["handling_overrides"]=overrides
-        else:self.p["fit"].pop("handling_overrides",None)
+        if self.p["template"]!="deviant":
+            layout=self.occupant.currentData()
+            if layout is not None:self.p["fit"]["occupant_layout"]=layout
+            else:self.p["fit"].pop("occupant_layout",None)
+        # Only Phoenix exposes these controls. Hidden spin boxes round and
+        # clamp values, and their defaults belong to a different donor.
+        if self.p["template"]=="phoenix":
+            if self.private_info.isChecked():self.p["fit"]["private_handling_info"]=True
+            else:self.p["fit"].pop("private_handling_info",None)
+            overrides={k:w.value() for k,(w,d) in self.coefficients.items() if w.value()!=d}
+            if self.private_info.isChecked() and overrides:self.p["fit"]["handling_overrides"]=overrides
+            else:self.p["fit"].pop("handling_overrides",None)
         choice=self.vehicleClass.currentData()
         if choice:self.p["fit"]["vehicle_class"]=choice
         else:self.p["fit"].pop("vehicle_class",None)
@@ -592,16 +611,18 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
             vals=[float(v) for v in field.text().split(",")]
             if len(vals)!=count or not all(map(math.isfinite,vals)):raise ValueError("Check component coordinates")
             return vals
-        omit=[k for k,v in self.attachments.items() if not v.isChecked()]
-        if omit:self.p["fit"]["omit_visuals"]=omit
-        else:self.p["fit"].pop("omit_visuals",None)
+        if self.p["template"]=="phoenix":
+            omit=[k for k,v in self.attachments.items() if not v.isChecked()]
+            if omit:self.p["fit"]["omit_visuals"]=omit
+            else:self.p["fit"].pop("omit_visuals",None)
         # Do not promote never-enabled legacy guides to manual overrides
         # merely because Studio now checks automatic fitting by default.
         if not cfg.get("apply_seat_anchors", False):
             for entry in cfg.get("seat_preview",{}).values():
                 if entry.get("confidence")=="Source seat joint":
                     entry["confidence"]="Automatic source joint"
-        cfg["apply_seat_anchors"]=self.apply_seats.isChecked()
+        if self.p["template"] in ("phoenix","deviant"):
+            cfg["apply_seat_anchors"]=self.apply_seats.isChecked()
         cfg.pop("apply_seat_yaw",None)
         for side,field in self.seat_fields.items():
             if field.text().strip():
@@ -954,6 +975,13 @@ class Studio(BuildConsole,IdentityEditor,Workspace,QMainWindow):
         self.view.update()
     def save_file(self,copy=False):
         self.sync()
+        from donor_profiles import FIXED_PROFILES, occupant_profile
+        occupant_profile(self.p["template"],self.p["fit"].get("occupant_layout"))
+        if self.p["template"] in FIXED_PROFILES:
+            from handling_catalog import validate
+            fit=self.p["fit"]
+            validate(fit.get("handling_overrides",{}),fit.get("private_handling_info",False),
+                     donor=self.p["template"])
         if not self.path or copy:
             path=QFileDialog.getSaveFileName(self,"Save project",str(project_directory()),"Vehicle (*.vehicle)")[0]
             if not path:return

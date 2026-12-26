@@ -17,7 +17,8 @@ def prepare(doc, data, config, reference, vehicle=None):
     limits = dict(details.get("limits", {}))
     if "steering" in limits:
         limits["steeringwheel"] = limits.pop("steering")
-    anchors = config.get("apply_seat_anchors", True)
+    from donor_profiles import FIXED_PROFILES
+    anchors = config.get("apply_seat_anchors", config.get("donor") not in FIXED_PROFILES)
     if type(anchors) is not bool:
         raise ValueError("Invalid native seat fitting option")
     if not anchors:

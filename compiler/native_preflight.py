@@ -160,7 +160,7 @@ def check_wheel_sections(names, source, components=None, render_joints=None):
         raise ValueError("Invalid wheel source")
 
 
-def inspect_fragment(raw, *, panel_sections=None, donor="phoenix", retained_tier=None, lamp_levels=None, wheel_source=None, meshlet_revision=None, components=None, steering_expected=False, package_levels=None, render_joints=None):
+def inspect_fragment(raw, *, panel_sections=None, donor="phoenix", retained_tier=None, fixed_tier=None, lamp_levels=None, wheel_source=None, meshlet_revision=None, components=None, steering_expected=False, package_levels=None, render_joints=None):
     from panels import JOINTS, alignment, mapping, read_groups, section_owners
     from position_buffer import position_bounds
     from reference_fragment import FragmentView
@@ -211,6 +211,16 @@ def inspect_fragment(raw, *, panel_sections=None, donor="phoenix", retained_tier
     windows=read_windows(v)
     check(not windows or word(draw+80,"Q"),"Missing first drawable level for breakable glass")
     retained=None
+    if fixed_tier is not None:
+        from donor_deformation import fixed_bindings, records
+        from donor_profiles import pinned_reference
+        from reference_data import reference
+        from reference_fragment import ReferenceFragment
+        path, ref = reference(donor+fixed_tier+".zft")
+        pinned_reference(donor,fixed_tier,ref)
+        stock, stock_bones = ReferenceFragment(path), ref["drawable"]["skeleton"]
+        check([b["name"] for b in stock_bones]==[name for name,_,_ in layout],
+              "Fixed-body skeleton does not match the donor")
     if retained_tier is not None:
         from donor_sections import check_reference, check_mask, WINDOWS
         from donor_deformation import bindings, records
@@ -240,6 +250,8 @@ def inspect_fragment(raw, *, panel_sections=None, donor="phoenix", retained_tier
         if retained:
             check(first+len(retained[lod])==n and not any(j>=first for j in expected),"Unexpected retained section range")
             samples=bindings(stock,lod,donor,stock_bones)
+        elif fixed_tier is not None:
+            samples=fixed_bindings(stock,lod,donor,stock_bones)
         joints=[]
         wheel_roots=set()
         strict_wheels=wheel_source=="imported" if wheel_source is not None else None
@@ -290,7 +302,7 @@ def inspect_fragment(raw, *, panel_sections=None, donor="phoenix", retained_tier
                 values=records(v,p,decl,offset,length,vertices)
                 check(np.all((values & 0xffff)==(0x8000|bone)),
                       f"Wrong steering deformation owner at LOD {lod}, section {j}")
-                if retained and bone not in samples:
+                if (retained or fixed_tier is not None) and bone not in samples:
                     from donor_deformation import steering_binding
                     samples.update(steering_binding(stock,lod,donor,stock_bones))
             if name in WHEEL_SECTIONS:
@@ -316,7 +328,7 @@ def inspect_fragment(raw, *, panel_sections=None, donor="phoenix", retained_tier
                 check(name not in visual,f"Undeclared panel joint {name} in section {j}")
             # Wheel records come from the base tier even when the donor's
             # high LOD contributes retained window sections.
-            if retained and bone not in wheel_roots:
+            if (retained and bone not in wheel_roots) or fixed_tier is not None:
                 values=records(v,p,decl,offset,length,vertices)
                 check(bone in samples and np.isin(values,samples[bone][1]).all(),
                       f"Wrong deformation binding for {name} in section {j} at LOD {lod}")
@@ -348,14 +360,14 @@ def check_handling(path,model):
     donor=package_profile(manifest)
     private=manifest.get("privateHandlingInfo",False)
     import handling_catalog
-    handling_catalog.validate(manifest.get("handlingOverrides",{}),private)
+    handling_catalog.validate(manifest.get("handlingOverrides",{}),private,donor=donor)
     resource=path/(model+"_handlinginfo.zmt")
     if type(private) is not bool or resource.is_file()!=private or (resource.name in manifest["files"])!=private:
         raise ValueError("Handling mode and local resource disagree for "+model)
     validate_binding((path/"startup.body").read_bytes(),model,private)
-    if donor=="deviant":
-        from startup_family import validate_deviant_spawn
-        validate_deviant_spawn((path/"startup.body").read_bytes(),model)
+    if donor!="phoenix":
+        from startup_family import validate_body_spawn
+        validate_body_spawn((path/"startup.body").read_bytes(),model,donor)
     if private:
         inspect_private(resource.read_bytes(),model,donor)
         if manifest.get("handlingRevision")==2:
@@ -400,6 +412,7 @@ def check_package(path,model,*,wheel_source=None):
               "Inconsistent panel roles across tiers")
     reference=None
     lamp_levels=[]
+    from donor_profiles import FIXED_PROFILES
     package_levels=[] if "donor" in manifest else None
     for name in names:
         try:
@@ -407,6 +420,7 @@ def check_package(path,model,*,wheel_source=None):
                 donor=manifest.get("donor","phoenix"),meshlet_revision=revision,components=components,
                 steering_expected=manifest.get("steeringBound",False), package_levels=package_levels,
                 render_joints=render_joints,
+                fixed_tier=name[len(model):-4] if manifest.get("donor") in FIXED_PROFILES else None,
                 retained_tier=name[len(model):-4] if manifest.get("retainDonorWindows") else None)
             check(all(level==lamp_levels[0] for level in lamp_levels),
                   "Inconsistent lamp joints across native LODs")
