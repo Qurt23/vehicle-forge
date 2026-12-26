@@ -4,8 +4,8 @@
 
 | Installation | Folder recognized | Managed add-on startup |
 | --- | --- | --- |
-| VODKA 0.9.0 | Yes, with or without the installer lock | [Experimental original player](ORIGINAL_RUNNERS.md) on a hardlink-capable game volume |
-| LARP More Better 0.8.1 | Yes, root or bin | [Experimental original player](ORIGINAL_RUNNERS.md) for standard larp.exe. The Zen variant has separate requirements. |
+| VODKA 0.9.0 | Yes, with or without the installer lock | [Six-car gameplay verified](ORIGINAL_RUNNERS.md#evidence-and-limits) on a hardlink-capable game volume |
+| LARP More Better 0.8.1 | Yes, root or bin | [Six-car gameplay verified](ORIGINAL_RUNNERS.md#evidence-and-limits) for standard larp.exe, including setup without an existing lmb.toml. The Zen variant is outside this scope. |
 | VODKA 0.8.1 | Reviewed original hash | Earlier gameplay used an adapted build |
 | PascalVODKA | Version dependent | Experimental |
 

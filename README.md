@@ -4,7 +4,7 @@
 
 ![Vehicle Forge](assets/branding/banner.svg)
 
-**Developer Preview · Windows x64 · local candidate, not yet published**
+**Developer Preview · Original runners with Vise Forge 0.9.10-forge.1**
 
 Turn a vehicle model into an editable project, preview it in Studio and install it as an independent add-on for a supported original runner. Try the included Kiri ’86 without connecting a game. No account, compiler or runner is needed to edit.
 
@@ -12,7 +12,7 @@ Turn a vehicle model into an editable project, preview it in Studio and install 
 
 ![Vehicle Forge development progress](docs/progress/dashboard.svg)
 
-[Published dashboard](https://raw.githubusercontent.com/zexrox/vehicle-forge/refs/heads/progress-assets/dashboard.svg) · [Published CI report](https://github.com/zexrox/vehicle-forge/blob/progress-assets/report.md) · The published view will differ until this candidate ships.
+[Published dashboard](https://raw.githubusercontent.com/zexrox/vehicle-forge/refs/heads/progress-assets/dashboard.svg) · [Published CI report](https://github.com/zexrox/vehicle-forge/blob/progress-assets/report.md) · Check the revision printed on each report.
 
 ![Current Studio showing the Kiri ’86 GLB, component tree, editable identity and build controls](docs/screens/editor.png)
 
@@ -35,7 +35,7 @@ Turn a vehicle model into an editable project, preview it in Studio and install 
 
 ## Quick Start
 
-1. Download the [GitHub main source ZIP](https://github.com/zexrox/vehicle-forge/archive/refs/heads/main.zip) using **Code → Download ZIP**. This link returns the previous version until the update is published.
+1. Download the [GitHub main source ZIP](https://github.com/zexrox/vehicle-forge/archive/refs/heads/main.zip) using **Code → Download ZIP**.
 2. Extract the complete archive to a new local folder.
 3. Double-click [**VehicleForge.exe**](docs/WINDOWS_ENTRY.md). Allow about 102 MiB for eight editor libraries on Python 3.12 and 11 MiB for private Python if missing. Verified files can be reused [offline](docs/GETTING_STARTED.md#offline-recovery).
 4. In **Runner setup**, choose the [original runner folder](docs/RUNNER_PROFILES.md). Keep **Use Vise Forge (recommended)** selected. Approve the private copy and choose the authorized game folder. Studio verifies the player automatically. No XML export, SixNG or build tools are needed.
@@ -50,11 +50,11 @@ Use a complete original Windows x64 installation and your authorized title 1.0.2
 
 | Original runner with Vise Forge | [Local gameplay evidence](docs/ORIGINAL_RUNNERS.md#evidence-and-limits) · title 1.0.2.1 |
 |---|---|
-| LARP More Better 0.8.1 | Standard x64 executable. Six add-ons alongside 327 originals. The alternate Zen build is outside this test. |
+| LARP More Better 0.8.1 | Standard x64 executable. Six add-ons alongside 327 originals. Setup also works without an existing `lmb.toml`. The alternate Zen build is outside this test. |
 | VODKA 0.9.0 | Standard x64 executable. Six add-ons alongside 327 originals. Leave the installer lock in place. |
 | Other profiles | Existing approved profiles stay separate. Previous VODKA 0.8.1 sessions used a different setup. PascalVODKA remains experimental. |
 
-**Local preview.** The separate Vise Forge 0.9.10-forge.1 download (4.53 MiB) has been tested from a local distribution candidate. Public setup needs the matching [fork release](docs/RELEASE.md) first. Existing profiles keep their version. [Official VISE 0.9.7](docs/GETTING_STARTED.md#choose-a-vise-version) still needs readable original startup data or an authorized export.
+**Player setup.** Studio checks the cache first. On a fresh supported installation it acquires the separate [Vise Forge 0.9.10-forge.1 archive](docs/RELEASE.md#vise-forge-player-distribution) (4.53 MiB) and verifies it before use. The fork reads the startup document in game. No XML export is needed on these two builds. Existing profiles keep their version. [Official VISE 0.9.7](docs/GETTING_STARTED.md#choose-a-vise-version) still needs readable original startup data or an authorized export. Official VISE 0.9.10 cannot substitute for the fork.
 
 ### Play with Studio closed
 
@@ -62,7 +62,7 @@ In **Runner setup**, choose **Save Play shortcut…** for your prepared profile.
 
 ## In Studio and in game
 
-See the [illustrated workflow](docs/QUICK_START.md) and [historical gameplay evidence](docs/PERSISTENT_PLAY.md). These captures show the local editor. The [local gameplay and Windows checks](docs/ORIGINAL_RUNNERS.md#evidence-and-limits) cover both supported original executables with Vise Forge. The public download is still pending.
+See the [illustrated workflow](docs/QUICK_START.md) and [historical gameplay evidence](docs/PERSISTENT_PLAY.md). These captures show the local editor. The [local gameplay and Windows checks](docs/ORIGINAL_RUNNERS.md#evidence-and-limits) cover both supported original executables with Vise Forge. The local checks used the full player archive from a local folder.
 
 ## Checking a new import
 
@@ -72,7 +72,7 @@ Use **Source** to see the original model and **High**, **Medium** or **Distant**
 
 [How progress is calculated](docs/PROGRESS.md) · [Roadmap](ROADMAP.md) · [Build guide for developers](docs/BUILD.md)
 
-Work remains on deformation, breakable glass, handling coverage, collision, universal donors, animated components and [lighting](https://github.com/zexrox/vehicle-forge/issues/14). Preview colours, reflections and wheel motion still need verification on additional assets. The source ZIP is the only planned preview distribution.
+Work remains on deformation, breakable glass, handling coverage, collision, universal donors, animated components and [lighting](https://github.com/zexrox/vehicle-forge/issues/14). Preview colours, reflections and wheel motion still need verification on additional assets. The [source ZIP](docs/DISTRIBUTION.md) includes the Windows starter and Rust texture encoder with their corresponding sources and notices.
 
 ## Contributions
 

@@ -4,7 +4,7 @@
 <rect x="0.5" y="0.5" width="999" height="692" rx="12" fill="#17212b" stroke="#546577"/>
 <g font-family="Segoe UI, Arial, sans-serif">
 <text x="24" y="31" fill="#f1f7fa" font-size="23" font-weight="650" text-anchor="start">Development progress</text>
-<text x="355" y="31" fill="#76e0d1" font-size="17" font-weight="600" text-anchor="start">65 of 116 criteria met (56%)</text>
+<text x="355" y="31" fill="#76e0d1" font-size="17" font-weight="600" text-anchor="start">66 of 116 criteria met (57%)</text>
 <text x="976" y="31" fill="#a9c1cd" font-size="13" font-weight="400" text-anchor="end">Local preview on base 08246b9cc8b0</text>
 <text x="976" y="75" fill="#a9c1cd" font-size="13" font-weight="400" text-anchor="end">Last green CI unknown</text>
 <text x="24" y="54" fill="#b8cbd7" font-size="14" font-weight="400" text-anchor="start">Implementation = fulfilled criteria  |  Native = gameplay-validated / native-required</text>
@@ -108,9 +108,9 @@
 <rect x="512" y="521" width="197.27" height="9" rx="4.5" fill="#5bd3c4"/>
 <text x="976" y="530" fill="#b8cbd7" font-size="12" font-weight="400" text-anchor="end">Native 5/9</text>
 <text x="512" y="556" fill="#e5edf3" font-size="14" font-weight="550" text-anchor="start">Studio functionality and usability</text>
-<text x="976" y="556" fill="#e5edf3" font-size="14" font-weight="400" text-anchor="end">80%  (8/10)</text>
+<text x="976" y="556" fill="#e5edf3" font-size="14" font-weight="400" text-anchor="end">90%  (9/10)</text>
 <rect x="512" y="565" width="310" height="9" rx="4.5" fill="#445261"/>
-<rect x="512" y="565" width="248.00" height="9" rx="4.5" fill="#5bd3c4"/>
+<rect x="512" y="565" width="279.00" height="9" rx="4.5" fill="#5bd3c4"/>
 <text x="976" y="574" fill="#b8cbd7" font-size="12" font-weight="400" text-anchor="end">Native n/a</text>
 <text x="512" y="600" fill="#e5edf3" font-size="14" font-weight="550" text-anchor="start">Package management and installation</text>
 <text x="976" y="600" fill="#e5edf3" font-size="14" font-weight="400" text-anchor="end">63%  (5/8)</text>

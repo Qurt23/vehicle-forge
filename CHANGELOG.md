@@ -1,14 +1,18 @@
 # Changelog
 
-## Unreleased · Source Developer Preview
+## Source Developer Preview · Original runners and Vise Forge 0.9.10-forge.1
 
-- Add [experimental fixed-body donors](docs/MIXED_DONORS.md) from Qurt23. Keep model-specific handling overrides when reopening projects, reject incompatible seating and validate body, lamp and window ownership across levels of detail. The six-vehicle VODKA 0.9.0 test with VISE 0.9.7 received a group confirmation. Detailed donor checks remain open.
+- Use the matching [Vise Forge player archive](docs/RELEASE.md#vise-forge-player-distribution) on fresh supported originals. Verify its length, SHA-256, source manifest, notices and six components. Preserve existing player selections.
+- Confirm spawning, entering, driving and exiting six independent add-ons on both original Windows hosts with 327 original identities preserved. Both C63 wheel modes, Urus, Fortuner, Schafter3 and Itali RSX were tested on title 1.0.2.1.
+- Include only the pinned [Windows starter and Rust texture encoder](docs/DISTRIBUTION.md) as binary exceptions in the source ZIP. Keep matching source, dependency notices and rebuild instructions available. No developer toolchain is required for these two components.
 
-- Reuse verified startup XML from an unchanged indexed installation and accept an authorized provider ZIP or a workspace export folder. VISE 0.9.7 remains the default and requires readable startup data.
-- Default to [Vise Forge](docs/ORIGINAL_RUNNERS.md#evidence-and-limits) for fresh supported originals. Load the startup document through the native file device. Isolate old official 0.9.10 experiments, keep approved 0.9.7 profiles and show the active player in the library.
+- Add [experimental fixed-body donors](docs/MIXED_DONORS.md) from Qurt23. Keep model-specific handling overrides when reopening projects, reject incompatible seating and validate body, lamp and window ownership across levels of detail. Both hosts passed the group check. Detailed donor checks remain open.
 
-- Studio and the runtime now share their file and identity helpers through vehicle_runtime/core.py. Finished packages can be checked, installed and removed without importing the editor. Existing package and index formats remain compatible.
-- Add optional [engine sound](docs/ENGINE_SOUND.md) synthesis and a separate experimental player. The default installation keeps the native donor audio. In-game telemetry requires a separate developer setup and remains unverified.
+- Keep the official VISE 0.9.7 fallback for readable startup data. It can reuse verified XML for an unchanged indexed installation, an authorized provider ZIP or a workspace export folder.
+- Read the startup document through the [native file device](docs/ORIGINAL_RUNNERS.md#evidence-and-limits) without a manual XML export on the fork. Isolate official 0.9.10 experiments and show the active player in the library.
+
+- Integrate Qurt23’s shared file and identity helpers for Studio and the runtime in `vehicle_runtime/core.py` (#39). Finished packages can be checked, installed and removed without importing the editor. Existing package and index formats remain compatible.
+- Integrate Qurt23’s optional [engine sound](docs/ENGINE_SOUND.md) synthesis (#40) and a separate experimental player. The default installation keeps the native donor audio. In-game telemetry requires a separate developer setup and remains unverified.
 
 - Prepare the two verified original Windows x64 programs, VODKA 0.9.0 and LARP More Better 0.8.1, with six verified runtime files. Stage the independent catalogue before title startup and serve resources through normal VISE streaming. Existing adapted profiles remain separate.
 - Protect shared title files during play and remove temporary links on normal exit. Keep one independent startup archive per profile. Reject unsupported game volumes, changed inputs and unknown files.

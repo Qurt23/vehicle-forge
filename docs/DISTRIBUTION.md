@@ -6,6 +6,12 @@ including scripts, license texts, notices, build inputs and version pins.
 The two project executables below are unsigned Windows x64 builds. Neither the
 compiler toolchains nor the build steps are required to use these files.
 
+The maintainer approved exactly the two SHA-256 values below as exceptions to
+the source repository's binary exclusion policy. This decision covers these
+builds only. Keep the corresponding sources, build instructions, integrity
+checks and notices available with them. A replacement needs separate review.
+The Vise Forge player is distributed separately under its own terms.
+
 | File | Purpose | Bytes | SHA-256 |
 | --- | --- | ---: | --- |
 | [VehicleForge.exe](../VehicleForge.exe) | Starts the adjacent [command file](../Start%20Vehicle%20Forge.cmd) | 27,136 | `e27e25845309c1674931a5889692db3ab847cb427c46624728d47bf4c24a210c` |

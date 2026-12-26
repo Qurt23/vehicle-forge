@@ -2,11 +2,11 @@
 
 **Using an original runner?** Studio can prepare the verified [VODKA 0.9.0 or standard LMB 0.8.1 installation](ORIGINAL_RUNNERS.md) without a development environment.
 
-**Unreleased Windows x64 preview.** [Home](../README.md) · [Requirements and recovery](GETTING_STARTED.md) · [Studio reference](WORKSPACE.md) · [Compatibility](RUNNER_PROFILES.md)
+**Windows x64 Developer Preview.** [Home](../README.md) · [Requirements and recovery](GETTING_STARTED.md) · [Studio reference](WORKSPACE.md) · [Compatibility](RUNNER_PROFILES.md)
 
 ## 1. Start Studio
 
-After publication open the [repository](https://github.com/zexrox/vehicle-forge), select **Code** → **Download ZIP** and use **Extract All**. Open the extracted `vehicle-forge-main` folder and double-click **VehicleForge.exe**. The public ZIP still contains the previous version until this update is approved.
+Open the [repository](https://github.com/zexrox/vehicle-forge), select **Code** → **Download ZIP** and use **Extract All**. Open the extracted `vehicle-forge-main` folder and double-click **VehicleForge.exe**.
 
 Keep the setup window open. [Offline recovery](GETTING_STARTED.md#offline-recovery) accepts verified original downloads. It checks for compatible Python and editor libraries and downloads missing inputs. On a PC without cached files, allow about 113 MiB of downloads for the Python 3.12 route plus space for extraction. Studio opens automatically. Choose **Work offline** to try it without a game.
 
@@ -89,4 +89,4 @@ The images show the local preview on a prepared Windows host. Current captures o
 
 ## Play with Studio closed
 
-Open **Runner setup** for your prepared 0.9.7 profile, choose **Save Play shortcut…** and select a folder such as your desktop. Use the named shortcut for that installation. Keep the extracted program folder. The original launcher’s **Play** button starts the ordinary installation. See [Play and recovery](PERSISTENT_PLAY.md) for removal, settings and older launcher profiles.
+Open **Runner setup** for your prepared Vise Forge or supported 0.9.7 profile, choose **Save Play shortcut…** and select a folder such as your desktop. Use the named shortcut for that installation. Keep the extracted program folder. The original launcher’s **Play** button starts the ordinary installation. See [Play and recovery](PERSISTENT_PLAY.md) for removal, settings and older launcher profiles.

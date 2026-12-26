@@ -10,7 +10,7 @@ Verify the versioned fork download against the approved local archive before pub
 
 ## Available today
 
-The **local source candidate** has a Windows starter and a profile-bound Play shortcut, editor repair, library drop area, automatic VISE preparation for two exact hosts and a verified image encoder with an optional developer build. Public availability awaits approval. GLB/glTF editing and previously converted projects remain usable. [Past acceptance](docs/RELEASE.md) and [runtime sessions](docs/PERSISTENT_PLAY.md) apply only to their recorded builds.
+The **source preview** has a Windows starter and a profile-bound Play shortcut, editor repair, library drop area, automatic Vise Forge preparation for two verified original hosts and a verified image encoder with an optional developer build. Both passed the [six-vehicle test](docs/ORIGINAL_RUNNERS.md#evidence-and-limits) using the local player archive. GLB/glTF editing and previously converted projects remain usable. [Past acceptance](docs/RELEASE.md) and [runtime sessions](docs/PERSISTENT_PLAY.md) apply only to their recorded builds.
 
 [Integration checks](docs/INTEGRATION.md) cover mixed libraries, cache repair and fitted previews. Next, measure native transitions, frame cost and streaming pressure in a controlled driving scene. Check mixed donors, contacts, occupants, lights, deformation and wheel motion before extending gameplay claims.
 

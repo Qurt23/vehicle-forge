@@ -2,7 +2,7 @@
 
 For the separate source ZIP and original runner preflight, see [runner contracts](RUNNER_CONTRACT.md). Building a private runner establishes no public installation path.
 
-**Developer Preview · source ZIP.** For normal use start with the [illustrated guide](QUICK_START.md). This candidate has two proposed binary exceptions, the [Windows starter](WINDOWS_ENTRY.md) and [x64 image encoder](../compiler/prebuilt/NOTICES.md). Publication of each requires review and approval. It excludes compiled editors, external readers, runner executables, SDKs and diagnostic plugins.
+**Developer Preview · source ZIP.** For normal use start with the [illustrated guide](QUICK_START.md). The [source distribution policy](DISTRIBUTION.md) permits two pinned project binaries, the [Windows starter](WINDOWS_ENTRY.md) and [x64 image encoder](../compiler/prebuilt/NOTICES.md). Changing either build requires fresh review and approval. The source archive excludes compiled editors, external readers, runner executables, SDKs and diagnostic plugins.
 
 ## Feature requirements
 

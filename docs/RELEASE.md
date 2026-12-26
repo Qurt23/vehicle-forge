@@ -1,14 +1,16 @@
-# Developer Preview review
+# Vehicle Forge source Developer Preview
 
-**Publication pending.** Both [unchanged Windows runners](ORIGINAL_RUNNERS.md) reached native gameplay with the fork. The local ZIP simulates a versioned release. Public acquisition remains unverified.
+[Quick Start](QUICK_START.md) · [Build inputs](BUILD.md) · [Compatibility](RUNNER_PROFILES.md) · [Play evidence](PERSISTENT_PLAY.md)
 
-**Local source candidate, publication pending.** See [Quick Start](QUICK_START.md), [build inputs](BUILD.md), [compatibility](RUNNER_PROFILES.md) and [Play evidence](PERSISTENT_PLAY.md). The built-in reader handles supported OPEN vehicle files. Verify the source ZIP and review integration limits and private inputs before publication.
+## Original Windows runners
 
-The historical reader and adapted-host results below describe different builds. The included encoder handles images. The fallback **VISE 0.9.7** setup requires a [readable authorized original](RESOURCES.md#protected-startup-file) if the startup file is protected. The tester confirmed all six VODKA test configurations together on `84a5749`. Optional [synthesized sound](ENGINE_SOUND.md) requires separate developer testing and is disabled by default.
+On title 1.0.2.1, [original VODKA 0.9.0 and LARP More Better 0.8.1](ORIGINAL_RUNNERS.md) each loaded six add-ons alongside 327 originals. The player applied 19 changes and registered 30 streams per session. Studio uses private profiles, the built-in reader for supported OPEN vehicle files and the included texture encoder. LMB setup was exercised without a pre-existing `lmb.toml`.
+
+Vise Forge reads the startup file directly on these hosts. For the separate official VISE 0.9.7 fallback, provide a [readable authorized original](RESOURCES.md#protected-startup-file) if the startup file is protected. Official VISE 0.9.10 lacks the reader correction. [Synthesized sound](ENGINE_SOUND.md) stays off by default. Historical adapter tests below cover other builds.
 
 ### Vise Forge player distribution
 
-The separate `Vise-Forge-0.9.10-forge.1-windows-x64.zip` is Vise Forge 0.9.10-forge.1, with runtime files built at `71e2af129e82738acc163dd9048aef81bbaba84f` on official VISE tag `v0.9.10` (`331c34c436040ece900668ce9da5e3d89cd6210f`). The [packaging revision](https://github.com/zexrox/vise-forge/commit/1f7a4d34e4e2e1bb75f6b2c38c7ff0ed703a4962) (`1f7a4d34e4e2e1bb75f6b2c38c7ff0ed703a4962`) adds five notices. The four programs, two profiles and previous five notices match the gameplay candidate byte for byte. The release candidate is 4,747,670 bytes with SHA-256 `a4f936528bb2027923a7623fd15d393235e803d95f7556b97283d3f1a3f38efd`. See the [archive and component checks](../vehicle_runtime/player.py).
+The separate `Vise-Forge-0.9.10-forge.1-windows-x64.zip` is Vise Forge 0.9.10-forge.1, with runtime files built at `71e2af129e82738acc163dd9048aef81bbaba84f` on official VISE tag `v0.9.10` (`331c34c436040ece900668ce9da5e3d89cd6210f`). The [packaging revision](https://github.com/zexrox/vise-forge/commit/e239b233e3d7f0d85e5419199649432b4f04841a) (`e239b233e3d7f0d85e5419199649432b4f04841a`) contains ten notice files. The four programs and two profiles match the gameplay build byte for byte. The [archive](https://github.com/zexrox/vise-forge/releases/download/v0.9.10-forge.1/Vise-Forge-0.9.10-forge.1-windows-x64.zip) is 4,747,669 bytes with SHA-256 `308d34d4ec398ffc3c9f7e6329fa7c4f1ac0998806594c7229296a4258e23680`. See the [archive and component checks](../vehicle_runtime/player.py).
 
 1. Review the fork history, notices and redistribution rights for each input, including both title profiles, compiled data and third-party code. Keep the archive separate from the Vehicle Forge source ZIP. Never include approvals, original game files, local paths or diagnostic plugins.
 2. After explicit approval, make the reviewed fork source and the exact archive available under `zexrox/vise-forge` tag `v0.9.10-forge.1`. Recheck the public download and extracted files in a clean environment before updating the Vehicle Forge source repository. Use the public URL pinned in `player.py` with an empty download cache, without a local override. Verify the archive length and SHA-256, exact inventory, source and upstream revisions, all six component digests and all ten notice files. Rebuilt bytes require new pins and tests.
@@ -16,13 +18,13 @@ The separate `Vise-Forge-0.9.10-forge.1-windows-x64.zip` is Vise Forge 0.9.10-fo
 
 ### Local installation evidence
 
-The [native and Windows checks](ORIGINAL_RUNNERS.md#evidence-and-limits) used the source ZIP at `3a1a832708a079efb3e39f42da6eaac49d83b48c` (SHA-256 `e3796758f97abdbe861a57ffd22abb7c0e50ff58b2e781e4b881b56962d5f4dc`) before the notice and archive-pin update. The distribution test used the complete fork ZIP from a local folder. Public acquisition is pending.
+The [native and Windows checks](ORIGINAL_RUNNERS.md#evidence-and-limits) used the source ZIP at `3a1a832708a079efb3e39f42da6eaac49d83b48c` (SHA-256 `e3796758f97abdbe861a57ffd22abb7c0e50ff58b2e781e4b881b56962d5f4dc`) before the notice and archive-pin update. The distribution test used the complete fork ZIP from a local folder. The local tests establish component behavior. Public acquisition is checked separately.
 
 With an empty cache, allow about 132 MiB for that source archive, Vise Forge, the embedded Python 3.12 runtime and eight editor libraries together. A missing Direct3D package adds about 33.4 MiB. The runner, game files and vehicle imports are separate. [Private archive space](ORIGINAL_RUNNERS.md#storage-and-failure-recovery) is needed on the game volume even when the workspace is on another disk.
 
 ## Source distribution review
 
-Only the GitHub source ZIP is planned. The candidate proposes two binary exceptions, the [Windows starter](WINDOWS_ENTRY.md) and [project image encoder](../compiler/prebuilt/NOTICES.md). Require explicit approval of each exception, dependency notices, continued access to corresponding sources and the exact binary hash before publication. Verify the archive using `python tools/check_bundle.py vehicle-forge-main.zip`. Review all outgoing commits, pending files and the extracted ZIP with its top-level directory. Exclude native inputs, private paths, caches, approvals, credentials, downloaded dependencies, all other compiled files and helper outputs from history, LFS, CI uploads and remote storage. Keep required notices, source pins, lockfiles, scripts and licensed examples. [Third-party review](../THIRD_PARTY_NOTICES.md).
+The GitHub source ZIP has two [approved binary exceptions](DISTRIBUTION.md), the [Windows starter](WINDOWS_ENTRY.md) and [project image encoder](../compiler/prebuilt/NOTICES.md). Approval covers only the listed hashes. Preserve the dependency notices and equal access to the matching sources and build scripts. Verify the archive using `python tools/check_bundle.py vehicle-forge-main.zip`. Review all outgoing commits, pending files and the extracted ZIP with its top-level directory. Exclude native inputs, private paths, caches, approvals, credentials, downloaded dependencies, all other compiled files and helper outputs from history, LFS, CI uploads and remote storage. Keep required notices, source pins, lockfiles, scripts and licensed examples. [Third-party review](../THIRD_PARTY_NOTICES.md).
 
 ## Historical developer review 0.1.0-dev.1
 
