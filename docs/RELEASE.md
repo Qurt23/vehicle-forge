@@ -1,12 +1,12 @@
 # Developer Preview review
 
-**NO-GO for universal runner setup.** The new private VODKA 0.9.0 and LMB 0.8.1 players passed manual gameplay on a Windows host. Neither has a public player package. The clean Windows test stopped at offline editing after stock folder selection. The compiler-free setup path requires an eligible player. See [release gates and local issue notes](RUNNER_CONTRACT.md).
+**Publication pending.** Both [unchanged Windows runners](ORIGINAL_RUNNERS.md) reached native gameplay in earlier profiles. Full clean Windows acceptance of this source ZIP and a subsequent integrated gameplay run are outstanding. Earlier developer builds and private player packages are unnecessary on the two verified originals.
 
 **Local source candidate, publication pending.** See [Quick Start](QUICK_START.md), [build inputs](BUILD.md), [compatibility](RUNNER_PROFILES.md) and [Play evidence](PERSISTENT_PLAY.md). The built-in reader handles supported OPEN vehicle files. Verify the source ZIP and review integration limits and private inputs before publication.
 
 ## Source distribution review
 
-Only the GitHub source ZIP is planned. The candidate proposes exactly one binary exception, the [project image encoder](../compiler/prebuilt/NOTICES.md). Require explicit approval of the exception, dependency notices, continued access to corresponding sources and the exact binary hash before publication. Verify the archive using `python tools/check_bundle.py vehicle-forge-main.zip`. Review all outgoing commits, pending files and the extracted ZIP with its top-level directory. Exclude native inputs, private paths, caches, approvals, credentials, downloaded dependencies, all other compiled files and helper outputs from history, LFS, CI uploads and remote storage. Keep required notices, source pins, lockfiles, scripts and licensed examples. [Third-party review](../THIRD_PARTY_NOTICES.md).
+Only the GitHub source ZIP is planned. The candidate proposes two binary exceptions, the [Windows starter](WINDOWS_ENTRY.md) and [project image encoder](../compiler/prebuilt/NOTICES.md). Require explicit approval of each exception, dependency notices, continued access to corresponding sources and the exact binary hash before publication. Verify the archive using `python tools/check_bundle.py vehicle-forge-main.zip`. Review all outgoing commits, pending files and the extracted ZIP with its top-level directory. Exclude native inputs, private paths, caches, approvals, credentials, downloaded dependencies, all other compiled files and helper outputs from history, LFS, CI uploads and remote storage. Keep required notices, source pins, lockfiles, scripts and licensed examples. [Third-party review](../THIRD_PARTY_NOTICES.md).
 
 ## Historical developer review 0.1.0-dev.1
 

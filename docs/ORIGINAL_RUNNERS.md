@@ -2,6 +2,11 @@
 
 This experimental path runs a byte-identical copy of a supported Windows x64 program. It uses the same package library, compiler, stock catalog and handling data as existing player profiles. Keep working profiles until you have tested your new installation.
 
+| Reviewed Windows x64 executable | Original SHA-256 |
+| --- | --- |
+| VODKA 0.9.0 | 815b6ab5012f08f1cb6d917ce56204da7303aa794b2c5ef74b22354ab74ecb87 |
+| LMB 0.8.1 standard | b5c223483973cadf346830588501bda7d236e008aa8fbc70b55db7ea39efda3d |
+
 ## Set up
 
 1. Close the game and start Studio. In **Runner setup**, select the original VODKA 0.9.0 folder or the LARP More Better 0.8.1 folder with its standard `bin/larp.exe`. Leave the install lock and other original files in place. A version label alone is insufficient.
@@ -9,15 +14,21 @@ This experimental path runs a byte-identical copy of a supported Windows x64 pro
 3. Select the compatible game files and authorize local processing. The game drive must support Windows hardlinks, normally on NTFS. Allow 4.5 GiB per profile for a separate startup archive on that drive and additional workspace space for the player, packages, saves, streaming copies and temporary staging. A workspace on another drive is possible. A game folder on exFAT or a guest share without hardlinks cannot use this path.
 4. Choose **Compile & Install** and **Launch Game**. Check F4 after loading a save. Use the same profile when updating or uninstalling a package. Recompile existing imported wheels to use the new visual bindings. Existing packages and editable projects are never silently rewritten.
 
-Studio leaves the original launcher and its Play destination unchanged. Starting the original executable directly against original game files does not activate this profile. A previously configured Play link continues to select its own profile. Different profile approvals, add-on lists and saves are kept separate. Start the new profile through Studio. Keep the original program, game drive and chosen workspace connected. Do not copy approval files or put unrelated mods in the private player.
+Studio leaves the original launcher and its Play destination unchanged. Starting the original executable directly against original game files does not activate this profile. A previously configured Play link continues to select its own profile. Different profile approvals, add-on lists and saves are kept separate. Choose **Launch Game** or [save a profile-specific Play shortcut](PERSISTENT_PLAY.md) for use with Studio closed. Keep the original program, game drive and chosen workspace connected. Do not copy approval files or put unrelated mods in the private player.
 
 ## How startup works
 
 * [Runner inspection](../vehicle_runtime/runners.py) verifies the original host and checks the [pinned runtime inventory](../vehicle_runtime/stock_player.py). The original ABI stays at zero. Trust is scoped to the private path, program, inventory, title and VISE hashes. The support decision never adds an ABI-1 approval or an archive overlay flag.
-* The [game view](../vehicle_runtime/game_environment.py) supplies the regular title path to the original runner. The title's parent folder already contains its own private `packs.rpf` before the first read. Other game files are verified links. The [supervisor](../vehicle_runtime/shared_game.py) holds read-only sharing guards during play. Never edit the linked files. The earlier overlay transport remains available to eligible adapted runners.
+* The [game view](../vehicle_runtime/game_environment.py) supplies the regular title path to the original runner. The title's parent folder already contains its own private `packs.rpf` before the first read. For this path the [supervisor](../vehicle_runtime/shared_game.py) holds Windows read handles that deny writers before exposing temporary hardlinks, through game exit and link cleanup. The links share file data with the original. Never edit them, change attributes or start the private player outside this workflow. After a power loss or a killed supervisor, surviving links may be writable. Close the game and use Studio to check the original and recover matching entries before retrying. Foreign entries block recovery. The earlier overlay transport remains available to eligible adapted runners.
 * [Startup preparation](../vehicle_runtime/reference_host.py) checks installed revisions, the private body and the provider manifest. [Stock VFS preparation](../vehicle_runtime/stock_vfs.py) checks the resource keys, owner set, files and handling digest. It publishes only a complete owned layer while the package lock is held. A changed foreign layer blocks launch. Removing the last package produces an empty layer.
 * The ordinary [VISE VFS plugin](https://github.com/letilav0/VISE/blob/v0.9.7/plugins/vise-vfs/README.md) picks up `mods/stream/addon` at pack mount. Loose common files supply the changeset and the private handling catalog. Whole-archive overrides are disabled. The menu reads the private `addons.tsv`. An index refresh alone cannot add a model to an initialized title.
 * The published [startup callback contract](https://github.com/letilav0/VISE/blob/v0.9.7/docs/vehicle-addons.md#startup-vfs-contract) still governs users of that callback. The ordinary stream route does not call it. Adapter checks remain in force for existing profiles.
+
+## Storage and failure recovery
+
+NTFS measurement on the reference installation found 4,798,213,264 logical bytes and 4,798,214,144 allocated bytes for the private startup archive. It had a separate file identity and one link. Two profiles therefore need roughly 8.94 GiB just for their startup archives. Each can change independently. Do not deduplicate them with hardlinks. Capacity figures in setup apply to this archive. Extra workspace, runtime, pipeline, save and package storage varies with the installation. Keep free space for the incoming revision and rollback. Existing prepared views reuse the archive. If the workspace is on another disk, the game volume also needs a writable location beside the installation.
+
+Preparation checks the source, verifies copied bytes and publishes a complete view. If a folder is unavailable or changed, reconnect it or reselect a verified installation. Do not remove the original, copy permissions between profiles or start another player during recovery.
 
 ## Evidence and limits
 

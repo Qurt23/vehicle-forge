@@ -1,15 +1,17 @@
 # Runner selection and local compatibility
 
-## Public source ZIP with original runners
+## Original runners in the source candidate
 
-| Installation | Folder recognized | Public add-on startup |
+| Installation | Folder recognized | Managed add-on startup |
 | --- | --- | --- |
 | VODKA 0.9.0 | Yes, with or without the installer lock | [Experimental original player](ORIGINAL_RUNNERS.md) on a hardlink-capable game volume |
 | LARP More Better 0.8.1 | Yes, root or bin | [Experimental original player](ORIGINAL_RUNNERS.md) for standard larp.exe. The Zen variant has separate requirements. |
 | VODKA 0.8.1 | Reviewed original hash | Earlier gameplay used an adapted build |
 | PascalVODKA | Version dependent | Experimental |
 
-See the [startup requirements and evidence](RUNNER_CONTRACT.md). All gameplay and release-build results below apply to the stated prepared hosts only.
+The default on both verified builds is a separate, byte-identical copy with [pre-staged game files](ORIGINAL_RUNNERS.md). Original VISE 0.9.7 mounts the resources. Both previously reached 331 definitions with 327 unchanged originals and 20 resource registrations. No extra player package, code patch, developer toolchain or Startup ABI-1 is required. The exact final archive, Windows restart and [new shortcut](PERSISTENT_PLAY.md) still need end-to-end testing.
+
+Keep existing installations. All evidence below is scoped to the stated profiles and versions. See the [startup contracts](RUNNER_CONTRACT.md) for the developer fallback.
 
 [Setup](QUICK_START.md#3-configure-the-runner) · [Play and recovery](PERSISTENT_PLAY.md) · [Developer diagnostics](BUILD.md#optional-developer-diagnostics)
 
@@ -19,11 +21,13 @@ Close the game. In **Runner setup**, select the VODKA 0.9.0 folder with `vodka.e
 
 ## Player availability
 
-A verified local player cache or a matching reviewed player package enables **Check and prepare** without build tools. Keep the previous working setup until the new pairing has been checked. The player and original VISE 0.9.7 require one explicit pairing approval. Game file access has its own permission. Studio checks the cache first. A complete matching Direct3D runtime can be reused across player versions. Otherwise Studio obtains the pinned Microsoft package after confirmation. A changed package, executable or inventory stops setup. Restore the matching trusted files or select a working profile. Do not copy approval files.
+Use **Check and prepare** for an eligible original. An existing adapted profile has separate compatibility rules. Keep the previous working setup until the new pairing has been checked. The player and original VISE 0.9.7 require one explicit pairing approval. Game file access has its own permission. Studio checks the cache first. A complete matching Direct3D runtime can be reused across player versions. Otherwise Studio obtains the pinned Microsoft package after confirmation. A changed package, executable or inventory stops setup. Restore the matching trusted files or select a working profile. Do not copy approval files.
 
 Both adapted packages remain local review pins without public download URLs. The original-player path uses the files in the selected installation. Neither path requires access to the VODKA source repository during normal selection.
 
 ## Private host evidence
+
+The following sections describe earlier adapted players, optional development paths and their tests. Use the [original runner guide](ORIGINAL_RUNNERS.md) for the current default.
 
 Both newly compiled players were tested separately through the Studio launch path on physical Windows with the six unmodified VISE 0.9.7 files. The tester confirmed spawning, entering, driving and exiting for every listed configuration. The private archive retained all 327 original vehicle records byte for byte. The runtime confirmed archive selection, completed binding and VISE mount on the startup thread.
 
@@ -93,6 +97,8 @@ No other scripts or plugins are installed. Keep upstream license notices in the 
 Users maintain runners separately. Reselect any changed installation to check it. Studio never replaces the installed runner. It can download supported source inputs to build a separate player. Previously approved seven-file developer sets may include `plugins/vehicle_runtime.asi`. A six-file player installation neither needs nor activates that module. Missing JSON snapshots or model checks are expected in player mode. A missing mandatory file or changed approved developer set still requires review.
 
 ## Compatibility matrix
+
+See [original installations](#original-runners-in-the-source-candidate) for the preferred path. The historical matrix below concerns the older callback profiles.
 
 **Source build check** — The clean Windows test started the editor from a source ZIP and built LMB 0.8.1 using public inputs after Microsoft setup and pairing confirmation. Studio prepared the private archive with an authorized original META export and installed a GTA V Legacy model. On the same VM an original VODKA 0.9.0 folder alone could not supply its source. Both builds completed on a development PC with approved inputs. The VM session log recorded the private archive selection, then the title stopped at state (1, 1, -1) before synchronous registration. These tests do not establish native gameplay or a compiler-free installation.
 

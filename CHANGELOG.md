@@ -2,10 +2,12 @@
 
 ## Unreleased · Source Developer Preview
 
+- Prepare the two verified original Windows x64 programs, VODKA 0.9.0 and LARP More Better 0.8.1, with six official VISE 0.9.7 files. Stage the independent catalogue before title startup and serve resources through normal VISE streaming. Existing adapted profiles remain separate.
+- Protect shared title files during play and remove temporary links on normal exit. Keep one independent startup archive per profile. Reject unsupported game volumes, changed inputs and unknown files.
+- Save a named Play shortcut without editing the original launcher. Verify its installation each time, including after switching profiles in Studio. Full gameplay through this shortcut is pending.
+- Use the original suspension frames and per-model wheel catalogue. Keep rolling surfaces separate from calipers and apply the checked visual wheel binding at every tier. Recompile to update older vehicles.
+- Incorporate offline Linux Studio and encoder support from Selene0623 and T3ddyGrahams in #37. Native launch remains Windows-only.
 - Keep an existing project linked when reinstalling the same verified package revision in the same profile.
-
-- Prepare a separate LMB 0.8.1 player from verified public source. Support the same workflow for VODKA 0.9.0 when the reviewed source is already available locally. Check cached builds before reuse and require explicit approval for each six-file VISE pairing.
-- Report whether the startup log shows both the private archive selection and synchronous invocation on the owner thread. Gameplay acceptance remains separate.
 
 - Show the offline editing option for recognized original runners without a supported game startup path. Verify the source bundle separately from native launch readiness.
 - Recheck eligible local VISE components and launcher settings. Respect console budgets and monitor resolution. Isolate LMB settings and retain private preferences.
@@ -28,8 +30,8 @@
 - Check native startup metadata allocation for the proposed library before installing into a configured runner. Show the remaining space per area and keep the previous installation intact if the combined set cannot fit.
 - Check local runner dependencies before prompting for VISE. If the installation is incomplete, show the affected files and offer folder selection directly.
 - Distinguish an unsupported stock executable from a recognized adapted runner awaiting VISE setup. Runner setup now offers the appropriate next step immediately.
-- Start Studio from an extracted Windows source ZIP with **Start Vehicle Forge.cmd**. Check installed Python and locked editor dependencies, verify missing downloads, reuse per-user caches and repair from **System**. Manual updates use a fresh folder.
-- Connect only existing adapted runner installations. Remove runner acquisition, automatic host builds, runner dependency installation and binary packaging. Separate profile pairing, original resource consent and encoder setup. Replace the repeated permission dialog with scoped inline authorization.
+- Start Studio from an extracted Windows source ZIP with **VehicleForge.exe** or **Start Vehicle Forge.cmd**. Check installed Python and locked editor dependencies, verify missing downloads, reuse per-user caches and repair from **System**. Manual updates use a fresh folder.
+- Keep developer-only runner builds separate from ordinary setup. Separate profile pairing, original resource consent and encoder verification.
 - Prepare the pinned original VISE 0.9.7 player files on eligible VODKA 0.9.0 and LMB 0.8.1 hosts. Keep previous approved sets separate. Developer diagnostics are optional. Preserve launcher argument handling and the isolated LMB Play path.
 - Verify and cache one source-pinned Windows x64 image encoder automatically. Preserve the developer source build and use authorized clear resources or XML exports with the image-only helper.
 - Retry certificate validation with the Windows HTTPS client if Python cannot verify the official VISE server. Keep the same pinned length, SHA-256, component checks and pairing consent.

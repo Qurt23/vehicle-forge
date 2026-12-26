@@ -1,10 +1,10 @@
 # Roadmap
 
-Vehicle Forge owns Studio, conversion, package preparation and profile checks. Original VISE 0.9.7 is the player provider for eligible adapted runners. The [Vise Forge fork](https://github.com/zexrox/vise-forge/blob/vise-forge/ROADMAP.md) remains separate. [Open issues](https://github.com/zexrox/vehicle-forge/issues) · [Contributing](CONTRIBUTING.md) · [Evidence](docs/progress/report.md)
+Vehicle Forge owns Studio, conversion, package preparation and profile checks. Original VISE 0.9.7 is the player provider for the two [verified original installations](docs/ORIGINAL_RUNNERS.md) and eligible older profiles. The [Vise Forge fork](https://github.com/zexrox/vise-forge/blob/vise-forge/ROADMAP.md) remains separate. [Open issues](https://github.com/zexrox/vehicle-forge/issues) · [Contributing](CONTRIBUTING.md) · [Evidence](docs/progress/report.md)
 
 ## Available today
 
-The **local source candidate** has a Windows launcher, editor repair, library drop area, automatic VISE preparation for two exact hosts and a verified image encoder with an optional developer build. Public availability awaits approval. GLB/glTF editing and previously converted projects remain usable. [Past acceptance](docs/RELEASE.md) and [runtime sessions](docs/PERSISTENT_PLAY.md) apply only to their recorded builds.
+The **local source candidate** has a Windows starter and a profile-bound Play shortcut, editor repair, library drop area, automatic VISE preparation for two exact hosts and a verified image encoder with an optional developer build. Public availability awaits approval. GLB/glTF editing and previously converted projects remain usable. [Past acceptance](docs/RELEASE.md) and [runtime sessions](docs/PERSISTENT_PLAY.md) apply only to their recorded builds.
 
 [Integration checks](docs/INTEGRATION.md) cover mixed libraries, cache repair and fitted previews. Next, measure native transitions, frame cost and streaming pressure in a controlled driving scene. Check mixed donors, contacts, occupants, lights, deformation and wheel motion before extending gameplay claims.
 

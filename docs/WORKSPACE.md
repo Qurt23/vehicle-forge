@@ -143,9 +143,9 @@ A new build may offer **Set up vehicle compiler**. See [requirements](BUILD.md).
 
 ### Runner selection
 
-Use **Runner setup** → **Select runner folder…** to point to a dedicated compatible host. Studio checks the selected folder and prepares original VISE automatically for [eligible builds](RUNNER_PROFILES.md). Use **Change runner folder** to switch. A missing or incompatible runner leaves editing available. Review inline permission for the original game directory, then finish preparation. Never overwrite unrelated plugins or transfer approvals.
+Use **Runner setup** → **Select runner folder…** to point to a supported original installation. Studio checks the selected folder and prepares original VISE automatically for [eligible builds](RUNNER_PROFILES.md). Use **Change runner folder** to switch. A missing or incompatible runner leaves editing available. Review inline permission for the original game directory, then finish preparation. Never overwrite unrelated plugins or transfer approvals.
 
-Use **Compile & Install** and confirm the target. After the package has been staged, use **Launch Game** or a [linked external launcher](PERSISTENT_PLAY.md). Check installed vehicles after reconnecting a drive. A removed package should disappear on the next prepared session.
+Use **Compile & Install** and confirm the target. After the package has been staged, use **Launch Game** or a [saved Play shortcut](PERSISTENT_PLAY.md). Check installed vehicles after reconnecting a drive. A removed package should disappear on the next prepared session.
 ## Save diagnostics and choose what to share
 
 **Import diagnostics → Save detailed diagnostics locally** writes the full import report to a new JSON file. It may contain local paths, model or material names, and detailed findings. Review it before sharing. **Sanitized support report** previews a separate summary for issue reports. Studio does not send either report.

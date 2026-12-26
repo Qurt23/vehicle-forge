@@ -2,9 +2,11 @@
 
 ### Source preview
 
-`Start Vehicle Forge.cmd` and `tools/bootstrap.py` verify the interpreter and locked wheels independently of Qt's runner setup. Editor, external Play and compilation workers need the same private import path. `studio/launch_site.py` forwards that path when supplied. `tools/setup_sources.py` caches a verified encoder by source and target. `tools/reader_policy.py` keeps the optional external reader disabled. The independent Python reader handles the supported OPEN GTA V layouts directly.
+[VehicleForge.exe](WINDOWS_ENTRY.md) opens the setup command file. That file and `tools/bootstrap.py` verify the interpreter and locked wheels independently of Qt's runner setup. Editor, external Play and compilation workers need the same private import path. `studio/launch_site.py` forwards that path when supplied. `tools/setup_sources.py` caches a verified encoder by source and target. `tools/reader_policy.py` keeps the optional external reader disabled. The independent Python reader handles the supported OPEN GTA V layouts directly.
 
-A selected local folder is the boundary for new runner discovery. `vehicle_runtime/player.py` checks the adapted executable, existing runtime dependencies and the [pinned VISE inventory](RUNNER_PROFILES.md#player-files). The exact six-file approval is distinct from legacy and developer approvals. Profile validation, installer, startup and playback check this identity without counting developer logs. No runner source fetch or build is part of the application.
+A selected local folder is the boundary for new runner discovery. The [original player](ORIGINAL_RUNNERS.md) verifies the executable digest, inventory and [VISE files](RUNNER_PROFILES.md#player-files). Approval is scoped to this copy and title. Preparation writes the expanded native catalogue into an independent startup archive before the first title read. The original executable sees a regular game folder. Official VISE streams the prepared add-on resources. The menu index lists the installed models separately.
+
+The original path uses ABI 0. It has no runtime delta, custom host, source repository or observer dependency. Older adapted profiles still require their own callback and approval. An opt-in developer build remains isolated. [Play](PERSISTENT_PLAY.md) verifies the selected profile again before launch.
 
 ### Workspace resolution
 

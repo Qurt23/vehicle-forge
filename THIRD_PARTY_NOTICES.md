@@ -37,4 +37,6 @@ The [built-in vehicle reader](docs/GTA-V.md) is project source. Its format refer
 
 ### Integration checks
 
+The project-owned [Windows starter](docs/WINDOWS_ENTRY.md) uses the project icon and imports Windows system libraries. Neither third-party executables nor SDK files are bundled with the starter.
+
 The fitted preview, archive diagnostics, atomic saves and startup cache recovery use the existing Python runtime and dependencies. This work adds no package to the installation. The [encoder notices](compiler/prebuilt/NOTICES.md), [license texts](compiler/prebuilt/LICENSES.txt) and matching Rust inputs are checked with the source archive. Integrity checks do not grant permission to redistribute a binary. Review the encoder and its dependencies separately before distribution.

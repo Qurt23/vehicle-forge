@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "audited_revision": "b84428cc2209bac8e04a7cdc67f35c7799472573",
+  "audited_revision": "08246b9cc8b062ef3d542cd7403f879e65134fc0",
   "categories": [
     {
       "id": "registration",
@@ -13,15 +13,16 @@
           "state": "native_gameplay_validated",
           "native_required": true,
           "evidence": {
-            "summary": "327 stock and four add-ons remained valid on 0.8.1; reference spawn also passed on 0.7.2.",
+            "summary": "Both original runners reached 331 definitions with four independent add-ons and 327 unchanged original records.",
             "files": [
-              "docs/RELEASE.md"
+              "docs/RELEASE.md",
+              "docs/ORIGINAL_RUNNERS.md"
             ],
             "tests": [
               "tests/test_identity.py::test_stable_keys"
             ],
             "issues": [],
-            "native_scope": "Title 1.0.2.1 / VODKA 0.8.1 ABI-1; Kiri and three other add-ons, 327 original models. Earlier 0.7.2 reference had 328 total."
+            "native_scope": "Title 1.0.2.1, original VODKA 0.9.0 and LMB 0.8.1 with six official VISE 0.9.7 files. Earlier VODKA 0.8.1 and 0.7.2 runs used different players."
           }
         },
         {
@@ -893,10 +894,11 @@
           "state": "in_development",
           "native_required": true,
           "evidence": {
-            "summary": "Native preflight checks track direction, front steering ancestry, spindle alignment and brake ownership in each packaged tier. Both steering locks and visible motion across LODs remain unverified.",
+            "summary": "Right-side roll and outer rim comparison confirmed on both originals. Physical joint experiments were withdrawn. Steering locks, suspension travel and transitions still need measured coverage.",
             "files": [
               "docs/ARCHITECTURE.md",
-              "compiler/native_preflight.py"
+              "compiler/native_preflight.py",
+              "docs/ORIGINAL_RUNNERS.md"
             ],
             "tests": [
               "tests/test_native_preflight.py::test_spindle_and_steering_links",
@@ -926,13 +928,15 @@
         {
           "id": "ownership",
           "title": "Bind tyre, rim, rotor and caliper components by owner and axle",
-          "state": "implemented",
+          "state": "automated_test_validated",
           "native_required": false,
           "evidence": {
-            "summary": "Compiler chooses compatible per-component fallbacks. Donor mode retains the native assembly. All-LOD motion still needs visual acceptance.",
+            "summary": "Separate rolling disc and stationary caliper owners, per-component fallback and fitted donor mounting records. Motion is assessed separately.",
             "files": [
               "tests/test_wheel_assembly.py",
-              "tests/test_wheel_shader.py"
+              "tests/test_wheel_shader.py",
+              "docs/ORIGINAL_RUNNERS.md",
+              "compiler/wheel_kinematics.py"
             ],
             "tests": [
               "tests/test_wheel_assembly.py::test_loose_hubs_and_nested_rotors_follow_separate_joints_in_every_tier",
@@ -1351,16 +1355,19 @@
         {
           "id": "convert",
           "title": "Convert supported geometry, textures and associated resources",
-          "state": "in_development",
+          "state": "automated_test_validated",
           "native_required": false,
           "evidence": {
-            "summary": "The included reader converted two Legacy and two Enhanced inputs locally. Mesh indices and normals matched three saved project references.",
+            "summary": "Two Legacy and two Enhanced inputs converted locally. Geometry, texture and dictionary checks cover supported layouts. Missing external maps remain a separate limit.",
             "files": [
-              "docs/GTA-V.md"
+              "docs/GTA-V.md",
+              "docs/INTEGRATION.md"
             ],
             "tests": [
               "tests/test_gta5_import.py::test_serialized_glb",
-              "tests/test_gta5_import.py::test_sibling_packages_and_shared_dictionary"
+              "tests/test_gta5_import.py::test_sibling_packages_and_shared_dictionary",
+              "tests/test_open_vehicle.py::test_both_editions_convert_without_external_programs",
+              "tests/test_open_vehicle.py::test_texture_channels_and_safe_names"
             ],
             "issues": [
               "#12"
@@ -1424,10 +1431,10 @@
         {
           "id": "reader",
           "title": "Built-in GTA V conversion and offline reuse",
-          "state": "in_development",
+          "state": "automated_test_validated",
           "native_required": false,
           "evidence": {
-            "summary": "Synthetic Legacy and Enhanced conversion, bounds, texture and offline checks. External CodeWalker integration stays disabled.",
+            "summary": "Built-in reader converts supported OPEN files offline without an external program. Bounds, dictionaries and texture channels are checked. Unsupported containers remain excluded.",
             "files": [
               "studio/gta5_reader.py",
               "studio/gta5_records.py",
@@ -1745,18 +1752,22 @@
           "state": "native_gameplay_validated",
           "native_required": true,
           "evidence": {
-            "summary": "Graphical Play verified on VODKA 0.8.1, VODKA 0.9.0 and LMB 0.8.1 (separate portable launcher). An updated Kiri spawned with upstream VISE 0.9.7. Direct Play after removal registered 327 stock models plus two add-ons. VODKA 0.9.0 retained all 330 registrations after Windows restart.",
+            "summary": "Earlier adapted VODKA and separate LMB launcher profiles passed linked Play. New original profiles support an independent shortcut. Creation, target verification and live-setting checks passed locally. Gameplay via the shortcut remains pending.",
             "native_scope": "Windows x64, title 1.0.2.1. LMB 0.8.1 Play confirmed after reboot and a helper update. Unchanged full reboot test on VODKA 0.9.0 with Vise Forge, original portable launcher and Studio closed. Kiri Update, Urus and Deviant spawned, entered, driven and exited.",
             "files": [
               "docs/RUNNER_PROFILES.md",
-              "docs/PERSISTENT_PLAY.md"
+              "docs/PERSISTENT_PLAY.md",
+              "docs/ORIGINAL_RUNNERS.md",
+              "vehicle_runtime/launcher_link.py"
             ],
             "tests": [
               "tests/test_launcher_link.py::test_live_launcher_arguments_are_profile_bound",
               "tests/test_launcher_link.py::test_persistent_play_revalidates_current_profile_and_title",
               "tests/test_launcher_link.py::test_lmb_profile_is_separate_pinned_and_repeatable",
               "tests/test_launch_prepared.py::test_external_play_does_not_treat_missing_package_as_uninstall",
-              "tests/test_launcher_link.py::test_upstream_requires_complete_reviewed_bundle"
+              "tests/test_launcher_link.py::test_upstream_requires_complete_reviewed_bundle",
+              "tests/test_launcher_link.py::test_shortcut_rechecks_profile_and_reloads_live_settings",
+              "tests/test_launcher_link.py::test_managed_shortcuts_verified_by_windows_without_reconfiguring_play"
             ],
             "issues": [
               "#7",
@@ -1823,15 +1834,17 @@
         {
           "id": "vodka-player",
           "title": "Gameplay on adapted VODKA 0.9.0 without diagnostics",
-          "state": "in_development",
+          "state": "native_gameplay_validated",
           "native_required": true,
           "evidence": {
-            "summary": "A six-file host session published the native mount and reached the menu. In-world spawning, driving and exit still require confirmation on this exact pairing.",
+            "summary": "An earlier six-file test on the adapted player confirmed spawning, entering, driving and exiting four configurations.",
             "files": [
-              "docs/PERSISTENT_PLAY.md"
+              "docs/PERSISTENT_PLAY.md",
+              "docs/RUNNER_PROFILES.md"
             ],
             "tests": [],
-            "issues": []
+            "issues": [],
+            "native_scope": "Physical Windows, title 1.0.2.1, adapted VODKA 0.9.0 through Studio with unmodified VISE 0.9.7 and no diagnostic plugin. Separate from original-runner acceptance."
           }
         },
         {
@@ -1840,7 +1853,7 @@
           "state": "in_development",
           "native_required": true,
           "evidence": {
-            "summary": "Manual host gameplay passed for four VODKA configurations and three LMB vehicles. The clean Windows source ZIP detected both stock folders, but neither has a public player package.",
+            "summary": "Both original executables reached gameplay using a pre-staged private catalogue and normal VISE streaming. Exact final ZIP installation, restart and Play acceptance remain open.",
             "files": [
               "docs/RUNNER_CONTRACT.md",
               "tools/check_runner_readiness.py",
@@ -1848,7 +1861,11 @@
               "tools/build_player_component.py",
               "vehicle_runtime/source_player.py",
               "tools/runner_adapter.py",
-              "vehicle_runtime/managed_player.py"
+              "vehicle_runtime/managed_player.py",
+              "docs/ORIGINAL_RUNNERS.md",
+              "vehicle_runtime/stock_player.py",
+              "vehicle_runtime/stock_vfs.py",
+              "vehicle_runtime/shared_game.py"
             ],
             "tests": [
               "tests/test_managed_player.py::test_public_stock_never_installs_without_source_consent",
@@ -1865,7 +1882,11 @@
               "tests/test_managed_player.py::test_component_damage_or_interrupted_publication_never_activates",
               "tests/test_managed_player.py::test_public_preflight_ignores_the_local_archive_and_authorizations",
               "tests/test_managed_player.py::test_player_moves_without_authorization_or_stale_session",
-              "studio/test_runner_setup.py::test_source_zip_shows_offline_action_for_original_without_startup_support"
+              "studio/test_runner_setup.py::test_source_zip_shows_offline_action_for_original_without_startup_support",
+              "tests/test_managed_player.py::test_original_vfs_separate_consent_and_no_abi_or_source_build",
+              "tests/test_managed_player.py::test_original_vfs_rejects_different_scope_and_local_runtime_change",
+              "tests/test_game_environment.py::test_original_profile_links_have_no_unguarded_lifetime",
+              "tests/test_game_environment.py::test_original_profile_supervisor_removes_links_after_child_exit"
             ],
             "issues": [
               "#7",
@@ -2036,12 +2057,16 @@
           "state": "in_development",
           "native_required": false,
           "evidence": {
-            "summary": "Embedded runtime and cached packages exercised on a prepared host. A clean online setup and repair sequence remain unverified.",
+            "summary": "Two identical Windows starter builds. Checked Unicode extraction paths, fixed arguments and tamper rejection. Final clean online installation and restart pending.",
             "files": [
               "tools/bootstrap.py",
-              "docs/GETTING_STARTED.md"
+              "docs/GETTING_STARTED.md",
+              "docs/WINDOWS_ENTRY.md"
             ],
-            "tests": [],
+            "tests": [
+              "tests/test_windows_entry.py::test_exact_starter_and_inputs",
+              "tests/test_windows_entry.py::test_starter_uses_own_directory_and_rejects_arbitrary_arguments"
+            ],
             "issues": [
               "#1",
               "#9"
@@ -2051,15 +2076,20 @@
         {
           "id": "encoder",
           "title": "Build and reuse an encoder keyed by source and target",
-          "state": "implemented",
+          "state": "automated_test_validated",
           "native_required": false,
           "evidence": {
-            "summary": "Locked offline build and cache hit observed on a prepared host. Fresh tool installation unverified.",
+            "summary": "Source and Windows x64 target pins verified. Tests cover offline reuse, repair, tampered sources and binary substitution. Optional developer builds are separate.",
             "files": [
               "tools/setup_sources.py",
-              "docs/BUILD.md"
+              "docs/BUILD.md",
+              "compiler/prebuilt/NOTICES.md"
             ],
-            "tests": [],
+            "tests": [
+              "tests/test_source_encoder.py::test_auto_setup_then_offline_reuse_and_repair",
+              "tests/test_source_encoder.py::test_reject_modified_distribution_before_execution",
+              "tests/test_source_encoder.py::test_source_pin_survives_git_archive_line_endings"
+            ],
             "issues": [
               "#2"
             ]
@@ -2141,9 +2171,10 @@
           "state": "automated_test_validated",
           "native_required": false,
           "evidence": {
-            "summary": "Overlay copies only mutable archive, protected shared sources and VM setup.",
+            "summary": "Legacy adapted overlay uses a private archive without hardlinks. The original-runner path instead requires same-volume links behind a read guard.",
             "files": [
-              "docs/RUNNER_PROFILES.md"
+              "docs/RUNNER_PROFILES.md",
+              "docs/ORIGINAL_RUNNERS.md"
             ],
             "tests": [
               "tests/test_game_environment.py::test_overlay_copies_only_archive_without_hardlinks"

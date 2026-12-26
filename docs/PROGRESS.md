@@ -12,7 +12,11 @@ The [feature registry](progress.json) is a reviewed inventory of acceptance crit
 
 Native coverage is shown separately as the number of criteria recorded as native gameplay validated divided by the number marked `native_required`. Offline UI, structural resource checks and serialization are not native validation. Native evidence is historical and scoped to the documented model, runner, title, source revision and scenario. It does not imply support for all models, all versions or every native state. A closed issue, an existing function or a green CI run alone does not establish a fulfilled criterion.
 
-The generated [category list](progress/report.md#category-totals) and criteria are readable as wrapping text on small screens. The SVG is a compact overview.\n\n## Updating the registry
+Original runner gameplay, previous adapted profiles and acceptance of a fresh source extraction have separate evidence. A dashboard snapshot in a local candidate uses the last reviewed public revision for its links. Local tests do not represent a public CI run.
+
+The generated [category list](progress/report.md#category-totals) and criteria are readable as wrapping text on small screens. The SVG is a compact overview.
+
+## Updating the registry
 
 - Select an existing category or create one with a unique lowercase ID, descriptive title, group and nonempty list of criteria.
 - Give each criterion a stable ID, an observable acceptance statement, a recorded state and a Boolean `native_required`. Set it to false for exclusively offline/structural criteria.

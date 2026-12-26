@@ -1,34 +1,34 @@
 # Getting started on Windows x64
 
-**Offline editing only** means the required verified files are unavailable. Keep the original folder and its installer lock intact. Choose a [previously prepared player](RUNNER_PROFILES.md) or keep editing offline. The normal workflow never installs a runner compiler.
+For play you need a complete [supported original runner](ORIGINAL_RUNNERS.md), authorized game files and enough local space. Keep the original folder and installer lock intact. You can explore the included example without a runner.
 
 [Illustrated Quick Start](QUICK_START.md) · [Studio guide](WORKSPACE.md) · [Build requirements](BUILD.md)
 
 ## Installing the source preview
 
-This candidate is unreleased. After publication download the **main** source ZIP using GitHub's **Code** button, extract it to a new local folder and double-click **Start Vehicle Forge.cmd**. Run it as your normal user. Do not copy files into Windows, change script policy or run Studio as administrator.
+This candidate is unreleased. After publication download the **main** source ZIP using GitHub's **Code** button, extract it to a new local folder and double-click [**VehicleForge.exe**](WINDOWS_ENTRY.md). Run it as your normal user. Do not copy files into Windows, change script policy or run Studio as administrator.
 
 The launcher looks for a compatible local environment or standard Windows x64 CPython 3.12–3.15. Otherwise it verifies and extracts private Python 3.12.10 from python.org. Eight locked packages come from PyPI as needed. It verifies the downloads, imports the libraries in a child process and opens Studio. Neither a Git checkout nor an account is needed.
 
 | Step | Download when missing | Local storage and permissions |
 |---|---|---|
 | Editor | 107,009,456 bytes of wheels measured for 3.12 plus about 11 MiB for private Python | On the prepared host the Python 3.12 archives and extracted files occupied about 413 MiB, excluding temporary files. Other versions differ. Per-user files. |
-| Build a new player from source | Verified runner and VISE source inputs, Direct3D, Rust, locked dependencies and Microsoft tools as needed | Several GiB and possible administrator approval for Microsoft setup. See [availability](RUNNER_PROFILES.md#local-source-preparation). |
-| Connect an eligible adapted runner | 16,076,139 bytes for the official VISE ZIP | Cached per user. Requires write access to the dedicated host folder and approval of the exact pairing. |
-| Prepare original resources | User-supplied game data | Requires permission to process selected resources and room for generated data. [Storage options](WORKSPACE.md#workspace-location) depend on the volume. |
+| Prepare the original player | Existing VODKA 0.9.0 or standard LMB 0.8.1 files. Up to 33.4 MiB from Microsoft if the required Direct3D files are missing. | Separate player and preferences. No source download or Build Tools. |
+| Activate the selected player | 16,076,139 bytes for the official VISE 0.9.7 ZIP when absent | Studio verifies the six files and asks for approval for this specific pairing. |
+| Prepare original resources | User-supplied title 1.0.2.1 and authorization | Allow 4.5 GiB per profile for a private startup archive on a hardlink-capable game volume, plus room for packages, temporary files, backups and caches. [Storage options](WORKSPACE.md) |
 | Texture encoding | Included in the ZIP | 1,390,592 bytes plus a per-user verified copy. No Rust, C++ tools or Windows SDK required. |
 | GTA V conversion | Included with the editor | [Supported inputs](GTA-V.md#local-reader-setup) need no .NET or external reader. |
 
-Choose **Work offline** to open the library, import models, edit projects and save them. To play, choose the [supported installation](RUNNER_PROFILES.md) and original game files. Check the first-time tool requirements and confirm the exact pairing. Keep the original folder available.
+Choose **Work offline** to open the library, import models, edit projects and save them. To play, choose the [supported installation](RUNNER_PROFILES.md) and original game files. Review the storage plan and confirm the exact pairing. Keep the original folder available.
 
 ## Runner recognized, add-ons unavailable
 
 A runner version and a successful vehicle compilation do not establish add-on support. Open **Runner setup** and check the selected executable.
 
-- **ABI 0** identifies the original executable. Choose **Check and prepare** if offered. The [tested original profiles](ORIGINAL_RUNNERS.md) use a verified private copy and require hardlink support on the game drive. Installing VISE alone leaves the original startup catalog unchanged.
-- **Check local runner files** means the selected installation could not be verified. Expand the details to identify missing or changed files. Select a complete adapted installation before setting up VISE. Downloading VISE cannot repair the runner.
-- **Activation pending** means Studio recognized an eligible adapted host. Choose **Check and prepare** to review the pairing and verify six original VISE 0.9.7 files. The optional diagnostic plugin is unnecessary.
-- If an older build reports HTTP 403 while preparing a runner, retrying that download cannot convert a stock executable. The public source archive supplies no runner. For a failed VISE download on an eligible host, follow the recovery instructions below.
+- A verified original installation offers **Check and prepare**. Use a local hardlink-capable game drive such as NTFS. An exFAT workspace is separate from the game drive. If the game is on exFAT or a shared VM folder, select an authorized local NTFS installation. Changing the workspace alone cannot add this capability.
+- **Check local runner files** means the selected installation could not be verified. Expand the details to identify missing or changed files. Select a complete supported installation before setting up VISE. Downloading VISE cannot repair the runner.
+- **Activation pending** means Studio recognized an eligible host. Choose **Check and prepare** to review the pairing and verify six original VISE 0.9.7 files. The optional diagnostic plugin is unnecessary.
+- An HTTP 403 while an older preview tries to build a runner relates to an earlier setup path. The current [original player](ORIGINAL_RUNNERS.md) uses your installed files. If the VISE download fails, use the recovery instructions below.
 
 ## Offline recovery
 
@@ -48,4 +48,4 @@ An archive import creates an editable project together with its converted model.
 
 ## Manual upgrades
 
-Close the game, launcher and Studio. Extract a new ZIP to a new folder. Open its command file. Review **Settings**, the selected workspace, project library and runner. Compatible per-user inputs are reused. Keep previous files until you have verified your projects and refreshed any [Play links](PERSISTENT_PLAY.md). Do not merge program folders, copy credentials, move your game or overwrite a working runner. Automatic updates are deferred to beta.
+Close the game, launcher and Studio. Extract a new ZIP to a new folder. Open its VehicleForge.exe. Review **Settings**, the selected workspace, project library and runner. Compatible per-user inputs are reused. Keep previous files until you have verified your projects and refreshed any [Play links](PERSISTENT_PLAY.md). Do not merge program folders, copy credentials, move your game or overwrite a working runner. Automatic updates are deferred to beta.

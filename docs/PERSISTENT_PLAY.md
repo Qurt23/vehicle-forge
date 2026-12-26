@@ -1,16 +1,23 @@
 # Play installed vehicles with Studio closed
 
-This guide applies to previously prepared runners. The [original executables](RUNNER_CONTRACT.md) cannot provide add-on startup from a public source ZIP alone. A direct stock executable launch bypasses preparation. Use the supported Play entry for the selected profile.
+For the two [verified original runners](ORIGINAL_RUNNERS.md), Studio and a saved Play shortcut share the same managed launch path. The original launcher still supplies ordinary Play. Neither launch path edits the original executable.
 
 Studio and direct Play reread matching launcher settings. VODKA Auto uses the primary display and console budget. Explicit launcher arguments retain priority. Private sessions refresh the game settings file when its source changes, preserving divergent local preferences as a backup. Private LMB startup reads a separate copy of the current TOML. Resolve conflicting overrides in LMB before retrying. Do not enable Clean Launch. Launcher-specific plugin loaders and unreviewed graphics extensions are outside the verified contract.
 
 ## Private players created from an original folder
 
-Use **Launch Game** in Studio. After **Compile & Install** the log also lists the profile-specific **VehicleForgePlay.exe**, when available. For compatible portable LMB installations use the separate Forge launcher shown there. The original launchers keep their existing settings, including any previous links. Pressing Play there will not select the new profile.
+1. Prepare the runner and game files in Studio and use **Compile & Install**.
+2. Select that profile in **Runner setup** and choose **Save Play shortcut…**. Select a writable folder outside the game and runner, for example your desktop.
+3. Close Studio and use **Play … - Vehicle Forge**. The name includes the runner and a profile identifier. Make a separate shortcut for each installation. It stays bound to its original target even if you switch profiles in Studio. Close one game before starting another.
+4. To unlink, delete only the shortcut. If you move the source, change the interpreter, rebind the title or replace a runner, verify the profile in Studio and create another shortcut. An existing file is never silently replaced.
+
+The link uses Windows PowerShell to create a standard Windows shortcut to the prepared Python environment and the local Play script. Keep the extracted folder and private runtime. At launch it rechecks the installation, packages and saved settings. It cannot inherit unsaved arguments or transient environment variables from a launcher that is not running. Windows creation and target readback were tested for both profiles. An end-to-end game session from the new shortcut is pending.
 
 With a matching launcher configuration, Studio copies existing saves into a new private session once. Later saves remain independent. Studio reuses a compatible external cache when available. Data folders inside the original installation stay read-only. Keep the original installation available. An update that changes a verified executable requires a fresh compatibility check.
 
 ## Previously linked or separately adapted installations
+
+The remaining launcher-link and callback instructions describe earlier prepared profiles only. In particular the previously linked LMB Play button uses a separate launcher copy. Do not apply those instructions to the original-runner shortcut.
 
 1. Finish Runner Setup with your original game folder and a verified runner. Close the game and its launcher.
 2. Choose **Compile & Install**. Review the destination profile and the launcher option. Keep the installation log for the Play paths.

@@ -2,18 +2,19 @@
 
 For the separate source ZIP and original runner preflight, see [runner contracts](RUNNER_CONTRACT.md). Building a private runner establishes no public installation path.
 
-**Developer Preview · source ZIP.** For normal use start with the [illustrated guide](QUICK_START.md). This page describes what actually runs locally. The local source candidate includes one prebuilt component, the [verified x64 image encoder](../compiler/prebuilt/NOTICES.md). Publication of that exception still requires approval. The candidate excludes compiled editors, external readers, runner executables, SDKs and diagnostic plugins.
+**Developer Preview · source ZIP.** For normal use start with the [illustrated guide](QUICK_START.md). This candidate has two proposed binary exceptions, the [Windows starter](WINDOWS_ENTRY.md) and [x64 image encoder](../compiler/prebuilt/NOTICES.md). Publication of each requires review and approval. It excludes compiled editors, external readers, runner executables, SDKs and diagnostic plugins.
 
 ## Feature requirements
 
 | Operation | Required and when | Code path |
 |---|---|---|
 | Start, edit, preview, GLB/glTF, reopen projects | Standard Windows x64 CPython 3.12–3.15 with the matching eight locked packages. Built-in Windows PowerShell for private Python acquisition. Import and version probes validate usage. | `Start Vehicle Forge.cmd`, `tools/bootstrap.py`, `tools/check_studio_env.py` |
-| Reuse an approved version of a private player | Verified player package or existing local cache, pinned Direct3D files and six original VISE files. Neither package is publicly hosted. | vehicle_runtime/player_component.py, vehicle_runtime/managed_player.py |
+| Prepare the verified original player | Existing complete Windows x64 installation, original game files and a local game volume with hardlinks. No Git, SDK or custom runner. | [Original installation](ORIGINAL_RUNNERS.md), vehicle_runtime/stock_player.py |
 | Prepare an isolated runner from original source (developer opt-in only) | Rust 1.100.0 Windows MSVC, locked crates, MSVC x64 and Windows SDK. Requires the reviewed original sources, VISE headers and Direct3D runtime. [Build and trust contract](RUNNER_CONTRACT.md). | vehicle_runtime/source_player.py, tools/runner_adapter.py |
-| Install original VISE | Compatible adapted host, complete runtime and explicit pairing. No compiler for this step. | vehicle_runtime/player.py, local_pairing.py |
-| Reuse prepared resources or play installed packages | Matching profile, startup ABI and package checks. No new Rust, C++ or diagnostic build. | `studio/runner_setup.py`, `vehicle_runtime/launcher_link.py` |
-| Link an external launcher | On first link or helper change, Windows .NET Framework's `csc.exe` compiles the small C# Play helper locally. No .NET 8 SDK or native compiler for this step. Keep the corresponding Python environment available. | `vehicle_runtime/launcher_link.py`, [Play](PERSISTENT_PLAY.md) |
+| Install original VISE | Verified original or eligible adapted profile, complete runtime and explicit pairing. No compiler for this step. | vehicle_runtime/player.py, local_pairing.py |
+| Reuse prepared resources or play installed packages | Matching profile, startup method and package checks. No new Rust, C++ or diagnostic build. | `studio/runner_setup.py`, `vehicle_runtime/launcher_link.py` |
+| Link a legacy adapted launcher | On first link or helper change, Windows .NET Framework's `csc.exe` compiles the small C# Play helper locally. No .NET 8 SDK or native compiler for this step. Keep the corresponding Python environment available. | `vehicle_runtime/launcher_link.py`, [Play](PERSISTENT_PLAY.md) |
+| Save Play shortcut for an original runner | Prepared profile, current editor runtime, Windows PowerShell and Windows Shell. No compiler. | [Play](PERSISTENT_PLAY.md) |
 | Compile new vehicles | Included x64 image encoder, compatible runner resources and clear files or an authorized XML export. Optional developer builds require Rust, Cargo, MSVC linker and Windows SDK. | `tools/setup_sources.py`, `studio/project.py` |
 | New GTA V conversion | Included Python reader for supported OPEN Legacy and Enhanced resources. Windows tar for compatible RAR archives, or select an extracted folder. | [Reader scope](GTA-V.md), `studio/gta5_reader.py`, `studio/gta5_records.py` |
 | Optional developer probe | C++20 with Windows SDK, CMake 3.20+, CTest for checks, matching authorized VISE headers for the plugin. | `CMakeLists.txt` |

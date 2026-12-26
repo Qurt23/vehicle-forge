@@ -1,12 +1,12 @@
 # Vehicle Forge Quick Start Guide
 
-**Using an original runner?** Studio can prepare LMB 0.8.1 in a separate folder. VODKA 0.9.0 needs [additional local inputs](RUNNER_PROFILES.md). Choose **Work offline** to import and edit models without setting up a runner.
+**Using an original runner?** Studio can prepare the verified [VODKA 0.9.0 or standard LMB 0.8.1 installation](ORIGINAL_RUNNERS.md) without a development environment.
 
 **Unreleased Windows x64 preview.** [Home](../README.md) · [Requirements and recovery](GETTING_STARTED.md) · [Studio reference](WORKSPACE.md) · [Compatibility](RUNNER_PROFILES.md)
 
 ## 1. Start Studio
 
-After publication open the [repository](https://github.com/zexrox/vehicle-forge), select **Code** → **Download ZIP** and use **Extract All**. Open the extracted `vehicle-forge-main` folder and double-click **Start Vehicle Forge.cmd**. The public ZIP still contains the previous version until this update is approved.
+After publication open the [repository](https://github.com/zexrox/vehicle-forge), select **Code** → **Download ZIP** and use **Extract All**. Open the extracted `vehicle-forge-main` folder and double-click **VehicleForge.exe**. The public ZIP still contains the previous version until this update is approved.
 
 Keep the setup window open. [Offline recovery](GETTING_STARTED.md#offline-recovery) accepts verified original downloads. It checks for compatible Python and editor libraries and downloads missing inputs. On a PC without cached files, allow about 113 MiB of downloads for the Python 3.12 route plus space for extraction. Studio opens automatically. Choose **Work offline** to try it without a game.
 
@@ -28,13 +28,13 @@ Open **System** in the library if setup needs attention. **Check again** refresh
 
 Close the game. In **Runner setup**, choose **Select runner folder…**. Select the original LARP More Better 0.8.1 folder containing `bin` or the VODKA 0.9.0 folder containing `vodka.exe`. Use **Check and prepare** for a saved installation. Leave the installer lock in place.
 
-Studio checks for a verified player first. If one is available, review the player and VISE pairing. The player runs in a separate folder. Your original installation stays intact. If you see **Offline editing only**, select a previously prepared installation or close setup to edit projects. Neither new player is available for public download yet. Installing a compiler or VISE separately will not enable an original stock executable. See [current availability](RUNNER_PROFILES.md).
+Choose **Check and prepare**. Review the separate player and VISE pairing. If Studio reports **Offline editing only**, check the version and folder against the [compatibility table](RUNNER_PROFILES.md). Keep your original installer lock. You can still edit and save projects.
 
 ![Connect your game showing Work offline and Select runner folder](screens/connect.png)
 
 *Studio remembers the selected installation. Use **Change runner folder** to switch.*
 
-Studio checks existing files, its cache and the offline VISE archive before offering the official 15.3 MiB VISE 0.9.7 download under the pairing consent. No version selection or compiler is required. Expect a verified core, proxy, menu, filesystem plugin and two matching game profiles. If interrupted, check the connection and use **Retry download**. A conflicting file requires a different, clean adapted folder. Keep existing plugins and backups intact.
+Studio checks existing files, its cache and the offline VISE archive before offering the official 15.3 MiB VISE 0.9.7 download under the pairing consent. No version selection or compiler is required. Expect a verified core, proxy, menu, filesystem plugin and two matching game profiles. If interrupted, check the connection and use **Retry download**. A conflicting file requires a clean, complete installation. Keep existing plugins and backups intact.
 
 ## 4. Select original game files
 
@@ -84,4 +84,4 @@ The images show the local preview on a prepared Windows host. Current captures o
 
 ## Play with Studio closed
 
-After explicit launcher linking, use the linked VODKA launcher or **LMB launcher (Forge profile)** from the installation log. Keep Clean Launch off in LMB. Keep the source and prepared environment installed. [Supported paths and limitations](PERSISTENT_PLAY.md)
+Open **Runner setup** for the prepared profile, choose **Save Play shortcut…** and select a folder such as your desktop. Use the named shortcut for that installation. Keep the extracted program folder. See [Play and recovery](PERSISTENT_PLAY.md) for removal, settings and older launcher profiles.
