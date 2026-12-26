@@ -306,7 +306,7 @@ def prepare(key, stock, fingerprint, *, consent, progress, cancelled, source_bui
         else:
             player.inspect_host(host, sha, built=built)
             authorized = player.approval(host, sha)
-        components = stock_player.UPSTREAM_0910 if layered else player.UPSTREAM_097
+        components = stock_player.FORGE_0910 if layered else player.UPSTREAM_097
         if not authorized or not all(player.exact(folder / name, digest) for name, digest in components.items()):
             raise ValueError("Private player verification failed. Check the original installation and retry.")
         # A session binds absolute archive and provider paths. Never launch

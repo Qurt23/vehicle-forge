@@ -410,8 +410,9 @@ def managed_binding(key):
     data = [key, target, info["sha256"], str(info["original_path"]), info["path"],
             cfg["sharedGameSource"], cfg["privateArchive"], cfg["root"]]
     if scope == LAYERED_SCOPE:
-        from .stock_player import LAYERED_NOTICE
-        raise ValueError(LAYERED_NOTICE)
+        # Do not let a shortcut for an old player silently switch runtimes.
+        from .player import LAYERED_PIN
+        data.extend((scope, LAYERED_PIN))
     return target, hashlib.sha256(json.dumps(data).encode()).hexdigest()
 
 

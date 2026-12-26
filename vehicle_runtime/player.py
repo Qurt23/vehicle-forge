@@ -1,4 +1,4 @@
-"""Original VISE only. Never fetch, clone, repair or change a host or launcher."""
+"""Verified Vise Forge and official VISE packages. Never fetch, clone, repair or change a host or launcher."""
 import hashlib
 import json
 import os
@@ -27,18 +27,23 @@ URL = "https://github.com/letilav0/VISE/releases/download/v0.9.7/" + ASSET
 PIN = "22a939caae53e8982e54e299b98d354dc501dd2632234c28a84c3f2228f204e8"
 SIZE = 16076139
 # Separate, opt-in original-runner tests. Never upgrade an existing installation.
-LAYERED_ASSET = "VISE-Runner-Bundle-0.9.10-windows-x64.zip"
-LAYERED_URL = "https://github.com/letilav0/VISE/releases/download/v0.9.10/" + LAYERED_ASSET
-LAYERED_PIN = "41347f3544e188437c1a8f82ca8f8cfaa033301bb4f0f22086ae75ad530d2468"
-LAYERED_SIZE = 17798413
-UPSTREAM_0910 = {
+FORGE_VERSION = "0.9.10-forge.1"
+FORGE_SOURCE = "2679806e825fdcabda1b6e98b5bffc953186950f"
+FORGE_UPSTREAM = "331c34c436040ece900668ce9da5e3d89cd6210f"
+LAYERED_ASSET = f"Vise-Forge-{FORGE_VERSION}-windows-x64.zip"
+LAYERED_URL = f"https://github.com/zexrox/vise-forge/releases/download/v{FORGE_VERSION}/{LAYERED_ASSET}"
+LAYERED_PIN = "d229fc0ca096e9b70c7dbb919bbf293e8b7b3c6d424e0359a59b8352fc7df41e"
+LAYERED_SIZE = 4736637
+FORGE_0910 = {
+    "plugins/vise-menu.asi": "1417d93e6c7005becd3c8e411e4e8f38d37fcce00171dab51b16c0fb2c01adc2",
+    "plugins/vise-vfs.asi": "9184affdf4bd2584243f56e93aaedf4dea9746460cf06468f4c7e8de4d9eaa8a",
     "profiles/1.0.2.1.json": "4716aff968e8541f5920d983673c901961a6a1db96353110e928ff70d6bdfa22",
     "profiles/natives.1.0.2.1.json": "2ae5631f14f1c71ba3309ec6371226841128af288c10c6068c3819b2e24e15fd",
-    "vise_core.dll": "1f0f980ab49d5ff4bcabae4640a5522fea93af3e78b51cf9c56e7c9fad50cbee",
-    "xinput1_4.dll": "3839e56216721ff74a2bb3bf916cc10f41640c7556aa20e382651d76c5fcfc0d",
-    "plugins/vise-menu.asi": "61d6b8cd92233d3a0fa5c0df314060b3967b78f0b09688d0c9565819ff94343d",
-    "plugins/vise-vfs.asi": "f79bbc2c4c04c555ec394720377b57ebf7e9b81daddf8f1fe0f46d919325b9e8",
+    "vise_core.dll": "7c41d341c95614daae4b85c40b3d7fb64c19e9fa7baa7e34300c80b0018e26ce",
+    "xinput1_4.dll": "df1a2b45d6f24e0ad941d335ce9285f0763f9a6d9220a19fcdab23f2463183c4"
 }
+FORGE_NOTICES = ("licenses/VISE.txt", "licenses/vicehook.txt", "licenses/Kerosene.txt",
+                 "licenses/ViseForge.txt", "licenses/DearImGui.txt")
 NOTICES = ("licenses/VISE.txt", "licenses/vicehook.txt", "licenses/Kerosene.txt", "licenses/Luau.txt")
 SCOPE = "upstream-097-player"
 
@@ -140,7 +145,7 @@ def _bundle(layered):
     if not isinstance(layered, bool):
         raise ValueError("Invalid VISE selection.")
     if layered:
-        return "0.9.10", LAYERED_ASSET, LAYERED_URL, LAYERED_PIN, LAYERED_SIZE, UPSTREAM_0910
+        return FORGE_VERSION, LAYERED_ASSET, LAYERED_URL, LAYERED_PIN, LAYERED_SIZE, FORGE_0910
     return "0.9.7", ASSET, URL, PIN, SIZE, UPSTREAM_097
 
 
@@ -196,7 +201,18 @@ def extract(source, stage, *, layered=False):
         raise ValueError("The cached VISE archive failed verification.")
     with zipfile.ZipFile(source) as z:
         check_entries(z, root=asset[:-4])
-        for key in (*components, *NOTICES):
+        notices = FORGE_NOTICES if layered else NOTICES
+        if layered:
+            prefix = asset[:-4] + "/"
+            expected = {prefix + name for name in (*components, *notices, "manifest.json")}
+            if set(z.namelist()) != expected:
+                raise ValueError("Unexpected Vise Forge archive contents.")
+            manifest = z.getinfo(prefix + "manifest.json")
+            if manifest.file_size > 32768 or json.loads(z.read(manifest)) != dict(
+                    schema=1, version=FORGE_VERSION, source=FORGE_SOURCE,
+                    upstream=FORGE_UPSTREAM, components=components):
+                raise ValueError("Vise Forge version mismatch. Download the matching runtime again.")
+        for key in (*components, *notices):
             item = z.getinfo(asset[:-4] + "/" + key)
             if item.file_size > 16 * 1024 * 1024:
                 raise ValueError("Unexpected component size.")

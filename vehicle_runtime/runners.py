@@ -569,7 +569,7 @@ def inspect(key, *, display=False):
                      else "Uses a separate Vehicle Forge folder. Original installation stays unchanged." if stock_target or private
                      else spec.limitations if spec else "Local native evaluation only" if local else "Unreviewed executable"),
         player_eligible=bool(eligible and (not local or local["scope"]=="upstream-097-player")),
-        provider="Original VISE 0.9.10" if layered else "Original VISE 0.9.7" if original_vfs or eligible and (not local or local.get("scope")=="upstream-097-player") else
+        provider="Vise Forge " + stock_player.player.FORGE_VERSION if layered else "Original VISE 0.9.7" if original_vfs or eligible and (not local or local.get("scope")=="upstream-097-player") else
             "Approved diagnostic profile" if local else "Existing installation",
         runtime="Optional diagnostics off" if original_vfs or eligible and (not local or local.get("scope")=="upstream-097-player") else
             "missing or incompatible" if "plugins/vehicle_runtime.asi" in missing else pair.get("plugins/vehicle_runtime.asi","")[:12],

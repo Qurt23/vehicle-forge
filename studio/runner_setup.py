@@ -690,7 +690,7 @@ class RunnerSetup(QDialog):
                 if use_layered:
                     from vehicle_runtime import stock_player
                     version, url, pin_sha, size = "0.9.10", player.LAYERED_URL, player.LAYERED_PIN, player.LAYERED_SIZE
-                    components = stock_player.UPSTREAM_0910
+                    components = stock_player.FORGE_0910
                 else:
                     version, url, pin_sha, size = "0.9.7", player.URL, player.PIN, player.SIZE
                     components = player.UPSTREAM_097

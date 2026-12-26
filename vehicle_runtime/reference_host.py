@@ -245,7 +245,8 @@ def launch(key=runners.REFERENCE, *, wait=False, options=None):
     base=runners.require(key)
     cfg=load(base/"multi-host.json")
     from .stock_player import SCOPE, LAYERED_SCOPE, LAYERED_NOTICE
-    if cfg.get("transport") == LAYERED_SCOPE:
+    transport = cfg.get("transport")
+    if transport == "original-vfs-0910":
         raise ValueError(LAYERED_NOTICE)
     root=Path(cfg["root"]).resolve(strict=True)
     provider=root/cfg["provider"]
@@ -267,13 +268,15 @@ def launch(key=runners.REFERENCE, *, wait=False, options=None):
         if (expected and index.get("handlingRevision")!=2) or index.get("handling",{})!=expected or (expected and
                 index.get("handlingDigest")!=hashlib.sha256((provider/"sdk_addons/vehiclehandling.zmt").read_bytes()).hexdigest()):
             raise ValueError("Handling catalog changed or missing. Rebuild startup before launch.")
-        direct = cfg.get("transport") == SCOPE
+        direct = transport in (SCOPE, LAYERED_SCOPE)
         env=os.environ.copy()
         if direct:
             # Serialized with other Studio launches and profile-specific Play shortcuts.
             idle({"process": "larp.exe" if cfg["process"].casefold() == "vodka.exe" else "vodka.exe"})
             from .stock_vfs import prepare_launch
-            if (not runners.inspect(key).get("original_vfs")
+            info = runners.inspect(key)
+            if (not info.get("original_vfs")
+                    or bool(info.get("layered_vfs")) != (transport == LAYERED_SCOPE)
                     or not verified_snapshot(provider, index, cfg)):
                 raise ValueError("Original runner snapshot changed. Prepare it again before Play.")
             from .stock_player import launch_environment

@@ -15,13 +15,10 @@ from .package_storage import scan, copy_verified
 from .runner_dependencies import requirements
 
 SCOPE = "original-vfs-097"
-LAYERED_SCOPE = "original-vfs-0910"
-# Both verified runners crashed during Game Init after registering all streams.
-# Keep isolated preparation available without treating it as a playable profile.
-LAYERED_NOTICE = ("Play is blocked because VISE 0.9.10 crashed during game startup. "
-                  "You can prepare packages here. For Play, use a separate VISE 0.9.7 "
-                  "profile with readable original startup data or an authorized export.")
-UPSTREAM_0910 = player.UPSTREAM_0910
+# Never reuse the crashed official 0.9.10 profile or its path-bound approval.
+LAYERED_SCOPE = "vise-forge-" + player.FORGE_VERSION
+FORGE_0910 = player.FORGE_0910
+LAYERED_NOTICE = "This installation needs a separate verified Vise Forge profile before Play."
 _LMB_FILES = ("msvcp140.dll", "SDL3.dll", "vcruntime140.dll", "vcruntime140_1.dll")
 _LMB_DIRS = ("dlss", "fsr", "legal", "presets", "streamline", "xess")
 
@@ -73,7 +70,7 @@ def _inputs(exe, target):
 def _components(layered):
     if not isinstance(layered, bool):
         raise ValueError("Invalid original player mode.")
-    return UPSTREAM_0910 if layered else UPSTREAM_097
+    return FORGE_0910 if layered else UPSTREAM_097
 
 
 def _policy(exe, target, *, layered=False):
@@ -105,7 +102,7 @@ def verify(exe, target, *, layered=False):
         if not player.exact(folder / "D3D12" / name, value):
             raise ValueError("Check Direct3D in the private runner folder.")
     if player.conflicts(folder) or any(not player.exact(folder / f, h) for f, h in components.items()):
-        raise ValueError("The private runner needs the exact official VISE component set.")
+        raise ValueError("The private runner needs the exact verified component set for its selected runtime.")
     expected = set(files) | set(components) | {"D3D12/" + n for n in spec["agilityFiles"]}
     for item in folder.iterdir():
         if item.name == "mods":
