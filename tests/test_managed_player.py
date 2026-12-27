@@ -555,7 +555,8 @@ class ManagedPlayer(unittest.TestCase):
     def test_interactive_microsoft_setup_uses_compatible_flags(self):
         from tools import setup_sources
         installer = self.root / "vs_BuildTools.exe"
-        with (patch.object(setup_sources, "installer", return_value=installer),
+        with (patch.dict(os.environ, SystemRoot=str(self.root)),
+              patch.object(setup_sources, "installer", return_value=installer),
               patch.object(setup_sources, "run") as run):
             setup_sources.setup_msvc({"SystemRoot": str(self.root)}, lambda _: None)
         code = run.call_args.args[0][-1]

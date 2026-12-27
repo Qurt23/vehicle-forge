@@ -1,3 +1,4 @@
+import errno
 from pathlib import Path
 import tempfile
 import unittest
@@ -12,10 +13,22 @@ class UpdateRecovery(unittest.TestCase):
     def test_busy_library_reports_recovery_and_can_be_reopened(self):
         with tempfile.TemporaryDirectory() as root, patch.object(library,"HOME",Path(root).resolve()):
             with library.locked():
-                with self.assertRaisesRegex(PermissionError,"vehicle library.*retry") as busy:
+                # Non-blocking flock reports EAGAIN on Linux. Windows uses EACCES.
+                with self.assertRaises(PermissionError if library.IS_WINDOWS else BlockingIOError) as busy:
                     with library.locked():
                         self.fail("Concurrent write permitted")
-                self.assertIsInstance(busy.exception.__cause__,PermissionError)
+                if library.IS_WINDOWS:
+                    self.assertRegex(str(busy.exception), "vehicle library.*retry")
+                    self.assertIsInstance(busy.exception.__cause__, PermissionError)
+                else:
+                    self.assertEqual(busy.exception.errno, errno.EAGAIN)
+            # Verify the recovery message for a permission denial on both platforms.
+            lock_call = "msvcrt.locking" if library.IS_WINDOWS else "fcntl.flock"
+            with patch(lock_call, side_effect=PermissionError("restricted")):
+                with self.assertRaisesRegex(PermissionError, "vehicle library.*retry") as denied:
+                    with library.locked():
+                        self.fail("Lock denial ignored")
+                self.assertIsInstance(denied.exception.__cause__, PermissionError)
             # Errors inside the transaction must not be presented as lock contention.
             with self.assertRaisesRegex(PermissionError,"package file"):
                 with library.locked():

@@ -163,6 +163,7 @@ class ResourceTests(unittest.TestCase):
             self.assertEqual(player.fetch(lambda _:None,lambda:False).read_bytes(),payload)
             network.assert_not_called()
 
+    @patch("vehicle_runtime.platform_support.IS_WINDOWS", True)
     def test_only_reviewed_matching_compiler_may_run(self):
         file = self.root/"test.exe"
         with patch.dict(os.environ, LOCALAPPDATA=str(self.root)), \

@@ -69,7 +69,11 @@ class RunnerProfiles(unittest.TestCase):
         text = format_status(unknown)
         from types import SimpleNamespace
         from workspace import Workspace
-        self.assertEqual(Workspace.runner_summary(SimpleNamespace(runner_key=self.key)), text)
+        window = SimpleNamespace(runner_key=self.key)
+        with patch("vehicle_runtime.platform_support.IS_WINDOWS", False):
+            self.assertIn("Game launch requires Windows", Workspace.runner_summary(window))
+        with patch("vehicle_runtime.platform_support.IS_WINDOWS", True):
+            self.assertEqual(Workspace.runner_summary(window), text)
         self.assertIn("Unknown executable", text)
         self.assertIn("Startup ABI capability · Unknown", text)
         self.assertIn("Native add-on readiness · Blocked", text)

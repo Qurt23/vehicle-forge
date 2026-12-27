@@ -39,10 +39,11 @@ class RunnerArchitecture(unittest.TestCase):
         from subprocess import CompletedProcess
         with tempfile.TemporaryDirectory() as work:
             root = Path(work).resolve()
-            built_name = "vehicle-texture-dictionary.exe" if os.name == "nt" else "vehicle-texture-dictionary"
-            helper = root/"tools"/built_name
+            # The mocked MSVC target always emits an .exe, even on a Linux test host.
+            helper = root/"tools"/"vehicle-texture-dictionary.exe"
             helper.parent.mkdir()
             other = helper.with_suffix("")
+            self.assertNotEqual(helper, other)
             other.write_bytes(b"foreign fixture")
             output = root/"cargo"/setup_sources.TARGET/"release"/helper.name
             output.parent.mkdir(parents=True)
